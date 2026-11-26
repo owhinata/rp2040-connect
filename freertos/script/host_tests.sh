@@ -130,7 +130,8 @@ else
 fi
 printf 'ok  zephyr_kernel_test (the layer kernel, FreeRTOS POSIX port)\n'
 
-# The shell (freertos/tests/shell): the line editor, two sessions at once on two consoles
+# The shell (freertos/tests/shell): Tab completion of the commands on the line editor, two
+# sessions at once on two consoles
 # (each task's stdout, the shared zshell.c and subcmd.c, the copies of Zephyr's fnmatch() and
 # getopt), the engine's "help" and the generic commands (common/shell/kernel_shell.c, with the
 # test's kernel_shell_os_impl.h) and the serial session (shell_serial.c, on the test's console
@@ -149,7 +150,7 @@ for src in $seng/cli.c $seng/getopt_state.c $seng/shell_console.c \
     obj="$out/shell_$(basename "$src" .c).o"
     alloc=()
     case $src in
-        *zshell.c|*shell_console.c) alloc=(-Dcalloc=test_calloc -Dmalloc=test_malloc -Dfree=test_free) ;;
+        *zshell.c|*shell_console.c|*shell_engine.c) alloc=(-Dcalloc=test_calloc -Dmalloc=test_malloc -Dfree=test_free) ;;
     esac
     cc "${flags[@]}" "${strict[@]}" "${shinc[@]}" "${inc[@]}" "${alloc[@]}" -c "$src" -o "$obj"
     shobjs+=("$obj")
@@ -168,7 +169,7 @@ if (( verbose )); then
 else
     timeout 60 "$out/shell" >"$out/log" 2>&1 || { cat "$out/log"; exit 1; }
 fi
-printf 'ok  shell (two sessions, generic commands, serial session, FreeRTOS POSIX port)\n'
+printf 'ok  shell (Tab completion, two sessions, generic commands, serial session, FreeRTOS POSIX port)\n'
 
 # The key-value store (freertos/tests/kv): the board's flash boundary (the RP2040's shared part,
 # common/chip/rp2040/rp2040_flash_kv.c, on common/chip/rp2040/port/pico_sdk/rp2040_flash_kv_os.c) on fakes of the Pico
@@ -483,7 +484,7 @@ for src in tests/time_sync/main.c ../common/compat/port/pico_sdk/zephyr_sys_cloc
         ../common/*) extra=(-include ../common/compat/port/generic/common_prelude.h) ;;
     esac
     case $src in
-        *zshell.c|*shell_console.c) extra+=(-Dcalloc=test_calloc -Dmalloc=test_malloc -Dfree=test_free) ;;
+        *zshell.c|*shell_console.c|*shell_engine.c) extra+=(-Dcalloc=test_calloc -Dmalloc=test_malloc -Dfree=test_free) ;;
     esac
     cc "${flags[@]}" "${strict[@]}" "${tsinc[@]}" "${inc[@]}" "${extra[@]}" -c "$src" -o "$obj"
     tsobjs+=("$obj")
@@ -621,7 +622,7 @@ for src in $noff/zephyr_net_if.c $noff/zephyr_net_init.c ../common/shell/ifconfi
         */wifi_credentials_shell.c) extra+=(-Wno-format -Wno-unused-parameter) ;;
         */wifi_credentials.c) extra+=(-Wno-type-limits) ;;
         */wifi_credentials_backend_settings.c) extra+=(-Wno-sign-compare) ;;
-        *zshell.c|*shell_console.c) extra+=(-Dcalloc=test_calloc -Dmalloc=test_malloc -Dfree=test_free) ;;
+        *zshell.c|*shell_console.c|*shell_engine.c) extra+=(-Dcalloc=test_calloc -Dmalloc=test_malloc -Dfree=test_free) ;;
         # A scan that never ends gives up after 1 s here (10 s on the board).
         */nina_wifi.c) extra+=(-DNINA_SCAN_WAIT_MS=1000) ;;
     esac
@@ -667,7 +668,7 @@ if command -v python3 >/dev/null; then
             */zephyr_zperf_shell.c) extra=(-include ../common/compat/port/generic/common_prelude.h) ;;
             */shell_telnet.c) extra=(-DCONFIG_SHELL_TELNET_PORT=test_telnet_port
                                     "-include" tests/telnet/port.h) ;;
-            *zshell.c|*shell_console.c) extra=(-Dcalloc=test_calloc -Dmalloc=test_malloc -Dfree=test_free) ;;
+            *zshell.c|*shell_console.c|*shell_engine.c) extra=(-Dcalloc=test_calloc -Dmalloc=test_malloc -Dfree=test_free) ;;
         esac
         cc "${flags[@]}" "${strict[@]}" "${tninc[@]}" "${inc[@]}" "${extra[@]}" -c "$src" -o "$obj"
         tnobjs+=("$obj")
@@ -739,7 +740,7 @@ if [[ -f stmemsc/lsm6dso_reg.c ]]; then
             */lsm6dso_sensor.c) extra+=(-Wno-unused-parameter -Wno-sign-compare -Wno-cast-function-type) ;;
             */lsm6dso_rtio.c|*/sensor_default_rtio.c) extra+=(-Wno-unused-parameter -Wno-sign-compare) ;;
             */sensor_shell.c) extra+=(-Wno-sign-compare -Wno-unused-parameter) ;;
-            *zshell.c|*shell_console.c) extra+=(-Dcalloc=test_calloc -Dmalloc=test_malloc -Dfree=test_free) ;;
+            *zshell.c|*shell_console.c|*shell_engine.c) extra+=(-Dcalloc=test_calloc -Dmalloc=test_malloc -Dfree=test_free) ;;
         esac
         cc "${flags[@]}" "${strict[@]}" "${ssinc[@]}" "${inc[@]}" "${extra[@]}" -c "$src" -o "$obj"
         ssobjs+=("$obj")
@@ -754,7 +755,7 @@ if [[ -f stmemsc/lsm6dso_reg.c ]]; then
     else
         timeout 120 "$out/sensor_shell" >"$out/log" 2>&1 || { cat "$out/log"; exit 1; }
     fi
-    printf 'ok  sensor_shell (sessions, get, calibration, stream, FreeRTOS POSIX port)\n'
+    printf 'ok  sensor_shell (sessions, get, Tab, calibration, stream, FreeRTOS POSIX port)\n'
 else
     printf 'skip sensor_shell (no stmemsc/lsm6dso_reg.c: run script/setup.sh)\n'
 fi

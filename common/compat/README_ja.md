@@ -315,7 +315,7 @@ Zephyr 版が使う部分を改変せずに写し、Zephyr 版と同じ設定で
 | ファイル | 中身 |
 |---|---|
 | `cli.c` | 行編集 |
-| `shell_engine.c` | コマンドの表と実行と `help` |
+| `shell_engine.c` | コマンドの表と実行と `help`、コマンドの Tab 補完 |
 | `shell_argv.c` | Zephyr の引数の分割の写し |
 | `shell_console.c` | コンソールとスレッドごとの出力先 |
 | `getopt_state.c` | セッションごとの getopt |
@@ -328,6 +328,16 @@ Zephyr 版が使う部分を改変せずに写し、Zephyr 版と同じ設定で
 - コマンドは Zephyr のシェルの API（`SHELL_CMD_REGISTER()` など）で書き、照合・ヘルプ・ワイルドカード・引数の数の検査は共有の
   `common/shell/zshell.c` が行います（上の「シェルのコマンドの処理」）。コマンドの表と行編集はシェルのエンジン（`shell_engine.c`・`cli.c`。
   `help` も `shell_engine.c`）です。
+- USB のコンソールの行編集（`cli.c`、`internal/cli.h`）のキーと表示は、Zephyr 版の設定での Zephyr のシェルと同じです: ←→、Home・End、
+  Delete、行のどこでも挿入と削除、Insert（上書きのモード）、メタキーの Ctrl-A・Ctrl-B・Ctrl-D・Ctrl-E・Ctrl-F・Ctrl-K・Ctrl-L・Ctrl-N・
+  Ctrl-P・Ctrl-U・Ctrl-W・Alt-b・Alt-f、↑↓ の履歴、Tab。端末の幅は 80 桁とみなし、それより長い行では行をまたいでカーソルを動かします。
+  キーごとに変わる所だけを送り（移動はカーソルの移動だけ、編集はカーソルから行末まで）、64 バイトまでを 1 回の書き込みにまとめます。
+  Zephyr との違い: 色を付けない（プロンプトと Tab の候補）、Ctrl-C で `^C` を表示する、最新の行の次の ↓ は入力中の行でなく空の行になる、
+  Zephyr のシェルが最後まで読まないシーケンス（`ESC O` とパラメーターの付いたもの）を最後まで読む。
+- Tab 補完（`shell_engine.c` の `shell_engine_complete_*()`。行編集に候補を渡す）: Zephyr のシェルと同じく、最初の語はルートのコマンド、
+  そのあとはカーソルより前の語がたどれるいちばん深いコマンドの静的・動的なサブコマンド（`SHELL_DYNAMIC_CMD_CREATE()`。`sensor get` の
+  デバイス名など）から補います。候補が 1 つなら補って空白を足し、複数なら段に並べて表示して共通の部分まで補い、無ければ何もしません。
+  Tab の処理の間だけ、状態をヒープに置きます。
 - コンソール、セッション、Telnet はシェルのエンジンのもので、互換層の `k_mutex`・`k_sem`・`z_thread_static_start()` とスレッドのカスタム
   データ（`k_thread_custom_data_get()`）の上で書いています。コンソール（`shell_console.c`）はセッションの端末（USB と Telnet）で、各タスクを
   1 つのコンソールに結び付けます。タスクの `printf()`・`fprintf(stderr)` はそのコンソールに出ます。結び付いていないタスクの出力は USB に
@@ -664,6 +674,9 @@ ThreadX の内部（`_tx_thread_preempt_disable` など）を使うところの�
   （`common/tests/kernel_generic_host`）と `port/generic` だけでコンパイルでき、RAM ログ・シェルのエンジン・`net_offload`・`libc_net` のヘッダーを
   読まないことを、`net_offload_independent` が、ネットワークの部分が直接に書いたカーネルの部分（偽のカーネル）の上で、`kernel_generic`・
   `port/generic`・RAM ログ・シェルのエンジン・`libc_net` なしでコンパイルできることを確かめます（`cc -M`）。
+- **行編集**（`cli`）: 80 桁の VT100 の端末のモデルの上の `cli.c`。キーごとに送るバイト列、偽の候補での Tab、複数の行にわたる行と
+  いっぱいの行、ランダムなキーを 1 つ押すごとの画面の検査。コマンドの補完は、シェルのエンジンと一緒に `freertos/tests/shell` と
+  `freertos/tests/sensor_shell` で確かめます。
 - **そのほか**: Zephyr の `fnmatch()` の写しでのサブコマンドの照合（`subcmd_fnmatch`）、getopt の写し（`sys_getopt`。2 つの状態で 2 つの
   コマンド行を交互に解析する）、RAM ログのリングと RAM ログ（`log_ring_*`・`log_ram_*`。FreeRTOS 版の 4096 と NuttX 版の 8192 の大きさで）、
   CPU 負荷の計算（`cpu_load`）、異常停止の記録（`fault_record`）、16 進の変換（`hex`）、KV の領域の補助（`flash_kv`）、KV のストア（`kv_settings`:

@@ -35,8 +35,8 @@
  * (common/shell/zshell.c).  Differences from Zephyr: the subcommand set of
  * an entry is a struct shell_cmd_entry that says whether it is dynamic
  * (Zephyr: union shell_cmd_entry in a linker section of its own); no
- * select mode, aliases, remote commands, raw arguments or Tab completion
- * (on NuttX, nsh's).
+ * select mode, aliases, remote commands or raw arguments; Tab completion is
+ * the OS's shell's (nsh's on NuttX, shell_engine.h's on the others).
  *
  * shell_hexdump() and shell_hexdump_line() are Zephyr's, with its output.
  * shell_device_get_binding() and shell_device_filter() are Zephyr's, on

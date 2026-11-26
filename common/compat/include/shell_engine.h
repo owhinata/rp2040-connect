@@ -69,6 +69,22 @@ extern const size_t shell_engine_cmd_count;
  */
 int shell_engine_execute(char *line);
 
+/* Tab completion of the commands, for the line editor's source
+ * (cli.h, struct cli_completion), as Zephyr's shell completes: the root
+ * commands for the first word, else the subcommands (static or dynamic) of
+ * the deepest command that the words before the last name (words with '*'
+ * or '?' are passed over); the word completed is the one after that command
+ * (the last, unless a word before it names nothing).  begin() splits the
+ * LEN characters of LINE before the cursor as shell_engine_execute() does
+ * and returns the state (on the heap), or NULL when the first word names no
+ * command; *WORD is the word completed, or NULL.  get() gives the
+ * IDX-th name (NULL after the last), end() frees the state.  From the
+ * session's task.
+ */
+void *shell_engine_complete_begin(const char *line, size_t len, const char **word);
+const char *shell_engine_complete_get(void *state, size_t idx);
+void shell_engine_complete_end(void *state);
+
 /* The help of the table (Zephyr's "Available commands:" list).  The
  * engine registers the command "help", which prints it; the application
  * lists it in its table as SHELL_ENGINE_CMD(help).

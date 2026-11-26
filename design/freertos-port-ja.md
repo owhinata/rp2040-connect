@@ -299,7 +299,7 @@ tick の割り込みは負荷に入ります（Zephyr 版・NuttX 版にはこ�
 | テスト | 対象 |
 |---|---|
 | `compat` | 互換層のカーネル（`common/tests/zephyr_kernel/zephyr_kernel_test.c`。22 項目: ミューテックス、セマフォ、sleep、時計、`k_poll`、ワーク、spinlock、atomic、静的なスレッド、時分割、tick の割り込みからの起床。このポートでは、実時間の確認、ハードウェアの割り込みからの起床、tick の追いつきは飛ばす） |
-| `shell` | 2 つのセッションのシェル、行編集、出力先、`help` と汎用のコマンドとその出力 |
+| `shell` | 2 つのセッションのシェル、コマンドの Tab 補完、出力先、`help` と汎用のコマンドとその出力 |
 | `kv` | フラッシュの境界と KV（Pico SDK のフラッシュ関数の偽物の上） |
 | `nina` | NINA の SPI と線の境界（長い転送の DMA も）と、`nina_os.h` の FreeRTOS へのつなぎ（tick 1 ms と 4 ms で 2 回ビルド）。項目は [NINA-W102 のドライバー](../common/drivers/nina/README_ja.md#テスト) |
 | `i2c_dw` | I2C0 の境界とデバイス、Zephyr の I2C の API、`i2c` コマンド、つなぎ、DMA の部分とコアの DMA 読み出し（i2c0 だけと、`CONFIG_I2C_DW_I2C1` 付きの 2 回）。項目は [DesignWare I2C のコア](../common/drivers/i2c_dw/README_ja.md#テスト) |
@@ -311,7 +311,7 @@ tick の割り込みは負荷に入ります（Zephyr 版・NuttX 版にはこ�
 | `socket` | 互換層の上の NINA のソケット: fd、待ちのループ、オプション、poll、fd のロック、名前解決 |
 | `wifi` | インターフェース、イベント、資格情報、再接続、`wifi`・`ifconfig`、ファームウェアのビットによるスキャン（接続を保つ、非同期、失敗、終わらない、スキャン中の切断、3.0.2） |
 | `telnet` | Telnet のプロトコル、1 接続、再接続、`zperf`（ホストの python3 と iperf3。iperf3 が無ければその部分を skip） |
-| `sensor_shell` | `sensor` コマンド、2 つのセッション、校正（ST の `lsm6dso_reg.c` が無ければ skip） |
+| `sensor_shell` | `sensor` コマンド、2 つのセッション、動的なサブコマンドの Tab 補完、校正（ST の `lsm6dso_reg.c` が無ければ skip） |
 
 `compat` のうち OS に依存しない本体は `common/tests/zephyr_kernel/`（OS の部分とプラットフォームの部分が用意するものは
 `zephyr_kernel_test.h`、基本の操作の上の項目は `kernel_generic/zephyr_kernel_test_os.h`）で、FreeRTOS 版の部分は `freertos/tests/compat/` です。

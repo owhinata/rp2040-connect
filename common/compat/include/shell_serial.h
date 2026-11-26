@@ -7,9 +7,10 @@
  * The thread "console" (APP_PRIO_SHELL, APP_STACK_SHELL,
  * common/compat/include/priorities.h; Zephyr's shell thread) is bound to the
  * console and runs the commands of the lines typed (line editing and
- * history, cli.h).  When a terminal opens the line it writes "\r\n", calls
- * the application's on_connect() (a banner) and shows the prompt; while
- * none has it open, the output is dropped.
+ * history, cli.h; Tab completion of the commands, shell_engine.h).  When a
+ * terminal opens the line it writes "\r\n", calls the application's
+ * on_connect() (a banner) and shows the prompt; while none has it open, the
+ * output is dropped.
  */
 
 #ifndef COMMON_COMPAT_INCLUDE_SHELL_SERIAL_H

@@ -5,8 +5,11 @@
  * Zephyr's fnmatch() and getopt, common/compat/log/fault_record.c) on the
  * FreeRTOS POSIX port:
  *
- * - the line editor alone (cli.c): echo, Backspace, Ctrl-C, history with
- *   Up and Down, other escape sequences ignored;
+ * - Tab completion of the engine's commands (shell_engine.c on the line
+ *   editor, cli.c, whose keys common/tests/cli.c tests): root commands, one
+ *   without a root entry, static and dynamic subcommands (one under the
+ *   other), a word that names no command, wildcards, quotes, the cursor in
+ *   the line, with the bytes the terminal gets;
  * - two sessions at once: two consoles that capture their output, each with
  *   a task bound to it that types its lines into its own line editor and
  *   runs them (shell_engine_execute()).  The commands are registered with
@@ -292,6 +295,31 @@ static int cmd_later(const struct shell *sh, size_t argc, char **argv)
 
 SHELL_CMD_REGISTER(later, NULL, "Keep the backend", cmd_later);
 
+/* A dynamic set ("alpha", "alps", "beta"), each with a static one under it. */
+SHELL_STATIC_SUBCMD_SET_CREATE(dev_ops, SHELL_CMD(read, NULL, "Read", cmd_sub),
+			       SHELL_CMD(reset, NULL, "Reset", cmd_sub), SHELL_SUBCMD_SET_END);
+
+static void dev_get(size_t idx, struct shell_static_entry *entry)
+{
+	static const char *const names[] = {"alpha", "alps", "beta"};
+
+	entry->syntax = idx < 3 ? names[idx] : NULL;
+	entry->help = NULL;
+	entry->subcmd = &dev_ops;
+	entry->handler = NULL;
+}
+
+SHELL_DYNAMIC_CMD_CREATE(dev_names, dev_get);
+SHELL_CMD_REGISTER(dev, &dev_names, "Devices", NULL);
+
+/* A command without a root entry (SHELL_ENGINE_MAIN()). */
+static int mcmd_main(int argc, char **argv)
+{
+	(void)argc;
+	(void)argv;
+	return 0;
+}
+
 /* The engine's "help" and the generic commands (common/shell/kernel_shell.c,
  * on this test's kernel_shell_os_impl.h).
  */
@@ -309,6 +337,7 @@ SHELL_ENGINE_CMD_DECLARE(uptime);
 const struct shell_engine_cmd shell_engine_cmds[] = {
 	SHELL_ENGINE_CMD(bootsel),
 	SHELL_ENGINE_CMD(date),
+	SHELL_ENGINE_CMD(dev),
 	SHELL_ENGINE_CMD(devmem),
 	SHELL_ENGINE_CMD(echo),
 	SHELL_ENGINE_CMD(fault),
@@ -316,6 +345,7 @@ const struct shell_engine_cmd shell_engine_cmds[] = {
 	SHELL_ENGINE_CMD(help),
 	SHELL_ENGINE_CMD(id),
 	SHELL_ENGINE_CMD(later),
+	SHELL_ENGINE_MAIN("mcmd", "Without a root entry", mcmd_main),
 	SHELL_ENGINE_CMD(opt),
 	SHELL_ENGINE_CMD(reboot),
 	SHELL_ENGINE_CMD(sleep),
@@ -344,11 +374,9 @@ ssize_t hwinfo_get_device_id(uint8_t *buffer, size_t length)
 	return (ssize_t)length;
 }
 
-/* The line editor alone ---------------------------------------------------*/
+/* Tab completion ------------------------------------------------------------*/
 
 static struct capture editor_out;
-static char executed[4][CLI_LINE_MAX + 1];
-static int executed_count;
 
 static void editor_write(void *ctx, const char *text, size_t len)
 {
@@ -363,33 +391,63 @@ static void editor_write(void *ctx, const char *text, size_t len)
 static void editor_execute(void *ctx, char *line)
 {
 	(void)ctx;
-	assert(executed_count < 4);
-	strcpy(executed[executed_count++], line);
+	(void)line;
 }
 
-static void type(struct cli *cli, const char *text)
-{
-	for (const char *p = text; *p != '\0'; p++) {
-		cli_input(cli, *p);
-	}
-}
+static const struct cli_completion engine_completion = {
+	.begin = shell_engine_complete_begin,
+	.get = shell_engine_complete_get,
+	.end = shell_engine_complete_end,
+};
 
-static void test_editor(void)
-{
-	static struct cli cli;
+static struct cli tab_cli;
 
-	cli_init(&cli, "> ", editor_write, editor_execute, &editor_out);
-	type(&cli, "abc\r\nxy\bz\r");
-	assert(executed_count == 2 && strcmp(executed[0], "abc") == 0 &&
-	       strcmp(executed[1], "xz") == 0);
-	type(&cli, "xz\r"); /* the same as the newest: not kept again */
+/* Ctrl-U, then TEXT: what the terminal gets after the line is typed. */
+static void tab_expect(const char *text, const char *want)
+{
+	cli_input(&tab_cli, 0x15);
 	editor_out.len = 0;
-	/* Up, Up, Up (no older), Down, Right (ignored), Down (empty), Up (SS3). */
-	type(&cli, "\x1b[A\x1b[A\x1b[A\x1b[B\x1b[C\x1b[B\x1bOA");
-	expect("editor", &editor_out,
-	       "\r> xz\x1b[K\r> abc\x1b[K\r> xz\x1b[K\r> \x1b[K\r> xz\x1b[K");
-	type(&cli, "!\x03q\r"); /* Ctrl-C drops "xz!" */
-	assert(executed_count == 4 && strcmp(executed[3], "q") == 0);
+	editor_out.text[0] = '\0';
+	for (const char *p = text; *p != '\0'; p++) {
+		cli_input(&tab_cli, *p);
+	}
+	expect(text, &editor_out, want);
+}
+
+static void test_complete(void)
+{
+	cli_init(&tab_cli, "> ", editor_write, editor_execute, &engine_completion, &editor_out);
+	/* Root commands: several with a common part, one, none. */
+	tab_expect("de\t", "de\r\n  dev\x1b[5Cdevmem\x1b[2C\r\n> dev");
+	tab_expect("up\t", "uptime ");
+	tab_expect("x\t", "x");
+	/* A command of the table without a root entry: its name, no
+	 * subcommands.
+	 */
+	tab_expect("mc\t", "mcmd ");
+	tab_expect("mcmd \t", "mcmd ");
+	/* Static subcommands. */
+	tab_expect("grp \t", "grp \r\n  one\x1b[2Ctwo\x1b[2C\r\n> grp ");
+	tab_expect("grp t\t", "grp two ");
+	tab_expect("grp two \t", "grp two ");
+	/* Dynamic ones, and static ones under them. */
+	tab_expect("dev a\t", "dev a\r\n  alpha\x1b[2Calps\x1b[3C\r\n> dev alp");
+	tab_expect("dev alph\t", "dev alpha ");
+	tab_expect("dev alpha \t", "dev alpha \r\n  read\x1b[3Creset\x1b[2C\r\n> dev alpha re");
+	tab_expect("dev beta rea\t", "dev beta read ");
+	tab_expect("dev beta x\t", "dev beta x");
+	/* No command, or a word that names none before the last: nothing, or
+	 * the candidates for that word (as Zephyr's shell).
+	 */
+	tab_expect("nope \t", "nope ");
+	tab_expect("grp zz \t", "grp zz ");
+	tab_expect("grp t x\t", "grp t xwo ");
+	/* A wildcard is passed over; quotes are taken off the word. */
+	tab_expect("grp * o\t", "grp * one ");
+	tab_expect("grp 'o\t", "grp 'one ");
+	/* The cursor in the line: the word before it. */
+	tab_expect("grp o x\x02\x02\t", "grp o x\x1b[D\x1b[Dne x\x1b[2D\x1b[C");
+	assert(strcmp(tab_cli.line, "grp one x") == 0 && tab_cli.pos == 8);
 }
 
 /* Two sessions ------------------------------------------------------------*/
@@ -426,12 +484,19 @@ static void cli_execute(void *ctx, char *line)
 	(void)shell_engine_execute(line);
 }
 
+static void type(struct cli *cli, const char *text)
+{
+	for (const char *p = text; *p != '\0'; p++) {
+		cli_input(cli, *p);
+	}
+}
+
 static void session_main(void *arg)
 {
 	struct session *s = arg;
 
 	shell_console_bind(&s->console);
-	cli_init(&s->cli, s->prompt, cli_write, cli_execute, &s->console);
+	cli_init(&s->cli, s->prompt, cli_write, cli_execute, NULL, &s->console);
 	cli_prompt(&s->cli);
 	for (const char *const *line = s->lines; *line != NULL; line++) {
 		type(&s->cli, *line);
@@ -644,6 +709,7 @@ static void checker(void *arg)
 	shell_console_set_default(NULL);
 	fprintf(stdout, "dropped\n");
 	assert(strstr(sessions[1].out.text, "dropped") == NULL);
+	test_complete();
 	test_generic();
 	test_serial();
 	_exit(0);
@@ -659,7 +725,6 @@ int main(void)
 	shell_console_set_default(&host);
 	printf("before\n");
 	expect("before the start", &host_out, "before\r\n");
-	test_editor();
 
 	for (int i = 0; i < 2; i++) {
 		shell_console_init(&sessions[i].console, sessions[i].prompt, capture_out,

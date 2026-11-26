@@ -131,8 +131,11 @@ The console is the USB CDC ACM port (UART0 is not used). Opening a terminal show
 | `reboot` | Restart |
 | `bootsel` | Restart into BOOTSEL (the `RPI-RP2` drive) |
 
-- Line editing: Backspace, Ctrl-C (drop the line) and the up and down arrows (history). There is no Tab
-  completion and no editing inside the line. Quotes and `\` work as in the Zephyr build's shell.
+- Line editing and Tab completion on the USB shell work as in the Zephyr build's shell: Left and Right,
+  Home and End, Delete, inserting and deleting inside the line, the up and down arrows (history), Tab
+  (commands, subcommands, device names and so on), Ctrl-A, Ctrl-E, Ctrl-K, Ctrl-U, Ctrl-W and the like.
+  Ctrl-C drops the line. The terminal is taken to be 80 columns wide. Quotes and `\` work as in the
+  Zephyr build's shell too.
 - A fatal error (HardFault, `panic()`, an assertion, a stack overflow) leaves a record
   and restarts the board by itself. The record is shown when a terminal connects next, by `fault` and in
   `dmesg`.

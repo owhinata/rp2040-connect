@@ -357,7 +357,7 @@ Given as `freertos/script/build.sh -DNAME=VALUE` (kept until `--clean`).
 | Test | Subject |
 |---|---|
 | `compat` | The layer's kernel (`common/tests/zephyr_kernel/zephyr_kernel_test.c`, 22 items: mutexes, semaphores, sleep, clock, `k_poll`, work, spinlock, atomic, static threads, time slices; wake-ups from the tick interrupt; on this port the checks of real time, of a hardware interrupt and of the tick's catch-up are skipped) |
-| `shell` | Two shell sessions, line editing, output routing, `help` and the generic commands with their output |
+| `shell` | Two shell sessions, Tab completion of the commands, output routing, `help` and the generic commands with their output |
 | `kv` | The flash boundary and the key-value store (on fakes of the Pico SDK's flash functions) |
 | `nina` | The NINA's SPI and line boundaries (with the long transfers by DMA) and the binding of `nina_os.h` to FreeRTOS (built twice, with a 1 ms and a 4 ms tick). The items are in [the NINA-W102 driver](../common/drivers/nina/README.md#tests) |
 | `i2c_dw` | I2C0's boundary and device, Zephyr's I2C API, the `i2c` command, the binding, the DMA part and the core's DMA reads (built twice: i2c0 only and with `CONFIG_I2C_DW_I2C1`). The items are in [the DesignWare I2C core](../common/drivers/i2c_dw/README.md#tests) |
@@ -369,7 +369,7 @@ Given as `freertos/script/build.sh -DNAME=VALUE` (kept until `--clean`).
 | `socket` | The NINA's sockets on the layer: descriptors, wait loops, options, poll, the descriptor's lock, name resolution |
 | `wifi` | Interface, events, credentials, reconnection, `wifi` and `ifconfig`, the scans by the firmware's bits (link kept, asynchronous, failures, one that never ends, the link lost during it, 3.0.2) |
 | `telnet` | The Telnet protocol, one client, reconnections, `zperf` (with the host's python3 and iperf3; that part is skipped without iperf3) |
-| `sensor_shell` | The `sensor` command, two sessions, calibration (skipped without ST's `lsm6dso_reg.c`) |
+| `sensor_shell` | The `sensor` command, two sessions, Tab completion of its dynamic sets, calibration (skipped without ST's `lsm6dso_reg.c`) |
 
 The OS-independent body of `compat` is `common/tests/zephyr_kernel/` (`zephyr_kernel_test.h` lists what an OS's
 part and a platform's part provide; `kernel_generic/zephyr_kernel_test_os.h`, its items on the primitives);

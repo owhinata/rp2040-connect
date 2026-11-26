@@ -3146,3 +3146,31 @@ T01b の結果から（2026-11-17。詳細は `freertos/PORTING_NOTES_T01b.md` �
   イメージが同じなので実機には書いていない。実機は ThreadX 版のまま。
 - 残した点: `design/zephyr-port` の RAM の数値（残り 63,960 バイト、RAM のコード 57,320 バイト）は古い README のままで、いまのビルドの値と照合していない。
   新しい文書の本文は古い README の文を移したもので、ソースとの 1 つずつの照合はしていない。
+
+## USB のシェルの行編集と Tab 補完（2026-11-26）
+
+- きっかけ: ユーザーの指摘「Backspace で消せるけど、← で移動できない」。Zephyr 版（Zephyr のシェル）と NuttX 版（readline）はできて、共有のシェルのエンジンを使う
+  FreeRTOS 版・ThreadX 版だけできなかった。ユーザーの指示は「Tab 補完まですべて対応」。チラツキを気にしていたので、端末に送る量を最小にすることを条件にした。
+- 入れたもの（`common/compat/shell_engine/cli.c`。動きと表示は Zephyr の `subsys/shell/shell.c`・`shell_ops.c` に合わせた）:
+  ←→、Home・End、Delete、行の途中の挿入と削除、Insert（上書きのモード）、Ctrl-A・B・D・E・F・K・L・N・P・U・W、Alt-b・Alt-f、Tab。
+  端末の幅は 80 桁とみなし、行をまたぐ移動は `ESC [ n A/B/C/D`（前の `\b \b` は行をまたげなかった）。1 回のキーの出力は `struct cli` の 64 バイトの
+  バッファにためて 1 回の書き込みにする（Pico SDK の USB は書き込み 1 回が 1 つのパケット）。移動はカーソル移動だけ、編集はカーソルから行末まで。
+- Tab 補完: `cli.c` はコマンドの表を知らないままにし、候補の元をコールバック（`struct cli_completion` の `begin`・`get`・`end`）で受け取る。
+  表をたどる側は `shell_engine.c` の `shell_engine_complete_*()`（Zephyr の `tab_prepare()`・`z_shell_get_last_command()` に当たる）で、ルートのコマンド、
+  静的・動的なサブコマンドをたどる。状態（最大約 680 バイト）は Tab の処理の間だけヒープに置く（`zshell.c` がコマンドごとに `calloc` するのと同じ扱い）。
+- Zephyr と違えた所: 色を付けない、Ctrl-C で `^C` を表示する（前のまま）、最新の行の次の ↓ は空の行（前のまま）、`ESC O x` とパラメーター付きの CSI を
+  最後まで読む（Zephyr は `ESC O A` で `A` が入る）、候補の一覧をカーソルの行でなく行の最後の行の下に出す、名前が空の候補を出さない。
+  Zephyr の `reprint_from_cursor()` は、行頭のカーソルから複数行を書き直すと 1 行余分に改行するので、その動きは写していない。
+  入れなかったキー: Ctrl-T（ログのバックエンドの切り替え）、Alt-r（select モード）。Zephyr 版でも無効。
+- Telnet は対象外。クライアントが自分でエコーと行の編集をする作りで（オプションの交渉なし）、Zephyr 版も既定のまま（`CONFIG_SHELL_TELNET_SUPPORT_COMMAND`
+  が無効）なので同じ。1 文字ずつ送る方式にすれば効くが、NINA 経由の送信が 1 文字ごとに出るので、今回は入れていない（ユーザー了解）。
+- テスト: 新しい `common/tests/cli.c`（80 桁の VT100 の端末のモデルの上で、キーごとのバイト列、いっぱいの行、複数行、偽の候補での Tab、ランダムなキー 24 万回の
+  画面の検査）。`freertos/tests/shell` にエンジンでの補完、`freertos/tests/sensor_shell` に本物の動的なサブコマンドの補完。ホストテストは FreeRTOS 69 件、ThreadX 57 件。
+- イメージ（`SOURCE_DATE_EPOCH=1763337600` の clean build）: FreeRTOS は text 248016 → 250296（+2280）、bss +68。ThreadX は text 248740 → 251004（+2264）、bss +68。
+  `cli_input` のスタックは 40 バイトのまま、Tab の処理の間は console スレッド（3072 バイト）で 0.5 kB 未満の見込み（`-fstack-usage` からの見積もり。実測していない）。
+  Zephyr 版と NuttX 版のイメージは `restructure/s0` とバイト単位で一致。新しい基準は `freertos/build/baseline/cli-1126/{freertos,threadx}/`。
+- 実機（ThreadX 版、FreeRTOS 版の順に書き込み。どちらも書き込み直後の最初の計測）: シリアルにキーのバイト列を送って応答を照合（途中の挿入、Home・End、
+  Ctrl-U・W・K・A、Delete、↑、`ver<Tab>`、空の行の Tab の一覧、`sensor g<Tab>`〜デバイス名〜チャネルの一覧、`wifi <Tab>`、`i2c sc<Tab><Tab>`）。期待どおり。
+  送信 70 秒は ThreadX 版 `cpu_active` 18.4%・欠落 0、FreeRTOS 版 19.6%・欠落 0、`unix_regressions` 0、`dmesg` に `<err>` なし。
+  **確かめていない**: picocom での見た目とチラツキ（ユーザーに見てもらう）、80 桁を超える行の実機での表示、送信中の Tab、Tab の処理のスタックの実測、
+  Zephyr 版・NuttX 版の実機での行編集との見比べ。実機はいま FreeRTOS 版。

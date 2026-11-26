@@ -361,7 +361,7 @@ The shell for an OS without one of its own (the FreeRTOS and ThreadX builds), wr
 | File | Contents |
 |---|---|
 | `cli.c` | Line editing |
-| `shell_engine.c` | The command table and execution with `help` |
+| `shell_engine.c` | The command table, execution with `help`, and Tab completion of the commands |
 | `shell_argv.c` | A copy of Zephyr's argument split |
 | `shell_console.c` | The consoles and each thread's output |
 | `getopt_state.c` | getopt per session |
@@ -376,6 +376,20 @@ Its headers are in `include/` (`shell_console.h`, `shell_engine.h`, `shell_seria
   the argument count check are done by the shared `common/shell/zshell.c` ("Shell command handling" above). The
   command table and the line editor are the shell engine's (`shell_engine.c`, `cli.c`; `shell_engine.c` also has
   `help`).
+- Line editing on the USB console (`cli.c`, `internal/cli.h`) has the keys and the display of Zephyr's shell as the
+  Zephyr build configures it: Left and Right, Home and End, Delete, insertion and deletion anywhere in the line,
+  Insert (overwrite mode), the metakeys Ctrl-A, Ctrl-B, Ctrl-D, Ctrl-E, Ctrl-F, Ctrl-K, Ctrl-L, Ctrl-N, Ctrl-P,
+  Ctrl-U, Ctrl-W, Alt-b and Alt-f, the history with Up and Down, and Tab. The terminal is taken to be 80 columns
+  wide, and the cursor moves across the rows of a longer line. A key writes only what changes (a move only the
+  cursor movement, an edit the line from the cursor to its end), gathered into one write of up to 64 bytes. The
+  differences from Zephyr: no colors (the prompt and Tab's list), Ctrl-C prints `^C`, Down after the newest
+  line gives an empty line instead of the line being typed, and the sequences that Zephyr's shell does not read
+  whole (`ESC O` and those with parameters) are read whole.
+- Tab completion (`shell_engine_complete_*()` of `shell_engine.c`, the line editor's source of candidates): as
+  Zephyr's shell, the root commands for the first word, else the static or dynamic subcommands
+  (`SHELL_DYNAMIC_CMD_CREATE()`, such as the device names of `sensor get`) of the deepest command that the
+  words before the cursor name. One candidate is completed with a space after it; several are listed in columns
+  and completed to the part they share; none does nothing. The state is on the heap while Tab runs.
 - The consoles, the sessions and Telnet are the shell engine's, written on the layer's `k_mutex`, `k_sem`,
   `z_thread_static_start()` and thread custom data (`k_thread_custom_data_get()`). A console (`shell_console.c`)
   is a session's terminal (USB or Telnet); each task is bound to one console, and its `printf()` and
@@ -797,6 +811,10 @@ They need no board.
   the shell engine, `net_offload` or `libc_net`, and `net_offload_independent` that the network part compiles on
   a kernel part written directly on an OS (the fake kernel) without `kernel_generic`, `port/generic`, the RAM log,
   the shell engine or `libc_net` (`cc -M`).
+- **The line editor** (`cli`): `cli.c` on a model of an 80-column VT100 terminal: the bytes of each key, Tab with a
+  fake source of candidates, lines over several rows and a full one, and random keys checked against the screen
+  after each one. The completion of the commands is tested with the shell engine in `freertos/tests/shell` and
+  `freertos/tests/sensor_shell`.
 - **Others**: subcommand matching with the copy of Zephyr's `fnmatch()` (`subcmd_fnmatch`), the copies of getopt
   (`sys_getopt`, with two states parsing two command lines interleaved), the RAM log's ring and the RAM log
   (`log_ring_*`, `log_ram_*`, with the ring sizes of the FreeRTOS build, 4096, and of the NuttX build, 8192), the

@@ -297,6 +297,10 @@ run subcmd_fnmatch "${flags[@]}" -Ishell/include -Icompat/include tests/subcmd.c
 run sys_getopt "${flags[@]}" -D_DEFAULT_SOURCE -DCONFIG_GETOPT_LONG=1 -Itests/kv_fakes \
     -Itests/zephyr_fakes -Icompat/include -Icompat/lib/utils/getopt tests/sys_getopt.c \
     compat/lib/utils/getopt/getopt.c compat/lib/utils/getopt/getopt_long.c
+# The shell engine's line editor (compat/shell_engine/cli.c, for the builds on the Pico SDK) on a
+# model of an 80-column VT100 terminal: the bytes of each key, Tab with a fake source of
+# candidates, lines over several rows and a full one, and random keys against the screen.
+run cli "${flags[@]}" -Icompat/internal tests/cli.c compat/shell_engine/cli.c
 # The RAM log's ring (compat/log/log_ring.c): the retained ring, dmesg pieces, line prefix and
 # rate limit.  Then the RAM log on the ring (compat/log/log_ram.c, shared by the builds
 # other than Zephyr's) on the host's part of its boundary (tests/log_ram_os_host): the lines of the

@@ -37,6 +37,9 @@
  *   active, which "imu start" refuses ("The IMU FIFO is in use").
  * - "sensor info": no such subcommand (CONFIG_SENSOR_INFO is not set), the
  *   help of "sensor".
+ * - Tab on the sessions (the engine's completion, shell_engine.c): the
+ *   subcommand, the device name and the channels of "sensor get" from their
+ *   dynamic sets, then the line runs.
  *
  * Built and run by freertos/script/host_tests.sh (skipped without
  * freertos/stmemsc/lsm6dso_reg.c).
@@ -636,13 +639,19 @@ static void cli_execute(void *ctx, char *line)
 	(void)shell_engine_execute(line);
 }
 
+static const struct cli_completion engine_completion = {
+	.begin = shell_engine_complete_begin,
+	.get = shell_engine_complete_get,
+	.end = shell_engine_complete_end,
+};
+
 static void session_main(void *arg)
 {
 	struct session *s = arg;
 	const char *line;
 
 	shell_console_bind(&s->console);
-	cli_init(&s->cli, s->prompt, cli_write, cli_execute, &s->console);
+	cli_init(&s->cli, s->prompt, cli_write, cli_execute, &engine_completion, &s->console);
 	for (;;) {
 		xQueueReceive(s->lines, &line, portMAX_DELAY);
 		for (const char *p = line; *p != '\0'; p++) {
@@ -795,6 +804,22 @@ static void test_get(void)
 	run(a, "sensor get lsm6dsox@6a");
 	CHECK(strstr(a->text, "(accel_xyz)") != NULL && strstr(a->text, "(gyro_xyz)") != NULL);
 	CHECK(strstr(a->text, "Read failed") == NULL);
+}
+
+/* Tab: "sensor get", the device and the channel from their dynamic sets. */
+static void test_tab(void)
+{
+	run(a, "sensor g\tl\tacc\txyz");
+	CHECK(starts(a, "sensor get lsm6dsox@6a acc\r\n"
+			"  accel_x\x1b[4Caccel_y\x1b[4Caccel_z\x1b[4Caccel_xyz\x1b[2C\r\n"
+			"a$ sensor get lsm6dsox@6a accel_xyz\r\n"
+			"channel type=0(accel_x) index=0 shift=4 num_samples=1 value="));
+	CHECK(strstr(a->text, "(accel_xyz)") != NULL);
+	/* The channels after another channel. */
+	run(b, "sensor get lsm6dsox@6a gyro_x gyro_\t\x15");
+	CHECK(starts(b, "sensor get lsm6dsox@6a gyro_x gyro_\r\n"
+			"  gyro_x\x1b[4Cgyro_y\x1b[4Cgyro_z\x1b[4Cgyro_xyz\x1b[2C\r\n"
+			"b$ sensor get lsm6dsox@6a gyro_x gyro_\x1b[35D\x1b[J\r\nb$ "));
 }
 
 static void test_calibration(void)
@@ -1031,6 +1056,7 @@ static void test_main(void *arg)
 
 	test_help();
 	test_get();
+	test_tab();
 	test_calibration();
 	test_stream();
 	test_other_stream();

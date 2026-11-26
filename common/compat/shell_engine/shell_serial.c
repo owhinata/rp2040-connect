@@ -52,6 +52,13 @@ static void cli_execute(void *ctx, char *line)
 	(void)shell_engine_execute(line);
 }
 
+/* Tab completes the engine's commands. */
+static const struct cli_completion serial_completion = {
+	.begin = shell_engine_complete_begin,
+	.get = shell_engine_complete_get,
+	.end = shell_engine_complete_end,
+};
+
 static void session_main(void *p1, void *p2, void *p3)
 {
 	char buf[READ_SIZE];
@@ -63,7 +70,7 @@ static void session_main(void *p1, void *p2, void *p3)
 	ARG_UNUSED(p3);
 
 	shell_console_bind(&console);
-	cli_init(&serial_cli, serial_prompt, cli_write, cli_execute, &console);
+	cli_init(&serial_cli, serial_prompt, cli_write, cli_execute, &serial_completion, &console);
 	shell_serial_os_rx_init();
 
 	for (;;) {
