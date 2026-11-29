@@ -307,8 +307,8 @@ tick の割り込みは負荷に入ります（Zephyr 版・NuttX 版にはこ�
 | `imu` | アドレスの変換、`hwinfo` |
 | `mqtt` | MQTT の送信（偽のブローカー）。続けて、ホストの `imu-host check` を相手にする回（`host/.venv` が無ければ skip） |
 | `time_sync` | 壁時計、TIMER の読み出し、NTP のやり取り、`ntp status` |
-| `sockets` | 偽の実装の上の互換層のソケットの部分: fd の表、登録の順、全呼び出しの振り分け、fcntl、poll（オフロード、ほかの種類、混在）、名前解決、`k_heap` |
-| `socket` | 互換層の上の NINA のソケット: fd、待ちのループ、オプション、poll、fd のロック、名前解決 |
+| `sockets` | 偽の実装の上の互換層のソケットの部分: fd の表、登録の順、全呼び出しの振り分け、ほかのタスクの close に先を越された呼び出し（`EBADF`。番号とオブジェクトがまた使われていても）、fcntl、poll（オフロード、ほかの種類、混在）、名前解決、`k_heap` |
+| `socket` | 互換層の上の NINA のソケット: fd、待ちのループ、オプション、poll、fd のロック（待ちの間は放す。close は待っている呼び出しを `EINTR` で終わらせる）、名前解決 |
 | `wifi` | インターフェース、イベント、資格情報、再接続、`wifi`・`ifconfig`、ファームウェアのビットによるスキャン（接続を保つ、非同期、失敗、終わらない、スキャン中の切断、3.0.2） |
 | `telnet` | Telnet のプロトコル、1 接続、再接続、`zperf`（ホストの python3 と iperf3。iperf3 が無ければその部分を skip） |
 | `sensor_shell` | `sensor` コマンド、2 つのセッション、動的なサブコマンドの Tab 補完、校正（ST の `lsm6dso_reg.c` が無ければ skip） |

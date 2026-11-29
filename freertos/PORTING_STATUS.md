@@ -3250,3 +3250,43 @@ T01b の結果から（2026-11-17。詳細は `freertos/PORTING_NOTES_T01b.md` �
   2 秒の時点でサーバーを `SIGSTOP` で止めると、開始から約 16 秒で `TCP upload failed (-116)`（`ETIMEDOUT`）を出してシェルに戻った。FreeRTOS 版で `wifi scan` を 2 回。
 - 確かめていない: 2 つのコンソールからの同時の `wifi scan`（ホストテストだけ）、壊れた項目を KV に置いた実機での読み込み、少しずつ読むサーバー（ホストテストだけ）、
   直す前のコードで `zperf` の新しい試験が落ちること。実機はいま FreeRTOS 版。
+
+## ソケットの層の 2 件と、Zephyr 版へのパッチ（Issue #2 の残り、2026-11-30）
+
+- 決めたこと（ユーザー）: 項目 4・5 は「今の呼び出し元では起きない」で済ませず、Zephyr へのパッチを含めて直す（「起きないから直さないだと、そもそもなぜ lock を取っているのか」）。
+  項目 1・6 も Zephyr 版に届くようにパッチを当てる。
+- 項目 4（待っているソケットを別のスレッドが閉じられない）: つなぎ（`nina/port/zephyr/nina_socket.c`）が `ZFD_IOCTL_SET_LOCK` で記述子の mutex を受け取り、
+  recv・send・sendmsg・connect の待ちのあいだ放す（`wait_unlocked()`。Zephyr 自前のソケットと同じ仕組み）。`do_close()` が枠ごとの `gen` を進め、待っていた呼び出しは `EINTR` で戻る
+  （Zephyr の `zsock_close_ctx()` と同じ値）。戻るまでは待ちの 1 回ぶん（イベントがあれば最大 100 ms、ポーリングなら 20 ms）。OS の境界は変えていない
+  （すぐ起こすには `nina_os` に呼び出しを 1 つ足すことになる。入れなかった）。accept はもともと待たない。つなぎの shutdown は `ENOTSUP` のまま。
+  このつなぎは Zephyr 版も使うので、項目 4 は上流のソケットの層を変えなくても直る。
+- `sendmsg_lock` は削除（待ちのあいだ持つので、記述子の mutex を放すとデッドロックする）。代わりに、同じソケットで待っている送信は 1 つ（`sending`、`send_turn()`・`send_done()`）。
+  レビューで分かったこと: 2 つの送信者が入っても NINA とのやり取りとバッファは壊れない（1 回の通過は `socket_lock` の中で完結）が、後の送信の通過が、コアの送信の継続の状態
+  （10 秒の期限、先にポーリングする通過）を初期化し、先に待っている送信の期限が延び続けうる。待っている送信があるとき、ブロックする送信は順番を待ち（`close` で `EINTR`）、
+  ノンブロッキングの送信は `EAGAIN`。待たない経路の追加は読み出しと分岐が入口と出口に 1 つずつ（計測の送信は mutex の取得が 1 組減った）。受信は通過をまたぐ状態が無く、そのまま。
+- 項目 5（使い回された記述子に操作が当たる）: `fd_entry` に `gen`（`zvfs_finalize_typed_fd()` が mutex の中で進める）。`z_fd_lock()`・`zvfs_lock_fd_obj_and_vtable()` が
+  mutex を取ったあとに `gen`・参照の数・vtable を確かめ、違えば `EBADF`。`VTABLE_CALL`・shutdown・fcntl・poll・`zvfs_close()` が使う。`zvfs_close()` は mutex を放す前に枠を解放する。
+  採らなかった案: 呼び出しのあいだ参照を持つ（毎回のアトミック操作、番号の使い回しが遅れる、つなぎの静的な枠の使い回しは防げない）、世代なしで先に mutex を取る（開き直したソケットに当たる）。
+- Zephyr へのパッチ（3 つとも新規。`zperf` の iperf3 クライアントは上流 4.5.0 のコードで、既存のパッチ由来ではなかった）:
+  `0009-wifi-credentials-entry-checks`（項目 1）、`0010-zperf-iperf3-client-timeouts`（項目 6。上流の試験が使う `zperf_iperf3_recv_all()` は残し、クライアントに `ctrl_recv_all()`）、
+  `0011-zvfs-sockets-lock-before-lookup`（項目 5。`fdtable.h`・`zvfs_fdtable.c`・`zvfs_poll.c`・`sockets.c`）。0011 は枠の mutex と条件変数の初期化を `zvfs_reserve_fd()` から
+  `PRE_KERNEL_1` の `SYS_INIT`（その段の先頭。ソケットを開くのは `POST_KERNEL` 以降）に移す（閉じる側が mutex を持ったまま枠が予約されうるため）。`patches.yml` は 11 個。
+  同じ形が残る所（このビルドでソケットには使われない）: `zvfs_rw`、`zvfs_eventfd_read/write`、`zvfs_get_obj_lock_and_cond`、`zvfs_select.c`。
+- 写し: `common/compat/net_offload` の 4 つのファイルと `wifi_credentials*.c` は「Zephyr v4.5.0 + ローカルのパッチ」の写しになった。`common/tests/net_offload_sync.py`
+  （`zephyr_copies` の中）が、0011 を当てた上流と写しを関数ごとに比べる（32 項目。パッチなしの上流では 10 項目が落ちる）。
+- NuttX 版（変えていない）: 項目 5 は起きない（`struct file` の参照を数える）。項目 4 は形が違い、ほかのスレッドは止まらないが、`close()` しても待っている recv は終わらない
+  （最後の参照が外れたときに閉じる。Linux と同じ）。イメージはビルドの日付の文字列を除いて変わらない。
+- テスト: `freertos/tests/sockets` の `test_reuse`、`freertos/tests/socket` の `test_lock`（待ちの最中の poll・send・close、同じ番号・同じ枠での開き直し、2 つの送信者）、
+  Zephyr の `nina_socket` の `test_close_wait`。直す前のコードでは、閉じたソケットや開き直した別のソケットに send・shutdown・fcntl・close が実行され、2 回目の close でクラッシュした。
+  件数は Zephyr 62、NuttX 74、FreeRTOS 69、ThreadX 57（メインでも実行）。
+- イメージ（`issue2-1129` との差）: FreeRTOS の text 250808 → 251192（+384）、bss +20。ThreadX 251508 → 251908（+400）、bss +52。Zephyr の `.bin` 378596 → 379364
+  （0009・0010 で +368、0011 とつなぎで +400）、RAM の残り 63928 B。新しい基準は `freertos/build/baseline/sockets-1130/{freertos,threadx,zephyr}/`（NuttX は `issue2-1129` のまま）。
+- 実機（Zephyr、ThreadX、FreeRTOS の順に書き込み。各 1 回、書き込み直後の最初の計測）: 送信 70 秒はどれも欠落 0、`unix_regressions` 0、`dmesg` に `<err>` なし。
+  Telnet の接続と切断を 2 回、`zperf tcp upload`（3.31・3.48・3.52 Mbps）、2 秒の時点でサーバーを `SIGSTOP` で止めると約 16 秒で `-116`。FreeRTOS 版で keepalive の問い合わせが 30 秒に届く。
+  `cpu_active`（同じ測り方）は FreeRTOS 15.3% → 15.3%、ThreadX 14.4% → 14.4%。NuttX 版は書いていない（イメージが変わらない）。
+- 別に見つかったこと（未調査）: Zephyr 版を、PC の AP が落ちている状態で起動した。起動時の接続は 6 回タイムアウトし（`Connection request failed (Connection timeout/3)`）、
+  あとで AP が戻ると通信はできた（送信は欠落 0、Telnet と `zperf` も動く）が、`net iface` は down、`wifi status` は DISCONNECTED のままで、NTP が始まらなかった
+  （`ntp status` の queries 0、`unix_valid` 0）。再起動すると正常。NINA が自分でつなぎ直し、ドライバーの側は接続の結果のイベントを出していないと見ている。
+  関係するファイル（`nina_wifi.c`・`nina_net.c`・`time_sync.c`・`wifi_profile.c`）は今回変えていないが、前のイメージで同じことは確かめていない。
+- 確かめていない: 実機で別のスレッドから `close` して待ちを終わらせる動き（ホストテストだけ。今のアプリにその呼び出し元は無い）、イベントで待つ送信での 2 つの送信者、
+  0011 の `CONFIG_USERSPACE`・`CONFIG_POSIX_DEVICE_IO` の経路（このビルドに無い）、壊れた項目を KV に置いた読み込み、少しずつ読む `iperf3` のサーバー。実機はいま FreeRTOS 版。

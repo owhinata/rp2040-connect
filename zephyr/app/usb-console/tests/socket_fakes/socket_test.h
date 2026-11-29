@@ -96,6 +96,7 @@ struct socket_op_vtable {
 #define ZVFS_O_NONBLOCK        0x4000
 #define ZFD_IOCTL_POLL_PREPARE 0x101
 #define ZFD_IOCTL_POLL_OFFLOAD 0x103
+#define ZFD_IOCTL_SET_LOCK     0x105
 int zvfs_reserve_fd(void);
 void zvfs_free_fd(int fd);
 void zvfs_finalize_typed_fd(int fd, void *obj, const struct fd_op_vtable *vtable, uint32_t mode);

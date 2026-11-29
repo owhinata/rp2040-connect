@@ -37,9 +37,12 @@
  *   descriptor; the keepalive's four setsockopt commands when the module
  *   has NINA_CAP_SOCKOPT_LEVEL), sendmsg (the vectors joined, the refusals), datagrams
  *   (the sender's address and its length);
- * - the descriptor's lock: a close and a poll both wait for a receive in
- *   progress on another task (Zephyr's VTABLE_CALL(), zvfs_close() and the
- *   POLL_PREPARE of zvfs_poll() take it);
+ * - the descriptor's lock (Zephyr's VTABLE_CALL(), zvfs_close() and the
+ *   POLL_PREPARE of zvfs_poll() take it), released by the waits of a call:
+ *   a poll and a send go on while a receive waits on another task, and a
+ *   close ends a waiting receive, send or connect with EINTR, also when a
+ *   new socket takes the closed one's descriptor or the binding's entry
+ *   at once (nothing of the new socket's taken);
  * - name resolution through zsock_getaddrinfo() (EAI_FAIL until the
  *   binding's resolver is registered; then the module's commands, a numeric
  *   address without them, Zephyr's DNS_EAI_* values, the results on the
@@ -215,7 +218,9 @@ struct fw_sock {
 	int ndgram;
 	uint8_t sent[4096];
 	size_t sent_len;
-	int pending; /* a client to accept: 1 */
+	int pending;      /* a client to accept: 1 */
+	char tried[1024]; /* the first byte of each send command */
+	size_t ntried;
 	uint8_t peer_ip[4];
 	uint16_t peer_port;
 };
@@ -417,6 +422,9 @@ int nina_proto_request(uint8_t cmd, const struct nina_proto_param *p, size_t npa
 		size_t written = p[1].len;
 
 		log_cmd("send");
+		if (s->ntried < sizeof(s->tried)) {
+			s->tried[s->ntried++] = (char)p[1].data[0];
+		}
 		if (s->zero_writes) {
 			written = 0;
 			if (s->zero_writes > 0) {
@@ -1113,30 +1121,49 @@ static void test_accept(void)
 
 /* The descriptor's lock --------------------------------------------------------*/
 
+enum {
+	OP_RECV,
+	OP_SEND,
+	OP_CONNECT
+};
+
+static volatile int helper_op;
 static volatile int helper_state;
 static volatile int helper_errno;
 
-static void receiver(void *arg)
+static void helper(void *arg)
 {
+	struct sockaddr_in a = addr_of("10.42.0.1", 1883);
 	int fd = (int)(intptr_t)arg;
+	ssize_t ret;
 	char c;
 
 	helper_state = 1;
-	if (zsock_recv(fd, &c, 1, 0) == -1) {
-		helper_errno = errno;
+	switch (helper_op) {
+	case OP_RECV:
+		ret = zsock_recv(fd, &c, 1, 0);
+		break;
+	case OP_SEND:
+		ret = zsock_send(fd, "x", 1, 0);
+		break;
+	default:
+		ret = zsock_connect(fd, (struct sockaddr *)&a, sizeof(a));
+		break;
 	}
+	helper_errno = ret == -1 ? errno : 0;
 	helper_state = 2;
 	vTaskDelete(NULL);
 }
 
-/* A receive of 200 ms (ten passes) on FD in another task, under way. */
-static void start_receiver(int fd)
+/* OP on FD in another task, under way (waiting between its passes). */
+static void start_helper(int op, int fd)
 {
 	UBaseType_t mine = uxTaskPriorityGet(NULL);
 
+	helper_op = op;
 	helper_state = 0;
 	helper_errno = 0;
-	assert(xTaskCreate(receiver, "receiver", HELPER_STACK / sizeof(StackType_t),
+	assert(xTaskCreate(helper, "helper", HELPER_STACK / sizeof(StackType_t),
 			   (void *)(intptr_t)fd, mine, NULL) == pdPASS);
 	while (helper_state == 0) {
 		k_msleep(1);
@@ -1145,28 +1172,183 @@ static void start_receiver(int fd)
 	assert(helper_state == 1);
 }
 
+/* The helper's call has ended, within a few of its waits. */
+static int helper_result(void)
+{
+	for (int i = 0; i < 3000 && helper_state != 2; i++) {
+		k_msleep(1);
+	}
+	assert(helper_state == 2);
+	return helper_errno;
+}
+
+/* A second sender of "BB" on FD in another task. */
+static volatile int second_state;
+static volatile int second_ret, second_errno;
+
+static void second_sender(void *arg)
+{
+	int fd = (int)(intptr_t)arg;
+
+	second_state = 1;
+	errno = 0;
+	second_ret = (int)zsock_send(fd, "BB", 2, 0);
+	second_errno = errno;
+	second_state = 2;
+	vTaskDelete(NULL);
+}
+
+static void start_second_sender(int fd)
+{
+	second_state = 0;
+	assert(xTaskCreate(second_sender, "second", HELPER_STACK / sizeof(StackType_t),
+			   (void *)(intptr_t)fd, uxTaskPriorityGet(NULL), NULL) == pdPASS);
+	while (second_state == 0) {
+		k_msleep(1);
+	}
+	k_msleep(30);
+}
+
+static void second_result(void)
+{
+	for (int i = 0; i < 3000 && second_state != 2; i++) {
+		k_msleep(1);
+	}
+	assert(second_state == 2);
+}
+
 static void test_lock(void)
 {
-	struct timeval tv = {0, 200000};
+	struct timeval tv = {2, 0};
 	struct zsock_pollfd p;
-	int fd = connected_tcp();
+	struct fw_sock *f;
+	char buf[8];
+	int fd, other, hold;
 
+	/* A receive of up to 2 s (a hundred passes). Its waits release the
+	 * descriptor's lock, which Zephyr's socket layer holds around the call:
+	 * a poll (zvfs_poll() takes the lock for its POLL_PREPARE) and a send
+	 * on the same descriptor go on at once, and a close ends the receive
+	 * at its next pass with EINTR (a native socket's), without a command
+	 * of the receive after the close. */
+	fd = connected_tcp();
 	assert(zsock_setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) == 0);
-
-	/* A poll waits for the receive (zvfs_poll() takes the descriptor's
-	 * lock for its POLL_PREPARE), then polls. */
-	start_receiver(fd);
+	start_helper(OP_RECV, fd);
 	p = (struct zsock_pollfd){.fd = fd, .events = ZSOCK_POLLIN};
 	assert(zsock_poll(&p, 1, 0) == 0);
-	assert(helper_state == 2 && helper_errno == EAGAIN);
+	assert(helper_state == 1);
+	assert(zsock_send(fd, "ab", 2, 0) == 2);
+	assert(helper_state == 1);
 	cmd_log[0] = '\0';
-
-	/* A close waits for the receive to end, then closes. */
-	start_receiver(fd);
 	assert(zsock_close(fd) == 0);
-	assert(helper_state == 2 && helper_errno == EAGAIN);
+	assert(helper_result() == EINTR);
+	assert(!strcmp(cmd_log, "close") ||
+	       (strstr(cmd_log, " close") && !strcmp(strstr(cmd_log, " close"), " close")));
 	assert(!nina_sock_get(fd));
-	assert(strstr(cmd_log, "close") && !strstr(strstr(cmd_log, "close"), "poll"));
+	close_all();
+
+	/* The socket closed and its entry taken by a new socket at once, with
+	 * the same descriptor (and the same object of the binding): the
+	 * receive ends with EINTR and takes nothing from the new socket. */
+	fd = connected_tcp();
+	assert(zsock_setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) == 0);
+	start_helper(OP_RECV, fd);
+	assert(zsock_close(fd) == 0);
+	assert(zsock_socket(AF_INET, SOCK_STREAM, 0) == fd);
+	assert(helper_result() == EINTR);
+	assert(nina_sock_get(fd) && !nina_sock_get(fd)->connected);
+	close_all();
+
+	/* The same with another descriptor for the new socket (the closed one
+	 * held by a reservation) on the closed socket's entry of the binding:
+	 * the new socket's data stays. */
+	fd = connected_tcp();
+	other = zsock_socket(AF_INET, SOCK_STREAM, 0);
+	assert(other == fd + 1);
+	assert(zsock_setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) == 0);
+	start_helper(OP_RECV, fd);
+	assert(zsock_close(fd) == 0);
+	hold = zvfs_reserve_fd();
+	assert(hold == fd);
+	{
+		struct sockaddr_in a = addr_of("10.42.0.1", 1883);
+		int fresh = zsock_socket(AF_INET, SOCK_STREAM, 0);
+
+		/* The binding's entry (the core's number) is the closed socket's. */
+		assert(fresh == other + 1 && nina_sock_get(fd) && !nina_sock_get(fresh));
+		assert(zsock_connect(fresh, (struct sockaddr *)&a, sizeof(a)) == 0);
+		f = fw_of(fd);
+		memcpy(f->data, "new", 3);
+		f->len = 3;
+		assert(helper_result() == EINTR);
+		assert(f->len == 3);
+		assert(zsock_recv(fresh, buf, sizeof(buf), 0) == 3 && !memcmp(buf, "new", 3));
+	}
+	zvfs_free_fd(hold);
+	close_all();
+
+	/* A TCP send waiting for room (each send moves the clock by 50 ms: the
+	 * deadline after 200 passes), closed: EINTR. */
+	fd = connected_tcp();
+	f = fw_of(fd);
+	f->zero_writes = -1;
+	f->advance_on_send = 50;
+	start_helper(OP_SEND, fd);
+	assert(zsock_close(fd) == 0);
+	assert(helper_result() == EINTR);
+	close_all();
+
+	/* Two senders on one socket.  The first ("x") waits for room: the
+	 * module takes nothing from its first 100 sends.  The second ("BB")
+	 * waits for the first call to end, so no send of its own comes between
+	 * the first one's passes (the core keeps one waiting send per socket),
+	 * and the module gets "x", then "BB". */
+	fd = connected_tcp();
+	f = fw_of(fd);
+	f->zero_writes = 100;
+	start_helper(OP_SEND, fd);
+	start_second_sender(fd);
+	assert(second_state == 1);
+	assert(helper_result() == 0);
+	second_result();
+	assert(second_ret == 2 && f->sent_len == 3 && !memcmp(f->sent, "xBB", 3));
+	assert(f->ntried == 102 && f->tried[100] == 'x' && f->tried[101] == 'B');
+	for (size_t i = 0; i < 100; i++) {
+		assert(f->tried[i] == 'x');
+	}
+	/* A send that does not wait finds the turn taken: EAGAIN at once. */
+	f->zero_writes = 100;
+	f->ntried = 0;
+	start_helper(OP_SEND, fd);
+	CHECK_FAIL(zsock_send(fd, "BB", 2, MSG_DONTWAIT), EAGAIN);
+	assert(helper_result() == 0 && f->tried[f->ntried - 1] == 'x');
+	for (size_t i = 0; i < f->ntried; i++) {
+		assert(f->tried[i] == 'x');
+	}
+	/* Both waiting (the first for room, which never comes; each send moves
+	 * the clock by 50 ms), then closed: both end with EINTR. */
+	f->zero_writes = -1;
+	f->advance_on_send = 50;
+	start_helper(OP_SEND, fd);
+	start_second_sender(fd);
+	assert(second_state == 1);
+	assert(zsock_close(fd) == 0);
+	assert(helper_result() == EINTR);
+	second_result();
+	assert(second_ret == -1 && second_errno == EINTR);
+	close_all();
+
+	/* A connect waiting for the handshake (each poll moves the clock by
+	 * 200 ms: the deadline after 50 passes), closed: EINTR. */
+	fd = zsock_socket(AF_INET, SOCK_STREAM, 0);
+	assert(zsock_bind(fd, (struct sockaddr *)&(struct sockaddr_in){.sin_family = AF_INET},
+			  sizeof(struct sockaddr_in)) == 0);
+	f = fw_of(fd);
+	f->connect_polls = -1;
+	f->advance_on_poll = 200;
+	start_helper(OP_CONNECT, fd);
+	assert(zsock_close(fd) == 0);
+	assert(helper_result() == EINTR);
 	close_all();
 	printf("ok  lock\n");
 }

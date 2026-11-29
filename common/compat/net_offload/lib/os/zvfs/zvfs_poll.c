@@ -7,9 +7,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* Zephyr's lib/os/zvfs/zvfs_poll.c (Zephyr v4.5.0): zvfs_poll(), which
+/* Zephyr's lib/os/zvfs/zvfs_poll.c (Zephyr v4.5.0) with the Zephyr build's
+ * local patch 0011 (zephyr/manifest/zephyr/patches.yml): zvfs_poll(), which
  * zsock_poll() is, on the layer's descriptor table (zvfs_fdtable.c here).
- * zvfs_poll_internal() is Zephyr's text: each descriptor's POLL_PREPARE
+ * zvfs_poll_internal() is that text: each descriptor's POLL_PREPARE
  * under its lock; an offloaded socket answers -EXDEV and the whole call goes
  * to its implementation's POLL_OFFLOAD (the NINA's sockets,
  * common/drivers/nina/port/zephyr/nina_socket.c); otherwise the events that
@@ -17,6 +18,11 @@
  * descriptor's POLL_UPDATE gives its revents.  A descriptor that is not
  * open is POLLNVAL; without an offloaded one, the call first waits for the
  * events or the timeout as Zephyr's does (with no event, the whole timeout).
+ * The patch: each descriptor
+ * is looked up with its lock taken (zvfs_lock_fd_obj_and_vtable(), see
+ * zvfs_fdtable.c here) instead of looked up and then locked, so that a
+ * descriptor closed meanwhile is POLLNVAL rather than a call on its old
+ * object.
  *
  * Left out: TLS (net_socket_is_tls() is false: no TLS sockets) and the user
  * mode.  The timepoints are the few lines of Zephyr's <zephyr/sys/clock.h>
@@ -112,13 +118,11 @@ int zvfs_poll_internal(struct zvfs_pollfd *fds, int nfds, k_timeout_t timeout)
 			continue;
 		}
 
-		ctx = zvfs_get_fd_obj_and_vtable(pfd->fd, &vtable, &lock);
+		ctx = zvfs_lock_fd_obj_and_vtable(pfd->fd, &vtable, &lock);
 		if (ctx == NULL) {
 			/* Will set POLLNVAL in return loop */
 			continue;
 		}
-
-		(void)k_mutex_lock(lock, K_FOREVER);
 
 		result = zvfs_fdtable_call_ioctl(vtable, ctx, ZFD_IOCTL_POLL_PREPARE, pfd, &pev,
 						 pev_end);
@@ -194,14 +198,12 @@ int zvfs_poll_internal(struct zvfs_pollfd *fds, int nfds, k_timeout_t timeout)
 				continue;
 			}
 
-			ctx = zvfs_get_fd_obj_and_vtable(pfd->fd, &vtable, &lock);
+			ctx = zvfs_lock_fd_obj_and_vtable(pfd->fd, &vtable, &lock);
 			if (ctx == NULL) {
 				pfd->revents = ZVFS_POLLNVAL;
 				ret++;
 				continue;
 			}
-
-			(void)k_mutex_lock(lock, K_FOREVER);
 
 			result = zvfs_fdtable_call_ioctl(vtable, ctx, ZFD_IOCTL_POLL_UPDATE, pfd,
 							 &pev);

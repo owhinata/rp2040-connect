@@ -1,0 +1,188 @@
+Subject: [PATCH] net: zperf: iperf3 client ends on time with a slow server
+
+Local patch of this workspace (zephyr/manifest/zephyr/patches.yml), not
+meant for upstream.
+
+The TCP data stream sends each block whole before it looks at the end
+of the test, so with a server that reads slowly a block could keep the
+client sending well past the duration. A block that is still going out
+when the test ends is now left unfinished (its bytes are counted, as
+those of a failed block are; it is not counted as a packet). A send that
+the socket layer gives up on with EAGAIN (an offloaded socket's send
+timeout) ends the test with -ETIMEDOUT, as a receive timeout does.
+
+The control connection had one SO_RCVTIMEO of 10 s, which every read
+restarted, so a message of the server that arrived in pieces could take
+much longer. Each message (a state, an error, the length and text of the
+results) now has to arrive within CTRL_TIMEOUT_MS: each read waits for
+what is left of that time. The client reads through its own
+ctrl_recv_all(); zperf_iperf3_recv_all() stays for the tests.
+
+diff --git a/subsys/net/lib/zperf/zperf_iperf3_client.c b/subsys/net/lib/zperf/zperf_iperf3_client.c
+index 8c5635c9ce7..4f9ba630c28 100644
+--- a/subsys/net/lib/zperf/zperf_iperf3_client.c
++++ b/subsys/net/lib/zperf/zperf_iperf3_client.c
+@@ -27,7 +27,9 @@ LOG_MODULE_DECLARE(net_zperf, CONFIG_NET_ZPERF_LOG_LEVEL);
+ #include "zperf_iperf3.h"
+ #include "zperf_udp_pacing.h"
+ 
+-/* How long to wait for the server on the control connection */
++/* How long to wait for each message of the server on the control
++ * connection
++ */
+ #define CTRL_TIMEOUT_MS 10000
+ 
+ /* How long to wait for the answer to a UDP stream set-up datagram, and how
+@@ -77,9 +79,48 @@ static int set_rcvtimeo(int sock, uint32_t timeout_ms)
+ 	return 0;
+ }
+ 
+-static int map_recv_error(int ret)
++/* Receive all of a message of the server within CTRL_TIMEOUT_MS: each
++ * read waits for what is left of that time.
++ */
++static int ctrl_recv_all(int ctrl, void *buf, size_t len)
++{
++	int64_t deadline = k_uptime_get() + CTRL_TIMEOUT_MS;
++	uint8_t *pos = buf;
++
++	while (len > 0U) {
++		int64_t left = deadline - k_uptime_get();
++		ssize_t ret;
++
++		if (left <= 0) {
++			return -ETIMEDOUT;
++		}
++
++		ret = set_rcvtimeo(ctrl, (uint32_t)left);
++		if (ret < 0) {
++			return (int)ret;
++		}
++
++		ret = zsock_recv(ctrl, pos, len, 0);
++		if (ret < 0) {
++			return -errno;
++		}
++
++		if (ret == 0) {
++			return -ECONNRESET;
++		}
++
++		pos += ret;
++		len -= (size_t)ret;
++	}
++
++	return 0;
++}
++
++static int map_timeout(int ret)
+ {
+-	/* A receive timeout surfaces as EAGAIN */
++	/* A timeout of a receive, or of a blocking send (the socket layer's),
++	 * surfaces as EAGAIN
++	 */
+ 	return (ret == -EAGAIN || ret == -EWOULDBLOCK) ? -ETIMEDOUT : ret;
+ }
+ 
+@@ -91,10 +132,10 @@ static int ctrl_expect_state(int ctrl, int8_t expected)
+ 	int32_t error;
+ 	int ret;
+ 
+-	ret = zperf_iperf3_recv_all(ctrl, &state, sizeof(state));
++	ret = ctrl_recv_all(ctrl, &state, sizeof(state));
+ 	if (ret < 0) {
+ 		NET_ERR("No reply from the iperf3 server (%d)", ret);
+-		return map_recv_error(ret);
++		return map_timeout(ret);
+ 	}
+ 
+ 	if (state == expected) {
+@@ -107,9 +148,9 @@ static int ctrl_expect_state(int ctrl, int8_t expected)
+ 		return -EBUSY;
+ 
+ 	case ZPERF_IPERF3_SERVER_ERROR:
+-		ret = zperf_iperf3_recv_all(ctrl, reply, sizeof(reply));
++		ret = ctrl_recv_all(ctrl, reply, sizeof(reply));
+ 		if (ret < 0) {
+-			return map_recv_error(ret);
++			return map_timeout(ret);
+ 		}
+ 
+ 		error = (int32_t)sys_get_be32(reply);
+@@ -319,12 +360,15 @@ static int send_udp(int sock, const struct zperf_upload_params *param, uint32_t
+ 	return 0;
+ }
+ 
+-/* Send a whole block, reporting how much of it went out if that fails */
+-static int send_block(int sock, const uint8_t *buf, size_t len, size_t *sent)
++/* Send a whole block, reporting how much of it went out if that fails. A
++ * block that is still going out when the test ends is left unfinished.
++ */
++static int send_block(int sock, const uint8_t *buf, size_t len, k_timepoint_t end,
++		      size_t *sent)
+ {
+ 	*sent = 0;
+ 
+-	while (*sent < len) {
++	while (*sent < len && (*sent == 0 || !sys_timepoint_expired(end))) {
+ 		ssize_t ret = zsock_send(sock, buf + *sent, len - *sent, 0);
+ 
+ 		if (ret < 0) {
+@@ -361,7 +405,7 @@ static int send_tcp(int sock, const struct zperf_upload_params *param, uint32_t
+ 			return ret;
+ 		}
+ 
+-		ret = send_block(sock, sample_packet, packet_size, &sent);
++		ret = send_block(sock, sample_packet, packet_size, end, &sent);
+ 
+ 		/* The server counts every byte, those of a failed block too */
+ 		stats->bytes += sent;
+@@ -377,10 +421,10 @@ static int send_tcp(int sock, const struct zperf_upload_params *param, uint32_t
+ 		} else if (ret < 0) {
+ 			NET_ERR("Failed to send the packet (%d)", ret);
+ 			stats->errors++;
+-			return ret;
++			return map_timeout(ret);
+ 		}
+ 
+-		if (ret == 0) {
++		if (ret == 0 && sent == packet_size) {
+ 			stats->packets++;
+ 			report.nb_packets_sent++;
+ 		}
+@@ -448,9 +492,9 @@ static int exchange_results(int ctrl, const struct send_stats *sent,
+ 		return ret;
+ 	}
+ 
+-	ret = zperf_iperf3_recv_all(ctrl, json_buf, ZPERF_IPERF3_JSON_LEN_SIZE);
++	ret = ctrl_recv_all(ctrl, json_buf, ZPERF_IPERF3_JSON_LEN_SIZE);
+ 	if (ret < 0) {
+-		return map_recv_error(ret);
++		return map_timeout(ret);
+ 	}
+ 
+ 	len = sys_get_be32(json_buf);
+@@ -459,9 +503,9 @@ static int exchange_results(int ctrl, const struct send_stats *sent,
+ 		return -EMSGSIZE;
+ 	}
+ 
+-	ret = zperf_iperf3_recv_all(ctrl, json_buf, len);
++	ret = ctrl_recv_all(ctrl, json_buf, len);
+ 	if (ret < 0) {
+-		return map_recv_error(ret);
++		return map_timeout(ret);
+ 	}
+ 
+ 	ret = zperf_iperf3_results_decode((char *)json_buf, len, server);
+@@ -550,11 +594,6 @@ static int iperf3_upload(const struct zperf_upload_params *param, bool udp,
+ 		return ctrl;
+ 	}
+ 
+-	ret = set_rcvtimeo(ctrl, CTRL_TIMEOUT_MS);
+-	if (ret < 0) {
+-		goto out;
+-	}
+-
+ 	zperf_iperf3_make_cookie(cookie);
+ 
+ 	ret = zperf_iperf3_send_all(ctrl, cookie, sizeof(cookie), 0);

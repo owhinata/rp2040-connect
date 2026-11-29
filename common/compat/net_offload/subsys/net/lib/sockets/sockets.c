@@ -6,12 +6,19 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* Zephyr's subsys/net/lib/sockets/sockets.c (Zephyr v4.5.0), reduced to the
- * socket layer above the list of socket implementations (see
- * <zephyr/net/socket.h> here): VTABLE_CALL(), get_sock_vtable(), and the
+/* Zephyr's subsys/net/lib/sockets/sockets.c (Zephyr v4.5.0) with the Zephyr
+ * build's local patch 0011 (zephyr/manifest/zephyr/patches.yml), reduced to
+ * the socket layer above the list of socket implementations (see
+ * <zephyr/net/socket.h> here): VTABLE_CALL(), and the
  * z_impl_zsock_*() functions of socket, close, shutdown, bind, connect,
  * listen, accept, sendto, sendmsg, recvfrom, recvmsg, fcntl, getsockopt,
- * setsockopt, getpeername and getsockname, with Zephyr's text.  Without user
+ * setsockopt, getpeername and getsockname, with that text.  The patch:
+ * VTABLE_CALL(), shutdown, fcntl and ioctl (not here) look the descriptor
+ * up with its lock taken (lock_sock_vtable(), on
+ * zvfs_lock_fd_obj_and_vtable() of lib/os/zvfs/zvfs_fdtable.c here)
+ * instead of looking it up (get_sock_vtable()) and then taking the lock,
+ * so that a call never runs on a descriptor that another thread closed
+ * meanwhile, nor on the new socket that took its number (EBADF).  Without user
  * mode, Zephyr's zsock_*() is a syscall wrapper that only calls
  * z_impl_zsock_*(); here they are one function under the zsock_*() name.
  * zsock_poll() is the inline function of Zephyr's <zephyr/net/socket.h>
@@ -19,7 +26,9 @@
  * calls one by one.
  *
  * Left out: the user mode (the z_vrfy_*() functions, the object checks of
- * get_sock_vtable()), tracing (SYS_PORT_TRACING_*(), empty here), the
+ * get_sock_vtable() and lock_sock_vtable()), get_sock_vtable() itself
+ * (after the patch only the user mode and zsock_get_context_object() use
+ * it), tracing (SYS_PORT_TRACING_*(), empty here), the
  * object core statistics (sock_obj_core_*(), empty as in Zephyr without
  * CONFIG_NET_SOCKETS_OBJ_CORE), the offloaded port tracking (Zephyr's
  * net_socket_offloaded_port_*(), empty as without
@@ -62,18 +71,17 @@ extern const struct net_socket_register _net_socket_register_list_end[];
 		void *obj;				     \
 		int retval;				     \
 							     \
-		obj = get_sock_vtable(sock, &vtable, &lock); \
+		obj = lock_sock_vtable(sock, &vtable, &lock); \
 		if (obj == NULL) {			     \
 			errno = EBADF;			     \
 			return -1;			     \
 		}					     \
 							     \
 		if (vtable->fn == NULL) {		     \
+			k_mutex_unlock(lock);		     \
 			errno = EOPNOTSUPP;		     \
 			return -1;			     \
 		}					     \
-							     \
-		(void)k_mutex_lock(lock, K_FOREVER);         \
 							     \
 		retval = vtable->fn(obj, __VA_ARGS__);	     \
 							     \
@@ -82,15 +90,19 @@ extern const struct net_socket_register _net_socket_register_list_end[];
 		retval;					     \
 	})
 
-static inline void *get_sock_vtable(int sock,
-				    const struct socket_op_vtable **vtable,
-				    struct k_mutex **lock)
+/* The descriptor's object and vtable with its lock taken, NULL if it is not
+ * open or was closed while the call waited for the lock (see
+ * zvfs_lock_fd_obj_and_vtable()).
+ */
+static inline void *lock_sock_vtable(int sock,
+				     const struct socket_op_vtable **vtable,
+				     struct k_mutex **lock)
 {
 	void *ctx;
 
-	ctx = zvfs_get_fd_obj_and_vtable(sock,
-				      (const struct fd_op_vtable **)vtable,
-				      lock);
+	ctx = zvfs_lock_fd_obj_and_vtable(sock,
+				       (const struct fd_op_vtable **)vtable,
+				       lock);
 
 	return ctx;
 }
@@ -150,7 +162,7 @@ int zsock_shutdown(int sock, int how)
 
 	SYS_PORT_TRACING_OBJ_FUNC_ENTER(socket, shutdown, sock, how);
 
-	ctx = get_sock_vtable(sock, &vtable, &lock);
+	ctx = lock_sock_vtable(sock, &vtable, &lock);
 	if (ctx == NULL) {
 		errno = EBADF;
 		SYS_PORT_TRACING_OBJ_FUNC_EXIT(socket, shutdown, sock, -errno);
@@ -158,12 +170,11 @@ int zsock_shutdown(int sock, int how)
 	}
 
 	if (!vtable->shutdown) {
+		k_mutex_unlock(lock);
 		errno = ENOTSUP;
 		SYS_PORT_TRACING_OBJ_FUNC_EXIT(socket, shutdown, sock, -errno);
 		return -1;
 	}
-
-	(void)k_mutex_lock(lock, K_FOREVER);
 
 	ret = vtable->shutdown(ctx, how);
 
@@ -313,14 +324,12 @@ int zsock_fcntl_impl(int sock, int cmd, int flags)
 
 	SYS_PORT_TRACING_OBJ_FUNC_ENTER(socket, fcntl, sock, cmd, flags);
 
-	obj = get_sock_vtable(sock, &vtable, &lock);
+	obj = lock_sock_vtable(sock, &vtable, &lock);
 	if (obj == NULL) {
 		errno = EBADF;
 		SYS_PORT_TRACING_OBJ_FUNC_EXIT(socket, fcntl, sock, -errno);
 		return -1;
 	}
-
-	(void)k_mutex_lock(lock, K_FOREVER);
 
 	ret = zvfs_fdtable_call_ioctl((const struct fd_op_vtable *)vtable,
 				   obj, cmd, flags);

@@ -5,12 +5,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* Zephyr's <zephyr/sys/fdtable.h> (Zephyr v4.5.0), reduced to what the
+/* Zephyr's <zephyr/sys/fdtable.h> (Zephyr v4.5.0) with the Zephyr build's
+ * local patch 0011 (zephyr/manifest/zephyr/patches.yml), reduced to what the
  * layer's descriptor table (lib/os/zvfs/zvfs_fdtable.c here) and poll
  * (lib/os/zvfs/zvfs_poll.c) give the socket layer and an offloaded socket
  * implementation: the flags and modes, struct fd_op_vtable, the
  * reserve/finalize/free/lookup functions, zvfs_close(), zvfs_poll() and the
- * ioctl requests, with Zephyr's text.  Left out, because the FreeRTOS build
+ * ioctl requests, with that text (the patch adds
+ * zvfs_lock_fd_obj_and_vtable(); see lib/os/zvfs/zvfs_fdtable.c here).  Left out, because the FreeRTOS build
  * has no files, no POSIX API and no select(): zvfs_open(), read, write,
  * lseek, fstat, fsync, ftruncate, ioctl, fdopen/fileno, zvfs_select() and
  * the fd_set, unlink and rename, the default file methods.  The O_* values
@@ -198,6 +200,28 @@ void *zvfs_get_fd_obj(int fd, const struct fd_op_vtable *vtable, int err);
  */
 void *zvfs_get_fd_obj_and_vtable(int fd, const struct fd_op_vtable **vtable,
 			      struct k_mutex **lock);
+
+/**
+ * @brief Get underlying object pointer and vtable pointer from file
+ *        descriptor, with the descriptor's lock taken.
+ *
+ * The descriptor is looked up again once the lock is held: if it was
+ * closed while the caller waited for the lock, even if it was opened
+ * again with the same number (and, for an implementation that keeps its
+ * objects in static slots, the same object), NULL is returned with errno
+ * set to EBADF.
+ *
+ * @param fd File descriptor previously returned by zvfs_reserve_fd()
+ * @param vtable A pointer to a pointer variable to store the vtable
+ * @param lock A pointer to a pointer variable to store the mutex
+ *        preventing concurrent descriptor access. The lock is held when an
+ *        object is returned, and the caller releases it with
+ *        k_mutex_unlock(); it is not held when NULL is returned.
+ *
+ * @return Object pointer or NULL, with errno set
+ */
+void *zvfs_lock_fd_obj_and_vtable(int fd, const struct fd_op_vtable **vtable,
+				  struct k_mutex **lock);
 
 /**
  * @brief Call ioctl vmethod on an object using varargs.

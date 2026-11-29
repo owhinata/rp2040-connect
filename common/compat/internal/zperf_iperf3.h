@@ -4,7 +4,9 @@
  * of the compatibility layer.  Written for the FreeRTOS build in place of
  * Zephyr's zperf (subsys/net/lib/zperf: about 5,400 lines with a JSON
  * library, a work queue and the socket service), with its behaviour where
- * the port has the feature.  The Zephyr build uses Zephyr's zperf.
+ * the port has the feature.  The Zephyr build uses Zephyr's zperf, whose
+ * client has the end of the test and the timeouts below from the local
+ * patch 0010 (zephyr/manifest/zephyr/patches.yml).
  *
  * The protocol (iperf3 3.x; checked against iperf 3.16 on the host,
  * freertos/tests/telnet).  A test is a TCP control connection and one TCP

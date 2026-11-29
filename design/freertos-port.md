@@ -365,8 +365,8 @@ Given as `freertos/script/build.sh -DNAME=VALUE` (kept until `--clean`).
 | `imu` | Address conversions, `hwinfo` |
 | `mqtt` | The MQTT transport (fake broker); then a run against the host's `imu-host check` (skipped without `host/.venv`) |
 | `time_sync` | Wall clock, TIMER read, NTP exchanges, `ntp status` |
-| `sockets` | The layer's socket part on fake implementations: the descriptor table, the registrations' order, the dispatch of every call, fcntl, poll (offloaded, other kinds, mixed), the resolver, `k_heap` |
-| `socket` | The NINA's sockets on the layer: descriptors, wait loops, options, poll, the descriptor's lock, name resolution |
+| `sockets` | The layer's socket part on fake implementations: the descriptor table, the registrations' order, the dispatch of every call, a call that another task's close overtook (`EBADF`, also with the number and the object taken again), fcntl, poll (offloaded, other kinds, mixed), the resolver, `k_heap` |
+| `socket` | The NINA's sockets on the layer: descriptors, wait loops, options, poll, the descriptor's lock (released by the waits; a close ends a waiting call with `EINTR`), name resolution |
 | `wifi` | Interface, events, credentials, reconnection, `wifi` and `ifconfig`, the scans by the firmware's bits (link kept, asynchronous, failures, one that never ends, the link lost during it, 3.0.2) |
 | `telnet` | The Telnet protocol, one client, reconnections, `zperf` (with the host's python3 and iperf3; that part is skipped without iperf3) |
 | `sensor_shell` | The `sensor` command, two sessions, Tab completion of its dynamic sets, calibration (skipped without ST's `lsm6dso_reg.c`) |

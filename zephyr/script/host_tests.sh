@@ -58,7 +58,8 @@ run passthrough -std=gnu17 -Wall -Wextra -Werror -I"$app/tests/passthrough_fakes
 # The socket offload (common/drivers/nina/port/zephyr/nina_socket.c) on the shared core (nina_sock.c,
 # nina_dns.c with NINA_OS_DNS_OFFLOAD, as CMakeLists.txt builds them), on fakes of zvfs, the kernel and the
 # module: descriptors, the wait loops and their sleeps, options, accept, sendmsg, datagrams,
-# poll, the resolver's registration.
+# poll, a close during a wait (EINTR) and a send that does not wait while another waits for
+# room (EAGAIN), the resolver's registration.
 # The waits between the passes are nina_wait.c's: the poll intervals after a start of the events
 # that failed, then the IRQ line's edges once they are started (fakes in the test).
 nina_socket=(-std=gnu17 -Wall -Wextra -Werror -D_DEFAULT_SOURCE -DNINA_OS_DNS_OFFLOAD

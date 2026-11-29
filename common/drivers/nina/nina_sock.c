@@ -70,8 +70,8 @@
 struct nina_sock g_nina_sockets[NINA_SOCK_MAX];
 #define sockets g_nina_sockets
 
-/* sendmsg_lock and udp_lock of the Zephyr build are not needed: NuttX's
- * usrsock handles one request at a time, under the caller's lock.
+/* The former file's sendmsg_lock and udp_lock are not needed: every pass
+ * uses these buffers under the caller's table lock (nina_sock.h).
  */
 static uint8_t sendmsg_buffer[NINA_TCP_MAX_IO];
 /* Address, port and data of one received datagram. */

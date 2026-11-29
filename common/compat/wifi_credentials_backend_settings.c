@@ -5,18 +5,18 @@
  */
 
 /* Port: a copy of Zephyr's subsys/net/lib/wifi_credentials/
- * wifi_credentials_backend_settings.c (Zephyr v4.5.0; the Zephyr build
- * uses Zephyr's own) on the copy of Zephyr's settings in common/compat
- * (common/compat/subsys/settings, the same names "wifi_cred/<index>" in
- * the same store as the Zephyr build), with these changes only:
+ * wifi_credentials_backend_settings.c (Zephyr v4.5.0 with the local patch
+ * 0009 of zephyr/manifest/zephyr/patches.yml, which the Zephyr build uses:
+ * an entry with a negative index or an SSID longer than WIFI_SSID_MAX_LEN
+ * is skipped when the SSID cache is loaded) on the copy of Zephyr's
+ * settings in common/compat (common/compat/subsys/settings, the same names
+ * "wifi_cred/<index>" in the same store as the Zephyr build), with these
+ * changes only:
  * - the entry buffer of zephyr_settings_backend_load_key_cb() is aligned
  *   for the struct cast on it (the Cortex-M0+ faults on an unaligned word
  *   access; GCC does not align a local array with -Os),
  * - the index formats are %zu (idx is a size_t; -Wformat of NuttX's
- *   build),
- * - zephyr_settings_backend_load_key_cb() skips (logs and ignores) an
- *   entry with a negative index or an SSID length above
- *   WIFI_SSID_MAX_LEN, which would write outside the SSID cache.
+ *   build).
  */
 
 #include <zephyr/kernel.h>

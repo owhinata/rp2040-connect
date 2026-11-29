@@ -15,9 +15,10 @@
  * aux operations).
  */
 
-/* Zephyr's lib/os/zvfs/zvfs_fdtable.c (Zephyr v4.5.0), reduced to the
- * descriptor table of the layer's sockets (<zephyr/sys/fdtable.h>
- * here): the functions below are Zephyr's text except where marked.  The
+/* Zephyr's lib/os/zvfs/zvfs_fdtable.c (Zephyr v4.5.0) with the Zephyr
+ * build's local patch 0011 (zephyr/manifest/zephyr/patches.yml), reduced to
+ * the descriptor table of the layer's sockets (<zephyr/sys/fdtable.h>
+ * here): the functions below are that text except where marked.  The
  * table has ZVFS_OPEN_SIZE entries, CONFIG_ZVFS_OPEN_MAX of the Zephyr build
  * (16), numbered from 0 with the lowest free one first; 0, 1 and 2 are not
  * kept for stdin, stdout and stderr (the Zephyr build has no
@@ -25,20 +26,29 @@
  * calls': newlib's descriptors (0, 1 and 2 are the console's) are another
  * table.
  *
+ * The patch: a call no longer acts on a descriptor that was closed while it
+ * waited for the descriptor's lock.  Zephyr's callers looked the entry up,
+ * then took its lock: in between, another thread could close the
+ * descriptor and a new socket take the same number (and, for an
+ * implementation with static objects, the same object), and the call then
+ * ran on the new socket; a second close waiting for the lock read the freed
+ * entry.  Each entry counts its opens (gen, which zvfs_finalize_typed_fd()
+ * advances under the lock), zvfs_close() frees the entry before it releases
+ * the lock, and zvfs_lock_fd_obj_and_vtable() (the socket layer's calls and
+ * zvfs_poll()) and zvfs_close() take the lock with z_fd_lock(): EBADF when
+ * the entry is no longer the open that the call looked up.
+ * zvfs_reserve_fd() no longer initializes the entry's mutex and condition
+ * variable, as a call or the close itself may still hold the lock or wait
+ * for it then; Zephyr's tree initializes them once (fdtable_init()).
+ *
  * Left out: the files (zvfs_open() and its slab, the offset, read, write,
  * pread/pwrite, lseek, fstat, fsync, ftruncate, ioctl, fdopen/fileno,
  * unlink, rename), the stdin/stdout/stderr entries, the condition variable
- * of each entry (only Zephyr's native sockets wait on it), the user mode
- * and zvfs_fcntl() (the socket layer's fcntl calls the ioctl method itself).
- *
- * One change: zvfs_reserve_fd() does not initialize the entry's mutex again.
- * On FreeRTOS the layer's k_mutex is a FreeRTOS mutex, and creating it again
- * while a task waits for it (a call that looked the descriptor up before a
- * close freed it) would break FreeRTOS's lists; a zero k_mutex is an
- * unlocked one (as the layer requires on every OS) that its
- * first use creates, and the mutex is unlocked whenever the entry is free
- * (zvfs_close() unlocks it before it frees the entry), so the entry starts
- * as in Zephyr.
+ * of each entry (only Zephyr's native sockets wait on it), the user mode,
+ * zvfs_fcntl() (the socket layer's fcntl calls the ioctl method itself),
+ * zvfs_get_obj_lock_and_cond() and fdtable_init(): a zero k_mutex is an
+ * unlocked one (as the layer requires on every OS) that its first use
+ * creates, so the entries need no initialization.
  *
  * Part of the network part of the Zephyr compatibility layer for an OS
  * without a network stack of its own (common/compat/net_offload), which the
@@ -66,6 +76,7 @@ struct fd_entry {
 	atomic_t refcount;
 	struct k_mutex lock;
 	uint32_t mode;
+	atomic_t gen;
 };
 
 static struct fd_entry fdtable[ZVFS_OPEN_SIZE];
@@ -171,6 +182,55 @@ void *zvfs_get_fd_obj_and_vtable(int fd, const struct fd_op_vtable **vtable, str
 	return entry->obj;
 }
 
+/* Take the lock of the open descriptor fd: -1 with errno EBADF, and the lock
+ * not held, if fd is not open, or if it was closed while this waited for the
+ * lock (the number and the object may then be a new open's: gen tells them
+ * apart).
+ */
+static int z_fd_lock(int fd)
+{
+	atomic_val_t gen;
+
+	if (_check_fd(fd) < 0) {
+		return -1;
+	}
+
+	gen = atomic_get(&fdtable[fd].gen);
+
+	(void)k_mutex_lock(&fdtable[fd].lock, K_FOREVER);
+
+	if ((atomic_get(&fdtable[fd].gen) != gen) || !atomic_get(&fdtable[fd].refcount) ||
+	    (fdtable[fd].vtable == NULL)) {
+		k_mutex_unlock(&fdtable[fd].lock);
+		errno = EBADF;
+		return -1;
+	}
+
+	return 0;
+}
+
+void *zvfs_lock_fd_obj_and_vtable(int fd, const struct fd_op_vtable **vtable, struct k_mutex **lock)
+{
+	struct fd_entry *entry;
+
+	if (z_fd_lock(fd) < 0) {
+		return NULL;
+	}
+
+	entry = &fdtable[fd];
+
+	if (entry->obj == NULL) {
+		k_mutex_unlock(&entry->lock);
+		errno = EBADF;
+		return NULL;
+	}
+
+	*vtable = entry->vtable;
+	*lock = &entry->lock;
+
+	return entry->obj;
+}
+
 int zvfs_reserve_fd(void)
 {
 	int fd;
@@ -183,7 +243,6 @@ int zvfs_reserve_fd(void)
 		(void)z_fd_ref(fd);
 		fdtable[fd].obj = NULL;
 		fdtable[fd].vtable = NULL;
-		/* Zephyr: k_mutex_init() and k_condvar_init() (see above). */
 	}
 
 	k_mutex_unlock(&fdtable_lock);
@@ -194,6 +253,10 @@ int zvfs_reserve_fd(void)
 void zvfs_finalize_typed_fd(int fd, void *obj, const struct fd_op_vtable *vtable, uint32_t mode)
 {
 	/* Assumes fd was already bounds-checked. */
+	(void)k_mutex_lock(&fdtable[fd].lock, K_FOREVER);
+
+	/* A new open: a call that looked fd up before this fails (z_fd_lock()). */
+	atomic_inc(&fdtable[fd].gen);
 	fdtable[fd].obj = obj;
 	fdtable[fd].vtable = vtable;
 	fdtable[fd].mode = mode;
@@ -211,6 +274,8 @@ void zvfs_finalize_typed_fd(int fd, void *obj, const struct fd_op_vtable *vtable
 			errno = prev_errno;
 		}
 	}
+
+	k_mutex_unlock(&fdtable[fd].lock);
 }
 
 void zvfs_free_fd(int fd)
@@ -235,11 +300,10 @@ int zvfs_close(int fd)
 {
 	int res = 0;
 
-	if (_check_fd(fd) < 0) {
+	if (z_fd_lock(fd) < 0) {
 		return -1;
 	}
 
-	(void)k_mutex_lock(&fdtable[fd].lock, K_FOREVER);
 	if (fdtable[fd].vtable->close != NULL) {
 		/* close() is optional - e.g. stdinout_fd_op_vtable */
 		if (fdtable[fd].mode & ZVFS_MODE_IFSOCK) {
@@ -252,9 +316,11 @@ int zvfs_close(int fd)
 			res = fdtable[fd].vtable->close(fdtable[fd].obj);
 		}
 	}
-	k_mutex_unlock(&fdtable[fd].lock);
 
+	/* Freed under the lock: a call waiting for it finds the entry closed. */
 	zvfs_free_fd(fd);
+
+	k_mutex_unlock(&fdtable[fd].lock);
 
 	return res;
 }

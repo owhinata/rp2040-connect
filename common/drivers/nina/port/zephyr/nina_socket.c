@@ -41,11 +41,18 @@
  * The locks. socket_lock is the core's table lock (nina_sock.h): every core
  * call holds it, for one pass of a loop (a few NINA commands at most), never
  * across a sleep. It also protects the core's datagram buffer (udp_lock
- * before the core). sendmsg_lock is held across a whole sendmsg(), sleeps
- * included, as before: the core copies the vectors into its one buffer at
- * every pass. The order is: the descriptor's lock (Zephyr's socket layer
- * holds it around each call), sendmsg_lock, socket_lock, then the NINA lock
- * inside nina_proto_request().
+ * before the core) and the buffer into which the core joins sendmsg()'s
+ * vectors at every pass. The descriptor's lock, which Zephyr's socket layer
+ * holds around each call and hands to the socket (ZFD_IOCTL_SET_LOCK), is
+ * released across each sleep between two passes (wait_unlocked()), as
+ * Zephyr's native sockets do: another thread's calls on the descriptor, and
+ * its close(), go on meanwhile. A close ends such a call at its next pass
+ * with EINTR, as on a native socket, within one wait (NINA_EVENT_TIMEOUT_MS
+ * with the socket events, else the poll interval or
+ * CONFIG_NINA_SEND_RETRY_MS). A send call that waits for room still
+ * keeps the socket's other send calls until it ends (send_turn()). The
+ * order is: the descriptor's lock, socket_lock, then the NINA lock inside
+ * nina_proto_request().
  *
  * The resolver (common/drivers/nina/nina_dns.c, compiled with
  * NINA_OS_DNS_OFFLOAD) is registered here as the offload's getaddrinfo(),
@@ -75,11 +82,15 @@
  * index) besides the core's state. */
 struct nina_fd {
 	bool nonblocking;
+	bool sending;               /* a send call waits for room (send_wait()) */
+	uint16_t gen;               /* closes of the entry (do_close()) */
 	int32_t receive_timeout_ms; /* SO_RCVTIMEO; 0 waits without limit */
 };
 static struct nina_fd fds[NINA_SOCK_MAX];
+/* The descriptor's lock of each entry (ZFD_IOCTL_SET_LOCK), apart from fds
+ * so that id_of() stays a shift. */
+static struct k_mutex *fd_locks[NINA_SOCK_MAX];
 K_MUTEX_DEFINE(socket_lock);
-K_MUTEX_DEFINE(sendmsg_lock);
 static const struct socket_op_vtable socket_ops;
 
 /* The core's number of a descriptor's object. */
@@ -92,6 +103,7 @@ static int id_of(const void *obj)
 static void fd_reset(int id)
 {
 	fds[id].nonblocking = false;
+	fds[id].sending = false;
 	fds[id].receive_timeout_ms = 0;
 }
 
@@ -99,6 +111,36 @@ static int fail(int err)
 {
 	errno = err > 0 ? err : -err;
 	return -1;
+}
+
+/* The wait between two passes of a call (nina_wait(), or with WAIT NULL a
+ * sleep of MS), with the descriptor's lock released: the socket layer holds
+ * it around the call (VTABLE_CALL()), and the descriptor's other calls and
+ * its close() from another thread go on meanwhile, as on Zephyr's native
+ * sockets (k_condvar_wait() on the same lock).  A lock that one release
+ * does not free (taken again by the thread) stays held.  Then the lock
+ * again, and 0, or -EINTR when the socket was closed meanwhile (GEN, taken
+ * at the call's start, has changed; the entry may be another socket's by
+ * now): what a native socket's waiting call returns after its close
+ * (zsock_close_ctx() sets EINTR on the socket).
+ */
+static int wait_unlocked(int id, uint16_t gen, struct nina_wait *wait, uint32_t ms,
+			 int64_t deadline)
+{
+	struct k_mutex *lock = fd_locks[id];
+
+	if (lock && k_mutex_unlock(lock) != 0) {
+		lock = NULL; /* the call does not hold it */
+	}
+	if (wait) {
+		nina_wait(wait, ms, deadline);
+	} else {
+		k_sleep(K_MSEC(ms));
+	}
+	if (lock) {
+		(void)k_mutex_lock(lock, K_FOREVER);
+	}
+	return fds[id].gen == gen ? 0 : -EINTR;
 }
 
 static int do_bind(void *obj, const struct net_sockaddr *addr, net_socklen_t addrlen)
@@ -175,6 +217,7 @@ static int do_connect(void *obj, const struct net_sockaddr *addr, net_socklen_t 
 {
 	struct nina_wait wait = NINA_WAIT_INIT;
 	int id = id_of(obj), ret;
+	uint16_t gen = fds[id].gen;
 	int64_t deadline;
 
 	nina_wait_mark(&wait);
@@ -184,7 +227,10 @@ static int do_connect(void *obj, const struct net_sockaddr *addr, net_socklen_t 
 	k_mutex_unlock(&socket_lock);
 	/* 1 while the handshake is in progress. */
 	while (ret == 1) {
-		nina_wait(&wait, NINA_POLL_INTERVAL_MS, deadline);
+		ret = wait_unlocked(id, gen, &wait, NINA_POLL_INTERVAL_MS, deadline);
+		if (ret) {
+			break;
+		}
 		nina_wait_mark(&wait);
 		k_mutex_lock(&socket_lock, K_FOREVER);
 		ret = nina_sock_connect_check(id, k_uptime_get());
@@ -193,14 +239,44 @@ static int do_connect(void *obj, const struct net_sockaddr *addr, net_socklen_t 
 	return ret ? fail(ret) : 0;
 }
 
+/* One send call that waits for room at a time on a socket, as when the
+ * descriptor's lock was held across the waits: the core keeps one waiting
+ * send per socket (its deadline, its next state check), which another
+ * call's pass would start over.  A send call first waits for its turn
+ * (every NINA_POLL_INTERVAL_MS, or -EAGAIN at once when it does not wait;
+ * a close ends the wait with -EINTR); a call that waits for room holds
+ * the turn (send_wait()) until it ends (send_done()). */
+static int send_turn(int id, uint16_t gen, int flags)
+{
+	while (fds[id].sending) {
+		int ret;
+
+		if (flags & ZSOCK_MSG_DONTWAIT) {
+			return -EAGAIN;
+		}
+		ret = wait_unlocked(id, gen, NULL, NINA_POLL_INTERVAL_MS, INT64_MAX);
+		if (ret) {
+			return ret;
+		}
+	}
+	return 0;
+}
+
 /* After a send pass that sent nothing and waits: the edge after a pass
  * that only polled, else CONFIG_NINA_SEND_RETRY_MS. */
-static void send_wait(struct nina_wait *wait, bool polled, int64_t deadline)
+static int send_wait(int id, uint16_t gen, struct nina_wait *wait, bool polled,
+		     int64_t deadline)
 {
-	if (polled) {
-		nina_wait(wait, CONFIG_NINA_SEND_RETRY_MS, deadline);
-	} else {
-		k_sleep(K_MSEC(CONFIG_NINA_SEND_RETRY_MS));
+	fds[id].sending = true;
+	return wait_unlocked(id, gen, polled ? wait : NULL, CONFIG_NINA_SEND_RETRY_MS, deadline);
+}
+
+/* The end of a send call: the turn given back, unless the socket was
+ * closed meanwhile (the entry may be another socket's). */
+static void send_done(int id, uint16_t gen)
+{
+	if (fds[id].sending && fds[id].gen == gen) {
+		fds[id].sending = false;
 	}
 }
 
@@ -209,6 +285,7 @@ static ssize_t do_send(void *obj, const void *buf, size_t len, int flags,
 {
 	struct nina_wait wait = NINA_WAIT_INIT;
 	int id = id_of(obj);
+	uint16_t gen = fds[id].gen;
 	int64_t deadline;
 	ssize_t ret;
 	bool retry, polled;
@@ -216,6 +293,10 @@ static ssize_t do_send(void *obj, const void *buf, size_t len, int flags,
 	/* The core waits unless MSG_DONTWAIT; UDP never waits. */
 	if (fds[id].nonblocking) {
 		flags |= ZSOCK_MSG_DONTWAIT;
+	}
+	ret = send_turn(id, gen, flags);
+	if (ret) {
+		return fail((int)ret);
 	}
 	for (;;) {
 		nina_wait_mark(&wait);
@@ -227,8 +308,12 @@ static ssize_t do_send(void *obj, const void *buf, size_t len, int flags,
 		if (ret != -EAGAIN || !retry) {
 			break;
 		}
-		send_wait(&wait, polled, deadline);
+		ret = send_wait(id, gen, &wait, polled, deadline);
+		if (ret) {
+			break;
+		}
 	}
+	send_done(id, gen);
 	return ret < 0 ? fail((int)ret) : ret;
 }
 
@@ -236,6 +321,7 @@ static ssize_t do_sendmsg(void *obj, const struct net_msghdr *msg, int flags)
 {
 	struct nina_wait wait = NINA_WAIT_INIT;
 	int id = id_of(obj);
+	uint16_t gen = fds[id].gen;
 	int64_t deadline;
 	ssize_t ret;
 	bool retry, polled;
@@ -247,10 +333,13 @@ static ssize_t do_sendmsg(void *obj, const struct net_msghdr *msg, int flags)
 		flags |= ZSOCK_MSG_DONTWAIT;
 	}
 	/* Coalesce vectors so MQTT's header and payload share an SPI request
-	 * (the core joins them). Return the actual partial write; the caller
-	 * advances its iovecs.
+	 * (the core joins them, at every pass). Return the actual partial
+	 * write; the caller advances its iovecs.
 	 */
-	k_mutex_lock(&sendmsg_lock, K_FOREVER);
+	ret = send_turn(id, gen, flags);
+	if (ret) {
+		return fail((int)ret);
+	}
 	for (;;) {
 		nina_wait_mark(&wait);
 		k_mutex_lock(&socket_lock, K_FOREVER);
@@ -262,9 +351,12 @@ static ssize_t do_sendmsg(void *obj, const struct net_msghdr *msg, int flags)
 		if (ret != -EAGAIN || !retry) {
 			break;
 		}
-		send_wait(&wait, polled, deadline);
+		ret = send_wait(id, gen, &wait, polled, deadline);
+		if (ret) {
+			break;
+		}
 	}
-	k_mutex_unlock(&sendmsg_lock);
+	send_done(id, gen);
 	return ret < 0 ? fail((int)ret) : ret;
 }
 
@@ -273,6 +365,7 @@ static ssize_t do_recv(void *obj, void *buf, size_t len, int flags, struct net_s
 {
 	struct nina_wait wait = NINA_WAIT_INIT;
 	int id = id_of(obj);
+	uint16_t gen = fds[id].gen;
 	struct net_sockaddr_in sender;
 	struct nina_sock *s;
 	int64_t deadline;
@@ -300,7 +393,10 @@ static ssize_t do_recv(void *obj, void *buf, size_t len, int flags, struct net_s
 		if (ret != -EAGAIN || nonblocking || k_uptime_get() >= deadline) {
 			break;
 		}
-		nina_wait(&wait, NINA_POLL_INTERVAL_MS, deadline);
+		ret = wait_unlocked(id, gen, &wait, NINA_POLL_INTERVAL_MS, deadline);
+		if (ret) {
+			break;
+		}
 	}
 	if (ret < 0) {
 		return fail((int)ret);
@@ -321,6 +417,8 @@ static int do_close(void *obj)
 	k_mutex_lock(&socket_lock, K_FOREVER);
 	ret = nina_sock_close(id_of(obj));
 	fd_reset(id_of(obj));
+	/* A call of this socket waiting between its passes ends (EINTR). */
+	fds[id_of(obj)].gen++;
 	k_mutex_unlock(&socket_lock);
 	return ret ? fail(ret) : 0;
 }
@@ -459,6 +557,9 @@ static int do_ioctl(void *obj, unsigned int request, va_list args)
 		s->nonblocking = (flags & ZVFS_O_NONBLOCK) != 0;
 		return 0;
 	}
+	case ZFD_IOCTL_SET_LOCK:
+		fd_locks[id_of(s)] = va_arg(args, struct k_mutex *);
+		return 0;
 	case ZFD_IOCTL_POLL_PREPARE:
 		return -EXDEV;
 	case ZFD_IOCTL_POLL_OFFLOAD: {

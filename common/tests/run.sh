@@ -365,7 +365,8 @@ run kv_settings "${flags[@]}" -include compat/include/zephyr_kv_config.h "${kvin
 
 # The copies of Zephyr's files (v4.5.0) are unchanged: compared with the Zephyr tree when it is
 # there (zephyr/zephyr, "west update").  wifi_credentials.c and
-# wifi_credentials_backend_settings.c are copies with changes (see their headers).
+# wifi_credentials_backend_settings.c are copies with changes (see their headers); the
+# reduced copies of compat/net_offload are checked function by function below.
 ztree=../zephyr/zephyr
 if [[ -f $ztree/VERSION ]]; then
     grep -q '^VERSION_MAJOR = 4$' "$ztree/VERSION"
@@ -397,7 +398,19 @@ if [[ -f $ztree/VERSION ]]; then
         compat/subsys/net/lib/wifi_credentials/wifi_credentials_shell.c:subsys/net/lib/wifi_credentials/wifi_credentials_shell.c; do
         cmp "${pair%%:*}" "$ztree/${pair#*:}"
     done
-    printf 'ok  zephyr_copies (23 files, Zephyr v4.5.0)\n'
+    # The reduced copies of the socket layer and descriptor table (compat/net_offload) against
+    # Zephyr's files with the local patch 0011, applied here to the tree's HEAD in a scratch
+    # directory as script/setup.sh applies it to the tree: each function of a copy is that text
+    # but for those tests/net_offload_sync.py lists with their reasons.
+    ztmp=$out/zephyr_net_offload
+    mkdir -p "$ztmp"
+    git -C "$ztree" archive HEAD include/zephyr/sys/fdtable.h lib/os/zvfs/zvfs_fdtable.c \
+        lib/os/zvfs/zvfs_poll.c subsys/net/lib/sockets/sockets.c | tar -x -C "$ztmp"
+    (cd "$ztmp" && git apply "$OLDPWD"/../zephyr/manifest/zephyr/patches/zephyr/0011-zvfs-*.patch)
+    python3 tests/net_offload_sync.py "$ztmp" compat/net_offload > "$out/net_offload_sync.log" ||
+        { cat "$out/net_offload_sync.log"; exit 1; }
+    printf 'ok  zephyr_copies (23 files; net_offload: %d checks with patch 0011; Zephyr v4.5.0)\n' \
+        "$(grep -c '^ok' "$out/net_offload_sync.log")"
 
     # The I2C core (drivers/i2c_dw) against the Zephyr build's driver, Zephyr's with the local
     # patch 0003 (made from the tree's HEAD and the patch): the definitions and values both

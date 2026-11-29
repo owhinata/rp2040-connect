@@ -25,7 +25,10 @@
  *   connection kept when one fails), sendmsg (vectors joined, refusals), datagrams (sender,
  *   filter of a connected socket), poll() (POLLHUP, POLLNVAL, other
  *   descriptors);
- * - the resolver registered as the offload's, its results on the heap.
+ * - the resolver registered as the offload's, its results on the heap;
+ * - a close during a wait of a receive, a send or a connect (EINTR at the
+ *   next pass, no command on the closed socket), a send that does not wait
+ *   while another one waits for room (EAGAIN).
  *
  * The waits between passes are common/drivers/nina/internal/nina_wait.c, linked in:
  * without its events they are the sleeps above.  The cases above run after
@@ -53,7 +56,7 @@
 #include "nina_sock.h"
 #include "nina_wait.h"
 
-extern struct k_mutex socket_lock, sendmsg_lock;
+extern struct k_mutex socket_lock;
 extern const struct fake_offload fake_offload_nina;
 
 /* Clock, sleeps, mutexes, heap. */
@@ -88,10 +91,20 @@ int k_mutex_unlock(struct k_mutex *lock)
 	return 0;
 }
 
+/* Another thread's call during the next sleep of a wait loop (the
+ * offload's waits release the descriptor's lock): run once. */
+static void (*at_sleep)(void);
+
 int32_t k_sleep(k_timeout_t timeout)
 {
 	/* Never with the table locked. */
 	assert(!socket_lock.held);
+	if (at_sleep) {
+		void (*call)(void) = at_sleep;
+
+		at_sleep = NULL;
+		call();
+	}
 	sleeps++;
 	slept_ms += timeout.ms;
 	now_ms += timeout.ms;
@@ -712,7 +725,7 @@ static void test_send(void)
 		fw[id].zero_sends = 1;
 		reset_counts();
 		assert(CALL(sendmsg, fd, &msg, 0) == 7);
-		assert(count[0x77] == 2 && count[0x7c] == 2 && sleeps == 1 && !sendmsg_lock.held);
+		assert(count[0x77] == 2 && count[0x7c] == 2 && sleeps == 1 && !socket_lock.held);
 		assert(last_send_len == 7 && !memcmp(last_send, data, 3) &&
 		       !memcmp(last_send + 3, data + 100, 4));
 		errno = 0;
@@ -1121,6 +1134,72 @@ static void test_events(void)
 	zvfs_free_fd(fd);
 }
 
+/* A close by another thread while a call waits between its passes: the
+ * call ends at its next pass with EINTR, without a command on the closed
+ * socket.  A send that does not wait while another one waits for room:
+ * EAGAIN at once, nothing sent. */
+static int hooked_fd;
+static int second_ret, second_errno;
+
+static void close_hooked(void)
+{
+	close_now(hooked_fd);
+}
+
+static void send_hooked(void)
+{
+	unsigned int sends = count[0x77];
+
+	errno = 0;
+	second_ret = CALL(sendto, hooked_fd, "BB", 2, MSG_DONTWAIT, NULL, 0);
+	second_errno = errno;
+	assert(count[0x77] == sends);
+	at_sleep = close_hooked;
+}
+
+static void test_close_wait(void)
+{
+	struct sockaddr_in a = addr_of(3, 80);
+	uint8_t buf[8];
+	int fd, id;
+
+	/* A receive without data and without SO_RCVTIMEO. */
+	fd = connected_tcp(&id);
+	hooked_fd = fd;
+	at_sleep = close_hooked;
+	reset_counts();
+	errno = 0;
+	assert(CALL(recvfrom, fd, buf, sizeof(buf), 0, NULL, NULL) == -1 && errno == EINTR);
+	assert(count[0x7c] == 1 && count[0x71] == 1 && sleeps == 1 && !fw[id].open);
+	zvfs_free_fd(fd);
+
+	/* A send without room, and a second send that does not wait. */
+	fd = connected_tcp(&id);
+	fw[id].zero_sends = 1000;
+	hooked_fd = fd;
+	at_sleep = send_hooked;
+	reset_counts();
+	errno = 0;
+	assert(CALL(sendto, fd, "x", 1, 0, NULL, 0) == -1 && errno == EINTR);
+	assert(second_ret == -1 && second_errno == EAGAIN);
+	assert(count[0x77] == 2 && count[0x71] == 1 && sleeps == 2 && !fw[id].open);
+	zvfs_free_fd(fd);
+
+	/* A connect whose handshake does not end. */
+	fd = z_socket(SOCK_STREAM);
+	id = next_fw();
+	memset(&fw_next, 0, sizeof(fw_next));
+	fw_next.polls_until_write = -1;
+	hooked_fd = fd;
+	at_sleep = close_hooked;
+	reset_counts();
+	errno = 0;
+	assert(CALL(connect, fd, (struct sockaddr *)&a, sizeof(a)) == -1 && errno == EINTR);
+	assert(count[0x76] == 1 && count[0x7c] == 1 && count[0x71] == 1 && !fw[id].open);
+	zvfs_free_fd(fd);
+	assert(!at_sleep && !socket_lock.held);
+}
+
 static void test_dns(void)
 {
 	struct addrinfo *res;
@@ -1148,12 +1227,13 @@ int main(void)
 	test_poll();
 	test_options();
 	test_accept();
+	test_close_wait();
 	test_events();
 	test_dns();
 	for (int i = 0; i < NINA_SOCK_MAX; i++) {
 		assert(!g_nina_sockets[i].used);
 	}
-	assert(!socket_lock.held && !sendmsg_lock.held);
+	assert(!socket_lock.held);
 	puts("NINA socket offload: tests passed");
 	return 0;
 }

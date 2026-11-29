@@ -22,6 +22,10 @@
  *   close2() with the descriptor for a socket, the descriptor's lock held
  *   around each call (a close waits for a call in progress), fcntl to the
  *   ioctl method;
+ * - a call (send, shutdown, fcntl, close) that looked the descriptor up
+ *   before another task closed it, and a new socket took its number and its
+ *   object: EBADF once it has the lock, nothing run on the new socket or on
+ *   the closed object;
  * - poll: an offloaded descriptor takes the whole call (POLL_PREPARE
  *   -EXDEV, POLL_OFFLOAD with all descriptors and the timeout in ms), also
  *   with descriptors of another kind; the other kinds on k_poll() events
@@ -764,6 +768,94 @@ static void test_dispatch(void)
 	printf("ok  dispatch\n");
 }
 
+/* A call and a close of another task -------------------------------------------*/
+
+enum {
+	LATE_SEND,
+	LATE_SHUTDOWN,
+	LATE_FCNTL,
+	LATE_CLOSE,
+	LATE_OPS
+};
+
+static volatile int late_op, late_state, late_ret, late_errno;
+
+static void late_call(void *arg)
+{
+	int fd = (int)(intptr_t)arg;
+	int ret;
+
+	late_state = 1;
+	errno = 0;
+	switch (late_op) {
+	case LATE_SEND:
+		ret = (int)zsock_send(fd, "late", 4, 0);
+		break;
+	case LATE_SHUTDOWN:
+		ret = zsock_shutdown(fd, ZSOCK_SHUT_RD);
+		break;
+	case LATE_FCNTL:
+		ret = zsock_fcntl(fd, F_GETFL);
+		break;
+	default:
+		ret = zsock_close(fd);
+		break;
+	}
+	late_ret = ret;
+	late_errno = errno;
+	late_state = 2;
+	vTaskDelete(NULL);
+}
+
+/* A call on another task looks the descriptor up, then waits for its lock
+ * (held here); meanwhile the descriptor is closed, and opened again by a new
+ * socket with the same number and the same object (the fakes are static
+ * slots) or left closed.  The call fails with EBADF once it has the lock:
+ * nothing runs on the new socket or on the closed object, and a second close
+ * neither reads the freed entry nor closes the new socket.
+ */
+static void test_reuse(void)
+{
+	UBaseType_t mine = uxTaskPriorityGet(NULL);
+
+	for (int reopen = 0; reopen < 2; reopen++) {
+		for (int op = 0; op < LATE_OPS; op++) {
+			int fd = zsock_socket(NET_AF_INET, NET_SOCK_STREAM, 0);
+			struct fake *f = zvfs_get_fd_obj(fd, NULL, 0);
+			const struct fd_op_vtable *vt;
+			struct k_mutex *lock;
+
+			assert(fd == 0 && f == &fakes[0]);
+			assert(zvfs_get_fd_obj_and_vtable(fd, &vt, &lock) == f);
+			assert(k_mutex_lock(lock, K_FOREVER) == 0);
+			late_op = op;
+			late_state = 0;
+			assert(xTaskCreate(late_call, "late", HELPER_STACK / sizeof(StackType_t),
+					   (void *)(intptr_t)fd, mine + 1, NULL) == pdPASS);
+			k_msleep(20);
+			assert(late_state == 1); /* waits for the lock */
+			assert(zsock_close(fd) == 0);
+			if (reopen) {
+				assert(zsock_socket(NET_AF_INET, NET_SOCK_STREAM, 0) == fd);
+				assert(zvfs_get_fd_obj(fd, NULL, 0) == f && f->used);
+			}
+			trace[0] = '\0';
+			k_mutex_unlock(lock);
+			k_msleep(20);
+			assert(late_state == 2 && late_ret == -1 && late_errno == EBADF);
+			trace_expect("");
+			if (reopen) {
+				assert(zvfs_get_fd_obj(fd, NULL, 0) == f && f->used);
+			} else {
+				errno = 0;
+				assert(zvfs_get_fd_obj(fd, NULL, 0) == NULL && errno == EBADF);
+			}
+			close_all();
+		}
+	}
+	printf("ok  reuse\n");
+}
+
 /* poll -------------------------------------------------------------------------*/
 
 static void giver(void *arg)
@@ -956,6 +1048,7 @@ static void runner(void *arg)
 	test_fdtable();
 	test_registrations();
 	test_dispatch();
+	test_reuse();
 	test_poll();
 	test_dns();
 	test_heap_bounds();

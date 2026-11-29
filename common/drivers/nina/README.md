@@ -289,8 +289,15 @@ Zephyr's Telnet shell, MQTT client and zperf run on these sockets.
   fails over and over. Zephyr's own TCP/IP stack carries no traffic (`net conn` stays empty). Its packet buffers and
   connection tables are kept at a minimum in `prj.conf`. The calling thread does the waiting (connect polls every 20 ms for
   up to 10 s, poll every 20 ms; MQTT's input every 100 ms, the time synchronization's receive every 1 ms while it waits for
-  a reply). `poll` does not fail as a whole when asking the module about one socket fails: that socket gets `POLLERR`. A
-  socket that another thread closes while the poll runs gets `POLLNVAL`. A `poll` that includes a descriptor other than a
+  a reply). The socket layer holds the descriptor's lock around each call and hands it to the socket
+  (`ZFD_IOCTL_SET_LOCK`); a waiting receive, send or connect releases it while it sleeps between its passes, as Zephyr's
+  native sockets do, so the descriptor's other calls and its `close()` from another thread go on meanwhile. After a
+  `close()` the waiting call returns `EINTR` (as a native socket's) at its next pass, within one wait (at most 100 ms with
+  the socket events, else 20 ms, or `CONFIG_NINA_SEND_RETRY_MS` for a send), and does not touch the socket that may have
+  taken its place. A send that waits for room keeps the socket's other sends (blocking ones wait for it to end, a
+  non-blocking one gets `EAGAIN`), as the core keeps one waiting send per socket. `accept` does not wait (`EAGAIN` when no client is there). `poll` does not fail as a whole when asking
+  the module about one socket fails: that socket gets `POLLERR`. A socket that another thread closes while the poll runs
+  gets `POLLNVAL`. A `poll` that includes a descriptor other than a
   NINA socket looks again at least every 20 ms even with bit 2 (for that descriptor, as without bit 2).
 - **Passthrough mode**: the host side is `nina_passthrough_os.c` on Zephyr's USB device stack, the module side
   `nina_passthrough_bus_rp2040.c` on the RP2040's registers.

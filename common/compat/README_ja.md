@@ -99,7 +99,7 @@ FreeRTOS 版と ThreadX 版は、汎用の実装（`kernel_generic/`）が使う
 | `zephyr_net_mgmt.c`、`zephyr_wifi_mgmt.c` | `net_mgmt` のイベントの待ち行列とスレッド（スレッドは `z_thread_static_start()` で起動。優先度とスタックの大きさは `priorities.h` の `APP_PRIO_NET_MGMT`・`APP_STACK_NET_MGMT`）、Wi-Fi の要求の処理（Zephyr の `subsys/net/l2/wifi/wifi_mgmt.c` の検査の写し）とイベント、`NET_REQUEST_WIFI_CONNECT_STORED`（同じファイルの `connect_stored_command()` の写し。`CONFIG_WIFI_CREDENTIALS` のとき）。NuttX 版は `CONFIG_NINA_NET` のときだけ |
 | `zephyr_wifi_utils.c` | `wifi_security_txt()`・`wifi_band_txt()`（Zephyr の `wifi_mgmt.c`）、チャネルの検査（`wifi_utils.c`）、`net_bytes_from_str()`（`subsys/net/ip/utils.c`）の写し。`wifi cred` が使う。OS に依存しない。NuttX 版は `CONFIG_NINA_NET` のときだけ |
 | `sensor_shell_stream.c` | Zephyr の `drivers/sensor/sensor_shell_stream.c` の写し（sensor シェルの処理スレッド）。OS の `sensor_shell_os.h` を最初に読み、処理スレッドのコールバックを `sensor_shell_os_processing_callback()` にした（NuttX 版は `common/shell/port/nuttx/sensor_shell_nuttx.c`、Pico SDK の上の OS は `common/shell/port/generic/sensor_shell_os.c`） |
-| `wifi_credentials.c`、`wifi_credentials_backend_settings.c` | Zephyr の `subsys/net/lib/wifi_credentials/` の写し（保存した Wi-Fi の資格情報）。バックエンドの変更は 3 つ: 読み込みのバッファーを 8 バイトに揃えた（構造体として読むため。Cortex-M0+ は揃っていない読み出しで止まる）、番号の書式を `%zu` にした、番号が負の項目と SSID が 32 バイトより長い項目を読み込みのときに飛ばす（SSID のキャッシュの外に書くため）。ライブラリーでは、読み出した長さが配列より大きい項目を壊れたものとして断り、呼び出し側のバッファーより長いパスワードを `-ENOBUFS` で断る |
+| `wifi_credentials.c`、`wifi_credentials_backend_settings.c` | Zephyr の `subsys/net/lib/wifi_credentials/` に Zephyr 版のローカルのパッチ 0009（`zephyr/manifest/zephyr/patches.yml`）を当てたものの写し（保存した Wi-Fi の資格情報）。パッチの内容: 番号が負の項目と SSID が 32 バイトより長い項目を読み込みのときに飛ばす（SSID のキャッシュの外に書くため）、読み出した長さが配列より大きい項目を壊れたものとして断る、呼び出し側のバッファーより長いパスワードを `-ENOBUFS` で断る。バックエンドの変更は 2 つ: 読み込みのバッファーを 8 バイトに揃えた（構造体として読むため。Cortex-M0+ は揃っていない読み出しで止まる）、番号の書式を `%zu` にした |
 | `subsys/kvss/nvs/`、`subsys/settings/`、`subsys/crc/crc8_sw.c`、`lib/utils/hex.c` | Zephyr v4.5.0 の NVS、settings、CRC-8、16 進の変換の写し（無改変。下の「KV」） |
 | `zephyr_flash_kv.c` | KV の領域の flash デバイスと flash map（下の「KV」） |
 | `kv_store_wipe.c` | `kv wipe confirm`（領域を消し、settings を初期化し直す） |
@@ -215,7 +215,7 @@ Zephyr 版が使う部分を改変せずに写し、Zephyr 版と同じ設定で
 | `subsys/crc/crc8_sw.c` | `subsys/crc/crc8_sw.c` | なし |
 | `lib/utils/hex.c` | `lib/utils/hex.c` | なし |
 | `zephyr/kvss/nvs.h`、`zephyr/settings/settings.h`、`zephyr/sys/slist.h`、`zephyr/sys/list_gen.h` | `include/zephyr/...` | なし |
-| `wifi_credentials_backend_settings.c` | `subsys/net/lib/wifi_credentials/` | 上の表（3 つ） |
+| `wifi_credentials_backend_settings.c` | `subsys/net/lib/wifi_credentials/` にパッチ 0009 を当てたもの | 上の表（2 つ） |
 
 - 設定: 写したソースは `zephyr_kv_config.h`（Zephyr 版の `.config` の値。`CONFIG_SETTINGS_NVS_SECTOR_SIZE_MULT` 1、
   `CONFIG_SETTINGS_NVS_SECTOR_COUNT` 8、`CONFIG_SETTINGS_DYNAMIC_HANDLERS`、`CONFIG_MULTITHREADING`、ログのレベル 3。
@@ -283,12 +283,16 @@ Zephyr 版が使う部分を改変せずに写し、Zephyr 版と同じ設定で
 
 - 互換層は、Zephyr のソケット層をソケットの実装の一覧のところまで持ちます（Zephyr の `sockets.c`・`getaddrinfo.c`・`socket_offload.c`・
   `zvfs_fdtable.c`・`zvfs_poll.c` を縮めた写しで、`net_offload/subsys/net/lib/sockets/` と `net_offload/lib/os/zvfs/` にあります。省いた
-  ものはそれぞれの先頭に書いてあります）。ネットワークのインターフェース（`zephyr_net_if.c`）とネットワークの部分の開始
-  （`zephyr_net_init.c`、`zephyr_net_initialize()`。インターフェースを Zephyr の `net_init()` と同じく起動時に登録する）もここにあり、
+  ものはそれぞれの先頭に書いてあります）。`sockets.c`・`zvfs_fdtable.c`・`zvfs_poll.c`・`zephyr/sys/fdtable.h` は、Zephyr 版のローカルの
+  パッチ 0011（`zephyr/manifest/zephyr/patches.yml`）を当てたものの写しで、ホストテスト（`common/tests/run.sh` の `zephyr_copies`）が、
+  関数ごとにパッチを当てた文と同じであることを確かめます（`common/tests/net_offload_sync.py`）。ネットワークの
+  インターフェース（`zephyr_net_if.c`）とネットワークの部分の開始（`zephyr_net_init.c`、`zephyr_net_initialize()`。インターフェースを Zephyr の `net_init()` と同じく起動時に登録する）もここにあり、
   ヘッダーは `net_offload/include/` の下（`zephyr/net/`、`zephyr/sys/fdtable.h`、`zephyr_net_init.h`）です。
 - 実装は `NET_SOCKET_OFFLOAD_REGISTER()` か `NET_SOCKET_REGISTER()` で自分を登録し、リンカースクリプトが登録を優先度の順に並べます
   （`port/pico_sdk/ld/section_extra_post_text.incl`）。`zsock_socket()` は、ファミリーが合い `is_supported()` が受け付ける最初の実装を
-  使います。ほかの呼び出しは fd の表から実装の `struct socket_op_vtable` へ fd ごとのミューテックスの下で渡り、`poll` は
+  使います。ほかの呼び出しは fd の表から実装の `struct socket_op_vtable` へ fd ごとのミューテックスの下で渡り（互換層はミューテックスを
+  取ってから fd を引きます。ほかのタスクの close に先を越された呼び出しは、同じ番号を新しいソケットが取っていても `EBADF` になり、
+  閉じたソケットにも新しいソケットにも作用しません。close は fd を解放してからミューテックスを放します）、`poll` は
   `ZFD_IOCTL_POLL_PREPARE` と `ZFD_IOCTL_POLL_OFFLOAD` を通り、`zsock_getaddrinfo()` は登録された名前解決へ行きます。NINA のソケットは
   Zephyr 版のつなぎを変えずにビルドしたもの（`common/drivers/nina/port/zephyr/nina_socket.c`、優先度 40）で、Zephyr 版と同じく、呼んだ
   タスクで NINA に問い合わせて待ちます（NuttX 版の usrsock と `nina_event` のような、イベントのスレッドはありません）。
@@ -298,8 +302,9 @@ Zephyr 版が使う部分を改変せずに写し、Zephyr 版と同じ設定で
   `<zephyr/net/net_ip.h>` がそれらに Zephyr の `net_*` の名前を付けます（インクルードパスで `include/` より先にあり、NuttX 版が使う
   `include/zephyr/net/net_ip.h` に代わる）。
 - ソケットの動作は Zephyr 版と同じです: モジュールへの poll が失敗したソケットは `POLLERR` になります（呼び出しは失敗しません）。
-  `poll` は fd ごとのミューテックスを取るので、ほかのタスクがそのソケットで進めている呼び出し（待っている受信、接続）を待ちます。
-  `sendmsg` は 1 つずつ（sleep を含めて）動きます。名前解決の結果は 2048 バイトのヒープから取ります（解放されていない結果が
+  待つ呼び出し（ブロックする受信、空きの無い送信、接続）は、パスとパスの間の sleep の間 fd のミューテックスを放すので、
+  ほかのタスクのそのソケットへの呼び出しや `poll`・`close` はその間も進みます。`close` は、待っている呼び出しを次のパスで `EINTR` で
+  終わらせます。名前解決の結果は 2048 バイトのヒープから取ります（解放されていない結果が
   約 36 個になると `EAI_MEMORY`）。Telnet のサーバーは、待ち受けのソケットのエラーのあと作り直し、それが失敗する間は 1 秒ごとに
   作り直します。
 - Wi-Fi: NINA のコアの Wi-Fi の操作と Zephyr 版と同じそのつなぎ（`common/drivers/nina/port/zephyr/nina_net.c`: Zephyr の Wi-Fi 管理と
@@ -684,7 +689,9 @@ ThreadX の内部（`_tx_thread_preempt_disable` など）を使うところの�
   上限、ガベージコレクション、別のデータ、デバイスの拒否、一連の操作のどの flash の操作で電源が切れても）。
 - **Zephyr のファイルの写し**（`zephyr_copies`）: Zephyr のツリー（`zephyr/zephyr`、v4.5.0）があるとき、NVS・settings・CRC-8・16 進の変換・
   `fnmatch()`・getopt・`wifi_credentials_shell.c` とそのヘッダーの 23 ファイルが元と同じことを `cmp` で確かめます。`wifi_credentials.c` と
-  `wifi_credentials_backend_settings.c` は変更のある写しです（それぞれの先頭に書いてある）。
+  `wifi_credentials_backend_settings.c` は変更のある写しです（それぞれの先頭に書いてある）。`net_offload/` の縮めた写しは、ツリーの HEAD に
+  ローカルのパッチ 0011 を一時ディレクトリーで当てた Zephyr のファイルと関数ごとに比べます（`tests/net_offload_sync.py`。違う関数と
+  その理由はそこに書いてある）。
 - **互換層のカーネルの受け入れ試験**（`common/tests/zephyr_kernel/`）: OS に依存しない `zephyr_kernel_test.c`。OS の部分とプラットフォームの
   部分が用意するものは `zephyr_kernel_test.h`、基本の操作の上の項目は `kernel_generic/zephyr_kernel_test_os.h` にあります。OS の部分の上で
   動かし、FreeRTOS 版は `freertos/tests/compat/`（FreeRTOS の POSIX ポートの上）、ThreadX 版は `threadx/tests/compat/`（ThreadX の Linux ポートの上）

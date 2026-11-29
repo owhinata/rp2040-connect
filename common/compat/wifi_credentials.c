@@ -5,20 +5,20 @@
  */
 
 /* Port: a copy of Zephyr's subsys/net/lib/wifi_credentials/
- * wifi_credentials.c (Zephyr v4.5.0; the Zephyr build uses Zephyr's own)
- * on the Zephyr compatibility layer (common/compat) and the port's log
- * (app_log.h, the RAM log of "dmesg"), with these changes only:
+ * wifi_credentials.c (Zephyr v4.5.0 with the local patch 0009 of
+ * zephyr/manifest/zephyr/patches.yml, which the Zephyr build uses: a
+ * stored entry whose SSID, password, anonymous identity or key password
+ * length exceeds its array is reported as corrupted
+ * (wifi_credentials_get_by_ssid_personal_struct()), and a password longer
+ * than the caller's buffer fails with -ENOBUFS) on the Zephyr
+ * compatibility layer (common/compat) and the port's log (app_log.h, the
+ * RAM log of "dmesg"), with these changes only:
  * - the SYS_INIT() at the end is wifi_credentials_init(), which the init
  *   task calls at the same point of the boot (nuttx/apps/init),
  * - the entry buffers are aligned for the struct cast on them (the
  *   Cortex-M0+ faults on an unaligned word access),
  * - casts for the char/uint8_t mix of lookup_idx() and the formats of the
- *   ssize_t index (-Wpointer-sign and -Wformat of NuttX's build),
- * - a stored entry whose SSID, password, anonymous identity or key
- *   password length exceeds its array is reported as corrupted
- *   (wifi_credentials_get_by_ssid_personal_struct()), and a password
- *   longer than the caller's buffer fails with -ENOBUFS
- *   (wifi_credentials_get_by_ssid_personal()).
+ *   ssize_t index (-Wpointer-sign and -Wformat of NuttX's build).
  */
 
 #include <string.h>

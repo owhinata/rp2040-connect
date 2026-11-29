@@ -1,0 +1,379 @@
+Subject: [PATCH] zvfs: sockets: a call never acts on a descriptor closed
+ meanwhile
+
+Local patch of this workspace (zephyr/manifest/zephyr/patches.yml), not
+meant for upstream.
+
+The socket layer's calls (VTABLE_CALL(), shutdown, fcntl, ioctl), poll
+and zvfs_close() looked a descriptor up and then took its lock. In
+between, another thread could close the descriptor and a new socket take
+the same number; the call then ran on the new socket, or on the closed
+object, and a second close waiting for the lock read the freed entry. An
+implementation that keeps its objects in static slots (the NINA's
+offload) even gets the same object back, so a pointer comparison cannot
+tell.
+
+Each entry now counts its opens (gen, advanced by
+zvfs_finalize_typed_fd() under the entry's lock), and zvfs_close() frees
+the entry before it releases the lock. zvfs_lock_fd_obj_and_vtable()
+looks the descriptor up with its lock taken and returns NULL with EBADF
+when the entry is no longer the open that the call found; the socket
+layer's lock_sock_vtable() (with the user mode's object check after the
+lock), zvfs_poll() and zvfs_close() use it.
+
+zvfs_reserve_fd() no longer initializes the entry's mutex and condition
+variable: a call, or the close itself, may still hold the lock or wait
+for it when the entry is taken again. They are initialized once, at
+PRE_KERNEL_1, for the entries the table's initializer leaves free.
+
+diff --git a/include/zephyr/sys/fdtable.h b/include/zephyr/sys/fdtable.h
+index 7de9ee0fcac..2894cafd349 100644
+--- a/include/zephyr/sys/fdtable.h
++++ b/include/zephyr/sys/fdtable.h
+@@ -210,6 +210,28 @@ void *zvfs_get_fd_obj(int fd, const struct fd_op_vtable *vtable, int err);
+ void *zvfs_get_fd_obj_and_vtable(int fd, const struct fd_op_vtable **vtable,
+ 			      struct k_mutex **lock);
+ 
++/**
++ * @brief Get underlying object pointer and vtable pointer from file
++ *        descriptor, with the descriptor's lock taken.
++ *
++ * The descriptor is looked up again once the lock is held: if it was
++ * closed while the caller waited for the lock, even if it was opened
++ * again with the same number (and, for an implementation that keeps its
++ * objects in static slots, the same object), NULL is returned with errno
++ * set to EBADF.
++ *
++ * @param fd File descriptor previously returned by zvfs_reserve_fd()
++ * @param vtable A pointer to a pointer variable to store the vtable
++ * @param lock A pointer to a pointer variable to store the mutex
++ *        preventing concurrent descriptor access. The lock is held when an
++ *        object is returned, and the caller releases it with
++ *        k_mutex_unlock(); it is not held when NULL is returned.
++ *
++ * @return Object pointer or NULL, with errno set
++ */
++void *zvfs_lock_fd_obj_and_vtable(int fd, const struct fd_op_vtable **vtable,
++				  struct k_mutex **lock);
++
+ /**
+  * @brief Get the mutex and condition variable associated with the given object and vtable.
+  *
+diff --git a/lib/os/zvfs/zvfs_fdtable.c b/lib/os/zvfs/zvfs_fdtable.c
+index fef6142ad47..9f922c7bc90 100644
+--- a/lib/os/zvfs/zvfs_fdtable.c
++++ b/lib/os/zvfs/zvfs_fdtable.c
+@@ -20,6 +20,7 @@
+ #include <stdio.h>
+ 
+ #include <zephyr/kernel.h>
++#include <zephyr/init.h>
+ #include <zephyr/sys/fdtable.h>
+ #include <zephyr/sys/speculation.h>
+ #include <zephyr/internal/syscall_handler.h>
+@@ -36,6 +37,7 @@ struct fd_entry {
+ 	struct k_condvar cond;
+ 	size_t offset;
+ 	uint32_t mode;
++	atomic_t gen;
+ };
+ 
+ #if defined(CONFIG_POSIX_DEVICE_IO)
+@@ -117,6 +119,27 @@ out:
+ 
+ static K_MUTEX_DEFINE(fdtable_lock);
+ 
++/* The entries' locks and condition variables, initialized once, before
++ * any descriptor is reserved: zvfs_reserve_fd() leaves them as they are, as
++ * a call or a close may still hold an entry's lock, or wait for it, when the
++ * entry is taken again (zvfs_close() frees the entry under its lock).  The
++ * predefined entries (stdin, stdout, stderr) have theirs from the table's
++ * initializer.
++ */
++static int fdtable_init(void)
++{
++	for (int fd = 0; fd < ARRAY_SIZE(fdtable); fd++) {
++		if (!atomic_get(&fdtable[fd].refcount)) {
++			k_mutex_init(&fdtable[fd].lock);
++			k_condvar_init(&fdtable[fd].cond);
++		}
++	}
++
++	return 0;
++}
++
++SYS_INIT(fdtable_init, PRE_KERNEL_1, 0);
++
+ static int z_fd_ref(int fd)
+ {
+ 	return atomic_inc(&fdtable[fd].refcount) + 1;
+@@ -253,6 +276,55 @@ void *zvfs_get_fd_obj_and_vtable(int fd, const struct fd_op_vtable **vtable, str
+ 	return entry->obj;
+ }
+ 
++/* Take the lock of the open descriptor fd: -1 with errno EBADF, and the lock
++ * not held, if fd is not open, or if it was closed while this waited for the
++ * lock (the number and the object may then be a new open's: gen tells them
++ * apart).
++ */
++static int z_fd_lock(int fd)
++{
++	atomic_val_t gen;
++
++	if (_check_fd(fd) < 0) {
++		return -1;
++	}
++
++	gen = atomic_get(&fdtable[fd].gen);
++
++	(void)k_mutex_lock(&fdtable[fd].lock, K_FOREVER);
++
++	if ((atomic_get(&fdtable[fd].gen) != gen) || !atomic_get(&fdtable[fd].refcount) ||
++	    (fdtable[fd].vtable == NULL)) {
++		k_mutex_unlock(&fdtable[fd].lock);
++		errno = EBADF;
++		return -1;
++	}
++
++	return 0;
++}
++
++void *zvfs_lock_fd_obj_and_vtable(int fd, const struct fd_op_vtable **vtable, struct k_mutex **lock)
++{
++	struct fd_entry *entry;
++
++	if (z_fd_lock(fd) < 0) {
++		return NULL;
++	}
++
++	entry = &fdtable[fd];
++
++	if (entry->obj == NULL) {
++		k_mutex_unlock(&entry->lock);
++		errno = EBADF;
++		return NULL;
++	}
++
++	*vtable = entry->vtable;
++	*lock = &entry->lock;
++
++	return entry->obj;
++}
++
+ int zvfs_reserve_fd(void)
+ {
+ 	int fd;
+@@ -266,8 +338,6 @@ int zvfs_reserve_fd(void)
+ 		fdtable[fd].obj = NULL;
+ 		fdtable[fd].vtable = NULL;
+ 		fdtable[fd].offset = 0;
+-		k_mutex_init(&fdtable[fd].lock);
+-		k_condvar_init(&fdtable[fd].cond);
+ 	}
+ 
+ 	k_mutex_unlock(&fdtable_lock);
+@@ -288,6 +358,10 @@ void zvfs_finalize_typed_fd(int fd, void *obj, const struct fd_op_vtable *vtable
+ 	 */
+ 	k_object_recycle(obj);
+ #endif
++	(void)k_mutex_lock(&fdtable[fd].lock, K_FOREVER);
++
++	/* A new open: a call that looked fd up before this fails (z_fd_lock()). */
++	atomic_inc(&fdtable[fd].gen);
+ 	fdtable[fd].obj = obj;
+ 	fdtable[fd].vtable = vtable;
+ 	fdtable[fd].mode = mode;
+@@ -305,6 +379,8 @@ void zvfs_finalize_typed_fd(int fd, void *obj, const struct fd_op_vtable *vtable
+ 			errno = prev_errno;
+ 		}
+ 	}
++
++	k_mutex_unlock(&fdtable[fd].lock);
+ }
+ 
+ void zvfs_free_fd(int fd)
+@@ -404,11 +480,10 @@ int zvfs_close(int fd)
+ {
+ 	int res = 0;
+ 
+-	if (_check_fd(fd) < 0) {
++	if (z_fd_lock(fd) < 0) {
+ 		return -1;
+ 	}
+ 
+-	(void)k_mutex_lock(&fdtable[fd].lock, K_FOREVER);
+ 	if (fdtable[fd].vtable->close != NULL) {
+ 		/* close() is optional - e.g. stdinout_fd_op_vtable */
+ 		if (fdtable[fd].mode & ZVFS_MODE_IFSOCK) {
+@@ -421,10 +496,12 @@ int zvfs_close(int fd)
+ 			res = fdtable[fd].vtable->close(fdtable[fd].obj);
+ 		}
+ 	}
+-	k_mutex_unlock(&fdtable[fd].lock);
+ 
++	/* Freed under the lock: a call waiting for it finds the entry closed. */
+ 	zvfs_free_fd(fd);
+ 
++	k_mutex_unlock(&fdtable[fd].lock);
++
+ 	return res;
+ }
+ 
+diff --git a/lib/os/zvfs/zvfs_poll.c b/lib/os/zvfs/zvfs_poll.c
+index f91f9dd2bfe..e1c9c60f842 100644
+--- a/lib/os/zvfs/zvfs_poll.c
++++ b/lib/os/zvfs/zvfs_poll.c
+@@ -45,14 +45,12 @@ int zvfs_poll_internal(struct zvfs_pollfd *fds, int nfds, k_timeout_t timeout)
+ 			continue;
+ 		}
+ 
+-		ctx = zvfs_get_fd_obj_and_vtable(pfd->fd, &vtable, &lock);
++		ctx = zvfs_lock_fd_obj_and_vtable(pfd->fd, &vtable, &lock);
+ 		if (ctx == NULL) {
+ 			/* Will set POLLNVAL in return loop */
+ 			continue;
+ 		}
+ 
+-		(void)k_mutex_lock(lock, K_FOREVER);
+-
+ 		result = zvfs_fdtable_call_ioctl(vtable, ctx, ZFD_IOCTL_POLL_PREPARE, pfd, &pev,
+ 						 pev_end);
+ 		if (result == -EALREADY) {
+@@ -127,15 +125,13 @@ int zvfs_poll_internal(struct zvfs_pollfd *fds, int nfds, k_timeout_t timeout)
+ 				continue;
+ 			}
+ 
+-			ctx = zvfs_get_fd_obj_and_vtable(pfd->fd, &vtable, &lock);
++			ctx = zvfs_lock_fd_obj_and_vtable(pfd->fd, &vtable, &lock);
+ 			if (ctx == NULL) {
+ 				pfd->revents = ZVFS_POLLNVAL;
+ 				ret++;
+ 				continue;
+ 			}
+ 
+-			(void)k_mutex_lock(lock, K_FOREVER);
+-
+ 			result = zvfs_fdtable_call_ioctl(vtable, ctx, ZFD_IOCTL_POLL_UPDATE, pfd,
+ 							 &pev);
+ 			k_mutex_unlock(lock);
+diff --git a/subsys/net/lib/sockets/sockets.c b/subsys/net/lib/sockets/sockets.c
+index f4dfe163a56..6292347d21b 100644
+--- a/subsys/net/lib/sockets/sockets.c
++++ b/subsys/net/lib/sockets/sockets.c
+@@ -25,19 +25,18 @@ LOG_MODULE_REGISTER(net_sock, CONFIG_NET_SOCKETS_LOG_LEVEL);
+ 		void *obj;				     \
+ 		int retval;				     \
+ 							     \
+-		obj = get_sock_vtable(sock, &vtable, &lock); \
++		obj = lock_sock_vtable(sock, &vtable, &lock); \
+ 		if (obj == NULL) {			     \
+ 			errno = EBADF;			     \
+ 			return -1;			     \
+ 		}					     \
+ 							     \
+ 		if (vtable->fn == NULL) {		     \
++			k_mutex_unlock(lock);		     \
+ 			errno = EOPNOTSUPP;		     \
+ 			return -1;			     \
+ 		}					     \
+ 							     \
+-		(void)k_mutex_lock(lock, K_FOREVER);         \
+-							     \
+ 		retval = vtable->fn(obj, __VA_ARGS__);	     \
+ 							     \
+ 		k_mutex_unlock(lock);                        \
+@@ -81,6 +80,36 @@ static inline void *get_sock_vtable(int sock,
+ 	return ctx;
+ }
+ 
++/* The descriptor's object and vtable with its lock taken, NULL if it is not
++ * open or was closed while the call waited for the lock (see
++ * zvfs_lock_fd_obj_and_vtable()).
++ */
++static inline void *lock_sock_vtable(int sock,
++				     const struct socket_op_vtable **vtable,
++				     struct k_mutex **lock)
++{
++	void *ctx;
++
++	ctx = zvfs_lock_fd_obj_and_vtable(sock,
++				       (const struct fd_op_vtable **)vtable,
++				       lock);
++
++#ifdef CONFIG_USERSPACE
++	if (ctx != NULL && k_is_in_user_syscall()) {
++		if (!k_object_is_valid(ctx, K_OBJ_NET_SOCKET)) {
++			/* Invalidate the context, the caller doesn't have
++			 * sufficient permission or there was some other
++			 * problem with the net socket object
++			 */
++			k_mutex_unlock(*lock);
++			ctx = NULL;
++		}
++	}
++#endif /* CONFIG_USERSPACE */
++
++	return ctx;
++}
++
+ size_t msghdr_non_empty_iov_count(const struct net_msghdr *msg)
+ {
+ 	size_t non_empty_iov_count = 0;
+@@ -203,7 +232,7 @@ int z_impl_zsock_shutdown(int sock, int how)
+ 
+ 	SYS_PORT_TRACING_OBJ_FUNC_ENTER(socket, shutdown, sock, how);
+ 
+-	ctx = get_sock_vtable(sock, &vtable, &lock);
++	ctx = lock_sock_vtable(sock, &vtable, &lock);
+ 	if (ctx == NULL) {
+ 		errno = EBADF;
+ 		SYS_PORT_TRACING_OBJ_FUNC_EXIT(socket, shutdown, sock, -errno);
+@@ -211,13 +240,12 @@ int z_impl_zsock_shutdown(int sock, int how)
+ 	}
+ 
+ 	if (!vtable->shutdown) {
++		k_mutex_unlock(lock);
+ 		errno = ENOTSUP;
+ 		SYS_PORT_TRACING_OBJ_FUNC_EXIT(socket, shutdown, sock, -errno);
+ 		return -1;
+ 	}
+ 
+-	(void)k_mutex_lock(lock, K_FOREVER);
+-
+ 	NET_DBG("shutdown: ctx=%p, fd=%d, how=%d", ctx, sock, how);
+ 
+ 	ret = vtable->shutdown(ctx, how);
+@@ -795,15 +823,13 @@ int z_impl_zsock_fcntl_impl(int sock, int cmd, int flags)
+ 
+ 	SYS_PORT_TRACING_OBJ_FUNC_ENTER(socket, fcntl, sock, cmd, flags);
+ 
+-	obj = get_sock_vtable(sock, &vtable, &lock);
++	obj = lock_sock_vtable(sock, &vtable, &lock);
+ 	if (obj == NULL) {
+ 		errno = EBADF;
+ 		SYS_PORT_TRACING_OBJ_FUNC_EXIT(socket, fcntl, sock, -errno);
+ 		return -1;
+ 	}
+ 
+-	(void)k_mutex_lock(lock, K_FOREVER);
+-
+ 	ret = zvfs_fdtable_call_ioctl((const struct fd_op_vtable *)vtable,
+ 				   obj, cmd, flags);
+ 
+@@ -831,15 +857,13 @@ int z_impl_zsock_ioctl_impl(int sock, unsigned long request, va_list args)
+ 
+ 	SYS_PORT_TRACING_OBJ_FUNC_ENTER(socket, ioctl, sock, request);
+ 
+-	ctx = get_sock_vtable(sock, &vtable, &lock);
++	ctx = lock_sock_vtable(sock, &vtable, &lock);
+ 	if (ctx == NULL) {
+ 		errno = EBADF;
+ 		SYS_PORT_TRACING_OBJ_FUNC_EXIT(socket, ioctl, sock, -errno);
+ 		return -1;
+ 	}
+ 
+-	(void)k_mutex_lock(lock, K_FOREVER);
+-
+ 	NET_DBG("ioctl: ctx=%p, fd=%d, request=%lu", ctx, sock, request);
+ 
+ 	ret = vtable->fd_vtable.ioctl(ctx, request, args);

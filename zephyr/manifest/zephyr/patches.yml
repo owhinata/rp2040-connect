@@ -104,3 +104,47 @@ patches:
       also finds the object of a source in the directory of a library not
       named after it (the LSM6DSO driver's module, lsm6dso_local), when it
       is the only object of its name; for the app's ram_code.cmake.
+  - path: zephyr/0009-wifi-credentials-entry-checks.patch
+    sha256sum: ddb8fd94a2d1ec12b20878c157c25e5daf46687fa6b043598055e2583537d237
+    module: zephyr
+    author: rp2040-connect
+    email: noreply@example.invalid
+    date: 2026-11-30
+    upstreamable: false
+    comments: |
+      The stored Wi-Fi credentials (subsys/net/lib/wifi_credentials): an
+      entry with a negative index or an SSID longer than WIFI_SSID_MAX_LEN
+      is skipped when the SSID cache is loaded, an entry read back with a
+      length larger than its array is refused as corrupted, and a password
+      longer than the caller's buffer with -ENOBUFS.  The copies in
+      common/compat have the same checks.
+  - path: zephyr/0010-zperf-iperf3-client-timeouts.patch
+    sha256sum: 81464c8d9b74fed75caf21cf9b63d91805f18bae7c12da80b9b3f5a93b2cc9cb
+    module: zephyr
+    author: rp2040-connect
+    email: noreply@example.invalid
+    date: 2026-11-30
+    upstreamable: false
+    comments: |
+      zperf's iperf3 client (subsys/net/lib/zperf/zperf_iperf3_client.c):
+      a TCP block still going out at the end of the test is left
+      unfinished, a send that the socket layer gives up on (EAGAIN) ends
+      the test with -ETIMEDOUT, and each message of the server on the
+      control connection has one 10 s deadline instead of a timeout that
+      every partial read restarts.  common/compat/zperf_iperf3.c does the
+      same.
+  - path: zephyr/0011-zvfs-sockets-lock-before-lookup.patch
+    sha256sum: 08c2f06786354ba738e398c698b6a7e6f4e2b1ed36157befbed8ee4e146b12b5
+    module: zephyr
+    author: rp2040-connect
+    email: noreply@example.invalid
+    date: 2026-11-30
+    upstreamable: false
+    comments: |
+      The descriptor table and the socket layer (lib/os/zvfs,
+      subsys/net/lib/sockets/sockets.c): a call looks the descriptor up
+      with its lock taken, and one that a close overtook gets EBADF, also
+      when a new socket has taken the same number and object; a close
+      frees the entry under the lock; the entries' locks are initialized
+      once instead of at each reserve.  The copies in
+      common/compat/net_offload have the same change.

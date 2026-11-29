@@ -104,7 +104,7 @@ The same place checks that a part's sources read no header of the parts they mus
 | `zephyr_net_mgmt.c`, `zephyr_wifi_mgmt.c` | The `net_mgmt` event queue and thread (started with `z_thread_static_start()`; its priority and stack size are `APP_PRIO_NET_MGMT`, `APP_STACK_NET_MGMT` of `priorities.h`), the Wi-Fi requests (a copy of the checks of Zephyr's `subsys/net/l2/wifi/wifi_mgmt.c`) and events, `NET_REQUEST_WIFI_CONNECT_STORED` (a copy of `connect_stored_command()` of the same file; with `CONFIG_WIFI_CREDENTIALS`). In the NuttX build only with `CONFIG_NINA_NET` |
 | `zephyr_wifi_utils.c` | Copies of `wifi_security_txt()` and `wifi_band_txt()` (Zephyr's `wifi_mgmt.c`), the channel checks (`wifi_utils.c`) and `net_bytes_from_str()` (`subsys/net/ip/utils.c`), for `wifi cred`. OS-independent. In the NuttX build only with `CONFIG_NINA_NET` |
 | `sensor_shell_stream.c` | A copy of Zephyr's `drivers/sensor/sensor_shell_stream.c` (the sensor shell's processing thread). It includes the OS's `sensor_shell_os.h` first, and the processing thread's callback is `sensor_shell_os_processing_callback()` (in the NuttX build, `common/shell/port/nuttx/sensor_shell_nuttx.c`; in the builds on the Pico SDK, `common/shell/port/generic/sensor_shell_os.c`) |
-| `wifi_credentials.c`, `wifi_credentials_backend_settings.c` | Copies of Zephyr's `subsys/net/lib/wifi_credentials/` (the stored Wi-Fi credentials). Three changes in the backend: the read buffer is aligned to 8 bytes (it is read as a struct; the Cortex-M0+ faults on an unaligned access), the index formats are `%zu`, and an entry with a negative index or an SSID longer than 32 bytes is skipped at loading (it would be written outside the cache of SSIDs). In the library, an entry read back with a length larger than its array is refused as corrupted, and a password longer than the caller's buffer with `-ENOBUFS` |
+| `wifi_credentials.c`, `wifi_credentials_backend_settings.c` | Copies of Zephyr's `subsys/net/lib/wifi_credentials/` (the stored Wi-Fi credentials) with the Zephyr build's local patch 0009 (`zephyr/manifest/zephyr/patches.yml`): an entry with a negative index or an SSID longer than 32 bytes is skipped at loading (it would be written outside the cache of SSIDs), an entry read back with a length larger than its array is refused as corrupted, and a password longer than the caller's buffer with `-ENOBUFS`. Two changes in the backend: the read buffer is aligned to 8 bytes (it is read as a struct; the Cortex-M0+ faults on an unaligned access) and the index formats are `%zu` |
 | `subsys/kvss/nvs/`, `subsys/settings/`, `subsys/crc/crc8_sw.c`, `lib/utils/hex.c` | Unchanged copies of Zephyr v4.5.0's NVS, settings, CRC-8 and hex conversions ("Key-value store" below) |
 | `zephyr_flash_kv.c` | The key-value area's flash device and flash map ("Key-value store" below) |
 | `kv_store_wipe.c` | `kv wipe confirm` (erases the area and initializes the settings again) |
@@ -242,7 +242,7 @@ configuration. When the Zephyr tree (`zephyr/zephyr`) is there, a host test (`ze
 | `subsys/crc/crc8_sw.c` | `subsys/crc/crc8_sw.c` | none |
 | `lib/utils/hex.c` | `lib/utils/hex.c` | none |
 | `zephyr/kvss/nvs.h`, `zephyr/settings/settings.h`, `zephyr/sys/slist.h`, `zephyr/sys/list_gen.h` | `include/zephyr/...` | none |
-| `wifi_credentials_backend_settings.c` | `subsys/net/lib/wifi_credentials/` | the three in the table above |
+| `wifi_credentials_backend_settings.c` | `subsys/net/lib/wifi_credentials/` with the local patch 0009 | the two in the table above |
 
 - Configuration: the copied sources are built with `zephyr_kv_config.h` in front (the Zephyr build's `.config`
   values: `CONFIG_SETTINGS_NVS_SECTOR_SIZE_MULT` 1, `CONFIG_SETTINGS_NVS_SECTOR_COUNT` 8,
@@ -323,6 +323,9 @@ OS-independent.
 - The layer has Zephyr's socket layer down to its list of socket implementations (reduced copies of Zephyr's
   `sockets.c`, `getaddrinfo.c`, `socket_offload.c`, `zvfs_fdtable.c` and `zvfs_poll.c` in
   `net_offload/subsys/net/lib/sockets/` and `net_offload/lib/os/zvfs/`; what each leaves out is in its header).
+  `sockets.c`, `zvfs_fdtable.c`, `zvfs_poll.c` and `zephyr/sys/fdtable.h` are copies with the Zephyr build's local
+  patch 0011 (`zephyr/manifest/zephyr/patches.yml`); a host test (`zephyr_copies` in `common/tests/run.sh`)
+  checks that each of their functions is the patched text (`common/tests/net_offload_sync.py`).
   The network interface (`zephyr_net_if.c`) and the start of the network part (`zephyr_net_init.c`,
   `zephyr_net_initialize()`, which registers the interface at the start, as Zephyr's `net_init()`) are here too,
   with their headers under `net_offload/include/` (`zephyr/net/`, `zephyr/sys/fdtable.h`, `zephyr_net_init.h`).
@@ -330,7 +333,9 @@ OS-independent.
   linker script collects the registrations sorted by priority (`port/pico_sdk/ld/section_extra_post_text.incl`),
   and `zsock_socket()` takes the first whose family matches and whose `is_supported()` accepts. The other calls
   go through the descriptor table to the implementation's `struct socket_op_vtable` under the descriptor's
-  mutex, `poll` through `ZFD_IOCTL_POLL_PREPARE` and `ZFD_IOCTL_POLL_OFFLOAD`, and `zsock_getaddrinfo()` to the
+  mutex (the layer looks the descriptor up with the mutex held: a call that another task's close overtook gets
+  `EBADF`, also when a new socket has taken the same number, and never runs on the closed or the new socket; a
+  close frees the descriptor before it releases the mutex), `poll` through `ZFD_IOCTL_POLL_PREPARE` and `ZFD_IOCTL_POLL_OFFLOAD`, and `zsock_getaddrinfo()` to the
   registered resolver. The NINA's sockets are the Zephyr build's binding, compiled unchanged
   (`common/drivers/nina/port/zephyr/nina_socket.c`, priority 40): as in the Zephyr build, the calling task asks
   the NINA and waits (there is no event thread like the NuttX build's usrsock and `nina_event`).
@@ -341,8 +346,9 @@ OS-independent.
   them Zephyr's `net_*` names (it is ahead of `include/` on the include path and takes the place of
   `include/zephyr/net/net_ip.h`, which the NuttX build uses).
 - What the sockets do is the Zephyr build's: a poll of the module that fails is `POLLERR` on that socket (the
-  call does not fail); a `poll` takes each descriptor's mutex, so it waits for a call in progress on one of its
-  sockets in another task (a blocking receive, a connect); one `sendmsg` runs at a time, sleeps included; name
+  call does not fail); a call that waits (a blocking receive, a send without room, a connect) releases the
+  descriptor's mutex while it sleeps between its passes, so another task's calls on that socket, `poll` and
+  `close` go on meanwhile, and a `close` ends the waiting call at its next pass with `EINTR`; name
   resolution's results come from a 2048-byte heap (`EAI_MEMORY` when about 36 results are not freed). The
   Telnet server restarts its listening socket after an error on it, and sets it up again every second while
   that fails.
@@ -826,7 +832,9 @@ They need no board.
 - **Copies of Zephyr's files** (`zephyr_copies`): when the Zephyr tree (`zephyr/zephyr`, v4.5.0) is there, `cmp`
   checks that the 23 files of NVS, settings, CRC-8, the hex conversions, `fnmatch()`, getopt and
   `wifi_credentials_shell.c` with their headers are the originals. `wifi_credentials.c` and
-  `wifi_credentials_backend_settings.c` are copies with changes (see their headers).
+  `wifi_credentials_backend_settings.c` are copies with changes (see their headers). The reduced copies of
+  `net_offload/` are checked function by function against Zephyr's files with the local patch 0011, applied to the
+  tree's HEAD in a scratch directory (`tests/net_offload_sync.py`, which lists the functions that differ and why).
 - **The acceptance test of the layer's kernel** (`common/tests/zephyr_kernel/`): the OS-independent
   `zephyr_kernel_test.c`; `zephyr_kernel_test.h` lists what an OS's part and a platform's part provide, and
   `kernel_generic/zephyr_kernel_test_os.h` its items on the primitives. It runs on an OS's part: the FreeRTOS
