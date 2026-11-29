@@ -86,18 +86,19 @@ attitude and spectrum starts each one over).
   horizontal 1 is the sensor's X axis laid flat. The frame is fixed to the sensor, so
   tilting the sensor takes "vertical" away from the true vertical. Hold it still and press
   **Level again** to take the direction of gravity again.
-- **Window and step**: the last **FFT size** samples get a Hann window and have their mean
-  removed before the FFT. The window moves by 1/60 s, so the display updates at 60 Hz
-  however long the window is. A longer window resolves frequency more finely and blurs
-  changes in time (4096 is about 0.61 s and about 1.6 Hz).
+- **Window and step**: the last **FFT size** samples get a Hann window and have their mean,
+  weighted by the window, removed before the FFT (the DC bin is then empty). The window
+  moves by 1/60 s, so the display updates at 60 Hz however long the window is. A longer
+  window resolves frequency more finely and blurs changes in time (4096 is about 0.61 s and
+  about 1.6 Hz).
 - **Levels**: amplitude in dB, re 1 m/s² for acceleration and re 1 dps for angular rate; a
   sine of amplitude A reads 20·log10(A) at its frequency. **Min dB** / **Max dB** are the
   levels drawn in the darkest and the brightest colour.
 - **Frequency axis**: **Max freq** chooses the upper end (Nyquist is half the sample rate,
   about 3350 Hz). **Logarithmic frequency** makes the axis logarithmic (from 2 Hz). Changing
   the axis starts the pictures over.
-- `peak` in each picture is the strongest frequency and its level (the two bins next to DC
-  are left out).
+- `peak` in each picture is the strongest frequency and its level (the two lowest bins, DC
+  and the one next to it, are left out).
 - After a loss of data the pictures pause until the window has filled again, so that no
   window spans the loss.
 
@@ -192,7 +193,7 @@ acceleration, an error in the heading stays.
 
 As of 2026-11-13.
 
-- Unit tests (`dotnet test`, 48 tests): packet checks, the MQTT endpoint, Telnet output
+- Unit tests (`dotnet test`, 50 tests): packet checks, the MQTT endpoint, Telnet output
   handling, decoding and applying a calibration, bias tracking, sample period, attitude,
   reading and writing recordings, pausing a replay and moving it to another time,
   the FFT and the spectra (frequency, level and axis of known sines).

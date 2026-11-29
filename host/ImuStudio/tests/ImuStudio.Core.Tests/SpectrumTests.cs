@@ -68,6 +68,39 @@ public class SpectrumTests
     }
 
     [Fact]
+    public void A_tone_and_a_dc_offset_leave_the_lowest_bins_empty()
+    {
+        // At the IMU's 6667 Hz a bin of 4096 is 1.63 Hz: 10 Hz is 6.14 bins, so
+        // the tone's mean over a window is not zero. Gravity is the offset on the
+        // vertical axis, a bias of 2 dps the one on the gyro's.
+        const double rate = 6667;
+        double dt = 1 / rate;
+        SpectrumAnalyzer a = new() { Size = 4096 };
+        a.Reset();
+        for (int i = 0; i < (int)(2.0 * rate); i++)
+        {
+            float tone = (float)Math.Sin(2 * Math.PI * 10 * i * dt);
+            a.OnAccel(new Vector3(9.8f + tone, 0, 0));
+            a.OnGyro(new Vector3((2f + tone) * MathF.PI / 180f, 0, 0), dt);
+        }
+        List<SpectrumColumn> columns = a.Drain();
+        columns.Should().HaveCountGreaterThan(50);
+        foreach (SpectrumColumn column in columns)
+        {
+            foreach (int c in new[] { 0, 3 })
+            {
+                // The tone reads about 0 dB at bin 6.
+                column.Db[c][6].Should().BeGreaterThan(-4f);
+                // About -85 dB is the float rounding of gravity's 9.8 m/s².
+                column.Db[c][0].Should().BeLessThan(-80f);
+                // What the Hann window itself lets through from 5 bins away, 54 dB below the tone.
+                column.Db[c][1].Should().BeLessThan(-50f);
+                column.PeakHz[c].Should().BeApproximately(10f, 1.7f);
+            }
+        }
+    }
+
+    [Fact]
     public void Analyzer_makes_about_sixty_columns_a_second_once_the_window_is_full()
     {
         SpectrumAnalyzer a = new() { Size = 1024 };

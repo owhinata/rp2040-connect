@@ -24,9 +24,10 @@ public sealed record SpectrumColumn(float[][] Db, double BinHz, float[] PeakHz, 
 /// sensor: it stays level only as long as the sensor is not tilted.
 ///
 /// Each spectrum is over the last <see cref="Size"/> samples with a Hann
-/// window, after removing their mean. The window moves by a sixtieth of a
-/// second between spectra, so they overlap heavily: the picture updates at
-/// 60 Hz while each column still covers the whole window.
+/// window, after removing their mean as the window weighs it (bin 0 is then
+/// empty). The window moves by a sixtieth of a second between spectra, so
+/// they overlap heavily: the picture updates at 60 Hz while each column
+/// still covers the whole window.
 /// </summary>
 public sealed class SpectrumAnalyzer : ISampleSink
 {
@@ -210,12 +211,16 @@ public sealed class SpectrumAnalyzer : ISampleSink
         {
             float[] ring = _ring[c];
             int start = c < 3 ? _accelWrite : _gyroWrite; // the oldest sample
+            // The mean as the window weighs it: taking it away leaves bin 0 empty
+            // without adding anything. The plain mean of a strong tone that does
+            // not fit the window a whole number of times is not zero, and taking
+            // that away would show as a level in the lowest bins.
             float mean = 0;
             for (int i = 0; i < _size; i++)
             {
-                mean += ring[i];
+                mean += ring[(start + i) % _size] * _window[i];
             }
-            mean /= _size;
+            mean /= _windowSum;
             for (int i = 0; i < _size; i++)
             {
                 _re[i] = (ring[(start + i) % _size] - mean) * _window[i];
@@ -229,7 +234,8 @@ public sealed class SpectrumAnalyzer : ISampleSink
             {
                 float power = _re[i] * _re[i] + _im[i] * _im[i];
                 column[i] = 10f * MathF.Log10(MathF.Max(power * scale * scale, 1e-24f));
-                // The first bins hold what is left of the mean and of slow drift.
+                // Bin 0 is empty; bin 1 holds what the window lets through from
+                // the bins next to it and real slow drift, so the peak is above it.
                 if (i >= 2 && power > peakPower)
                 {
                     peakPower = power;
