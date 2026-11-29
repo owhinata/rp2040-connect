@@ -5,7 +5,8 @@
 free port, talks to it over TCP on 127.0.0.1 and checks what comes back,
 including the board's log lines.  With the host's iperf3 (if there is one)
 it runs "zperf tcp upload" against "iperf3 -s" and "iperf3 -c" against
-"zperf tcp download".
+"zperf tcp download"; without it too, "zperf tcp upload" against servers that
+stop reading or answer slowly.
 
 Usage: client.py <telnet_test program> [-v]
 """
@@ -445,6 +446,94 @@ def test_zperf(board):
     c.close()
 
 
+# iperf3's states and the cookie's size (common/compat/internal/zperf_iperf3.h).
+TEST_START, TEST_RUNNING, TEST_END = 1, 2, 4
+PARAM_EXCHANGE, CREATE_STREAMS, EXCHANGE_RESULTS = 9, 10, 13
+COOKIE_SIZE = 37
+
+
+def recv_exact(sock, n):
+    data = b""
+    while len(data) < n:
+        chunk = sock.recv(n - len(data))
+        if not chunk:
+            raise EOFError
+        data += chunk
+    return data
+
+
+def drain(sock):
+    try:
+        while sock.recv(65536):
+            pass
+    except OSError:
+        pass
+
+
+def stalling_server(listener, mode):
+    """One test as "iperf3 -s" until the data flows.  MODE "stall": the data
+    stream is never read; "slow": the server's results come one byte every
+    2 s."""
+    conns = []
+    try:
+        ctrl, _ = listener.accept()
+        conns.append(ctrl)
+        ctrl.settimeout(60)
+        recv_exact(ctrl, COOKIE_SIZE)
+        ctrl.sendall(bytes([PARAM_EXCHANGE]))
+        recv_exact(ctrl, int.from_bytes(recv_exact(ctrl, 4), "big"))
+        ctrl.sendall(bytes([CREATE_STREAMS]))
+        data, _ = listener.accept()
+        conns.append(data)
+        recv_exact(data, COOKIE_SIZE)
+        ctrl.sendall(bytes([TEST_START, TEST_RUNNING]))
+        if mode == "slow":
+            threading.Thread(target=drain, args=(data,), daemon=True).start()
+        if recv_exact(ctrl, 1)[0] != TEST_END:
+            return
+        ctrl.sendall(bytes([EXCHANGE_RESULTS]))
+        recv_exact(ctrl, int.from_bytes(recv_exact(ctrl, 4), "big"))
+        results = b'{"streams":[{"id":1,"bytes":1024,"start_time":0,"end_time":1}]}'
+        ctrl.sendall(len(results).to_bytes(4, "big"))
+        for byte in results:
+            time.sleep(2.0)
+            ctrl.sendall(bytes([byte]))
+    except (OSError, EOFError):
+        pass
+    finally:
+        for conn in conns:
+            conn.close()
+
+
+def test_zperf_stalls(board):
+    """Uploads to a server that stops reading the data, and to one whose
+    results trickle in: each ends within 10 s of being stuck."""
+    c, _ = connect_session(board)
+    for mode in ("stall", "slow"):
+        listener = socket.socket()
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        # A small window: the board's sends fill it soon.
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(2)
+        listener.settimeout(30)
+        port = listener.getsockname()[1]
+        server = threading.Thread(target=stalling_server, args=(listener, mode), daemon=True)
+        server.start()
+        start = time.monotonic()
+        out = c.command("zperf tcp upload 127.0.0.1 %d 1 1024" % port, timeout=40.0)
+        took = time.monotonic() - start
+        log(mode, "%.1f s" % took, out.decode())
+        check(out.endswith(b"TCP upload failed (-110)\r\n"), "zperf, %s: %r" % (mode, out))
+        # 1 s of test, then 10 s of waiting.
+        check(10.0 < took < 15.0, "zperf, %s: %.1f s" % (mode, took))
+        server.join(timeout=10)
+        listener.close()
+    check(c.command("zalloc") == b"zalloc 0\r\n", "upload buffers after the stalls")
+    check(c.command("socks") == b"socks 2\r\n", "descriptors after the stalls")
+    c.close()
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
@@ -467,6 +556,7 @@ def main():
             zperf = "zperf with iperf3"
         else:
             zperf = "zperf skipped: no iperf3"
+        test_zperf_stalls(board)
         c, _ = connect_session(board)
         c.send(b"quit\r\n")
         board.wait_line("RESULT ok")

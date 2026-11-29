@@ -26,7 +26,9 @@
 
 #include "zperf_iperf3.h"
 
-/* How long the client waits for the server on the control connection. */
+/* How long the client waits for each message of the server on the control
+ * connection.
+ */
 #define CTRL_TIMEOUT_MS 10000
 
 #define JSON_BUF_SIZE (ZPERF_IPERF3_JSON_LEN_SIZE + ZPERF_IPERF3_JSON_MAX_LEN + 1)
@@ -487,13 +489,36 @@ static int send_all(int sock, const void *buf, size_t len, int flags)
 	return 0;
 }
 
+static int set_rcvtimeo(int sock, uint32_t ms)
+{
+	struct zsock_timeval tv = {
+		.tv_sec = ms / 1000,
+		.tv_usec = (ms % 1000) * 1000,
+	};
+
+	return zsock_setsockopt(sock, ZSOCK_SOL_SOCKET, ZSOCK_SO_RCVTIMEO, &tv, sizeof(tv)) < 0
+		       ? -errno
+		       : 0;
+}
+
+/* All of LEN within CTRL_TIMEOUT_MS: each read waits for what is left of it. */
 static int recv_all(int sock, void *buf, size_t len)
 {
+	int64_t deadline = k_uptime_get() + CTRL_TIMEOUT_MS;
 	uint8_t *pos = buf;
 
 	while (len > 0) {
-		ssize_t ret = zsock_recv(sock, pos, len, 0);
+		int64_t left = deadline - k_uptime_get();
+		ssize_t ret;
 
+		if (left <= 0) {
+			return -ETIMEDOUT;
+		}
+		ret = set_rcvtimeo(sock, (uint32_t)left);
+		if (ret < 0) {
+			return (int)ret;
+		}
+		ret = zsock_recv(sock, pos, len, 0);
 		if (ret < 0) {
 			return -errno;
 		}
@@ -530,8 +555,10 @@ struct upload_buf {
 /* One upload at a time. */
 static K_MUTEX_DEFINE(upload_lock);
 
-/* A receive timeout comes as EAGAIN. */
-static int map_recv_error(int ret)
+/* A timeout of a receive, or of a blocking send (the socket layer's), comes
+ * as EAGAIN.
+ */
+static int map_timeout(int ret)
 {
 	return (ret == -EAGAIN || ret == -EWOULDBLOCK) ? -ETIMEDOUT : ret;
 }
@@ -545,7 +572,7 @@ static int ctrl_expect_state(int ctrl, int8_t expected)
 
 	ret = recv_all(ctrl, &state, sizeof(state));
 	if (ret < 0) {
-		return map_recv_error(ret);
+		return map_timeout(ret);
 	}
 	if (state == expected) {
 		return 0;
@@ -556,7 +583,7 @@ static int ctrl_expect_state(int ctrl, int8_t expected)
 	case ZPERF_IPERF3_SERVER_ERROR:
 		ret = recv_all(ctrl, reply, sizeof(reply));
 		if (ret < 0) {
-			return map_recv_error(ret);
+			return map_timeout(ret);
 		}
 		error = (int32_t)sys_get_be32(reply);
 		return error == ZPERF_IPERF3_IEUNIMP ? -ENOTSUP : -EPROTO;
@@ -565,18 +592,6 @@ static int ctrl_expect_state(int ctrl, int8_t expected)
 	default:
 		return -EPROTO;
 	}
-}
-
-static int set_rcvtimeo(int sock, uint32_t ms)
-{
-	struct zsock_timeval tv = {
-		.tv_sec = ms / 1000,
-		.tv_usec = (ms % 1000) * 1000,
-	};
-
-	return zsock_setsockopt(sock, ZSOCK_SOL_SOCKET, ZSOCK_SO_RCVTIMEO, &tv, sizeof(tv)) < 0
-		       ? -errno
-		       : 0;
 }
 
 /* zperf_prepare_upload_sock() for TCP over IPv4.  The type of service is
@@ -626,10 +641,11 @@ static void make_cookie(char cookie[ZPERF_IPERF3_COOKIE_SIZE])
 	cookie[ZPERF_IPERF3_COOKIE_SIZE - 1] = '\0';
 }
 
-static int send_block(int sock, const uint8_t *buf, size_t len, size_t *sent)
+/* A block that is still going out at END_MS is left unfinished. */
+static int send_block(int sock, const uint8_t *buf, size_t len, int64_t end_ms, size_t *sent)
 {
 	*sent = 0;
-	while (*sent < len) {
+	while (*sent < len && (*sent == 0 || k_uptime_get() < end_ms)) {
 		ssize_t ret = zsock_send(sock, buf + *sent, len - *sent, 0);
 
 		if (ret < 0) {
@@ -650,15 +666,15 @@ static int send_tcp(int sock, const struct zperf_upload_params *param, uint32_t 
 
 	memset(sample_packet, 'z', ZPERF_PACKET_SIZE_MAX);
 	do {
-		ret = send_block(sock, sample_packet, packet_size, &sent);
+		ret = send_block(sock, sample_packet, packet_size, end_ms, &sent);
 		/* The server counts every byte, those of a failed block too. */
 		stats->bytes += sent;
 		if (ret == -ENOMEM) {
 			stats->errors++;
 		} else if (ret < 0) {
 			stats->errors++;
-			return ret;
-		} else {
+			return map_timeout(ret);
+		} else if (sent == packet_size) {
 			stats->packets++;
 		}
 		k_sleep(K_NO_WAIT);
@@ -690,7 +706,7 @@ static int exchange_results(int ctrl, const struct send_stats *sent,
 	}
 	ret = recv_all(ctrl, client_json, ZPERF_IPERF3_JSON_LEN_SIZE);
 	if (ret < 0) {
-		return map_recv_error(ret);
+		return map_timeout(ret);
 	}
 	len = sys_get_be32(client_json);
 	if (len == 0 || len > ZPERF_IPERF3_JSON_MAX_LEN) {
@@ -698,7 +714,7 @@ static int exchange_results(int ctrl, const struct send_stats *sent,
 	}
 	ret = recv_all(ctrl, client_json, len);
 	if (ret < 0) {
-		return map_recv_error(ret);
+		return map_timeout(ret);
 	}
 	return zperf_iperf3_results_decode((const char *)client_json, len, server);
 }
@@ -733,11 +749,6 @@ int zperf_tcp_upload(const struct zperf_upload_params *param, struct zperf_resul
 		k_mutex_unlock(&upload_lock);
 		return ctrl;
 	}
-	ret = set_rcvtimeo(ctrl, CTRL_TIMEOUT_MS);
-	if (ret < 0) {
-		goto out;
-	}
-
 	make_cookie(cookie);
 	ret = send_all(ctrl, cookie, sizeof(cookie), 0);
 	if (ret < 0) {

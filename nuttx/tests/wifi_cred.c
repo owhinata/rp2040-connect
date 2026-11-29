@@ -31,6 +31,7 @@
 #include <zephyr/settings/settings.h>
 
 #include "kv_flash_fake.h"
+#include "wifi_credentials_internal.h"
 
 int wifi_main(int argc, char *argv[]);
 
@@ -189,7 +190,7 @@ static const char add_help_start[] =
 
 int main(void)
 {
-	struct wifi_credentials_personal pre = {0};
+	struct wifi_credentials_personal pre = {0}, bad;
 	char s32[33], s33[34], p64[65], p65[66];
 
 	/* An entry stored before boot is in the cache after the init. */
@@ -368,6 +369,42 @@ int main(void)
 	assert(stored_names() == 0);
 	OK("list");
 	assert(out[0] == '\0');
+
+	/* Entries the load would cache outside the cache of SSIDs: a negative
+	 * index, an SSID length above 32.  They are skipped (loaded again as
+	 * at the init).
+	 */
+	bad = pre;
+	assert(settings_save_one("wifi_cred/-1", &bad, sizeof(bad)) == 0);
+	bad.header.ssid_len = WIFI_SSID_MAX_LEN + 1;
+	assert(settings_save_one("wifi_cred/0", &bad, sizeof(bad)) == 0);
+	log_buf[0] = '\0';
+	assert(wifi_credentials_backend_init() == 0);
+	assert(strstr(log_buf, "<err> wifi_credentials_backend: Settings error: negative index, "
+			       "entry -1 skipped\n"));
+	assert(strstr(log_buf, "<err> wifi_credentials_backend: Settings error: SSID too long, "
+			       "entry 0 skipped\n"));
+	assert(strlen(log_buf) == 2 * strlen("<err> wifi_credentials_backend: Settings error: ") +
+					  strlen("negative index, entry -1 skipped\n") +
+					  strlen("SSID too long, entry 0 skipped\n"));
+	assert(wifi_credentials_is_empty());
+	assert(settings_delete("wifi_cred/-1") == 0 && settings_delete("wifi_cred/0") == 0);
+
+	/* An entry read back with a length larger than its array: refused as
+	 * corrupted.
+	 */
+	OK("add", "-s", "dummy-pre", "-k", "1", "-p", "dummypass0");
+	bad = *entry(0);
+	bad.password_len = WIFI_CREDENTIALS_MAX_PASSWORD_LEN + 1;
+	assert(settings_save_one("wifi_cred/0", &bad, sizeof(bad)) == 0);
+	OK("list");
+	assert(out[0] == '\0');
+	assert(!strcmp(err, "An error occurred when trying to load credentials for network "
+			    "\"dummy-pre\". err: -71\n"));
+	assert(!strcmp(log_buf, "<err> wifi_credentials: Requested WiFi credentials entry is "
+				"corrupted\n"));
+	OK("delete", "dummy-pre");
+	assert(wifi_credentials_is_empty() && stored_names() == 0);
 
 	puts("wifi_cred tests passed");
 	return 0;

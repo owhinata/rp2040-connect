@@ -648,7 +648,8 @@ printf 'ok  wifi (interface, events, credentials, reconnection, wifi and ifconfi
 # USB session's output kept apart, a failed connection, a client that stops reading, and with
 # the host's iperf3 (127.0.0.1 only; skipped without it) "zperf tcp upload" to "iperf3 -s" and
 # "iperf3 -c" to "zperf tcp download", with zperf's buffers from malloc() counted (none left
-# after a test) and their allocation failing.
+# after a test) and their allocation failing; without it too, "zperf tcp upload" to a server that
+# stops reading the data and to one whose results come slowly (each ends within 10 s).
 if command -v python3 >/dev/null; then
     tninc=(-D_GNU_SOURCE -DZ_SHELL_CMD_ROOT_GLOBAL -DCONFIG_GETOPT_LONG=1 -U_FORTIFY_SOURCE
            -Itests/telnet -Itests/shell -I../common/compat/port/generic "${shinc_dirs[@]}"

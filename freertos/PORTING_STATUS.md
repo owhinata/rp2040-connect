@@ -3224,3 +3224,29 @@ T01b の結果から（2026-11-17。詳細は `freertos/PORTING_NOTES_T01b.md` �
   このときの `cpu_active` は `ps` の区間がこれまでの計測と違うので、比べていない。
 - 確かめていない: ほかの 3 つの OS での遮断の試験、遮断の試験の 2 回目以降、0007 の無い NINA のファームウェアとの組み合わせ（ホストテストだけ）、
   `zperf` のサーバー側で受け付けた接続。実機はいま FreeRTOS 版、NINA は 0007 入り。
+
+## `common/` の不具合 4 件（Issue #2 の 1・2・3・6、2026-11-29）
+
+- きっかけ: Issue #2（`common/` の写しを持つ xiao-esp32s3 のレビューで見つかった 6 件）。1〜3 は xiao-esp32s3 の `6042818` と同じ変更（こちらの 5 つのファイルは、その直前まで
+  向こうの写しとバイト単位で同じだった）。4・5（ソケットの層の mutex と記述子の使い回し）は触っていない。
+- 1: 保存した Wi-Fi のネットワークの読み込みで、負の番号の項目と、SSID の長さが 32 を超える項目を読み飛ばす。読み戻した項目の長さが配列より大きければ `-EPROTO`、
+  パスワードが呼び出し側のバッファより長ければ `-ENOBUFS`。2: `net_mgmt_add_event_callback()` が、足す前に同じコールバックを外す（Zephyr と同じ）。
+  `wifi scan` が自分で外していた行は削除。3: `time_offset.c` は、差を 10^9 倍する前に範囲を見る（超えたら時計が飛んだものとして推定をやり直す）。
+- 6（`zperf_iperf3.c`。FreeRTOS 版と ThreadX 版だけが使う）: 進まない送信は、NINA のソケットの層が 10 秒（`NINA_SEND_WAIT_MS`）で `EAGAIN` にするので、もともと有限だった。
+  残っていたのは、少しずつ読む相手でブロックが終わらず終了時刻を見ないことと、`recv_all()` が部分的な受信のたびに 10 秒を数え直すこと。
+  終了時刻を過ぎた部分送信でブロックを打ち切り、ソケットの層があきらめた送信を `-ETIMEDOUT` にし、`recv_all()` はメッセージ全体で 10 秒にした
+  （`SO_RCVTIMEO` を残りの時間に設定し直す。NINA への SPI のコマンドは出ない）。
+  入れなかったもの: 送信の前に書き込み可能を待つ `poll`（ブロックごとに SPI のコマンドが 1 つ増える）、`SO_SNDTIMEO`（`nina_socket.c` が受け付けない）、
+  制御の接続の `send_all()` の全体の期限（1 回ごとに 10 秒で切れる。メッセージは約 1 kB まで）。
+- Zephyr 版に残るもの（上流のコードで、直すならローカルのパッチ。未着手）: 1 は上流の `subsys/net/lib/wifi_credentials/` に同じ欠陥がある。6 は上流の zperf の iperf3 クライアントが同じ形
+  （進まない送信は同じ `nina_socket.c` の 10 秒で切れる）。2 は上流では起きない。3 は共有のファイルなので 4 つとも直った。NuttX 版は 1・2 を共有のファイルで使い、`zperf` は別のプログラム（iperf 2）。
+- テスト: `common/tests/time_offset.c`（18,446 秒の飛び）、`nuttx/tests/wifi_cred.c`（負の番号、長さ 33、読み戻しの長さ）、`freertos/tests/wifi`（同じコールバックを 2 回足す）、
+  `freertos/tests/telnet/client.py`（読まないサーバーと、結果を 1 バイトずつ返すサーバー）。件数は変わらず FreeRTOS 69、ThreadX 57、Zephyr 62、NuttX 74。
+  subagent の報告: `wifi_cred` の保存の失敗の試験で、NVS のガベージコレクションの最中に失敗させた書き込みが `add` の失敗にならなかった（未調査）。
+- イメージ（`keepalive-1129` との差）: FreeRTOS の text 250504 → 250808（+304）、ThreadX 251196 → 251508（+312）、NuttX の `.bin` +240、Zephyr の `.bin` +40。
+  新しい基準は `freertos/build/baseline/issue2-1129/`（実機に書いたもの）。
+- 実機（FreeRTOS、ThreadX、NuttX、Zephyr の順に書き込み。各 1 回、書き込み直後の最初の計測）: 送信 70 秒はどれも欠落 0、`unix_regressions` 0、`dmesg` に `<err>` なし。
+  4 つとも起動後に保存したネットワークへ自動で接続した。FreeRTOS 版と ThreadX 版で `zperf tcp upload 10.42.0.1 5201 5 1K`（PC は `iperf3 -s`）: 通常は 3.43・3.46 Mbps、
+  2 秒の時点でサーバーを `SIGSTOP` で止めると、開始から約 16 秒で `TCP upload failed (-116)`（`ETIMEDOUT`）を出してシェルに戻った。FreeRTOS 版で `wifi scan` を 2 回。
+- 確かめていない: 2 つのコンソールからの同時の `wifi scan`（ホストテストだけ）、壊れた項目を KV に置いた実機での読み込み、少しずつ読むサーバー（ホストテストだけ）、
+  直す前のコードで `zperf` の新しい試験が落ちること。実機はいま FreeRTOS 版。

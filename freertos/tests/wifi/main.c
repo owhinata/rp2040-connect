@@ -822,6 +822,10 @@ static void test_disconnect_scan(void)
 	struct net_if *iface = net_if_get_default();
 	struct net_in_addr gw;
 
+	/* A callback added again is listed once (as in Zephyr): the event below
+	 * reaches it once and the dispatch ends.
+	 */
+	net_mgmt_add_event_callback(&events_cb);
 	cap_clear();
 	events[0] = '\0';
 	assert(run("wifi disconnect") == 0);

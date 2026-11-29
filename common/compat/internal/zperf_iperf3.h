@@ -27,8 +27,11 @@
  * - zperf_tcp_upload(): the client, in the calling thread (the shell
  *   session that runs "zperf tcp upload"), one test at a time (-EBUSY).  It
  *   sends blocks of the requested size (at most ZPERF_PACKET_SIZE_MAX)
- *   with blocking sends and yields after each, as Zephyr's send_tcp();
- *   waits for the server's states with a 10 s receive timeout (-ETIMEDOUT).
+ *   with blocking sends and yields after each, as Zephyr's send_tcp(); a
+ *   block still going out at the end of the test is left unfinished, and a
+ *   send that the socket layer gives up on (the NINA's after 10 s without
+ *   progress) ends the test with -ETIMEDOUT.  Each message of the server
+ *   (a state, a length, the results) must arrive within 10 s (-ETIMEDOUT).
  *   The parameters say "tcp", the time in whole seconds rounded up, one
  *   stream, the block size, pacing_timer 1000, "nodelay" when asked, and
  *   client_version "zperf-1.1".

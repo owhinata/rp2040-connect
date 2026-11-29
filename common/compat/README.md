@@ -104,7 +104,7 @@ The same place checks that a part's sources read no header of the parts they mus
 | `zephyr_net_mgmt.c`, `zephyr_wifi_mgmt.c` | The `net_mgmt` event queue and thread (started with `z_thread_static_start()`; its priority and stack size are `APP_PRIO_NET_MGMT`, `APP_STACK_NET_MGMT` of `priorities.h`), the Wi-Fi requests (a copy of the checks of Zephyr's `subsys/net/l2/wifi/wifi_mgmt.c`) and events, `NET_REQUEST_WIFI_CONNECT_STORED` (a copy of `connect_stored_command()` of the same file; with `CONFIG_WIFI_CREDENTIALS`). In the NuttX build only with `CONFIG_NINA_NET` |
 | `zephyr_wifi_utils.c` | Copies of `wifi_security_txt()` and `wifi_band_txt()` (Zephyr's `wifi_mgmt.c`), the channel checks (`wifi_utils.c`) and `net_bytes_from_str()` (`subsys/net/ip/utils.c`), for `wifi cred`. OS-independent. In the NuttX build only with `CONFIG_NINA_NET` |
 | `sensor_shell_stream.c` | A copy of Zephyr's `drivers/sensor/sensor_shell_stream.c` (the sensor shell's processing thread). It includes the OS's `sensor_shell_os.h` first, and the processing thread's callback is `sensor_shell_os_processing_callback()` (in the NuttX build, `common/shell/port/nuttx/sensor_shell_nuttx.c`; in the builds on the Pico SDK, `common/shell/port/generic/sensor_shell_os.c`) |
-| `wifi_credentials.c`, `wifi_credentials_backend_settings.c` | Copies of Zephyr's `subsys/net/lib/wifi_credentials/` (the stored Wi-Fi credentials). Two changes in the backend: the read buffer is aligned to 8 bytes (it is read as a struct; the Cortex-M0+ faults on an unaligned access) and the index formats are `%zu` |
+| `wifi_credentials.c`, `wifi_credentials_backend_settings.c` | Copies of Zephyr's `subsys/net/lib/wifi_credentials/` (the stored Wi-Fi credentials). Three changes in the backend: the read buffer is aligned to 8 bytes (it is read as a struct; the Cortex-M0+ faults on an unaligned access), the index formats are `%zu`, and an entry with a negative index or an SSID longer than 32 bytes is skipped at loading (it would be written outside the cache of SSIDs). In the library, an entry read back with a length larger than its array is refused as corrupted, and a password longer than the caller's buffer with `-ENOBUFS` |
 | `subsys/kvss/nvs/`, `subsys/settings/`, `subsys/crc/crc8_sw.c`, `lib/utils/hex.c` | Unchanged copies of Zephyr v4.5.0's NVS, settings, CRC-8 and hex conversions ("Key-value store" below) |
 | `zephyr_flash_kv.c` | The key-value area's flash device and flash map ("Key-value store" below) |
 | `kv_store_wipe.c` | `kv wipe confirm` (erases the area and initializes the settings again) |
@@ -242,7 +242,7 @@ configuration. When the Zephyr tree (`zephyr/zephyr`) is there, a host test (`ze
 | `subsys/crc/crc8_sw.c` | `subsys/crc/crc8_sw.c` | none |
 | `lib/utils/hex.c` | `lib/utils/hex.c` | none |
 | `zephyr/kvss/nvs.h`, `zephyr/settings/settings.h`, `zephyr/sys/slist.h`, `zephyr/sys/list_gen.h` | `include/zephyr/...` | none |
-| `wifi_credentials_backend_settings.c` | `subsys/net/lib/wifi_credentials/` | the two in the table above |
+| `wifi_credentials_backend_settings.c` | `subsys/net/lib/wifi_credentials/` | the three in the table above |
 
 - Configuration: the copied sources are built with `zephyr_kv_config.h` in front (the Zephyr build's `.config`
   values: `CONFIG_SETTINGS_NVS_SECTOR_SIZE_MULT` 1, `CONFIG_SETTINGS_NVS_SECTOR_COUNT` 8,

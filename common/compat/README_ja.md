@@ -99,7 +99,7 @@ FreeRTOS 版と ThreadX 版は、汎用の実装（`kernel_generic/`）が使う
 | `zephyr_net_mgmt.c`、`zephyr_wifi_mgmt.c` | `net_mgmt` のイベントの待ち行列とスレッド（スレッドは `z_thread_static_start()` で起動。優先度とスタックの大きさは `priorities.h` の `APP_PRIO_NET_MGMT`・`APP_STACK_NET_MGMT`）、Wi-Fi の要求の処理（Zephyr の `subsys/net/l2/wifi/wifi_mgmt.c` の検査の写し）とイベント、`NET_REQUEST_WIFI_CONNECT_STORED`（同じファイルの `connect_stored_command()` の写し。`CONFIG_WIFI_CREDENTIALS` のとき）。NuttX 版は `CONFIG_NINA_NET` のときだけ |
 | `zephyr_wifi_utils.c` | `wifi_security_txt()`・`wifi_band_txt()`（Zephyr の `wifi_mgmt.c`）、チャネルの検査（`wifi_utils.c`）、`net_bytes_from_str()`（`subsys/net/ip/utils.c`）の写し。`wifi cred` が使う。OS に依存しない。NuttX 版は `CONFIG_NINA_NET` のときだけ |
 | `sensor_shell_stream.c` | Zephyr の `drivers/sensor/sensor_shell_stream.c` の写し（sensor シェルの処理スレッド）。OS の `sensor_shell_os.h` を最初に読み、処理スレッドのコールバックを `sensor_shell_os_processing_callback()` にした（NuttX 版は `common/shell/port/nuttx/sensor_shell_nuttx.c`、Pico SDK の上の OS は `common/shell/port/generic/sensor_shell_os.c`） |
-| `wifi_credentials.c`、`wifi_credentials_backend_settings.c` | Zephyr の `subsys/net/lib/wifi_credentials/` の写し（保存した Wi-Fi の資格情報）。バックエンドの変更は 2 つ: 読み込みのバッファーを 8 バイトに揃えた（構造体として読むため。Cortex-M0+ は揃っていない読み出しで止まる）、番号の書式を `%zu` にした |
+| `wifi_credentials.c`、`wifi_credentials_backend_settings.c` | Zephyr の `subsys/net/lib/wifi_credentials/` の写し（保存した Wi-Fi の資格情報）。バックエンドの変更は 3 つ: 読み込みのバッファーを 8 バイトに揃えた（構造体として読むため。Cortex-M0+ は揃っていない読み出しで止まる）、番号の書式を `%zu` にした、番号が負の項目と SSID が 32 バイトより長い項目を読み込みのときに飛ばす（SSID のキャッシュの外に書くため）。ライブラリーでは、読み出した長さが配列より大きい項目を壊れたものとして断り、呼び出し側のバッファーより長いパスワードを `-ENOBUFS` で断る |
 | `subsys/kvss/nvs/`、`subsys/settings/`、`subsys/crc/crc8_sw.c`、`lib/utils/hex.c` | Zephyr v4.5.0 の NVS、settings、CRC-8、16 進の変換の写し（無改変。下の「KV」） |
 | `zephyr_flash_kv.c` | KV の領域の flash デバイスと flash map（下の「KV」） |
 | `kv_store_wipe.c` | `kv wipe confirm`（領域を消し、settings を初期化し直す） |
@@ -215,7 +215,7 @@ Zephyr 版が使う部分を改変せずに写し、Zephyr 版と同じ設定で
 | `subsys/crc/crc8_sw.c` | `subsys/crc/crc8_sw.c` | なし |
 | `lib/utils/hex.c` | `lib/utils/hex.c` | なし |
 | `zephyr/kvss/nvs.h`、`zephyr/settings/settings.h`、`zephyr/sys/slist.h`、`zephyr/sys/list_gen.h` | `include/zephyr/...` | なし |
-| `wifi_credentials_backend_settings.c` | `subsys/net/lib/wifi_credentials/` | 上の表（2 つ） |
+| `wifi_credentials_backend_settings.c` | `subsys/net/lib/wifi_credentials/` | 上の表（3 つ） |
 
 - 設定: 写したソースは `zephyr_kv_config.h`（Zephyr 版の `.config` の値。`CONFIG_SETTINGS_NVS_SECTOR_SIZE_MULT` 1、
   `CONFIG_SETTINGS_NVS_SECTOR_COUNT` 8、`CONFIG_SETTINGS_DYNAMIC_HANDLERS`、`CONFIG_MULTITHREADING`、ログのレベル 3。

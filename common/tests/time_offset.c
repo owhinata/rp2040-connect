@@ -59,6 +59,17 @@ int main(void)
 	mono = (80 + 2 * TIME_OFFSET_WINDOW) * 2 * SEC;
 	assert(time_offset_get(&t, mono, &server, &delay) && server == mono + base + 5 * SEC);
 
+	/* A step above 9223 s is not a rate either: this one times 10^9 wraps
+	 * to 290448384, which over the anchors' 32 s would look like 9 ppb. */
+	time_offset_init(&t);
+	for (int i = 0; i < 3 * TIME_OFFSET_WINDOW; i++) {
+		int64_t m = (int64_t)i * 2 * SEC;
+		int64_t step = i < TIME_OFFSET_WINDOW ? 0 : 18446744074LL;
+
+		time_offset_add(&t, &(struct time_offset_sample){m, base + step, 3000});
+	}
+	assert(t.anchor_count == 1 && !t.rate_valid);
+
 	/* Slewed clock: the first target is taken as it is. */
 	struct time_slew s;
 	int64_t previous, now;
