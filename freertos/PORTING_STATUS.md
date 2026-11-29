@@ -3174,3 +3174,22 @@ T01b の結果から（2026-11-17。詳細は `freertos/PORTING_NOTES_T01b.md` �
   送信 70 秒は ThreadX 版 `cpu_active` 18.4%・欠落 0、FreeRTOS 版 19.6%・欠落 0、`unix_regressions` 0、`dmesg` に `<err>` なし。
   **確かめていない**: picocom での見た目とチラツキ（ユーザーに見てもらう）、80 桁を超える行の実機での表示、送信中の Tab、Tab の処理のスタックの実測、
   Zephyr 版・NuttX 版の実機での行編集との見比べ。実機はいま FreeRTOS 版。
+
+## AP が落ちたときの TCP のセッション（調査、2026-11-29）
+
+- きっかけ: GitHub の Issue #1（Telnet のクライアントが切断の手続きなしに消えると、以後の接続を受け付けない。提案は TCP keepalive）と、ユーザーの質問
+  「Wi-Fi のリンクが切れると NINA がアドレスを捨てるのは、なんとかならないか」。コードは変えていない。
+- 実機（FreeRTOS 版、1 回）: Telnet のセッションを開いて何も送らずに置き、ユーザーが AP を約 20 秒落として戻した。リンクが切れた時点で `dmesg` に
+  `shell_telnet: Telnet socket 2 error (0)` が出て、サービスがセッションを閉じた。ドライバーの監視が切断と判定する（`ifconfig` からアドレスが消える）約 5 秒前。
+  AP が戻ってから 14 秒でボードは同じアドレスを取り直し、古いセッションへの送信にはリセットが返り、新しい Telnet の接続は受け付けられた。
+  つまり AP が落ちる場合は Issue #1 の「受け付けなくなる」は起きない（残るのは、リンクは生きたまま PC だけが消える場合）。
+- 原因（NINA のビルドに使う `espressif/idf:v4.4.8` のソースで確認）: 切断のイベントで `esp_netif_action_disconnected()` → `esp_netif_down()` が
+  `netif_set_addr(…, ANY)` を呼び、lwIP の `tcp_netif_ip_addr_changed()` が、そのアドレスに結び付いた TCP の接続を全部 `tcp_abort()` する。
+  NINA の `sdkconfig` の `CONFIG_LWIP_TCP_KEEP_CONNECTION_WHEN_IP_CHANGES=y` は、この lwIP のソースのどこからも使われておらず、効いていない。
+  こちらのドライバーの再接続（NINA の `WiFi.begin()`。中で `esp_wifi_stop()`）も、インターフェースを取り除くので同じ結果になるが、今回はその前に終わっている。
+- keepalive: NINA の `setsockopt`（0x7D）はレベルが `SOL_SOCKET` 固定で、`SO_KEEPALIVE` は届くが `TCP_KEEPIDLE`・`TCP_KEEPINTVL`・`TCP_KEEPCNT` は届かない。
+  lwIP の既定は 7200 秒・75 秒・9 回（`tcp_priv.h`）で、時間を設定できなければ実用にならない。
+- 直す場合の見立て（未着手）: NINA のファームウェアに新しいパッチ（切断のときアドレスとリンクを最大 120 秒保ち、Wi-Fi を止めずに自分で繋ぎ直す。
+  `setsockopt` に TCP のレベルを通す。0x6A のビットで報告）、ドライバーのコア（そのビットがあるときは短い切断で `WiFi.begin()` を要求しない）、Telnet の側の keepalive の設定。
+  XIAO ESP32S3 の側（別リポジトリ）は `esp_netif` を使わない自前のインターフェースで同じ動きを作ってある。
+- 確かめていない: 停止の間にボードから送った場合と計測の送信（ドライバーは送信バッファが 10 秒空かなければエラーにする）、ほかの 3 つの OS、2 回目以降。実機は FreeRTOS 版のまま。
