@@ -1031,10 +1031,10 @@ the SPI share pins).
 
 #### The NINA firmware's additions
 
-The NINA firmware's additions (the patches 0003 to 0006 of `firmware/nina-fw/`; the specification is
-"Host interface of 0003 to 0006" in `firmware/nina-fw/README.md`) are handled by the shared core, the
+The NINA firmware's additions (the patches 0003 to 0007 of `firmware/nina-fw/`; the specification is
+"Host interface of 0003 to 0007" in `firmware/nina-fw/README.md`) are handled by the shared core, the
 same in the four builds (details: "Firmware additions" in
-[the NINA-W102 driver](../common/drivers/nina/README.md#firmware-additions-patches-0003-to-0006)).
+[the NINA-W102 driver](../common/drivers/nina/README.md#firmware-additions-patches-0003-to-0007)).
 
 - Once after initialization, command 0x6A gives the bits. A firmware without the command (3.0.2 and
   the like) answers `0xEF`: no additions, and the driver works without them.
@@ -1047,6 +1047,9 @@ same in the four builds (details: "Firmware additions" in
   command; after "not yet" the driver waits until it changes or 100 ms pass, then asks again
   (`common/drivers/nina/internal/nina_wait.c`, the OS boundary `nina_os_event_*()`). One line serves every
   socket, so each edge wakes every waiting thread.
+- Bit 3 (setsockopt takes the option's level): each accepted TCP connection gets a keepalive (30 s,
+  every 10 s, 6 probes). A peer that vanishes while the link stays up becomes an error on the socket
+  within 90 s.
 - Whatever the firmware, a TCP send's retry checks with a poll command that the socket is writable
   before the data goes again.
 

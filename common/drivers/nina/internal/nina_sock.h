@@ -48,6 +48,16 @@
 #define NINA_CONNECT_WAIT_MS         10000
 #define NINA_SEND_STATE_INTERVAL_MS  100
 
+/* The TCP keepalive of an accepted connection (nina_sock_accept(), with
+ * NINA_CAP_SOCKOPT_LEVEL): the first probe after 30 s without a segment
+ * from the peer, then one every 10 s; after 6 unanswered the module's lwIP
+ * aborts the connection (at most 90 s).
+ */
+
+#define NINA_KEEPALIVE_IDLE_S        30
+#define NINA_KEEPALIVE_INTERVAL_S    10
+#define NINA_KEEPALIVE_COUNT         6
+
 /* NINA_POLL_INTERVAL_MS (:26). */
 
 #include "nina_wait.h"
@@ -168,7 +178,10 @@ int nina_sock_bind(int usockid, const struct sockaddr *addr,
 int nina_sock_listen(int usockid, int backlog);
 
 /* do_accept() (:234-292) without the file descriptor: returns the new
- * socket's number and the peer in *peer.
+ * socket's number and the peer in *peer.  When the module takes the level
+ * of setsockopt (NINA_CAP_SOCKOPT_LEVEL), the new connection also gets the
+ * keepalive above (four NINA_CMD_SOCKET_SETSOCKOPT); if that fails, the
+ * connection is returned all the same, without it or with lwIP's times.
  */
 
 int nina_sock_accept(int usockid, struct sockaddr_in *peer);

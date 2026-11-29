@@ -12,6 +12,13 @@
  * failure), close, setsockopt, and what the event thread polls for and
  * reports (nina_sock_watch(), nina_sock_events()).
  *
+ * The keepalive of accepted connections: with NINA_CAP_SOCKOPT_LEVEL in
+ * the fake nina_proto_capabilities(), four setsockopt commands with their
+ * level after the accept (their parameters byte by byte), an accept that
+ * succeeds when one of them fails; none without the bit.  The whole run is
+ * made twice, without the module's bits and with all the known ones, so no
+ * other call (connect, UDP, listen, the data calls) sends the command.
+ *
  * The data calls (nina_socket.c:374-659): TCP send (the 3584-byte limit,
  * the answer checks, MSG_DONTWAIT, the passes of a waiting send with its
  * 100 ms state checks and 10000 ms deadline, a new call against a
@@ -50,6 +57,20 @@ static int64_t now_ms = 1000;
 int64_t nina_os_uptime_ms(void)
 {
 	return now_ms;
+}
+
+/* Fake capabilities (nina_proto.c's answer of 0x6A) -----------------------*/
+
+static uint32_t capabilities;
+
+uint32_t nina_proto_capabilities(void)
+{
+	return capabilities;
+}
+
+static bool keepalive(void)
+{
+	return capabilities & NINA_CAP_SOCKOPT_LEVEL;
 }
 
 /* Fake module -------------------------------------------------------------*/
@@ -162,6 +183,50 @@ static void check_open(size_t step, bool udp, uint8_t id)
 	param1(step + 1, 0, id);
 	param_is(step + 1, 1, fionbio, 4);
 	param_is(step + 1, 2, one, 4);
+}
+
+/* The four setsockopt commands of an accepted connection, when the module
+ * takes the level (keepalive()); FAIL_AT (0 to 3) makes that one fail with
+ * the reply 0, 4 none.  Returns the number of commands expected.
+ */
+static size_t expect_keepalive(size_t fail_at)
+{
+	size_t i;
+
+	if (!keepalive()) {
+		return 0;
+	}
+	for (i = 0; i < 4; i++) {
+		expect1(NINA_CMD_SOCKET_SETSOCKOPT, i == fail_at ? 0 : 1);
+		if (i == fail_at) {
+			return i + 1;
+		}
+	}
+	return 4;
+}
+
+/* The commands from STEP on, COUNT of them (expect_keepalive()): socket
+ * ID; the option's name, value and level as 4-byte little-endian
+ * parameters of lwIP's numbers: TCP_KEEPIDLE (3) 30 s, TCP_KEEPINTVL (4)
+ * 10 s, TCP_KEEPCNT (5) 6 at IPPROTO_TCP (6), then SO_KEEPALIVE (8) 1 at
+ * SOL_SOCKET (0xfff).
+ */
+static void check_keepalive(size_t step, size_t count, uint8_t id)
+{
+	static const uint8_t want[4][3][4] = {
+		{{3, 0, 0, 0}, {30, 0, 0, 0}, {6, 0, 0, 0}},
+		{{4, 0, 0, 0}, {10, 0, 0, 0}, {6, 0, 0, 0}},
+		{{5, 0, 0, 0}, {6, 0, 0, 0}, {6, 0, 0, 0}},
+		{{8, 0, 0, 0}, {1, 0, 0, 0}, {0xff, 0x0f, 0, 0}},
+	};
+
+	for (size_t i = 0; i < count; i++) {
+		assert(nparams_seen[step + i] == 4 && caps[step + i] == 1);
+		param1(step + i, 0, id);
+		param_is(step + i, 1, want[i][0], 4);
+		param_is(step + i, 2, want[i][1], 4);
+		param_is(step + i, 3, want[i][2], 4);
+	}
 }
 
 static struct sockaddr_in in4(const char *ip, uint16_t port)
@@ -339,6 +404,7 @@ static void test_accept(void)
 	const uint8_t reply[7] = {6, 10, 42, 0, 1, 0xd4, 0x31};
 	struct sockaddr_in peer;
 	int s = nina_sock_create(AF_INET, SOCK_STREAM, 0), l, c;
+	size_t n;
 
 	reset_script();
 	assert(nina_sock_accept(s, &peer) == -EINVAL);
@@ -356,10 +422,13 @@ static void test_accept(void)
 	assert(nina_sock_accept(l, &peer) == -EPROTO);
 	expect(NINA_CMD_SOCKET_ACCEPT, 0, reply, 7);
 	expect(NINA_CMD_SOCKET_IOCTL, 0, (const uint8_t[]){0, 0, 0, 0}, 4);
+	n = expect_keepalive(4);
 	c = nina_sock_accept(l, &peer);
 	done();
 	param1(0, 0, 3);
 	param1(4, 0, 6);
+	assert(n == (keepalive() ? 4 : 0));
+	check_keepalive(5, n, 6);
 	assert(c == 1);
 	assert(g_nina_sockets[c].used && g_nina_sockets[c].connected && g_nina_sockets[c].id == 6);
 	assert(!g_nina_sockets[c].udp && !g_nina_sockets[c].reported);
@@ -376,6 +445,28 @@ static void test_accept(void)
 	assert(nina_sock_accept(l, &peer) == -ETIMEDOUT);
 	done();
 	assert(!g_nina_sockets[2].used);
+
+	/* A failed setsockopt (the reply 0, or the request's error) ends the
+	 * keepalive's commands; the connection is returned all the same. */
+	for (size_t fail_at = 0; keepalive() && fail_at < 4; fail_at++) {
+		reset_script();
+		expect(NINA_CMD_SOCKET_ACCEPT, 0, reply, 7);
+		expect(NINA_CMD_SOCKET_IOCTL, 0, (const uint8_t[]){0, 0, 0, 0}, 4);
+		n = expect_keepalive(fail_at);
+		assert(n == fail_at + 1);
+		if (fail_at == 1) {
+			script[nsteps - 1].ret = -ETIMEDOUT;
+		}
+		c = nina_sock_accept(l, &peer);
+		done();
+		assert(c == 2 && g_nina_sockets[c].used && g_nina_sockets[c].connected);
+		assert(g_nina_sockets[c].id == 6 && ntohs(peer.sin_port) == 0x31d4);
+		check_keepalive(2, n - 1, 6);
+		reset_script();
+		expect1(NINA_CMD_SOCKET_CLOSE, 1);
+		assert(nina_sock_close(c) == 0);
+		done();
+	}
 
 	/* Table full: -EMFILE before asking the module. */
 	for (int i = 2; i < NINA_SOCK_MAX; i++) {
@@ -675,6 +766,7 @@ static void test_watch_events(void)
 	reset_script();
 	expect(NINA_CMD_SOCKET_ACCEPT, 0, (const uint8_t[]){5, 10, 42, 0, 1, 0, 80}, 7);
 	expect(NINA_CMD_SOCKET_IOCTL, 0, (const uint8_t[]){0, 0, 0, 0}, 4);
+	(void)expect_keepalive(4);
 	{
 		struct sockaddr_in peer;
 
@@ -1316,19 +1408,25 @@ int main(void)
 	assert(NINA_CONNECT_WAIT_MS == 10000 && NINA_POLL_INTERVAL_MS == 20);
 	assert(NINA_SEND_WAIT_MS == 10000 && NINA_SEND_STATE_INTERVAL_MS == 100);
 	assert(NINA_SEND_RETRY_MS == 1);
-	test_create();
-	test_bind_listen();
-	test_accept();
-	test_connect();
-	test_close();
-	test_setsockopt();
-	test_watch_events();
-	test_send_tcp();
-	test_sendmsg();
-	test_send_udp();
-	test_recv_tcp();
-	test_recv_udp();
-	test_poll_revents();
+	assert(NINA_KEEPALIVE_IDLE_S == 30 && NINA_KEEPALIVE_INTERVAL_S == 10 &&
+	       NINA_KEEPALIVE_COUNT == 6);
+	/* Without the module's bits (3.0.2), then with all the known ones. */
+	for (int run = 0; run < 2; run++) {
+		capabilities = run ? NINA_CAP_KNOWN : 0;
+		test_create();
+		test_bind_listen();
+		test_accept();
+		test_connect();
+		test_close();
+		test_setsockopt();
+		test_watch_events();
+		test_send_tcp();
+		test_sendmsg();
+		test_send_udp();
+		test_recv_tcp();
+		test_recv_udp();
+		test_poll_revents();
+	}
 	puts("nina_sock: ok");
 	return 0;
 }

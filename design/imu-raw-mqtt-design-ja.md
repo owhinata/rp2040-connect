@@ -875,9 +875,9 @@ scratch レジスター）は各 OS のつなぎ（`common/drivers/nina/port/<OS
 
 #### NINA のファームウェアの追加機能
 
-NINA のファームウェアの追加機能（`firmware/nina-fw/` のパッチ 0003〜0006。仕様は `firmware/nina-fw/README.md` の
-「Host interface of 0003 to 0006」）は、共有のコアが 4 つの OS のファームウェアで同じに扱う（詳しくは
-[NINA-W102 のドライバー](../common/drivers/nina/README_ja.md#ファームウェアの追加機能パッチ-00030006)の「ファームウェアの追加機能」）。
+NINA のファームウェアの追加機能（`firmware/nina-fw/` のパッチ 0003〜0007。仕様は `firmware/nina-fw/README.md` の
+「Host interface of 0003 to 0007」）は、共有のコアが 4 つの OS のファームウェアで同じに扱う（詳しくは
+[NINA-W102 のドライバー](../common/drivers/nina/README_ja.md#ファームウェアの追加機能パッチ-00030007)の「ファームウェアの追加機能」）。
 
 - 初期化のあと 1 回、命令 0x6A で機能のビットを得る。命令を持たないファームウェア（3.0.2 など）は `0xEF` で答えるので、
   機能なしとして、追加機能を使わずに動く。
@@ -887,6 +887,8 @@ NINA のファームウェアの追加機能（`firmware/nina-fw/` のパッチ 
   GPIO2 の立ち上がりのエッジで起こす。命令の前にエッジの数を控え、「まだ」なら数が変わるか 100 ms まで待って尋ね直す
   （`common/drivers/nina/internal/nina_wait.c`、OS の境界 `nina_os_event_*()`）。線は全ソケットで共通なので、エッジのたびに
   待っている全スレッドが起きる。
+- ビット 3（setsockopt がオプションのレベルを受け付ける）: 受け付けた TCP の接続ごとに keepalive（30 秒、10 秒間隔、6 回）を
+  設定する。リンクが生きたまま消えた相手は 90 秒以内にソケットのエラーになる。
 - ファームウェアに依らず、TCP 送信の再試行は全量を送り直す前に poll 命令で書き込み可能を確かめる。
 
 #### KV

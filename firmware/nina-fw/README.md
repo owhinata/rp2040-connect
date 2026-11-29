@@ -27,7 +27,7 @@ byte-for-byte reproducible (the build embeds its time).
 
 The RP2040 driver uses the firmware's BSD-style socket commands (0x70 to
 0x7f), including the fixed socket poll, for every socket. It asks 0x6A once
-at start-up and uses what 0003 to 0006 add; with an older firmware (3.0.2,
+at start-up and uses what 0003 to 0007 add; with an older firmware (3.0.2,
 or 0001 and 0002 only) it works without those additions. Images built earlier and backups
 can be kept in the ignored `images/` directory.
 
@@ -82,8 +82,9 @@ it.
 | 0004 | A scan while connected keeps the connection | 0 |
 | 0005 | 0x36 starts a scan and returns; 0x6B reports it; 0x27 returns its results | 1 |
 | 0006 | Socket events on the IRQ line (ESP32 GPIO0) | 2 |
+| 0007 | setsockopt (0x7D) takes the option's level (TCP options such as the keepalive times) | 3 |
 
-## Host interface of 0003 to 0006
+## Host interface of 0003 to 0007
 
 Commands use the usual framing: the host sends 0xE0, the command, the number
 of parameters, each parameter with its length, 0xEE, padded to 4 bytes; the
@@ -102,6 +103,7 @@ No parameters. Reply: one parameter of 4 bytes, a little-endian bit mask.
 | 0 | a scan while connected keeps the connection (0004) |
 | 1 | asynchronous scan: 0x36 and 0x6B (0005) |
 | 2 | socket events on the IRQ line (0006); cleared when its task could not start at boot |
+| 3 | 0x7D takes the option's level (0007) |
 | others | 0, reserved |
 
 ### Scans (0004, 0005)
@@ -189,3 +191,32 @@ Inside the firmware a task waits for the armed events with the VFS
 `select()` (an eventfd wakes it when events are armed). A socket is closed
 only after its events are disarmed and, if the task's `select()` has it,
 after that `select()` returned (at most 1 s).
+
+### setsockopt with a level (0007)
+
+0x7D keeps its parameters: the socket (1 byte), the option's name (4 bytes,
+little endian), its value (n bytes; 4 for an int). In 3.0.2 the level is
+always `SOL_SOCKET`. With 0007 a fourth parameter may follow: the level, 4
+bytes, little endian, with lwIP's numbers (`SOL_SOCKET` 0xfff,
+`IPPROTO_TCP` 6). Three parameters work as before. A fourth parameter of
+another length fails (errno `EINVAL`). The reply is unchanged: one parameter
+of 1 byte, 1 on success, 0 on failure (errno then has the reason).
+
+A firmware without 0007 ignores a fourth parameter and sets the name as a
+`SOL_SOCKET` option, which is another option (`TCP_KEEPINTVL`, 4, is
+`SO_REUSEADDR` there): send it only when bit 3 is set.
+
+Example: socket 6, `TCP_KEEPIDLE` (3) to 30 s at `IPPROTO_TCP`:
+
+```
+E0 7D 04  01 06  04 03 00 00 00  04 1E 00 00 00  04 06 00 00 00  EE FF FF FF
+```
+
+The firmware's lwIP (ESP-IDF v4.4.8) has `LWIP_TCP_KEEPALIVE` set, so
+`TCP_KEEPIDLE` (3), `TCP_KEEPINTVL` (4), both in seconds, and `TCP_KEEPCNT`
+(5), the number of probes, are taken at `IPPROTO_TCP` on a connected TCP
+socket (not on a listening one: `EINVAL`), and `SO_KEEPALIVE` (8) at
+`SOL_SOCKET`. An accepted connection does not inherit them from its
+listening socket; lwIP's defaults are 7200 s, 75 s and 9. When the probes
+go unanswered, lwIP aborts the connection: the poll (0x7C) then reports it
+readable, writable and in error.

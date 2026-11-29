@@ -34,7 +34,8 @@
  *   the rest ENOPROTOOPT; getsockopt(), getsockname() EOPNOTSUPP,
  *   shutdown() ENOTSUP; zsock_fcntl()'s commands;
  * - accept (never waits; the peer's address and its length; a blocking
- *   descriptor), sendmsg (the vectors joined, the refusals), datagrams
+ *   descriptor; the keepalive's four setsockopt commands when the module
+ *   has NINA_CAP_SOCKOPT_LEVEL), sendmsg (the vectors joined, the refusals), datagrams
  *   (the sender's address and its length);
  * - the descriptor's lock: a close and a poll both wait for a receive in
  *   progress on another task (Zephyr's VTABLE_CALL(), zvfs_close() and the
@@ -288,6 +289,15 @@ static void reply(uint8_t *out, size_t cap, size_t *out_len, const void *data, s
 	*out_len = len;
 }
 
+/* nina_proto_capabilities(): 0 (the 3.0.2 firmware) but in one case of
+ * test_accept(). */
+static uint32_t capabilities;
+
+uint32_t nina_proto_capabilities(void)
+{
+	return capabilities;
+}
+
 int nina_proto_request(uint8_t cmd, const struct nina_proto_param *p, size_t nparams,
 		       bool wide_params, bool wide_response, uint8_t *out, size_t cap,
 		       size_t *out_len)
@@ -390,6 +400,11 @@ int nina_proto_request(uint8_t cmd, const struct nina_proto_param *p, size_t npa
 		reply(out, cap, out_len, &state, 1);
 		return 0;
 	}
+	case NINA_CMD_SOCKET_SETSOCKOPT:
+		log_cmd("setsockopt");
+		assert(nparams == 4 && p[1].len == 4 && p[2].len == 4 && p[3].len == 4);
+		reply(out, cap, out_len, "\1", 1);
+		return 0;
 	case NINA_CMD_SOCKET_GETSOCKOPT:
 		log_cmd("getsockopt");
 		b[0] = s->lwip_error & 0xff;
@@ -1084,6 +1099,14 @@ static void test_accept(void)
 	assert(zsock_accept(listener, (struct sockaddr *)&peer, &len) == listener + 2);
 	assert(len == sizeof(peer) && peer.sin_family == AF_INET && ((uint8_t *)&peer)[2] == 0xa5);
 	log_expect("accept ioctl");
+
+	/* A firmware that takes the option's level: the keepalive. */
+	capabilities = NINA_CAP_SOCKOPT_LEVEL;
+	f->pending = 1;
+	assert(zsock_accept(listener, NULL, NULL) == listener + 3);
+	log_expect("accept ioctl setsockopt setsockopt setsockopt setsockopt");
+	sleeps_expect(0, 0);
+	capabilities = 0;
 	close_all();
 	printf("ok  accept\n");
 }

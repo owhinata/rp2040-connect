@@ -12,8 +12,8 @@
 Wi-Fi 管理の API へのつなぎ（`port/zephyr/` の一部）は、FreeRTOS 版・ThreadX 版も互換層（Zephyr の API を Zephyr と同じ名前で
 提供する層。[`common/compat/`](../../compat/README_ja.md)）の上でビルドして使います。
 
-NINA 側は Arduino の NINA ファームウェア 3.0.2 にパッチ 0001〜0006 を当てたものを前提にします
-（[ファームウェアの説明](../../../firmware/nina-fw/README.md)。ビルドと書き込みもそこにあります）。0003〜0006 の無いファームウェアでも、
+NINA 側は Arduino の NINA ファームウェア 3.0.2 にパッチ 0001〜0007 を当てたものを前提にします
+（[ファームウェアの説明](../../../firmware/nina-fw/README.md)。ビルドと書き込みもそこにあります）。0003〜0007 の無いファームウェアでも、
 その機能を使わずに動きます（下の「ファームウェアの追加機能」）。設計の要約は[設計書](../../../design/imu-raw-mqtt-design-ja.md)の §9.1
 （「NINA のドライバー」「NINA の中継モード」「NINA のファームウェアの追加機能」）にあります。
 
@@ -72,7 +72,7 @@ Wi-Fi と TCP/IP は NINA のファームウェア（lwIP）が処理します�
 ### ソケット
 
 すべてのソケットを、ファームウェア 3.0.2 の BSD ソケット相当の命令（0x70〜0x7F：socket、close、bind、listen、accept、connect、
-send、recv、sendto、recvfrom、ioctl、poll、getsockopt）で扱います。各命令は NINA 内の lwIP のソケット関数を 1 回呼ぶだけで、
+send、recv、sendto、recvfrom、ioctl、poll、setsockopt、getsockopt）で扱います。各命令は NINA 内の lwIP のソケット関数を 1 回呼ぶだけで、
 ソケット同士は独立しています。ソケットの表と命令は `nina_sock.c` で、それを OS のソケットの呼び出しにするのはつなぎです
 （Zephyr 版・FreeRTOS 版・ThreadX 版は Zephyr のソケットのオフロード `port/zephyr/nina_socket.c`、NuttX 版は usrsock）。
 
@@ -89,14 +89,21 @@ send、recv、sendto、recvfrom、ioctl、poll、getsockopt）で扱います。
   判定します。接続の成否は SO_ERROR で確認します。
 - **TCP の接続**は最長 10 秒待ちます。送信は、送信バッファが空かない状態が 10 秒続くとエラーにします。AP が消えたときの
   切断検出に約 9 秒かかるのはこのためです。
+- **受け付けた TCP の接続には keepalive を付けます**（ファームウェアがオプションのレベルを受け付けるとき。下の表のビット 3）。
+  accept の直後に、NINA 側のソケットへ `TCP_KEEPIDLE` 30 秒、`TCP_KEEPINTVL` 10 秒、`TCP_KEEPCNT` 6、最後に `SO_KEEPALIVE` を
+  設定します（setsockopt の命令 4 回。値は `internal/nina_sock.h` の定数 `NINA_KEEPALIVE_*`）。リンクが生きたまま相手が切断の
+  手続きなしに消えたとき（PC のサスペンド、クライアントの強制終了）、90 秒以内に NINA の lwIP が接続を打ち切り、poll がエラーを
+  返すので、OS のソケットでは壊れた接続と同じに見えます（Telnet のサービスはセッションを終えて次のクライアントを受け付けます）。
+  命令が失敗しても接続はそのまま返します（最初の失敗で残りを送らないので、keepalive は無効か、lwIP の既定の時間で有効のどちらか
+  です）。ビット 3 が無いときは何も送りません（3.0.2 と同じ）。ボードから開く接続（`connect`）と UDP には付けません。
 - **UDP** は 1 データグラム 512 バイトまでです。受信バッファに収まらない分は lwIP が捨てます（データグラムの境界は保たれます）。
   `connect` した UDP ソケットは、他の送信元からのデータグラムをドライバーで読み捨てます。受信は 1 回 512 バイトまでです。
 - `bind` は任意アドレス（0.0.0.0）のみ、IPv4 のみです。マルチキャストには対応していません。
 - ソケットオプション（`setsockopt`）は 2 つだけ受け付けます。
   - 受信タイムアウト（`SO_RCVTIMEO`）：ドライバー内の受信待ちに反映します（NuttX 版では NuttX が扱います）。NINA には渡しません。
-  - `TCP_NODELAY`：受け付けますが、**効果はありません**。NINA の命令では TCP 層のオプションを設定できないため、まとめ送り
-    （Nagle）は有効なままです。iperf3 のクライアントが制御用の接続にこの設定を要求し、失敗すると中止するので、受け付けだけ
-    行っています。
+  - `TCP_NODELAY`：受け付けますが、ファームウェアによらず**効果はありません**。ドライバーは NINA に渡さないので（ビット 3 の
+    無いファームウェアでは NINA の命令で TCP 層のオプションを設定できません）、まとめ送り（Nagle）は有効なままです。iperf3 の
+    クライアントが制御用の接続にこの設定を要求し、失敗すると中止するので、受け付けだけ行っています。
 
   それ以外のオプションは `ENOPROTOOPT` を返します。
 - 確認していないもの：TCP クライアントを複数同時に開く場合、10 ソケット同時、接続先が応答しないときのタイムアウトの経路。
@@ -129,10 +136,10 @@ NuttX 版は専用の関数で使います（下の「NuttX」）。
 - 起動時、インターフェースの初期化で NINA から MAC アドレス（0x22）と追加機能を読みます（`nina_wifi_init()`）。これが NINA への
   最初の命令なので、ここで NINA のリセットが入ります。
 
-### ファームウェアの追加機能（パッチ 0003〜0006）
+### ファームウェアの追加機能（パッチ 0003〜0007）
 
-`firmware/nina-fw/` のパッチ 0003〜0006 を当てたファームウェアは、命令 0x6A で追加機能のビットを返します（仕様は
-[`firmware/nina-fw/README.md`](../../../firmware/nina-fw/README.md) の「Host interface of 0003 to 0006」）。ドライバーはインターフェースの
+`firmware/nina-fw/` のパッチ 0003〜0007 を当てたファームウェアは、命令 0x6A で追加機能のビットを返します（仕様は
+[`firmware/nina-fw/README.md`](../../../firmware/nina-fw/README.md) の「Host interface of 0003 to 0007」）。ドライバーはインターフェースの
 初期化（MAC アドレスの読み出しのあと）で 1 回だけ尋ね、ビットごとに動作を切り替えます。3.0.2 など命令を持たないファームウェアは
 `0xEF 0x00 0xEE` と答えるので、3 バイトを読んだところで「機能なし」と判定し、追加機能を使わずに動きます。`nina version` の 2 行目に、
 モジュールのビットと使っているビットを表示します。4 つの OS のファームウェアで動作は同じです。
@@ -142,6 +149,7 @@ NuttX 版は専用の関数で使います（下の「NuttX」）。
 | 0 | 接続中のスキャンで接続を保つ | 接続中のスキャンを切断として扱いません（アドレスはそのまま、切断のイベントも繋ぎ直しもありません）。スキャン中に接続が切れたときは、接続監視（2 秒ごと）がほかの切断と同じく検出します |
 | 1 | 非同期のスキャン | 0x36 で始め、0x6B を 100 ms ごとに尋ね、終わったら 0x27 で結果を読みます。NINA のロックは命令ごとにしか持たないので、スキャン中も送信は止まりません。10 秒たっても終わらなければ 0x27 を送らずに失敗（`-ETIMEDOUT`）にします。始められない・失敗は `-EIO`、接続や切断で止められたときは `-ECANCELED` です |
 | 2 | ソケットのイベントを IRQ の線で通知 | ソケットの待ち（connect、受信、`poll`、送信の再試行、NuttX 版の `nina_event`）が、20 ms（送信は 1 ms）の間隔の代わりに、GPIO2 の立ち上がりのエッジの割り込みで起きます（最長 100 ms で聞き直す） |
+| 3 | setsockopt（0x7D）がオプションのレベルを受け付ける | 受け付けた TCP の接続ごとに keepalive を設定します（上の「ソケット」）。レベル `IPPROTO_TCP` か `SOL_SOCKET` を付けた setsockopt の命令 4 回です |
 
 ビット 2 の待ち方（`internal/nina_wait.h`。NuttX 版の `nina_event` の周は下の「NuttX」）:
 
@@ -551,7 +559,7 @@ FreeRTOS 版と ThreadX 版は、Pico SDK の上の部分 `port/pico_sdk/` を�
 | `nina_public_headers` | `common/tests/run.sh` | `include/` のヘッダーがそのディレクトリーだけでコンパイルできること（`internal/`・`port/` を読まない） |
 | `nina_proto` | `common/tests/nina_proto.c` | SPI のフレーミング、応答の解析（ファームウェアのエラーの応答 0xEF を含む）、READY の期限、リセットの手順、CS の順、追加機能の問い合わせ（0x6A）（偽の境界と時計）。どれも READY の割り込み待ちを始められたときと始められなかったとき（100 µs ごとに読む）の両方で |
 | `nina_wait` | `common/tests/nina_wait.c` | ソケットの待ち（`nina_wait.c`）：間隔（イベントを始める前と、始められなかったあと）、IRQ の線のエッジ、100 ms の時間切れ、期限、休み（偽の時計と線） |
-| `nina_sock` | `common/tests/nina_sock.c` | ソケットの表と命令（偽の `nina_proto_request()` と時計） |
+| `nina_sock` | `common/tests/nina_sock.c` | ソケットの表と命令、受け付けた接続の keepalive（ビット 3 があるときの setsockopt 4 回とそのパラメーター、失敗しても接続を返すこと、ビットが無いときとほかの呼び出しでは送らないこと）（偽の `nina_proto_request()`・追加機能と時計） |
 | `nina_wifi` | `common/tests/nina_wifi.c` | Wi-Fi の操作（`nina_wifi.c`）を偽の境界とつなぎで：接続とその確認、そのスレッド（500 ms ごとの確認、省電力の設定、アドレス、60 回、試行中の切断）、切断、監視（2 回で切れたとみなす）、3.0.2 とパッチを当てたファームウェアのスキャンとその終わり方、状態。1 つのスレッドの状態の組み合わせ（スキャン中と接続の試み中の、期限どおりの監視の確認、スキャン中に見つかる切断、結果の取得中に断る要求、期限ちょうどの要求、確認を挟んだ 10 秒と 30 秒の上限） |
 | `nina_dns`、`nina_dns_offload` | `common/tests/nina_dns.c` | 名前解決（`nina_dns_offload` は Zephyr 版・FreeRTOS 版・ThreadX 版と同じ `NINA_OS_DNS_OFFLOAD` の形） |
 | `nina_passthrough` | `common/tests/nina_passthrough.c` | 中継のコア（`nina_passthrough.c`）を偽の境界で：再起動の印と異常停止の記録の区別、DTR・RTS とモジュールの線の対応、レートと出口、バッファー（2 つのスレッドでも）、起動、両方向のデータとその数（ブレーク、オーバーラン、バッファーの満杯、ホストが無いとき）、tick（GPIO0 を離す時刻、LED）、出口の手順 |

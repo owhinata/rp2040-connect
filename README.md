@@ -77,7 +77,7 @@ west build -b arduino_nano_connect app/blink -d build/blink
 ```
 
 The NINA-W102 is expected to run Arduino NINA firmware 3.0.2 with this repository's patches (0001 to
-0006). The driver also works, without those additions, with a firmware that lacks what 0003 to 0006 add (a scan that
+0007). The driver also works, without those additions, with a firmware that lacks what 0003 to 0007 add (a scan that
 keeps the connection, socket events, and so on). See [firmware/nina-fw](firmware/nina-fw/README.md) for
 the build and cautions. The first line of `nina version` is the version, the second
 (`NINA capabilities: 0x... (in use 0x...)`) the module's capability bits and those in use.

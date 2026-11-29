@@ -7,9 +7,9 @@
  * them, else the handler in the firmware's command table
  * (main/CommandHandler.cpp of Arduino nina-fw 3.0.2: socket_connect,
  * getCapabilities, ...) and its WiFi.h (NINA_SCAN_*, added by
- * firmware/nina-fw/patches/0005).  The commands 0x6A and 0x6B and the
- * changed 0x36 are those of the patches 0003 to 0006
- * (firmware/nina-fw/README.md, "Host interface of 0003 to 0006").
+ * firmware/nina-fw/patches/0005).  The commands 0x6A and 0x6B, the
+ * changed 0x36 and the level of 0x7D are those of the patches 0003 to 0007
+ * (firmware/nina-fw/README.md, "Host interface of 0003 to 0007").
  *
  * After them, the functions of nina_proto.c that send a command and read its
  * reply, and the module's capabilities.
@@ -77,7 +77,19 @@
 #define NINA_CMD_SOCKET_RECVFROM   0x7a
 #define NINA_CMD_SOCKET_IOCTL      0x7b
 #define NINA_CMD_SOCKET_POLL       0x7c /* NINA_POLL_* (nina_sock.h) */
+#define NINA_CMD_SOCKET_SETSOCKOPT 0x7d /* 0007: a fourth parameter, the level */
 #define NINA_CMD_SOCKET_GETSOCKOPT 0x7e
+
+/* Option levels and names of the firmware's lwIP (lwip/sockets.h of ESP-IDF
+ * v4.4.8), as NINA_CMD_SOCKET_SETSOCKOPT takes them: 4 bytes each, little
+ * endian.  They differ from the host's <sys/socket.h> and <netinet/tcp.h>.
+ */
+#define NINA_SOL_SOCKET    0xfff
+#define NINA_SO_KEEPALIVE  0x0008
+#define NINA_IPPROTO_TCP   6
+#define NINA_TCP_KEEPIDLE  0x03 /* seconds */
+#define NINA_TCP_KEEPINTVL 0x04 /* seconds */
+#define NINA_TCP_KEEPCNT   0x05 /* probes */
 
 /* NINA_CMD_GET_CONN_STATUS: wl_status_t (the driver tells only this one). */
 #define NINA_WL_CONNECTED 3
@@ -106,13 +118,14 @@ int nina_proto_request(uint8_t cmd, const struct nina_proto_param *params, size_
 int nina_proto_ip_config(uint8_t data[12]);
 
 /* The module's capabilities (command 0x6A of firmware/nina-fw's patches
- * 0003 to 0006; firmware/nina-fw/README.md): bits of what it adds to the
+ * 0003 to 0007; firmware/nina-fw/README.md): bits of what it adds to the
  * Arduino firmware 3.0.2.
  */
 #define NINA_CAP_SCAN_KEEPS_LINK (1u << 0) /* a scan while connected keeps the link */
 #define NINA_CAP_ASYNC_SCAN      (1u << 1) /* 0x36 starts a scan, 0x6B reports it */
 #define NINA_CAP_SOCKET_EVENTS   (1u << 2) /* socket events on the IRQ line */
-#define NINA_CAP_KNOWN           0x7u
+#define NINA_CAP_SOCKOPT_LEVEL   (1u << 3) /* 0x7D takes the option's level */
+#define NINA_CAP_KNOWN           0xfu
 
 /* nina_proto_probe_capabilities() asks the module once (nina_wifi_init() of
  * nina_wifi.c, after the module's reset), starts the OS's waits for the socket events

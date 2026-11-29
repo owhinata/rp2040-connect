@@ -20,7 +20,9 @@
  *   (20 ms until the timeout); no lock of the table across a sleep;
  * - O_NONBLOCK and MSG_DONTWAIT: no sleep;
  * - setsockopt(), the fcntl, accept (EINVAL before a descriptor is
- *   reserved), sendmsg (vectors joined, refusals), datagrams (sender,
+ *   reserved; the keepalive's four setsockopt commands under the table's
+ *   lock when the module has NINA_CAP_SOCKOPT_LEVEL, none without it, the
+ *   connection kept when one fails), sendmsg (vectors joined, refusals), datagrams (sender,
  *   filter of a connected socket), poll() (POLLHUP, POLLNVAL, other
  *   descriptors);
  * - the resolver registered as the offload's, its results on the heap.
@@ -283,6 +285,15 @@ static int pending_client = -1;
 static int poll_link_error;
 static uint8_t last_send[4096];
 static size_t last_send_len;
+/* nina_proto_capabilities() (0: the 3.0.2 firmware), and the answer of
+ * setsockopt (1: done). */
+static uint32_t capabilities;
+static uint8_t setsockopt_result = 1;
+
+uint32_t nina_proto_capabilities(void)
+{
+	return capabilities;
+}
 
 static int next_fw(void)
 {
@@ -380,6 +391,10 @@ int nina_proto_request(uint8_t cmd, const struct nina_proto_param *p, size_t npa
 		out[n++] = state;
 		break;
 	}
+	case 0x7d: /* setsockopt with its level */
+		assert(nparams == 4 && p[1].len == 4 && p[2].len == 4 && p[3].len == 4);
+		out[n++] = setsockopt_result;
+		break;
 	case 0x7e: /* getsockopt SO_ERROR */
 		out[0] = (uint8_t)f->so_error;
 		out[1] = out[2] = out[3] = 0;
@@ -971,8 +986,25 @@ static void test_accept(void)
 	assert(peer.sin_family == AF_INET && peer.sin_port == htons(0x3412) &&
 	       peer.sin_addr.s_addr == htonl(0xc0a80102));
 	assert(z_ioctl(client, ZVFS_F_GETFL) == 0);
+	assert(count[0x7d] == 0);
 	reset_counts();
 	assert(z_close(client) == 0 && count[0x71] == 1 && !fw[id].open);
+
+	/* A firmware that takes the option's level: the keepalive's four
+	 * setsockopt commands after the accept (under the table's lock, which
+	 * the fake checks); a failed one ends them, the connection is kept. */
+	capabilities = NINA_CAP_SOCKOPT_LEVEL;
+	for (int fail = 0; fail < 2; fail++) {
+		setsockopt_result = fail ? 0 : 1;
+		pending_client = id;
+		reset_counts();
+		client = CALL(accept, fd, (struct sockaddr *)&peer, &len);
+		assert(client >= 0 && client != fd && count[0x75] == 1 && count[0x7b] == 1);
+		assert(count[0x7d] == (fail ? 1 : 4) && sleeps == 0);
+		assert(z_close(client) == 0 && !fw[id].open);
+	}
+	capabilities = 0;
+	setsockopt_result = 1;
 	assert(z_close(fd) == 0);
 }
 

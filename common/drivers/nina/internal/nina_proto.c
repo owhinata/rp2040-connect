@@ -29,8 +29,8 @@
  * (nina_os_ready_*() of nina_os.h) when nina_os_ready_start() succeeds,
  * else they sample it every 100 us; see wait_ready().
  *
- * Added for the firmware's patches 0003 to 0006 (firmware/nina-fw/
- * README.md, "Host interface of 0003 to 0006"): a firmware answers a
+ * Added for the firmware's patches 0003 to 0007 (firmware/nina-fw/
+ * README.md, "Host interface of 0003 to 0007"): a firmware answers a
  * command it does not have with 0xEF 0x00 0xEE instead of the reply;
  * find_start() returns -ENOTSUP for it at once, where the START search
  * read 1000 bytes and returned -EPROTO before (the driver sent no such

@@ -1,0 +1,52 @@
+diff --git a/main/CommandHandler.cpp b/main/CommandHandler.cpp
+index d846f5d..3263d8b 100644
+--- a/main/CommandHandler.cpp
++++ b/main/CommandHandler.cpp
+@@ -1811,11 +1811,13 @@ int brErrorCode(const uint8_t command[], uint8_t response[])
+ #define NINA_CAP_SCAN_KEEPS_LINK (1u << 0) // 0004: a scan while connected keeps the link
+ #define NINA_CAP_ASYNC_SCAN      (1u << 1) // 0005: 0x36 starts a scan, 0x6B reports it
+ #define NINA_CAP_SOCKET_EVENTS   (1u << 2) // 0006: socket events on the IRQ line (GPIO0)
++#define NINA_CAP_SOCKOPT_LEVEL   (1u << 3) // 0007: 0x7D takes the option's level
+ 
+ static const uint32_t capabilities = 0
+   | NINA_CAP_SCAN_KEEPS_LINK
+   | NINA_CAP_ASYNC_SCAN
+   | NINA_CAP_SOCKET_EVENTS
++  | NINA_CAP_SOCKOPT_LEVEL
+   ;
+ 
+ static bool socketEventsReady(void);
+@@ -2223,14 +2225,32 @@ int socket_setsockopt(const uint8_t command[], uint8_t response[])
+   //[6-9]   optname      < 4 bytes >
+   //[10]    optlen       < 1 byte  >
+   //[11]    optval       < n bytes >
++  // and optionally (N args 4; without it the level is SOL_SOCKET):
++  //[11+n]  level size   < 1 byte  >
++  //[12+n]  level        < 4 bytes, little endian (SOL_SOCKET, IPPROTO_TCP, ...) >
+   uint8_t sock = command[4];
+   uint32_t optname = *((uint32_t *) &command[6]);
+   uint8_t optlen = LWIP_MIN(command[10], LWIP_SETGETSOCKOPT_MAXOPTLEN);
+   uint8_t optval[LWIP_SETGETSOCKOPT_MAXOPTLEN];
+   memcpy(&optval, &command[11], optlen);
++  int level = SOL_SOCKET;
++  bool valid = true;
++
++  if (command[2] >= 4) {
++    const uint8_t *param = &command[11 + command[10]];
++
++    valid = (param[0] == 4);
++    level = (int)((uint32_t)param[1] | ((uint32_t)param[2] << 8) |
++                  ((uint32_t)param[3] << 16) | ((uint32_t)param[4] << 24));
++  }
+ 
+   errno = 0;
+-  int ret = lwip_setsockopt(sock, SOL_SOCKET, optname, optval, optlen);
++  int ret = -1;
++  if (valid) {
++    ret = lwip_setsockopt(sock, level, optname, optval, optlen);
++  } else {
++    errno = EINVAL;
++  }
+ 
+   response[2] = 1; // number of parameters
+   response[3] = 1; // parameter 1 length

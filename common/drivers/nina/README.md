@@ -13,8 +13,8 @@ narrow boundaries of `port/`. The binding to Zephyr's socket and Wi-Fi managemen
 built by the FreeRTOS and ThreadX builds, on their compatibility layer (the layer that provides Zephyr's APIs under Zephyr's
 names, [`common/compat/`](../../compat/README.md)).
 
-The module is expected to run Arduino NINA firmware 3.0.2 with patches 0001 to 0006 (see
-[firmware/nina-fw](../../../firmware/nina-fw/README.md), which also tells how to build and write it); without 0003 to 0006 it
+The module is expected to run Arduino NINA firmware 3.0.2 with patches 0001 to 0007 (see
+[firmware/nina-fw](../../../firmware/nina-fw/README.md), which also tells how to build and write it); without 0003 to 0007 it
 works without those additions ("Firmware additions" below). The design's summary is in §9.1 of the
 [design document](../../../design/imu-raw-mqtt-design.md) ("The NINA driver", "The NINA passthrough", "The NINA
 firmware's additions").
@@ -76,7 +76,7 @@ connection and sockets; it never sees packets. To Zephyr this is a Wi-Fi managem
 ### Sockets
 
 Every socket uses the BSD-style socket commands of firmware 3.0.2 (0x70 to 0x7f: socket, close, bind, listen, accept,
-connect, send, recv, sendto, recvfrom, ioctl, poll, getsockopt). Each command is a single call of an lwIP socket function
+connect, send, recv, sendto, recvfrom, ioctl, poll, setsockopt, getsockopt). Each command is a single call of an lwIP socket function
 inside the module, and sockets are independent of each other. The table and the commands are `nina_sock.c`; the bindings
 turn them into the OS's socket calls (the Zephyr, FreeRTOS and ThreadX builds: Zephyr's socket offload
 `port/zephyr/nina_socket.c`; the NuttX build: usrsock).
@@ -95,6 +95,15 @@ turn them into the OS's socket calls (the Zephyr, FreeRTOS and ThreadX builds: Z
   SO_ERROR.
 - **TCP connect** waits up to 10 s. A send fails when no buffer space appears for 10 s; this is why a vanished access
   point takes about 9 s to be recognized as a disconnection.
+- **Accepted TCP connections get a keepalive** when the firmware takes the option's level (bit 3 below): right after the
+  accept the driver sets `TCP_KEEPIDLE` 30 s, `TCP_KEEPINTVL` 10 s, `TCP_KEEPCNT` 6 and then `SO_KEEPALIVE` on the
+  module's socket (four setsockopt commands, the constants `NINA_KEEPALIVE_*` of `internal/nina_sock.h`). A peer that
+  goes without closing the connection (a suspended PC, a killed client) while the link stays up is then found within
+  90 s: the module's lwIP aborts the connection, and its poll reports an error, which the OS's socket shows as for any
+  broken connection (the Telnet service then ends the session and accepts the next client). The connection is returned
+  even when a command fails (the commands stop at the first failure, so the keepalive is either off or on with lwIP's
+  times). Without bit 3 nothing is sent, as with 3.0.2. Connections the board opens (`connect`) and UDP sockets get no
+  keepalive.
 - **UDP** carries up to 512 bytes per datagram. What does not fit the receive buffer is dropped by lwIP, which keeps
   datagram boundaries. A connected UDP socket has datagrams from other senders discarded by the driver. A receive takes at
   most 512 bytes.
@@ -102,9 +111,9 @@ turn them into the OS's socket calls (the Zephyr, FreeRTOS and ThreadX builds: Z
 - Two socket options (`setsockopt`) are accepted.
   - The receive timeout (`SO_RCVTIMEO`) applies to the driver's own receive wait (in the NuttX build NuttX handles it). It
     is not passed to the module.
-  - `TCP_NODELAY` is accepted but **has no effect**. The module's command cannot set TCP-level options, so Nagle's
-    algorithm stays on. The iperf3 client asks for it on its control connection and gives up if it is refused, which is
-    the only reason it is accepted.
+  - `TCP_NODELAY` is accepted but **has no effect**, whatever the firmware: the driver does not pass it to the module
+    (without bit 3 the module's command cannot set TCP-level options), so Nagle's algorithm stays on. The iperf3 client
+    asks for it on its control connection and gives up if it is refused, which is the only reason it is accepted.
 
   Any other option returns `ENOPROTOOPT`.
 - Not verified: several TCP clients at once, ten sockets at once, and the timeout path when a server does not answer.
@@ -140,10 +149,10 @@ the results on a 2048-byte heap of its own); the NuttX build uses it through fun
 - At boot, the interface's initialization reads the MAC address (0x22) and the capabilities from the NINA
   (`nina_wifi_init()`). That is the first command to the NINA, so the NINA reset happens here.
 
-### Firmware additions (patches 0003 to 0006)
+### Firmware additions (patches 0003 to 0007)
 
-A firmware with the patches 0003 to 0006 of `firmware/nina-fw/` answers command 0x6A with the bits of what it adds (the
-specification: "Host interface of 0003 to 0006" in [`firmware/nina-fw/README.md`](../../../firmware/nina-fw/README.md)).
+A firmware with the patches 0003 to 0007 of `firmware/nina-fw/` answers command 0x6A with the bits of what it adds (the
+specification: "Host interface of 0003 to 0007" in [`firmware/nina-fw/README.md`](../../../firmware/nina-fw/README.md)).
 The driver asks once, when the interface is initialized (after reading the MAC address), and switches its behaviour bit by
 bit. A firmware without the command (3.0.2 and the like) answers `0xEF 0x00 0xEE`; after those three bytes the driver takes
 it as "no additions" and works without them. The second line of `nina version` shows the module's bits and those in use.
@@ -154,6 +163,7 @@ The four builds behave the same.
 | 0 | A scan while connected keeps the link | A scan while connected is not treated as a disconnection (the address stays, no disconnection event, no reconnection). A loss of the link during the scan is found by the link monitor (every 2 s) as any other |
 | 1 | Asynchronous scan | 0x36 starts it, 0x6B is asked every 100 ms, 0x27 reads the results when it is done. The NINA lock is held for one command at a time, so sending goes on during the scan. A scan still running after 10 s fails (`-ETIMEDOUT`) without 0x27. Could not start or failed: `-EIO`; stopped by a connection or disconnection: `-ECANCELED` |
 | 2 | Socket events on the IRQ line | The socket waits (connect, receive, `poll`, the send retries, the NuttX build's `nina_event`) wake on GPIO2's rising edge interrupt instead of every 20 ms (1 ms for sends), asking again after 100 ms at most |
+| 3 | setsockopt (0x7D) takes the option's level | Each accepted TCP connection gets the keepalive ("Sockets" above): four setsockopt commands with the level `IPPROTO_TCP` or `SOL_SOCKET` |
 
 How bit 2 is used (`internal/nina_wait.h`; the passes of the NuttX build's `nina_event` are under "NuttX" below):
 
@@ -606,7 +616,7 @@ the board.
 | `nina_public_headers` | `common/tests/run.sh` | The headers of `include/` compile with that directory alone (none reads `internal/` or `port/`) |
 | `nina_proto` | `common/tests/nina_proto.c` | SPI framing, parsing of answers (including the firmware's error answer 0xEF), READY timeouts, the reset sequence, the CS order, the capabilities query (0x6A) (fake boundary and clock); each with the wait for READY on its interrupt and with READY sampled every 100 µs when that cannot start |
 | `nina_wait` | `common/tests/nina_wait.c` | The socket waits (`nina_wait.c`): the intervals (before the events start, and after they could not), the IRQ line's edges, the 100 ms timeout, deadlines, the rests (fake clock and line) |
-| `nina_sock` | `common/tests/nina_sock.c` | The socket table and commands (fake `nina_proto_request()` and clock) |
+| `nina_sock` | `common/tests/nina_sock.c` | The socket table and commands, the keepalive of accepted connections (the four setsockopt commands and their parameters with bit 3, the connection returned when one fails, none without the bit or from the other calls) (fake `nina_proto_request()`, capabilities and clock) |
 | `nina_wifi` | `common/tests/nina_wifi.c` | The Wi-Fi operations (`nina_wifi.c`) with a fake boundary and binding: connect and its check, its thread (the check every 500 ms, power saving, the address, the 60 tries, a disconnection during an attempt), disconnect, the monitor (lost after two readings), the scans of 3.0.2 and of the patched firmware and how they end, status. The combinations of the one thread's states (the monitor's checks on time during a scan and during an attempt, a disconnection found during a scan, a request refused while the results are read, a request at the deadline, the 10 s and 30 s limits across checks) |
 | `nina_dns`, `nina_dns_offload` | `common/tests/nina_dns.c` | Name resolution (`nina_dns_offload` in the form `NINA_OS_DNS_OFFLOAD` of the Zephyr, FreeRTOS and ThreadX builds) |
 | `nina_passthrough` | `common/tests/nina_passthrough.c` | The passthrough's core (`nina_passthrough.c`) on fakes of its boundaries: the restart's request told from a fatal error record, DTR and RTS on the module's lines, the rate and the way out, the buffer (also on two threads), the start, the data both ways with their counts (breaks, overruns, a full buffer, no host), the tick (the time GPIO0 is released, the LED), the way out's sequence |

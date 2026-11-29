@@ -123,6 +123,45 @@ static int set_nonblocking(uint8_t id)
 	return ret ? ret : (n == sizeof(reply) ? 0 : -EIO);
 }
 
+/* One option of the module's lwIP (NINA_SOL_SOCKET, NINA_IPPROTO_TCP: the
+ * level parameter of NINA_CAP_SOCKOPT_LEVEL) set to an int. */
+static int set_option(uint8_t id, uint32_t level, uint32_t name, uint32_t value)
+{
+	uint32_t words[3] = {name, value, level};
+	uint8_t le[3][4], result;
+	struct nina_proto_param p[] = {{&id, 1}, {le[0], 4}, {le[1], 4}, {le[2], 4}};
+	size_t n;
+	int ret;
+
+	for (int i = 0; i < 3; i++) {
+		for (int j = 0; j < 4; j++) {
+			le[i][j] = (uint8_t)(words[i] >> (8 * j));
+		}
+	}
+	ret = nina_proto_request(NINA_CMD_SOCKET_SETSOCKOPT, p, 4, false, false, &result, 1, &n);
+	return ret ? ret : (n == 1 && result == 1 ? 0 : -EIO);
+}
+
+/* The keepalive of an accepted connection (nina_sock.h): the times first,
+ * so that it is not turned on with lwIP's (7200 s, 75 s, 9); the first
+ * failure ends it. */
+static int set_keepalive(uint8_t id)
+{
+	int ret = set_option(id, NINA_IPPROTO_TCP, NINA_TCP_KEEPIDLE, NINA_KEEPALIVE_IDLE_S);
+
+	if (!ret) {
+		ret = set_option(id, NINA_IPPROTO_TCP, NINA_TCP_KEEPINTVL,
+				 NINA_KEEPALIVE_INTERVAL_S);
+	}
+	if (!ret) {
+		ret = set_option(id, NINA_IPPROTO_TCP, NINA_TCP_KEEPCNT, NINA_KEEPALIVE_COUNT);
+	}
+	if (!ret) {
+		ret = set_option(id, NINA_SOL_SOCKET, NINA_SO_KEEPALIVE, 1);
+	}
+	return ret;
+}
+
 static void close_id(struct nina_sock *s)
 {
 	uint8_t result;
@@ -302,6 +341,12 @@ int nina_sock_accept(int usockid, struct sockaddr_in *peer)
 		close_id(client);
 		client->used = false;
 		return ret;
+	}
+	/* A peer that goes without closing (a suspended or killed client)
+	 * then ends in an error on the socket.  The connection is used even
+	 * when this fails. */
+	if (nina_proto_capabilities() & NINA_CAP_SOCKOPT_LEVEL) {
+		(void)set_keepalive(client->id);
 	}
 	memset(peer, 0, sizeof(*peer));
 	peer->sin_family = AF_INET;
@@ -823,8 +868,10 @@ int nina_sock_close(int usockid)
 
 /* Only TCP_NODELAY reaches here on NuttX besides the options that are
  * refused (SO_RCVTIMEO is NuttX's own). Options are not passed on to the
- * module: its setsockopt command reaches SOL_SOCKET options only, and the
- * sockets there are always non-blocking. */
+ * module: without NINA_CAP_SOCKOPT_LEVEL its setsockopt command reaches
+ * SOL_SOCKET options only, and the sockets there are always non-blocking.
+ * (The keepalive of accepted connections is the driver's own, see
+ * nina_sock_accept().) */
 int nina_sock_setsockopt(int usockid, int level, int option, const void *value,
 			 size_t valuelen)
 {
@@ -833,10 +880,11 @@ int nina_sock_setsockopt(int usockid, int level, int option, const void *value,
 	if (!s) {
 		return -EBADF;
 	}
-	/* Accepted without effect: the module's setsockopt command cannot reach
-	 * TCP-level options, so Nagle's algorithm stays on. Callers such as the
-	 * iperf3 client set this on a control connection and give up if they
-	 * cannot. */
+	/* Accepted without effect, whatever the firmware: Nagle's algorithm
+	 * stays on (the module's setsockopt command reaches TCP-level options
+	 * only with NINA_CAP_SOCKOPT_LEVEL, and this does not use it).
+	 * Callers such as the iperf3 client set this on a control connection
+	 * and give up if they cannot. */
 	if (level == IPPROTO_TCP && option == TCP_NODELAY && !s->udp) {
 		return value && valuelen == sizeof(int) ? 0 : -EINVAL;
 	}

@@ -14,6 +14,7 @@ patches="
 0004-keep-link-during-scan.patch
 0005-asynchronous-scan.patch
 0006-socket-events-on-irq-line.patch
+0007-setsockopt-option-level.patch
 "
 count=$(echo $patches | wc -w)
 

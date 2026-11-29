@@ -421,6 +421,20 @@ static void framing_cases(void)
 	reset_fake(one_reply, sizeof(one_reply));
 	assert(nina_proto_request(0x10, p3, 1, false, false, out, sizeof(out), &n) == 0);
 	assert(request_len == 8 && memcmp(request, "\xe0\x10\x01\x03\x07\x08\x09\xee", 8) == 0);
+	/* setsockopt with its level (0007), as nina_sock.c sends it for the
+	 * keepalive: socket 6, TCP_KEEPIDLE (3) 30 at IPPROTO_TCP (6); the
+	 * firmware finds the level after the value's length and bytes. */
+	uint8_t sock = 6, name[4] = {3, 0, 0, 0}, value[4] = {30, 0, 0, 0}, level[4] = {6, 0, 0, 0};
+	struct nina_proto_param ps[] = {{&sock, 1}, {name, 4}, {value, 4}, {level, 4}};
+	const uint8_t sockopt_reply[] = {0xe0, 0xfd, 1, 1, 1, 0xee};
+	reset_fake(sockopt_reply, sizeof(sockopt_reply));
+	assert(nina_proto_request(NINA_CMD_SOCKET_SETSOCKOPT, ps, 4, false, false, out, 1, &n) == 0);
+	assert(n == 1 && out[0] == 1);
+	assert(request_len == 24 &&
+	       memcmp(request,
+		      "\xe0\x7d\x04\x01\x06\x04\x03\x00\x00\x00\x04\x1e\x00\x00\x00"
+		      "\x04\x06\x00\x00\x00\xee\xff\xff\xff",
+		      24) == 0);
 }
 
 static void response_cases(void)
@@ -717,9 +731,9 @@ static uint32_t probe(const uint8_t *reply, size_t len)
 
 static void capability_cases(void)
 {
-	const uint8_t all[] = {0xe0, 0xea, 1, 4, 0x07, 0, 0, 0, 0xee};
+	const uint8_t all[] = {0xe0, 0xea, 1, 4, 0x0f, 0, 0, 0, 0xee};
 	const uint8_t scan_only[] = {0xe0, 0xea, 1, 4, 0x03, 0, 0, 0, 0xee};
-	const uint8_t unknown[] = {0xe0, 0xea, 1, 4, 0x0f, 0, 0, 0x80, 0xee};
+	const uint8_t unknown[] = {0xe0, 0xea, 1, 4, 0x1f, 0, 0, 0x80, 0xee};
 	const uint8_t short_reply[] = {0xe0, 0xea, 1, 2, 0x07, 0, 0xee};
 	const uint8_t old[] = {0xef, 0x00, 0xee};
 
@@ -728,24 +742,25 @@ static void capability_cases(void)
 	caps_module = caps_used = 0;
 	assert(nina_proto_capabilities() == 0 && nina_proto_module_capabilities() == 0);
 
-	/* All three: the request is 0x6A without parameters; the events
+	/* All four: the request is 0x6A without parameters; the events
 	 * started once. */
 	event_start_result = 0;
-	assert(probe(all, sizeof(all)) == 7);
+	assert(probe(all, sizeof(all)) == 0xf);
 	assert(request_len == 4 && memcmp(request, "\xe0\x6a\x00\xee", 4) == 0);
-	assert(nina_proto_capabilities() == 7 && nina_proto_module_capabilities() == 7 && event_starts == 1);
+	assert(nina_proto_capabilities() == 0xf && nina_proto_module_capabilities() == 0xf &&
+	       event_starts == 1);
 	/* Asked once: later calls return the first answer, no request. */
 	reset_fake(old, sizeof(old));
-	assert(nina_proto_probe_capabilities() == 7 && phase == 0 && event_starts == 1);
+	assert(nina_proto_probe_capabilities() == 0xf && phase == 0 && event_starts == 1);
 	/* The events cannot start: bit 2 dropped from those in use. */
 	event_start_result = -ENOTSUP;
-	assert(probe(all, sizeof(all)) == 3 && event_starts == 1);
-	assert(nina_proto_module_capabilities() == 7 && nina_proto_capabilities() == 3);
+	assert(probe(all, sizeof(all)) == 0xb && event_starts == 1);
+	assert(nina_proto_module_capabilities() == 0xf && nina_proto_capabilities() == 0xb);
 	event_start_result = 0;
 	/* Without bit 2 the events are not started. */
 	assert(probe(scan_only, sizeof(scan_only)) == 3 && event_starts == 0);
 	/* Unknown bits are the module's, not used. */
-	assert(probe(unknown, sizeof(unknown)) == 7 && nina_proto_module_capabilities() == 0x8000000f);
+	assert(probe(unknown, sizeof(unknown)) == 0xf && nina_proto_module_capabilities() == 0x8000001f);
 	/* An older firmware: 0 at once (three bytes read), as with 3.0.2. */
 	assert(probe(old, sizeof(old)) == 0 && event_starts == 0 && single_calls == 4 + 3);
 	assert(nina_proto_capabilities() == 0 && nina_proto_module_capabilities() == 0);
