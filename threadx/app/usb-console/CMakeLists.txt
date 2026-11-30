@@ -55,7 +55,7 @@ include(${COMMON_DIR}/app/port/pico_sdk/usb-console.cmake)
 # start (common/app/port/pico_sdk/usb_console.h).  threadx_kernel() adds
 # ThreadX with the board's part of it (threadx/port),
 # pico_sdk_usb_console() the rest ("ps" and the kernel's part of "version"
-# are common/shell/kernel/port/threadx/commands_os.c).
+# are common/shell/kernel/port/threadx/kernel_shell_pico_sdk_os.c).
 add_executable(usb-console
   src/main.c
 )

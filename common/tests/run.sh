@@ -235,7 +235,7 @@ printf 'ok  shell_commands_only (%d command directories; the layer registers onl
 # which is the command's processing thread (compat/sensor_shell_stream.c, built with the
 # command).
 part_shell_kernel=(shell/kernel/include/ps_interval.h shell/kernel/port/kernel_shell_os.h
-                   shell/kernel/port/commands_os.h
+                   shell/kernel/port/kernel_shell_pico_sdk_os.h
                    shell/kernel/port/freertos/kernel_shell_os_impl.h
                    shell/kernel/port/threadx/kernel_shell_os_impl.h)
 part_shell_sensor=(shell/sensor/port/generic/sensor_shell_os.h
@@ -272,6 +272,23 @@ for h in "${part_shell_commands[@]}"; do
 done
 printf 'ok  shell_headers (%d files; %d of commands, none read by the features)\n' \
     "$(wc -l <<<"$shell_listed")" "${#part_shell_commands[@]}"
+# The commands are built on the layer's public headers (compat/include, and the boundary of
+# compat/port that an OS implements): no file of common/shell includes a header of the layer's
+# inside, compat/internal (by name; a header of the same name elsewhere is not one of them).
+compat_internal=$(git ls-files --cached --others --exclude-standard 'compat/internal/*.h' |
+                  existing)
+outside_names=$(git ls-files --cached --others --exclude-standard '*.h' | existing |
+                grep -v '^compat/internal/' | sed 's,.*/,,' | sort -u)
+for h in $compat_internal; do
+    name=${h##*/}
+    grep -qx "$name" <<<"$outside_names" && continue
+    if git grep -n -E "#[[:space:]]*include[[:space:]]*[\"<]([^\">]*/)?$name[\">]" -- shell; then
+        printf 'shell: a command includes %s, a header inside the layer\n' "$h"
+        exit 1
+    fi
+done
+printf 'ok  shell_compat_public (%d headers of compat/internal, none read by the commands)\n' \
+    "$(wc -w <<<"$compat_internal")"
 # The services (services/<service>) are used through their public headers (include/) alone: no
 # file outside a service includes a header of its internal/ or port/ (by name; a header of the
 # same name elsewhere is not one of them), except the host tests (tests/), which test the inside,

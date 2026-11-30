@@ -30,7 +30,7 @@ Below, `src/` is `threadx/app/usb-console/src/`.
 | `threadx/app/usb-console/` | the build (`CMakeLists.txt`: the settings given to the shared `common/app/port/pico_sdk/usb-console.cmake`, `RAM_CODE_OS_SOURCES`, the source `src/main.c`; `threadx_kernel()` and `pico_sdk_usb_console()` add the rest), the kernel configuration (`tx_user.h`), `src/`: the entry of the start (`main.c`: `main()`, the kernel's set-up, the thread "main", the scheduler) |
 | `threadx/port/` | ThreadX's port to the RP2040 on the Pico SDK: the kernel's build (`threadx_kernel.cmake`: ThreadX's kernel, port and execution profile kit as sources of the firmware, plus the files below and the vectors; the firmware gives it the directory of its `tx_user.h`), SysTick and the exception priorities (`tx_initialize_low_level.c`), the tick (`tick.c`), the waits of the Pico SDK's mutexes, semaphores and sleeps on ThreadX's threads (`pico_sdk_interop.[ch]`, `pico_sdk_interop.cmake`; "The Pico SDK's locks" below), the ThreadX parts of the boundaries of the layer's Pico SDK part (idle `idle_os.h`, fatal errors `fault_os.c`), each thread's run time for `ps` (`run_time.[ch]`); `threadx_kernel(<target> KERNEL_ONLY)` leaves out `fault_os.c` and `run_time.c` (the board test firmware) |
 | `common/compat/port/threadx/` | the layer's ThreadX part: the primitives of the generic kernel part (`zephyr_kernel_os_impl.h`), the lock's variables (`zephyr_kernel_os.c`, which `compat.cmake` builds with every `.c` file of this directory), priorities and time slices (`priorities_os.h`), the board's port header (`rp2040/zephyr_os_port.h`) |
-| `common/shell/kernel/port/threadx/` | the OS part of the kernel commands: the generic ones (`kernel_shell_os_impl.h`), `ps` and the version (`commands_os.c`) |
+| `common/shell/kernel/port/threadx/` | the OS part of the kernel commands: the generic ones (`kernel_shell_os_impl.h`), `ps` and the version (`kernel_shell_pico_sdk_os.c`) |
 | `common/drivers/i2c_dw/port/threadx/` | the I2C core's waits, clock and sleeps (`i2c_dw_os_impl.h`) |
 | `common/drivers/nina/port/threadx/` | the NINA core's binding to ThreadX (`nina_os.c`) and the SPI DMA's wait (`nina_bus_dma_os_impl.h`) |
 | `threadx/tests/` | host tests (`compat/`, `i2c_dw/`, `nina/`) and the board test firmware (`board_kernel/`) |
@@ -118,7 +118,7 @@ Its clock is the TIMER's low 32 bits (1 µs); the totals are 64-bit. A thread's 
 to its switch out, so the handlers that interrupt a thread count in it (the Pico SDK's handlers do not call
 the kit's `_tx_execution_isr_enter()`; as FreeRTOS's run time stats). The time the scheduler waited is the
 kit's idle time, the `(idle)` row of `ps`. `cpu_active` is not that idle time but the windows above. Read by
-`threadx/port/run_time.c`, shown by `common/shell/kernel/port/threadx/commands_os.c`. The kit makes `TX_THREAD` 12 bytes larger.
+`threadx/port/run_time.c`, shown by `common/shell/kernel/port/threadx/kernel_shell_pico_sdk_os.c`. The kit makes `TX_THREAD` 12 bytes larger.
 
 ## The Pico SDK's locks
 
@@ -166,13 +166,13 @@ drivers' bindings are listed here too.
 |---|---|---|
 | `_tx_thread_preempt_disable` | `common/compat/port/threadx/zephyr_kernel_os_impl.h` (`z_os_task_lock()`), `threadx/port/pico_sdk_interop.c` (whether a thread may block) | no switch inside the lock (the thread's lock in [`common/compat/README.md`](../common/compat/README.md)) |
 | `_tx_thread_system_preempt_check()` | `zephyr_kernel_os_impl.h` (`z_os_task_unlock()`) | the switch the services inside the lock left, at the unlock |
-| `_tx_thread_current_ptr` | `zephyr_kernel_os_impl.h`, `threadx/port/fault_os.c`, `common/shell/kernel/port/threadx/commands_os.c`, `pico_sdk_interop.c` | the calling thread (without a call) |
+| `_tx_thread_current_ptr` | `zephyr_kernel_os_impl.h`, `threadx/port/fault_os.c`, `common/shell/kernel/port/threadx/kernel_shell_pico_sdk_os.c`, `pico_sdk_interop.c` | the calling thread (without a call) |
 | `_tx_thread_system_state` | `zephyr_kernel_os_impl.h` (`z_os_pre_kernel()`) | before the kernel (without a call; whether in an ISR, the port header `common/compat/port/threadx/rp2040/zephyr_os_port.h` reads from IPSR) |
-| members of `TX_THREAD` (`tx_thread_priority`, `tx_thread_state`, `tx_thread_name`, `tx_thread_stack_start`/`_end`, `tx_thread_timer`, the run times) | `zephyr_kernel_os_impl.h`, `commands_os.c`, `fault_os.c`, `threadx/port/run_time.c` | the priority, whether it ended, the name, the state and free stack of `ps` |
+| members of `TX_THREAD` (`tx_thread_priority`, `tx_thread_state`, `tx_thread_name`, `tx_thread_stack_start`/`_end`, `tx_thread_timer`, the run times) | `zephyr_kernel_os_impl.h`, `kernel_shell_pico_sdk_os.c`, `fault_os.c`, `threadx/port/run_time.c` | the priority, whether it ended, the name, the state and free stack of `ps` |
 | `_tx_mutex_created_ptr`, `_tx_mutex_created_count` and relinking `tx_mutex_created_next`/`_previous` | `zephyr_kernel_os_impl.h` (`z_tx_mutex_create()`) | a mutex that may be zeroed is taken out of the list of created mutexes |
 | members of `TX_MUTEX` and `_tx_mutex_priority_change()` | `zephyr_kernel_os_impl.h` (`z_tx_mutex_timed_out()`, `z_os_mutex_unlock()`) | the owner's priority dropped at a waiter's timeout; the owner's check |
 | direct reads and writes of `tx_semaphore_count`, `tx_semaphore_suspended_count` | `common/drivers/i2c_dw/port/threadx/i2c_dw_os_impl.h` | `k_sem_reset()` and the second initialization before the kernel (ThreadX has no service that writes a count), the reordering with two or more waiters |
-| `_tx_thread_created_ptr`, `_tx_thread_created_count` | `commands_os.c` (`ps`) | the list of threads (read with interrupts masked) |
+| `_tx_thread_created_ptr`, `_tx_thread_created_count` | `kernel_shell_pico_sdk_os.c` (`ps`) | the list of threads (read with interrupts masked) |
 | `_tx_initialize_kernel_setup()` | `src/main.c` | objects and threads made before the scheduler |
 | `_tx_timer_interrupt()`, `_tx_initialize_unused_memory`, `_tx_thread_system_stack_ptr`, `__tx_PendSVHandler`/`__tx_SVCallHandler` | `threadx/port/tick.c`, `tx_initialize_low_level.c`, `threadx_kernel.cmake` | the port's tick and handlers (as the port's example `tx_initialize_low_level.S` sets them) |
 | `_tx_execution_idle_time_total`, `tx_low_power_enter()`/`_exit()` | `run_time.c`, `threadx/port/idle_os.h` | the kit's idle time, the hooks of the scheduler's wait (neither declared in a ThreadX header) |

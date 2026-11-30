@@ -26,7 +26,7 @@ Pico SDK の上の部分（`common/` の各モジュールの `port/pico_sdk/` �
 | `threadx/app/usb-console/` | ビルド（`CMakeLists.txt`: 共有の `common/app/port/pico_sdk/usb-console.cmake` に渡す設定、`RAM_CODE_OS_SOURCES`、ソース `src/main.c`。残りは `threadx_kernel()` と `pico_sdk_usb_console()` が加える）、カーネルの設定（`tx_user.h`）、`src/`: 起動の入口（`main.c`: `main()`、カーネルの準備、スレッド "main"、スケジューラー） |
 | `threadx/port/` | Pico SDK の上の RP2040 への ThreadX のポート: カーネルのビルド（`threadx_kernel.cmake`: ThreadX のカーネル・ポート・実行時間のキットをファームウェアのソースとして加え、下のファイルとベクターを足す。`tx_user.h` のディレクトリーはファームウェアが渡す）、SysTick と例外の優先度（`tx_initialize_low_level.c`）、tick（`tick.c`）、Pico SDK のミューテックス・セマフォ・スリープの待ちを ThreadX のスレッドにつなぐもの（`pico_sdk_interop.[ch]`、`pico_sdk_interop.cmake`。下の「Pico SDK のロックの連携」）、互換層の Pico SDK の上の部分の境界の ThreadX の部分（アイドル `idle_os.h`、異常停止 `fault_os.c`）、`ps` のスレッドごとの実行時間（`run_time.[ch]`）。`threadx_kernel(<ターゲット> KERNEL_ONLY)` は `fault_os.c` と `run_time.c` を加えない（実機の試験用のファームウェア） |
 | `common/compat/port/threadx/` | 互換層の ThreadX の部分: 汎用のカーネルの部分の基本の操作（`zephyr_kernel_os_impl.h`）、そのロックの変数（`zephyr_kernel_os.c`。`compat.cmake` がこのディレクトリーの `.c` をすべてビルドする）、優先度と時分割（`priorities_os.h`）、ボードのポートのヘッダー（`rp2040/zephyr_os_port.h`） |
-| `common/shell/kernel/port/threadx/` | カーネルのコマンドの OS の部分: 汎用のコマンド（`kernel_shell_os_impl.h`）、`ps` とバージョン（`commands_os.c`） |
+| `common/shell/kernel/port/threadx/` | カーネルのコマンドの OS の部分: 汎用のコマンド（`kernel_shell_os_impl.h`）、`ps` とバージョン（`kernel_shell_pico_sdk_os.c`） |
 | `common/drivers/i2c_dw/port/threadx/` | I2C のコアの待ち・時計・スリープ（`i2c_dw_os_impl.h`） |
 | `common/drivers/nina/port/threadx/` | NINA のコアの ThreadX 向けのグルーコード（コアを ThreadX につなぐ部分。`nina_os.c`）と SPI の DMA の待ち（`nina_bus_dma_os_impl.h`） |
 | `threadx/tests/` | ホストテスト（`compat/`、`i2c_dw/`、`nina/`）と実機の試験用ファームウェア（`board_kernel/`） |
@@ -96,7 +96,7 @@ ThreadX 付属の実行時間のキット（`utility/execution_profile_kit`、`T
 32 ビット（1 µs）で、合計は 64 ビットです。スレッドの時間は切り替えで入ってから出るまでなので、スレッドを割り込んだハンドラーの時間は
 そのスレッドに入ります（Pico SDK のハンドラーはキットの `_tx_execution_isr_enter()` を呼ばない。FreeRTOS の実行時間の統計と同じ）。スケジューラーが
 待っていた時間はキットのアイドルの時間で、`ps` の `(idle)` の行です。`cpu_active` はキットのアイドルの時間ではなく、上の区間から測ります。
-読み出しは `threadx/port/run_time.c`、表示は `common/shell/kernel/port/threadx/commands_os.c` です。キットの分だけ `TX_THREAD` が 12 バイト大きくなります。
+読み出しは `threadx/port/run_time.c`、表示は `common/shell/kernel/port/threadx/kernel_shell_pico_sdk_os.c` です。キットの分だけ `TX_THREAD` が 12 バイト大きくなります。
 
 ## Pico SDK のロックの連携
 
@@ -135,13 +135,13 @@ Pico SDK の `mutex_t`・`semaphore_t`・`sleep_ms()` は、既定ではコア�
 |---|---|---|
 | `_tx_thread_preempt_disable` | `common/compat/port/threadx/zephyr_kernel_os_impl.h`（`z_os_task_lock()`）、`threadx/port/pico_sdk_interop.c`（待てるかの判定） | ロックの中で切り替えないため（[`common/compat/README_ja.md`](../common/compat/README_ja.md) のスレッドのロック） |
 | `_tx_thread_system_preempt_check()` | `zephyr_kernel_os_impl.h`（`z_os_task_unlock()`） | ロックの中のサービスが残した切り替えを解除で行う |
-| `_tx_thread_current_ptr` | `zephyr_kernel_os_impl.h`、`threadx/port/fault_os.c`、`common/shell/kernel/port/threadx/commands_os.c`、`pico_sdk_interop.c` | 呼んだスレッド（呼び出しなしで） |
+| `_tx_thread_current_ptr` | `zephyr_kernel_os_impl.h`、`threadx/port/fault_os.c`、`common/shell/kernel/port/threadx/kernel_shell_pico_sdk_os.c`、`pico_sdk_interop.c` | 呼んだスレッド（呼び出しなしで） |
 | `_tx_thread_system_state` | `zephyr_kernel_os_impl.h`（`z_os_pre_kernel()`） | カーネルの前か（呼び出しなしで。ISR の中かは、ポートのヘッダー `common/compat/port/threadx/rp2040/zephyr_os_port.h` が IPSR で見る） |
-| `TX_THREAD` のメンバー（`tx_thread_priority`、`tx_thread_state`、`tx_thread_name`、`tx_thread_stack_start`・`_end`、`tx_thread_timer`、実行時間） | `zephyr_kernel_os_impl.h`、`commands_os.c`、`fault_os.c`、`threadx/port/run_time.c` | 優先度、終わったか、名前、`ps` の状態とスタックの空き |
+| `TX_THREAD` のメンバー（`tx_thread_priority`、`tx_thread_state`、`tx_thread_name`、`tx_thread_stack_start`・`_end`、`tx_thread_timer`、実行時間） | `zephyr_kernel_os_impl.h`、`kernel_shell_pico_sdk_os.c`、`fault_os.c`、`threadx/port/run_time.c` | 優先度、終わったか、名前、`ps` の状態とスタックの空き |
 | `_tx_mutex_created_ptr`、`_tx_mutex_created_count` と `tx_mutex_created_next`・`_previous` の付け替え | `zephyr_kernel_os_impl.h`（`z_tx_mutex_create()`） | 0 で埋められるミューテックスを作成済みの一覧から外す |
 | `TX_MUTEX` のメンバーと `_tx_mutex_priority_change()` | `zephyr_kernel_os_impl.h`（`z_tx_mutex_timed_out()`、`z_os_mutex_unlock()`） | 待ち手のタイムアウトで持ち主の優先度を戻す。持ち主の確認 |
 | `tx_semaphore_count`、`tx_semaphore_suspended_count` への直接の読み書き | `common/drivers/i2c_dw/port/threadx/i2c_dw_os_impl.h` | `k_sem_reset()`、カーネルの前の 2 回目の初期化（ThreadX に数を書くサービスは無い）、待ち手が 2 つ以上のときの並べ替え |
-| `_tx_thread_created_ptr`、`_tx_thread_created_count` | `commands_os.c`（`ps`） | スレッドの一覧（割り込みを止めて読む） |
+| `_tx_thread_created_ptr`、`_tx_thread_created_count` | `kernel_shell_pico_sdk_os.c`（`ps`） | スレッドの一覧（割り込みを止めて読む） |
 | `_tx_initialize_kernel_setup()` | `src/main.c` | スケジューラーの前にオブジェクトとスレッドを作る |
 | `_tx_timer_interrupt()`、`_tx_initialize_unused_memory`、`_tx_thread_system_stack_ptr`、`__tx_PendSVHandler`・`__tx_SVCallHandler` | `threadx/port/tick.c`、`tx_initialize_low_level.c`、`threadx_kernel.cmake` | ポートの tick とハンドラー（ポートの例の `tx_initialize_low_level.S` がするのと同じ） |
 | `_tx_execution_idle_time_total`、`tx_low_power_enter()`・`_exit()` | `run_time.c`、`threadx/port/idle_os.h` | キットのアイドルの時間、スケジューラーの待ちのフック（どちらも ThreadX のヘッダーに宣言が無い） |

@@ -13,4 +13,4 @@ set(dmesg_shell_source ${COMMON_DIR}/shell/dmesg/dmesg_shell.c)
 target_sources(app PRIVATE ${dmesg_shell_source})
 set_property(SOURCE ${dmesg_shell_source} APPEND PROPERTY COMPILE_OPTIONS
   -iquote${COMMON_DIR}/compat/port/zephyr -iquote${COMMON_DIR}/compat/include
-  -iquote${COMMON_DIR}/compat/internal -iquote${COMMON_DIR}/compat/port)
+  -iquote${COMMON_DIR}/compat/port)

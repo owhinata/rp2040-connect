@@ -53,7 +53,7 @@ Pico SDK の上の FreeRTOS 版と ThreadX 版だけがビルドする共有フ�
 `common/compat/log/fault_record.c`・`common/compat/include/fault_record.h`（異常停止の記録の形式）、
 `common/shell/kernel/kernel_shell.c`（`id`・`uptime`・`date`・`sleep`・`devmem`・`fault`・`reboot`・`bootsel`。境界は
 `common/shell/kernel/port/kernel_shell_os.h`）、`common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c`（`version`・`free`・`ps`。境界は
-`common/shell/kernel/port/commands_os.h`）、`common/shell/net/ifconfig_shell.c`（`ifconfig`）。RAM ログ `common/compat/log/log_ram.c`（リングは
+`common/shell/kernel/port/kernel_shell_pico_sdk_os.h`）、`common/shell/net/ifconfig_shell.c`（`ifconfig`）。RAM ログ `common/compat/log/log_ram.c`（リングは
 `log_ring.c`）は NuttX 版・Zephyr 版とも、`dmesg`（`common/shell/dmesg/dmesg_shell.c`）は Zephyr 版とも共有する。`i2c_dma` の `common/shell/i2c_dma/i2c_dma_shell.c` と `nina` の
 `common/shell/nina/nina_shell.c`（`nina version`・`nina passthrough`）は Zephyr 版もビルドする。`i2c` の
 `common/shell/i2c/i2c_shell.c` は、Zephyr の `drivers/i2c/i2c_shell.c` にローカルのパッチ 0004 を当てたものとバイト単位で同じコピーで
@@ -73,7 +73,7 @@ Pico SDK の上の OS のファームウェアは、上の共有の部分に、�
   `ps` の実行時間（`run_time.[ch]`）
 - `common/compat/port/<OS>/`: 互換層のカーネルの部分の基本の操作、優先度、ポートのヘッダー（[`common/compat/README_ja.md`](../common/compat/README_ja.md)）
 - `common/shell/kernel/port/<OS>/`: カーネルのコマンドの OS の部分（汎用のコマンドの `kernel_shell_os_impl.h`、`ps` とカーネルの名前と
-  バージョンの `commands_os.c`）
+  バージョンの `kernel_shell_pico_sdk_os.c`）
 - `common/drivers/i2c_dw/port/<OS>/`・`common/drivers/nina/port/<OS>/`: ドライバーの待ちとロック
 - `<OS>/script/`・`<OS>/tests/`
 
@@ -116,7 +116,7 @@ OS のポート（`<OS>/port/`）の OS の部分 `idle_os.h` は、`idle.c` の
 ### コマンド
 
 OS と Pico SDK だけが答えられるカーネルのコマンドは、`common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c`（`version`・`free`・`ps`。
-境界は `common/shell/kernel/port/commands_os.h`: カーネルの名前とバージョン、`ps`）と、OS の `common/shell/kernel/port/<OS>/commands_os.c` です。
+境界は `common/shell/kernel/port/kernel_shell_pico_sdk_os.h`: カーネルの名前とバージョン、`ps`）と、OS の `common/shell/kernel/port/<OS>/kernel_shell_pico_sdk_os.c` です。
 `kernel_shell_pico_sdk.c` がそれを呼び、コマンドを登録します。全コマンドの表はアプリのもの（`common/app/port/pico_sdk/commands.c`）です。汎用のコマンドは `common/shell/kernel/kernel_shell.c` で、OS に求めるもの（tick の数、2 つの再起動、前回の異常停止の
 記録）は `common/shell/kernel/port/kernel_shell_os.h` が宣言し、OS の実装は `common/shell/kernel/port/<OS>/kernel_shell_os_impl.h` です。シェルの
 エンジン、コンソール、Telnet は [`common/compat/README_ja.md`](../common/compat/README_ja.md) にあります。
@@ -232,7 +232,7 @@ FreeRTOS 版が自分で持つファイルは `freertos/` にあり、FreeRTOS �
 | `freertos/app/usb-console/` | ビルド（`CMakeLists.txt`: `common/app/port/pico_sdk/usb-console.cmake` に渡す FreeRTOS の設定、ソース `src/main.c`、`RAM_CODE_OS_SOURCES`）、カーネルの設定（`FreeRTOSConfig.h`。コアが 1 つであることも確かめる）、`src/`: 起動の入口（`main.c`: `main()`、タスク "main"、スケジューラー） |
 | `freertos/port/` | カーネル自身の RP2040 のポートのほかに、Pico SDK の上の RP2040 で FreeRTOS を動かすもの: カーネルのビルド（`freertos_kernel.cmake`: `FreeRTOS_Kernel_import.cmake` のカーネルのライブラリー `FreeRTOS-Kernel` とこのディレクトリーのソース）、tick フック（`tick.c`: 時分割、失われた tick の追いつき（判定は `common/compat/include/tick_catchup.h`）、互換層のタイムアウト）、互換層の Pico SDK の上の部分の境界の FreeRTOS の部分: アイドルの 1 回分（`idle_os.h`: アイドルフック）、異常停止（`fault_os.c`: 動いているタスクの名前、スタックのあふれのフック）。`ps` のためのタスクの実行時間のカウンターの時計（`run_time.[ch]`: `FreeRTOSConfig.h` が指す `app_run_time_us()`） |
 | `common/compat/port/freertos/` | 互換層の FreeRTOS の部分: 汎用のカーネルの部分の基本の操作（`zephyr_kernel_os_impl.h`）、優先度の対応（`priorities_os.h`）、ポートのヘッダー（`rp2040/zephyr_os_port.h`） |
-| `common/shell/kernel/port/freertos/` | カーネルのコマンドの OS の部分: 汎用のコマンド（`kernel_shell_os_impl.h`。`uptime` の tick の数も）、`ps` とカーネルのバージョン（`commands_os.c`） |
+| `common/shell/kernel/port/freertos/` | カーネルのコマンドの OS の部分: 汎用のコマンド（`kernel_shell_os_impl.h`。`uptime` の tick の数も）、`ps` とカーネルのバージョン（`kernel_shell_pico_sdk_os.c`） |
 | `common/drivers/i2c_dw/port/freertos/` | I2C のコアの待ち・時計・スリープ・割り込み禁止（`i2c_dw_os_impl.h`） |
 | `common/drivers/nina/port/freertos/` | NINA のコアの FreeRTOS 向けのグルーコード（`nina_os.c`）と SPI の DMA の待ち（`nina_bus_dma_os_impl.h`） |
 | `freertos/tests/` | ホストテスト（下の「ホストテスト」） |

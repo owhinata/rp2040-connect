@@ -14,7 +14,8 @@
 # basic primitives) with their headers in common/compat/include, internal
 # and port (with those of the OS's foundation on the Pico SDK: fault.h,
 # idle.h, irq_stack.h, idle_blink.h), the boundary of the kernel commands
-# of the Pico SDK (common/shell/kernel/port/commands_os.h), common/*/port/generic/, common/services/*/port/generic/ and
+# of the Pico SDK (common/shell/kernel/port/kernel_shell_pico_sdk_os.h),
+# common/*/port/generic/, common/services/*/port/generic/ and
 # common/shell/*/port/generic/ (the parts for an OS without its own),
 # which only the FreeRTOS build compiles,
 # with k_heap (common/compat/zephyr_heap.c, include/zephyr_heap.h) and the
@@ -68,7 +69,7 @@ mapfile -t files < <(find "${root}/app" "${root}/port" "${root}/tests" \
   "${compat}"/include/shell_{console,engine,serial,telnet}.h \
   "${compat}"/internal/{zephyr_os_internal,cli,shell_argv,idle_blink}.h \
   "${compat}"/port/{zephyr_kernel_os,shell_serial_os,fault}.h \
-  "${root}/../common/shell/kernel/port/commands_os.h" \
+  "${root}/../common/shell/kernel/port/kernel_shell_pico_sdk_os.h" \
   "${compat}/zephyr_heap.c" \
   "${root}/../common/tests/kernel_generic_host" "${root}/../common/chip" -type f \
   \( -name '*.c' -o -name '*.h' \) ! -name FreeRTOSConfig.h ! -path '*/port/nuttx/*' \

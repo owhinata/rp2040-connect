@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: MIT */
 /* The ThreadX part of the kernel commands of the builds on the Pico SDK
- * (common/shell/kernel/port/commands_os.h, which describes each item;
- * port/pico_sdk/kernel_shell_pico_sdk.c registers the commands): the
- * kernel's name and version for "version", and "ps" on ThreadX's list of
- * created threads and the execution profile kit's run times (run_time.h of
- * threadx/port).
+ * (common/shell/kernel/port/kernel_shell_pico_sdk_os.h, which describes
+ * each item; port/pico_sdk/kernel_shell_pico_sdk.c registers the commands):
+ * the kernel's name and version for "version", and "ps" on ThreadX's list
+ * of created threads and the execution profile kit's run times (run_time.h
+ * of threadx/port).
  */
 
 #include <errno.h>
@@ -19,13 +19,13 @@
 #include <zephyr/kernel.h>
 #include <zephyr/shell/shell.h>
 
-#include "commands_os.h"
+#include "kernel_shell_pico_sdk_os.h"
 #include "idle.h"
 #include "irq_stack.h"
 #include "ps_interval.h"
 #include "run_time.h"
 
-const char *commands_os_kernel_name(void)
+const char *kernel_shell_pico_sdk_os_kernel_name(void)
 {
 	return "ThreadX kernel";
 }
@@ -33,7 +33,7 @@ const char *commands_os_kernel_name(void)
 /* "6.5.2.202603b", from tx_api.h (the tag v6.5.2.202603b_rel).  Two shells
  * may write it at once, with the same text.
  */
-const char *commands_os_kernel_version(void)
+const char *kernel_shell_pico_sdk_os_kernel_version(void)
 {
 	static char version[24];
 
@@ -122,7 +122,7 @@ static size_t ps_stack_free(const TX_THREAD *t)
  */
 static K_MUTEX_DEFINE(ps_lock);
 
-int commands_os_ps(const struct shell *sh, size_t argc, char **argv)
+int kernel_shell_pico_sdk_os_ps(const struct shell *sh, size_t argc, char **argv)
 {
 	TX_INTERRUPT_SAVE_AREA
 	static struct ps_row rows[PS_TASKS_MAX - 1];

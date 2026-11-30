@@ -724,7 +724,7 @@ on these shared parts.
   `common/shell/kernel/kernel_shell.c` (`id`, `uptime`, `date`, `sleep`, `devmem`, `fault`, `reboot`, `bootsel`, on the
   boundary `common/shell/kernel/port/kernel_shell_os.h`, implemented by `common/shell/kernel/port/<os>/kernel_shell_os_impl.h`),
   `common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c` (`version`, `free`, `ps`, on the boundary
-  `common/shell/kernel/port/commands_os.h`, implemented by `common/shell/kernel/port/<os>/commands_os.c`),
+  `common/shell/kernel/port/kernel_shell_pico_sdk_os.h`, implemented by `common/shell/kernel/port/<os>/kernel_shell_pico_sdk_os.c`),
   `common/shell/net/ifconfig_shell.c` (`ifconfig`), each command built by its own `port/pico_sdk/*.cmake`. The RAM
   log `log/log_ram.c` (on its ring `log_ring.c`) is shared with the NuttX and Zephyr builds, and `dmesg`
   (`common/shell/dmesg/dmesg_shell.c`, `port/pico_sdk/dmesg_shell.cmake` there) with the Zephyr build.

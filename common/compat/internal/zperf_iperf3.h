@@ -64,7 +64,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define ZPERF_IPERF3_DEFAULT_PORT  5201
 #define ZPERF_IPERF3_COOKIE_SIZE   37 /* 36 characters and a NUL */
 #define ZPERF_IPERF3_JSON_LEN_SIZE 4
 /* CONFIG_NET_ZPERF_IPERF3_JSON_MAX_LEN */

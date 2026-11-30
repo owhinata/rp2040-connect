@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: MIT */
 /* The FreeRTOS part of the kernel commands of the builds on the Pico SDK
- * (common/shell/kernel/port/commands_os.h, which describes each item;
- * port/pico_sdk/kernel_shell_pico_sdk.c registers the commands): the
- * kernel's name and version for "version", and "ps" on FreeRTOS's task list
- * and run time counters (their clock is freertos/port/run_time.c).
+ * (common/shell/kernel/port/kernel_shell_pico_sdk_os.h, which describes
+ * each item; port/pico_sdk/kernel_shell_pico_sdk.c registers the commands):
+ * the kernel's name and version for "version", and "ps" on FreeRTOS's task
+ * list and run time counters (their clock is freertos/port/run_time.c).
  */
 
 #include <errno.h>
@@ -13,17 +13,17 @@
 #include "task.h"
 #include <zephyr/kernel.h>
 #include <zephyr/shell/shell.h>
-#include "commands_os.h"
+#include "kernel_shell_pico_sdk_os.h"
 #include "idle.h"
 #include "irq_stack.h"
 #include "ps_interval.h"
 
-const char *commands_os_kernel_name(void)
+const char *kernel_shell_pico_sdk_os_kernel_name(void)
 {
 	return "FreeRTOS kernel";
 }
 
-const char *commands_os_kernel_version(void)
+const char *kernel_shell_pico_sdk_os_kernel_version(void)
 {
 	return tskKERNEL_VERSION_NUMBER;
 }
@@ -44,7 +44,7 @@ _Static_assert(PS_TASKS_MAX <= PS_INTERVAL_TASKS_MAX, "ps keeps every task");
  */
 static K_MUTEX_DEFINE(ps_lock);
 
-int commands_os_ps(const struct shell *sh, size_t argc, char **argv)
+int kernel_shell_pico_sdk_os_ps(const struct shell *sh, size_t argc, char **argv)
 {
 	static TaskStatus_t tasks[PS_TASKS_MAX];
 	static struct ps_interval interval;

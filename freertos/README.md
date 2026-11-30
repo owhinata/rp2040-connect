@@ -175,7 +175,7 @@ The console is the USB CDC ACM port (UART0 is not used). Opening a terminal show
 |---|---|
 | `app/usb-console/` | The FreeRTOS part of the application: the entry `main()` (`src/main.c`), the kernel configuration (`FreeRTOSConfig.h`) |
 | `port/` | The kernel's build (`freertos_kernel.cmake`), the tick hook (`tick.c`), the run-time clock of `ps` (`run_time.[ch]`), and the FreeRTOS parts of the idle pass and the fatal errors (`idle_os.h`, `fault_os.c`) |
-| `../common/compat/port/freertos/`, `../common/shell/kernel/port/freertos/` | The FreeRTOS part of the Zephyr compatibility layer (the kernel's basic operations, the priorities) and of the kernel commands (`ps` in `commands_os.c`) |
+| `../common/compat/port/freertos/`, `../common/shell/kernel/port/freertos/` | The FreeRTOS part of the Zephyr compatibility layer (the kernel's basic operations, the priorities) and of the kernel commands (`ps` in `kernel_shell_pico_sdk_os.c`) |
 | `port/pico_sdk/` of the parts of `../common/` | What the builds on the Pico SDK share: the USB serial console and the standard output, the KV flash, GPIO, the drivers' SPI, DMA and pins, and the cmake files that bring them into the build. The steps of the start that `main()` calls and the command table are in `../common/app/port/pico_sdk/`; the idle pass, the fatal errors and the interrupt stack in `../common/compat/port/pico_sdk/` |
 | `../common/drivers/<driver>/port/freertos/` | The drivers' waits and locks |
 | `tests/` | Host tests |

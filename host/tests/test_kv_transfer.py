@@ -30,7 +30,8 @@ finally:
 ZEPHYR_VERSION = b'Zephyr version 4.5.0\r\n'
 NUTTX_VERSION = b'NuttX 13.1.0 0f14ce0 Nov 17 2026 00:00:00 arm arduino-nano-rp2040-connect\r\n'
 FREERTOS_VERSION = b'FreeRTOS kernel V11.3.3, Pico SDK 2.3.1, GCC 15.2.1 20251203\r\n'
-# common/shell/kernel/port/threadx/commands_os.c の "%d.%d.%d.%d%c"（tx_api.h の 6、5、2、202603、'b'）。
+# common/shell/kernel/port/threadx/kernel_shell_pico_sdk_os.c の "%d.%d.%d.%d%c"
+# （tx_api.h の 6、5、2、202603、'b'）。
 THREADX_VERSION = b'ThreadX kernel 6.5.2.202603b, Pico SDK 2.3.1, GCC 15.2.1 20251203\r\n'
 
 

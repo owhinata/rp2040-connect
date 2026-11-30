@@ -60,7 +60,7 @@ Shared files only the FreeRTOS and ThreadX builds on the Pico SDK compile: `comm
 `common/shell/kernel/kernel_shell.c` (`id`, `uptime`, `date`, `sleep`, `devmem`,
 `fault`, `reboot`, `bootsel`, on the boundary `common/shell/kernel/port/kernel_shell_os.h`),
 `common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c` (`version`, `free`, `ps`, on the boundary
-`common/shell/kernel/port/commands_os.h`), `common/shell/net/ifconfig_shell.c` (`ifconfig`). The RAM log `common/compat/log/log_ram.c` (on its ring `log_ring.c`) is shared with
+`common/shell/kernel/port/kernel_shell_pico_sdk_os.h`), `common/shell/net/ifconfig_shell.c` (`ifconfig`). The RAM log `common/compat/log/log_ram.c` (on its ring `log_ring.c`) is shared with
 the NuttX and Zephyr builds too, and `dmesg` (`common/shell/dmesg/dmesg_shell.c`) with the Zephyr build.
 `i2c_dma`'s `common/shell/i2c_dma/i2c_dma_shell.c` and `nina`'s `common/shell/nina/nina_shell.c` (`nina version`,
 `nina passthrough`) are built by the Zephyr build too. `i2c`'s `common/shell/i2c/i2c_shell.c` is a
@@ -86,7 +86,7 @@ declares each, is in [`os-boundary.md`](os-boundary.md)):
 - `common/compat/port/<os>/`: the primitives of the layer's kernel part, the priorities, the port header
   ([`common/compat/README.md`](../common/compat/README.md));
 - `common/shell/kernel/port/<os>/`: the OS part of the kernel commands (`kernel_shell_os_impl.h` of the
-  generic ones; `commands_os.c`: `ps` and the kernel's name and version);
+  generic ones; `kernel_shell_pico_sdk_os.c`: `ps` and the kernel's name and version);
 - `common/drivers/i2c_dw/port/<os>/` and `common/drivers/nina/port/<os>/`: the drivers' waits and locks;
 - `<os>/script/` and `<os>/tests/`.
 
@@ -138,8 +138,8 @@ The OS's part, `idle_os.h` in its port (`<os>/port/`), names how the OS's idle c
 
 The kernel commands only the OS and the Pico SDK answer are
 `common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c` (`version`, `free`, `ps`, on
-`common/shell/kernel/port/commands_os.h`: the kernel's name and version, `ps`) and the OS's
-`common/shell/kernel/port/<os>/commands_os.c`, called by `kernel_shell_pico_sdk.c`, which registers the
+`common/shell/kernel/port/kernel_shell_pico_sdk_os.h`: the kernel's name and version, `ps`) and the OS's
+`common/shell/kernel/port/<os>/kernel_shell_pico_sdk_os.c`, called by `kernel_shell_pico_sdk.c`, which registers the
 commands. The table of all commands is the application's (`common/app/port/pico_sdk/commands.c`). The generic
 commands are `common/shell/kernel/kernel_shell.c`; what they need from the OS (the tick count, the two restarts, the
 last fatal error's record) is declared in `common/shell/kernel/port/kernel_shell_os.h` and implemented in
@@ -282,7 +282,7 @@ is `freertos/app/usb-console/src/`.
 | `freertos/app/usb-console/` | The build (`CMakeLists.txt`: the FreeRTOS settings of `common/app/port/pico_sdk/usb-console.cmake`, the source `src/main.c`, `RAM_CODE_OS_SOURCES`), the kernel configuration (`FreeRTOSConfig.h`, which also checks the one core), and `src/`: the entry of the start (`main.c`: `main()`, the task "main", the scheduler) |
 | `freertos/port/` | FreeRTOS's port to the RP2040 on the Pico SDK beyond the kernel's own RP2040 port: the kernel's build (`freertos_kernel.cmake`: the kernel's library `FreeRTOS-Kernel` of `FreeRTOS_Kernel_import.cmake`, and this directory's sources), the tick hook (`tick.c`: time slices, the catch-up of lost ticks, whose decision is `common/compat/include/tick_catchup.h`, and the layer's timeouts), and the FreeRTOS parts of the boundaries of the layer's Pico SDK part: the idle pass (`idle_os.h`: the idle hook) and the fatal errors (`fault_os.c`: the running task's name, the stack overflow hook); the clock of the tasks' run time counters for `ps` (`run_time.[ch]`: `app_run_time_us()`, which `FreeRTOSConfig.h` names) |
 | `common/compat/port/freertos/` | The FreeRTOS part of the layer: the primitives of the generic kernel part (`zephyr_kernel_os_impl.h`), the priority mapping (`priorities_os.h`) and the port header (`rp2040/zephyr_os_port.h`) |
-| `common/shell/kernel/port/freertos/` | The OS part of the kernel commands: the generic ones (`kernel_shell_os_impl.h`, with the tick count of `uptime`), `ps` and the kernel's version (`commands_os.c`) |
+| `common/shell/kernel/port/freertos/` | The OS part of the kernel commands: the generic ones (`kernel_shell_os_impl.h`, with the tick count of `uptime`), `ps` and the kernel's version (`kernel_shell_pico_sdk_os.c`) |
 | `common/drivers/i2c_dw/port/freertos/` | The I2C core's waits, clock, sleeps and interrupt masking (`i2c_dw_os_impl.h`) |
 | `common/drivers/nina/port/freertos/` | The NINA core's binding to FreeRTOS (`nina_os.c`) and the SPI DMA's wait (`nina_bus_dma_os_impl.h`) |
 | `freertos/tests/` | Host tests ("Host tests" below) |

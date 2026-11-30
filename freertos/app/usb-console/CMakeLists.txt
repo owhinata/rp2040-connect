@@ -50,7 +50,7 @@ include(${COMMON_DIR}/app/port/pico_sdk/usb-console.cmake)
 # (common/app/port/pico_sdk/usb_console.h).  freertos_kernel() adds the
 # kernel with the board's part of it (freertos/port),
 # pico_sdk_usb_console() the rest ("ps" and the kernel's part of "version"
-# are common/shell/kernel/port/freertos/commands_os.c).
+# are common/shell/kernel/port/freertos/kernel_shell_pico_sdk_os.c).
 add_executable(usb-console
   src/main.c
 )

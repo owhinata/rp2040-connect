@@ -605,8 +605,8 @@ FreeRTOS 版と ThreadX 版は、カーネルの部分に汎用の実装（`kern
   `common/shell/zperf/zperf_shell.c` と互換層の `zperf_iperf3.c`・`internal/zperf_iperf3.h`（`zperf`）、`log/fault_record.c`・`include/fault_record.h`（異常停止の記録の形式）、
   `common/shell/kernel/kernel_shell.c`（`id`・`uptime`・`date`・`sleep`・`devmem`・`fault`・`reboot`・`bootsel`。境界は
   `common/shell/kernel/port/kernel_shell_os.h`、実装は `common/shell/kernel/port/<OS>/kernel_shell_os_impl.h`）、
-  `common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c`（`version`・`free`・`ps`。境界は `common/shell/kernel/port/commands_os.h`、
-  実装は `common/shell/kernel/port/<OS>/commands_os.c`）、`common/shell/net/ifconfig_shell.c`（`ifconfig`）。
+  `common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c`（`version`・`free`・`ps`。境界は `common/shell/kernel/port/kernel_shell_pico_sdk_os.h`、
+  実装は `common/shell/kernel/port/<OS>/kernel_shell_pico_sdk_os.c`）、`common/shell/net/ifconfig_shell.c`（`ifconfig`）。
   コマンドはそれぞれ自分の `port/pico_sdk/*.cmake` でビルドします。RAM ログ `log/log_ram.c`（リングは `log_ring.c`）は NuttX 版・Zephyr 版と、
   `dmesg`（`common/shell/dmesg/dmesg_shell.c`。ビルドはそこの `port/pico_sdk/dmesg_shell.cmake`）は Zephyr 版と共有します。
 - RAM ログと異常停止、起動の段階、アイドル、RAM に置くコードは [`design/freertos-port-ja.md`](../../design/freertos-port-ja.md) にあります。

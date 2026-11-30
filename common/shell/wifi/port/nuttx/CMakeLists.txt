@@ -13,6 +13,6 @@ if(CONFIG_APP_WIFI)
     SRCS wifi_credentials_shell.c
     STACKSIZE ${CONFIG_APP_WIFI_STACKSIZE}
     PRIORITY ${CONFIG_APP_WIFI_PRIORITY}
-    INCLUDE_DIRECTORIES ${COMPAT_INCLUDES} ${COMMON}/compat/internal
+    INCLUDE_DIRECTORIES ${COMPAT_INCLUDES}
                         ${COMMON}/drivers/nina/include ${COMMON}/services/kv/include)
 endif()

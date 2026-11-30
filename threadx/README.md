@@ -85,7 +85,7 @@ The USB CDC ACM port is the console. A terminal shows the prompt `threadx:~$ `. 
 |---|---|
 | `app/usb-console/` | The ThreadX part of the application: the entry `main()` (`src/main.c`), the kernel configuration (`tx_user.h`) |
 | `port/` | ThreadX on the RP2040 with the Pico SDK: the kernel's build (`threadx_kernel.cmake`), SysTick, the tick, the tie of the Pico SDK's locks and waits to ThreadX's threads, and the ThreadX parts of the idle pass, the fatal errors and the run time of `ps` (`idle_os.h`, `fault_os.c`, `run_time.[ch]`) |
-| `../common/compat/port/threadx/`, `../common/shell/kernel/port/threadx/` | The ThreadX part of the Zephyr compatibility layer (the kernel's basic operations, the priorities and time slices) and of the kernel commands (`ps` in `commands_os.c`) |
+| `../common/compat/port/threadx/`, `../common/shell/kernel/port/threadx/` | The ThreadX part of the Zephyr compatibility layer (the kernel's basic operations, the priorities and time slices) and of the kernel commands (`ps` in `kernel_shell_pico_sdk_os.c`) |
 | `port/pico_sdk/` of the parts of `../common/` | What the builds on the Pico SDK share (the same as the FreeRTOS build) |
 | `../common/drivers/<driver>/port/threadx/` | The drivers' waits and locks |
 | `tests/` | The host tests and the board test firmware `board_kernel` ([`design/threadx-port.md`](../design/threadx-port.md)) |

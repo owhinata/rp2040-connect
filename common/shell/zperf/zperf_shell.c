@@ -46,8 +46,6 @@
 #include <zephyr/shell/shell.h>
 #include <zephyr/sys/util.h>
 
-#include "zperf_iperf3.h"
-
 #ifndef USEC_PER_MSEC
 #define USEC_PER_MSEC 1000U
 #endif
@@ -59,7 +57,7 @@
 #endif
 
 /* zperf_internal.h */
-#define DEF_PORT                 ZPERF_IPERF3_DEFAULT_PORT
+#define DEF_PORT                 5201
 #define DEF_PORT_STR             "5201"
 #define ZPERF_PROTOCOL           "iperf3"
 #define DEF_DURATION_SECONDS     1

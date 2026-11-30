@@ -5,9 +5,9 @@
 # the NuttX build nsh's and its applications) and "version", "free" and
 # "ps", which only the OS and the Pico SDK can answer
 # (kernel_shell_pico_sdk.c of this directory, with the OS's part
-# common/shell/kernel/port/<PICO_SDK_OS>/commands_os.c on the boundary
-# common/shell/kernel/port/commands_os.h).  include() this file from the
-# application's CMakeLists.txt, then call
+# common/shell/kernel/port/<PICO_SDK_OS>/kernel_shell_pico_sdk_os.c on the
+# boundary common/shell/kernel/port/kernel_shell_pico_sdk_os.h).  include()
+# this file from the application's CMakeLists.txt, then call
 #
 #   pico_sdk_kernel_shell(<target>)
 #
@@ -17,12 +17,13 @@
 # idle.h, irq_stack.h).  It adds the commands' sources, with the include
 # directories of their OS boundaries (common/shell/kernel/port:
 # kernel_shell_os.h, with the OS's kernel_shell_os_impl.h in
-# port/<PICO_SDK_OS>, and commands_os.h) for those sources, and the
-# command's include/ for the target (ps_interval.h, the interval arithmetic
-# of the OS's "ps", commands_os.c).  Each command's SHELL_CMD_REGISTER()
-# makes a root z_shell_root_<syntax> for the application's table
-# (common/app/port/pico_sdk/commands.c).  The sources are written without
-# the prelude of the shared sources and are compiled without it.
+# port/<PICO_SDK_OS>, and kernel_shell_pico_sdk_os.h) for those sources, and
+# the command's include/ for the target (ps_interval.h, the interval
+# arithmetic of the OS's "ps", kernel_shell_pico_sdk_os.c).  Each command's
+# SHELL_CMD_REGISTER() makes a root z_shell_root_<syntax> for the
+# application's table (common/app/port/pico_sdk/commands.c).  The sources
+# are written without the prelude of the shared sources and are compiled
+# without it.
 
 function(pico_sdk_kernel_shell target)
   set(kernel_shell_dir ${PICO_SDK_COMMON_DIR}/shell/kernel)
@@ -30,7 +31,7 @@ function(pico_sdk_kernel_shell target)
   target_sources(${target} PRIVATE
     ${kernel_shell_dir}/kernel_shell.c
     ${kernel_shell_dir}/port/pico_sdk/kernel_shell_pico_sdk.c
-    ${kernel_shell_dir}/port/${PICO_SDK_OS}/commands_os.c
+    ${kernel_shell_dir}/port/${PICO_SDK_OS}/kernel_shell_pico_sdk_os.c
   )
 
   target_include_directories(${target} PRIVATE
@@ -43,7 +44,7 @@ function(pico_sdk_kernel_shell target)
     ${kernel_shell_dir}/port/${PICO_SDK_OS}
   )
   set_property(SOURCE ${kernel_shell_dir}/port/pico_sdk/kernel_shell_pico_sdk.c
-    ${kernel_shell_dir}/port/${PICO_SDK_OS}/commands_os.c APPEND PROPERTY
+    ${kernel_shell_dir}/port/${PICO_SDK_OS}/kernel_shell_pico_sdk_os.c APPEND PROPERTY
     INCLUDE_DIRECTORIES
     ${kernel_shell_dir}/port
   )
