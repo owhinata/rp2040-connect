@@ -849,7 +849,7 @@ RP2040 の低い層の 3 つは `common/` に置かず、各 OS への変更と�
 
 | 項目 | Zephyr 版 | NuttX 版 | FreeRTOS 版 | ThreadX 版 |
 |---|---|---|---|---|
-| boot2 のフラッシュのクロック（分周 2、62.5 MHz） | hal_rpi_pico へのローカルのパッチ | ボードの `scripts/Make.defs` | Pico SDK の boot2 | Pico SDK の boot2 |
+| boot2 のフラッシュのクロック（分周 2、62.5 MHz） | hal_rpi_pico へのローカルのパッチ | ボードの `cmake/Toolchain.cmake` と NuttX へのパッチ 0014 | Pico SDK の boot2 | Pico SDK の boot2 |
 | 整数の割り算をハードウェアの除算器で | `CONFIG_RP2040_PICO_DIVIDER` + Zephyr へのパッチ（PendSV で DIRTY のときだけ退避） | `CONFIG_RP2040_PICO_DIVIDER` + `nuttx/0009`（`arm_doirq()` で DIRTY のときだけ退避） | `pico_divider`（ポートが切り替えのたびに 4 語を退避） | `pico_divider`（ThreadX の Cortex-M0 のポートは切り替えで退避しない） |
 | `memcpy`・`memset` をブート ROM で | `CONFIG_RP2040_ROM_MEM_OPS`（Zephyr の SoC へのパッチ） | `nuttx/0010` の `CONFIG_RP2040_ROM_MEM_OPS` | `pico_mem_ops` | `pico_mem_ops` |
 

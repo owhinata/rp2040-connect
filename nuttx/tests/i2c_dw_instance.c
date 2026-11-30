@@ -2,7 +2,7 @@
 /* Host test of the I2C core's NuttX binding
  * (common/drivers/i2c_dw/port/nuttx: i2c_dw_os_impl.h, i2c_dw_instance.h,
  * i2c_dw_controllers_rp2040.h) under the shared core
- * (common/drivers/i2c_dw/i2c_dw.c, included here as the board's Make.defs
+ * (common/drivers/i2c_dw/i2c_dw.c, included here as nuttx/drivers/i2c_dw
  * builds it), on fakes of the NuttX headers it uses
  * (tests/i2c_dw_instance_fakes: semaphores on the host's, ticks of 1 ms, the
  * RESETS, PADS_BANK0 and GPIO calls recorded here), the board's own

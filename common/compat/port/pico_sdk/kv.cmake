@@ -15,7 +15,7 @@
 #   the flash device and flash map of the area (common/compat/zephyr_flash_kv.c)
 #   and the copies of Zephyr's settings and NVS (common/compat/subsys:
 #   settings.c, settings_store.c, settings_init.c, settings_nvs.c, nvs.c,
-#   crc8_sw.c), as the NuttX build has them (nuttx/apps/imu/Makefile);
+#   crc8_sw.c), as the NuttX build has them (nuttx/apps/imu/CMakeLists.txt);
 # - the boundary of the area: the RP2040's part shared with the NuttX build
 #   (common/chip/rp2040/rp2040_flash_kv.c: the range checks, the reads, the
 #   page copy) on the flash operations on the Pico SDK

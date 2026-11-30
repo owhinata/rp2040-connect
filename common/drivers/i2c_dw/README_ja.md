@@ -41,7 +41,7 @@ NINA のドライバーと同じ 3 層です。直下に `i2c_dw.c`、ドライ�
 | `common/shell/i2c_dma_shell.c` | `i2c_dma` コマンド。4 つの OS のファームウェアで共有 |
 | `common/compat/include/zephyr/drivers/i2c/i2c_dw_rp2040_dma.h` | 互換層の `<zephyr/drivers/i2c/i2c_dw_rp2040_dma.h>`。`include/i2c_dw_rp2040_dma.h` を読む |
 | `common/tests/i2c_dw.c`、`i2c_dw_sync.py`、`i2c_dw_sync.expected` | ホストテスト（下の「テスト」） |
-| `nuttx/drivers/i2c_dw/Kconfig`、`Make.defs` | NuttX 版のオプションとビルドの規則 |
+| `nuttx/drivers/i2c_dw/Kconfig`、`CMakeLists.txt` | NuttX 版のオプションとビルドの規則 |
 
 ## コアの動作
 
@@ -184,8 +184,8 @@ Zephyr 版はこのコアを使いません。Zephyr の DesignWare I2C ドラ�
 
 ### NuttX
 
-NuttX の `rp2040_i2c.c`（`CONFIG_RP2040_I2C`）は使いません。`nuttx/drivers/i2c_dw/Make.defs` が `VPATH` でコアと `port/nuttx/` のソースを
-参照し、`include/`・`internal/`・`port/`・`port/nuttx/` を include パスに足します（オブジェクトは `nuttx/drivers` にできる）。オプションは
+NuttX の `rp2040_i2c.c`（`CONFIG_RP2040_I2C`）は使いません。`nuttx/drivers/i2c_dw/CMakeLists.txt` がコアと `port/nuttx/` のソースを
+ドライバーのライブラリーに加え、`include/`・`internal/`・`port/`・`port/nuttx/` を include パスに足します。オプションは
 `nuttx/drivers/i2c_dw/Kconfig` の `CONFIG_I2C_DW_I2C0`（既定で有効）、`CONFIG_I2C_DW_I2C1`（既定で無効）、`CONFIG_I2C_DW_RP2040_DMA`
 （既定で有効）です。
 
@@ -252,8 +252,8 @@ INTE0（セットとクリアのエイリアス経由）、INTS0、CHAN_ABORT �
   何も変えずに `-EINVAL` を返します。
 - バスのリカバリーは登録されないので、転送の前のリカバリーは何もせず、`I2C_RESET()` は `-ENOTSUP` を返します。
 - I2C1 のピンはボードの `include/board.h` の `BOARD_I2C1_SDA_GPIO`・`BOARD_I2C1_SCL_GPIO` です。互換層のデバイスが無いので、`i2c` コマンドからは
-  使えません。defconfig を変えずに作るには、一度ビルドしたあと `printf 'CONFIG_I2C_DW_I2C1=y\n' >> nuttx/nuttx/.config`、
-  `make -C nuttx/nuttx olddefconfig`、`nuttx/script/build.sh`（`--clean` を付けない。付けると defconfig に戻る）。
+  使えません。defconfig を変えずに作るには、一度ビルドしたあと `printf 'CONFIG_I2C_DW_I2C1=y\n' >> nuttx/build/cmake/.config`、
+  `cmake --build nuttx/build/cmake --target olddefconfig`、`nuttx/script/build.sh`（`--clean` を付けない。付けると defconfig に戻る）。
 - `i2c` コマンドが使う互換層のバスのデバイス `i2c0` は、NuttX の I2C マスターの上の Zephyr の I2C の呼び出し
   （`common/compat/port/nuttx/zephyr_i2c.c`）で、ボードの `src/rp2040_lsm6dso.c` が I2C0 につなぎます。
 

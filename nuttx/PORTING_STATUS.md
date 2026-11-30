@@ -1064,3 +1064,30 @@ FIFO ストリームと互換層（T11、詳細は T11 の記録）:
 - 並行したタスク（T14 と T20 など）は、重なった時間を 1 回だけ数えた。
 - 最初の調査 3 本と計画は、記録の形が違って subagent の時間として拾えなかったので、まとめて「メイン」に入れた。
 - push の後の作業（この集計を含む）は含まない。
+
+### ビルドを NuttX の CMake のビルドに切り替えた（2026-11-30）
+
+- きっかけ: ユーザーの指摘（「`Make.defs` によるビルドの設定が使いにくい」。clangd のための `compile_commands.json` も要る）。NuttX は上流に CMake のビルドを持ち、
+  RP2040（boot2 を含む）とツリーの外のボード（`CONFIG_ARCH_BOARD_CUSTOM`）にも対応している。2 段階で進めた。
+- 第 1 段階（make と並べて作る）: ボード・ドライバー 5 つ・アプリ 14 個に `CMakeLists.txt` を書いた。ソースはパスで指定する（VPATH と「同じ名前は先勝ち」をやめた）。
+  `.config` は `CONFIG_BASE_DEFCONFIG` の文字列だけが違い、コンパイルするソース（1348）、シンボル 3134 個の名前と大きさ、RAM のコード（41 パターン・45116 バイト）は make と同じ。
+  実機で、起動、接続、70 秒の送信で欠落なし（2 回）、Telnet、`help` の並びを確かめた。アイドルは 76.9〜77.0%（同じツリーの make のイメージは 78.0〜78.2%）。
+- 第 2 段階（切り替え）: make の定義（`Makefile`・`Make.defs` 36 個と `script/kconfig-tweak`）を削除し、`build.sh` を CMake だけにした。使い方は変えていない
+  （`--clean`・`--menuconfig`・`--savedefconfig`・`-j`・`-v`、出力は `nuttx/build/nuttx.uf2`）。ビルドのディレクトリーは `nuttx/build/cmake`（ELF・`.bin`・map・`compile_commands.json` もここ）。
+  NuttX のツリーの中でビルドしなくなったので、`build.sh` は `make distclean` を呼ばない。
+- ドライバーの組み込み: 上流の CMake がもともと持つ仕組み（ボードの `../drivers` をプラットフォームのドライバーとして読む）を使う。`setup.sh` が
+  `nuttx/boards/drivers` → `nuttx/drivers` の symlink を作る（`nuttx/nuttx/external` は作らない）。ライブラリーは `libdrivers_platform.a`。Kconfig は「Device Drivers」の
+  メニューに入るが、値は同じ。第 1 段階では make と二重になるのでこの仕組みを使えず、`external/` のためのパッチを足していたが、第 2 段階で消した。
+- パッチ: nuttx は 0001〜0015。0004 は `0004-rp2040-alarm-arch-idle-custom` に改名し、0004・0010 は `CMakeLists.txt` への変更だけにした。新しい 0014 は boot2 のビルドに
+  ボードのフラグを渡す（フラッシュのクロックの分周 2。`.boot2` の 256 バイトは make のときと同じ）、0015 は相対パスの `CONFIG_APPS_DIR` の探し方（configure と、ビルド中の
+  自動の再構成が失敗していた）。apps は 0001〜0007 で、新しい 0007 は組み込みのコマンドを名前の順に並べる（`help` の並びを make のときと同じにする）。
+  直していない上流の欠け（この構成では効かない）: rp2040 の `CMakeLists.txt` に `rp2040_hwspinlock.c`・`rp2040_atomic.c`・`-Wno-array-bounds` が無い、libc に `limits_check.c` が無い。
+- defconfig を savedefconfig の出力に合わせた（手で直した 2 行: `CONFIG_APP_INIT=y` の位置と、既定値と同じ `CONFIG_DISABLE_MQUEUE_SYSV=y`。`.config` は同じ）。
+  `common/tests/app_threads.py` は NuttX の `CMakeLists.txt` の `if(CONFIG_…)` を読むようにした。
+- イメージ: `SOURCE_DATE_EPOCH=1763337600` の clean build を 2 回して一致（並列でも一致する。make のビルドは `-j 1` でないと一致しなかった）。284252 バイト、text 284252・bss 109448、
+  ヒープ 111804 バイト、RAM のコードは 41 パターン・45116 バイト。保存は `freertos/build/baseline/nuttx-cmake-1130/nuttx/`。make のイメージとはリンクの順序が違うので一致しない。
+  共有の側の変更はコメントだけで、FreeRTOS 版と ThreadX 版のイメージは変更前とバイト単位で一致。
+- 実機（第 2 段階のイメージ、書き込み直後から 2 回）: 送信 70 秒は 2 回とも欠落 0、`unix_regressions` 0、`dmesg` に `<err>` なし。アイドルは 78.2%（make のイメージと同じ）。
+  Telnet の接続と切断を 2 回、`help`、`i2c scan`（0x6a）。ホストテスト 74 件。
+- 確かめていない: Ninja 以外のジェネレーター、オプションを実際に変える menuconfig の操作（起動と終了だけ確認）、新しく取得した状態からの `setup.sh`、`zperf`・`iperf`、
+  KV の書き込みと再起動、異常停止の記録。実機はいま NuttX 版（このイメージ）。

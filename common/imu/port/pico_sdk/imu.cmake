@@ -13,7 +13,7 @@
 # of the time synchronization, the default gateway of the interface, the
 # Wi-Fi events).  It adds to the target the NuttX build's sources of
 # CONFIG_APP_IMU with CONFIG_IMU_RAW_MQTT and CONFIG_TIME_SYNC
-# (nuttx/apps/imu/Makefile), in its order:
+# (nuttx/apps/imu/CMakeLists.txt), in its order:
 #
 # - the service (common/imu: imu_stream.c, the "imu" command and the thread
 #   imu_stream_tid, which the application starts with

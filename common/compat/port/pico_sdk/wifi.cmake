@@ -10,8 +10,8 @@
 # (compat.cmake, kv.cmake, common/drivers/nina/port/pico_sdk/nina.cmake: the
 # layer and its shell, the settings on the key-value area, the NINA link).  It adds to the target what the
 # NuttX build has with CONFIG_NINA_NET, CONFIG_WIFI_CREDENTIALS
-# and CONFIG_WIFI_PROFILE (nuttx/drivers/nina/Make.defs,
-# nuttx/drivers/compat/Make.defs, nuttx/apps/wifi/Makefile):
+# and CONFIG_WIFI_PROFILE (the CMakeLists.txt of nuttx/drivers/nina,
+# nuttx/drivers/compat and nuttx/apps/wifi):
 #
 # - the start of the layer's network part, which registers the NINA
 #   driver's interface as Zephyr's net_init() does

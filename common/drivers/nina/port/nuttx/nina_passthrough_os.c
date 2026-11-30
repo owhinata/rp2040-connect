@@ -10,7 +10,7 @@
  * /dev/ttyACM0 as the host's side of the core
  * (common/drivers/nina/nina_passthrough.c, which explains the mode).  The
  * module's side is nina_passthrough_bus_rp2040.c next to this file, built
- * by the board's src/Make.defs.
+ * with the NINA driver (nuttx/drivers/nina).
  *
  * rp2040_boardinitialize() calls nina_passthrough_check() first thing.
  * With the request, rp2040_bringup() sets up the USB device (CDC ACM,

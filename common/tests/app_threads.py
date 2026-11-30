@@ -15,8 +15,8 @@ set exactly when the build compiles the defining source:
   by the builds on the Pico SDK, or the application's CMakeLists.txt in
   freertos/) that lists the source defines CONFIG_<X>=1; no such build file
   defines it when none lists the source;
-- NuttX: X is an option of the NuttX build's Kconfig and the Makefile that
-  lists the source, or the Make.defs beside it, tests CONFIG_<X>; X is no
+- NuttX: X is an option of the NuttX build's Kconfig and the CMakeLists.txt
+  in nuttx/ that lists the source tests CONFIG_<X> (in an if()); X is no
   option of the NuttX build when no NuttX build file lists the source.
 
 Run from anywhere; prints one "ok" line per check and exits 1 on a
@@ -105,7 +105,7 @@ def main():
                if (p.startswith("freertos/") or (p.startswith("common/") and "/port/pico_sdk/" in p))
                and (p.endswith(".cmake") or p.endswith("CMakeLists.txt"))]
     n_files = [p for p in files if p.startswith("nuttx/") and
-               os.path.basename(p) in ("Makefile", "Make.defs")]
+               os.path.basename(p) == "CMakeLists.txt"]
     n_options = set()
     for path in files:
         if path.startswith("nuttx/") and os.path.basename(path).startswith("Kconfig"):
@@ -133,11 +133,9 @@ def main():
         lists = [p for p in n_files
                  if re.search(r"\b" + re.escape(base) + r"\b", "\n".join(code_lines(read(p))))]
         if lists:
-            tested = False
-            for p in lists:
-                for q in (p, os.path.join(os.path.dirname(p), "Make.defs")):
-                    if q in files and "$(" + guard + ")" in read(q):
-                        tested = True
+            tested = any(re.search(r"^\s*(?:else)?if\s*\([^)]*\b" + guard + r"\b",
+                                   "\n".join(code_lines(read(p))), re.M)
+                         for p in lists)
             if option not in n_options:
                 errors.append(f"NuttX: {guard} is no option of the NuttX build ({name})")
             elif not tested:

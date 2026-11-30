@@ -17,8 +17,8 @@
  * PICO_DIVIDER_CALL_IDIV0 and PICO_DIVIDER_CALL_LDIV0 keep their defaults
  * (1, set in divider_hardware.S): a division by zero calls __aeabi_idiv0
  * or __aeabi_ldiv0 (libgcc's).  boot2's build
- * (arch/arm/src/rp2040/boot2/Make.defs) uses an empty file in this one's
- * place.
+ * (arch/arm/src/rp2040/boot2/rp2040_boot_stage2.cmake) uses an empty file
+ * in this one's place.
  */
 
 #ifndef _PICO_CONFIG_AUTOGEN_H

@@ -1,0 +1,31 @@
+rp2040: boot2 flags of the board in the CMake build
+
+Purpose: NuttX's make build of boot2 (arch/arm/src/rp2040/boot2/Make.defs)
+adds its flags to BOOT2CFLAGS, which a board's scripts/Make.defs may set
+first; the CMake build (boot2/rp2040_boot_stage2.cmake) has a fixed list.
+This board runs the flash at clk_sys / 2 (-DPICO_FLASH_SPI_CLKDIV=2, as the
+Zephyr build and the Pico SDK boards do) instead of boot2_at25sf128a.S's
+default clk_sys / 4.
+
+- arch/arm/src/rp2040/boot2/rp2040_boot_stage2.cmake: append BOOT2CFLAGS,
+  which the board sets in its cmake/Toolchain.cmake (included before
+  arch/), to the list.
+
+Without BOOT2CFLAGS the build is upstream's.
+
+diff --git a/arch/arm/src/rp2040/boot2/rp2040_boot_stage2.cmake b/arch/arm/src/rp2040/boot2/rp2040_boot_stage2.cmake
+index f6b4330e..9def08df 100644
+--- a/arch/arm/src/rp2040/boot2/rp2040_boot_stage2.cmake
++++ b/arch/arm/src/rp2040/boot2/rp2040_boot_stage2.cmake
+@@ -64,6 +64,11 @@ function(pico_define_boot_stage2 NAME path_chip)
+        -I${PICO_SDK_PATH}/src/rp2_common/pico_platform_panic/include)
+   list(APPEND BOOT2CFLAGSLIST -Wl,--no-warn-rwx-segments)
+ 
++  # The board's own flags (BOOT2CFLAGS, set in its cmake/Toolchain.cmake), as
++  # boot2/Make.defs adds its flags to the board's BOOT2CFLAGS in the make build.
++
++  list(APPEND BOOT2CFLAGSLIST ${BOOT2CFLAGS})
++
+   string(REPLACE ";" " " BOOT2CFLAGS "${BOOT2CFLAGSLIST}")
+ 
+   set(ORIGINAL_ELF ${path_chip}/${NAME}.elf)

@@ -34,7 +34,7 @@ Further reading:
 - A Linux PC (x86_64). No sudo is needed.
 - `git`, `curl` or `wget`, `tar`, `xz`, `sha256sum`
 - `python3` with the `venv` module (`python3-venv` on Ubuntu)
-- `make`, `gcc` (NuttX builds host tools)
+- `cmake` (3.20 or later), `gcc` (NuttX builds host tools); `ninja` is used when installed
 
 ## Setup
 
@@ -55,7 +55,7 @@ source nuttx/script/setup.sh
 | `nuttx/stmemsc/` | ST's LSM6DSO register driver (`lsm6dso_reg.c`, `lsm6dso_reg.h`) | lsm6dso-pid v3.2.2 (the same content as Zephyr's hal_st; SHA-256 checked) |
 | `nuttx/nuttx-apps/system/argtable3/argtable3` | argtable3 (argument parsing of `iperf`) | tag `v3.2.0.7402e6e` (shallow clone) |
 
-It also creates the symlinks `nuttx/nuttx/external` → `nuttx/drivers` and `nuttx/nuttx-apps/external`
+It also creates the symlinks `nuttx/boards/drivers` → `nuttx/drivers` and `nuttx/nuttx-apps/external`
 → `nuttx/apps`, applies the patches below, and sets `PICO_SDK_PATH` and `PATH` (the toolchain,
 `nuttx/.venv/bin`, `nuttx/script`) in the current shell. The versions are fixed at the top of the
 script. The fetched files are not tracked by Git. How the applied patches are recorded and what
@@ -72,7 +72,7 @@ with its purpose and the Zephyr code it matches.
 | `nuttx/0001-cdcacm-no-at-protocol` | Sets the CDC ACM protocol to 0, so ModemManager does not treat the board as a modem (as in the Zephyr build) |
 | `nuttx/0002-cdcacm-drop-output-without-dtr` | Drops output while no program on the PC has the port open (DTR low) |
 | `nuttx/0003-serial-canonical-ctrl-c-eof` | Lets Ctrl-C and Ctrl-D end a command that reads standard input |
-| `nuttx/0004-rp2040-make-defs-alarm-arch-idle-custom` | Leaves out the in-tree `rp2040_timerisr.c` and `rp2040_idle.c`, because the board provides the system clock and the idle loop |
+| `nuttx/0004-rp2040-alarm-arch-idle-custom` | Leaves out the in-tree `rp2040_timerisr.c` and `rp2040_idle.c`, because the board provides the system clock and the idle loop |
 | `nuttx/0005-usrsock-dontwait-to-daemon-and-daemon-send-timeout` | Makes non-waiting usrsock sends and receives, and the send timeout, behave as the Zephyr build's NINA sockets |
 | `nuttx/0006-telnet-crlf-line-end` | Ends Telnet output lines with CR LF |
 | `nuttx/0007-sched-critmon-cpuload-in-perf-counts` | Accumulates the CPU column of `ps` in 1 µs units and fixes the values going wrong when a task exits |
@@ -82,12 +82,15 @@ with its purpose and the Zephyr code it matches.
 | `nuttx/0011-rp2040-dmachannel-trywait` | A DMA channel allocation that never waits (`rp2040_dmachannel_trywait()`), for the I2C0 reads |
 | `nuttx/0012-rp2040-dmac-ints0-own-bit` | The DMA allocator clears only its own channel's interrupt flag (it cleared the other channels' pending flags too) |
 | `nuttx/0013-rp2040-spi-dma-channels-trywait` | The SPI driver takes its DMA channels without waiting; without both, that SPI stays polled (for the NINA's SPI1) |
+| `nuttx/0014-rp2040-cmake-boot2-board-flags` | The build of boot2 takes the board's flags (the flash clock at clk_sys/2) |
+| `nuttx/0015-cmake-apps-dir-relative-to-nuttx` | A relative `CONFIG_APPS_DIR` is looked up from the NuttX directory (also when the build configures itself again) |
 | `apps/0001-readline-echo-in-readline` | readline echoes the line being typed |
 | `apps/0002-readline-cr-lf-line-end` | CR, LF, CR LF and LF CR each make one Enter |
 | `apps/0003-readline-ctrl-c` | Ctrl-C drops the line being typed and shows a new prompt |
 | `apps/0004-readline-full-line` | Drops further characters when the line is full |
 | `apps/0005-iperf-free-argtable` | Fixes `iperf` leaking heap on every run |
 | `apps/0006-iperf-len-option-udp-eagain` | Adds `-l` to `iperf` and retries a UDP send that fails with `EAGAIN` |
+| `apps/0007-builtin-cmake-sorted-by-name` | Lists the builtin commands by name (the order in `help`) |
 
 ## Build
 
@@ -96,20 +99,23 @@ nuttx/script/build.sh
 ```
 
 This builds the board `nuttx/boards/arduino-nano-rp2040-connect/` with its only configuration,
-`configs/imu/defconfig`, into `nuttx/build/nuttx.uf2`. It sources `setup.sh` itself. When the
+`configs/imu/defconfig`, with NuttX's CMake build (in `nuttx/build/cmake`), into `nuttx/build/nuttx.uf2`. It sources `setup.sh` itself. When the
 defconfig, a Kconfig, the patches and so on change, it configures again by itself, and it checks the
 image (boot2, the flash range, no overlap with the key-value area) before making the UF2 ("What
 `build.sh` does" in [`design/nuttx-porting.md`](../design/nuttx-porting.md)).
 
 | Option | Effect |
 |---|---|
-| `--clean` | Configure again from `make distclean` |
-| `--menuconfig` | Configure when needed and run `make menuconfig` (no build) |
-| `--savedefconfig` | Write the result of `make savedefconfig` back to `configs/imu/defconfig` (no build) |
-| `-j N` | Number of parallel make jobs (default: the number of CPUs) |
-| `-v` | Verbose make output (`V=1`) |
+| `--clean` | Configure again from an empty build directory |
+| `--menuconfig` | Configure when needed and run menuconfig (no build) |
+| `--savedefconfig` | Write the configuration back to `configs/imu/defconfig` (no build) |
+| `-j N` | Number of parallel jobs (default: the number of CPUs) |
+| `-v` | Verbose build output |
 
 Changes made with `--menuconfig` are lost at the next configure unless saved with `--savedefconfig`.
+
+`nuttx/build/cmake/` also holds the ELF `nuttx`, `nuttx.bin`, `nuttx.map` and the `compile_commands.json`
+that clangd reads.
 
 These options are on by default.
 
@@ -506,10 +512,10 @@ Zephyr build changes), are in "Host test details" in [`design/nuttx-porting.md`]
 | Location | Contents |
 |---|---|
 | `boards/arduino-nano-rp2040-connect/` | Board definition (`configs/imu/defconfig`, `include/board.h`, linker script, and in `src/` the bring-up, clocks, the NuttX part of I2C0 and the DMA, key-value flash and so on) |
-| `drivers/` | Kernel-side code (it becomes `libexternal.a`): NINA (`nina/`: its options and build rules; the driver is `../common/drivers/nina/` with its NuttX binding `port/nuttx/`), I2C (`i2c_dw/`: its options and build rules; the driver is `../common/drivers/i2c_dw/` with `port/nuttx/`), LSM6DSOX (`lsm6dso/`), RAM log (`log/`: its build rules; the sources are `../common/compat/log/` and `../common/compat/port/nuttx/`), the build rules of the Zephyr API compatibility layer (`compat/`; its NuttX implementation is `../common/compat/port/nuttx/`) |
+| `drivers/` | Kernel-side code (it becomes `libdrivers_platform.a`): NINA (`nina/`: its options and build rules; the driver is `../common/drivers/nina/` with its NuttX binding `port/nuttx/`), I2C (`i2c_dw/`: its options and build rules; the driver is `../common/drivers/i2c_dw/` with `port/nuttx/`), LSM6DSOX (`lsm6dso/`), RAM log (`log/`: its build rules; the sources are `../common/compat/log/` and `../common/compat/port/nuttx/`), the build rules of the Zephyr API compatibility layer (`compat/`; its NuttX implementation is `../common/compat/port/nuttx/`) |
 | `apps/` | Applications: `init` (start-up and Telnet), `imu` (acquisition, MQTT, time synchronization, calibration, key-value store), `kv`, `nina`, `ntp`, `wifi`, `sensor`, `i2c_dma`, `dmesg`, `irqstack`, `bootsel`, `subcmd` (the Zephyr shell's command handling and the subcommand handling: the sources are in `../common/shell/`, the NuttX shell backends here) |
 | `patches/` | Patches to NuttX and nuttx-apps |
-| `script/` | `setup.sh`, `build.sh`, `flash.sh`, `host_tests.sh`, `bin2uf2.py`, `kconfig-tweak` |
+| `script/` | `setup.sh`, `build.sh`, `flash.sh`, `host_tests.sh`, `bin2uf2.py` |
 | `tests/` | Host tests (those of the NuttX build only) |
 | `../common/` | Sources shared with the Zephyr, FreeRTOS and ThreadX builds (`imu/`, `drivers/lsm6dso/`, `drivers/stmemsc/`, `drivers/nina/`, `drivers/i2c_dw/`, `shell/`; the NINA core in `drivers/nina/` is used by the four builds, the I2C core in `drivers/i2c_dw/` by this build and the FreeRTOS build), the OS-independent part of the compatibility layer (`compat/`), the shell's command handling (`shell/`), the `LOG_*` macros and the RAM log (`compat/log/`) and their host tests. The build finds them through `VPATH` and compiles each but the NINA core, the I2C core, stmemsc, `shell/` and `compat/log/` with the prelude (`../common/compat/port/nuttx/common_prelude.h`); the objects are made in `apps/imu`, `apps/wifi`, `apps/sensor`, `apps/subcmd`, `drivers` and the board's directory |
 | `nuttx/`, `nuttx-apps/`, `pico-sdk/`, `toolchain/`, `stmemsc/`, `.venv/`, `build/` | What `setup.sh` fetches and the build products (not in Git) |

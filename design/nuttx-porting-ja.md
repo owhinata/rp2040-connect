@@ -18,14 +18,16 @@ Zephyr 版・NuttX 版・FreeRTOS 版・ThreadX 版と呼びます。この文�
   パスは sparse checkout に足し、そのときファイルを取得します（blob を後から取る部分取得なので、ネットワークが要ります）。
   全体を取得済みのものがあればそのまま使います。部分取得の小さいものにするには、一度削除してから `setup.sh` を
   読み込み直します。
-- argtable3 のバージョンは nuttx-apps 13.1.0 の `CONFIG_SYSTEM_ARGTABLE3_VERSION` の既定です。nuttx-apps の Makefile は
-  `nuttx/nuttx-apps/system/argtable3/argtable3` にクローンがあれば使い、無ければビルドのたびに GitHub から取得し、
-  `make distclean` で消します。
+- argtable3 のバージョンは nuttx-apps 13.1.0 の `CONFIG_SYSTEM_ARGTABLE3_VERSION` の既定です。nuttx-apps の
+  CMakeLists.txt は `nuttx/nuttx-apps/system/argtable3/argtable3` にクローンがあれば使い、無ければ configure のときに
+  GitHub からリリースのアーカイブを取得します。
 
 あわせて次のことを行います。
 
-- `nuttx/nuttx/external` → `nuttx/drivers`、`nuttx/nuttx-apps/external` → `nuttx/apps` の symlink を
-  張ります。NuttX はここから、このリポジトリのドライバーとアプリをビルドします。
+- `nuttx/boards/drivers` → `nuttx/drivers`、`nuttx/nuttx-apps/external` → `nuttx/apps` の symlink を
+  張ります。NuttX はここから、このリポジトリのドライバー（ボードのプラットフォームのドライバー、ボードの `../drivers`
+  として）とアプリをビルドします。ドライバーを指す `nuttx/nuttx/external` の symlink（NuttX の make のビルドが読む
+  もの）があれば消します。
 - `nuttx/patches/nuttx/*.patch` と `nuttx/patches/apps/*.patch` を、それぞれ `nuttx/nuttx` と
   `nuttx/nuttx-apps` に名前の順に適用します（`nuttx/README_ja.md` の「NuttX へのパッチ」）。適用したものはクローンの
   `.git/local-patches/` に記録し、同じものは当て直しません。パッチを足す・消す・書き換えると、次に
@@ -35,27 +37,24 @@ Zephyr 版・NuttX 版・FreeRTOS 版・ThreadX 版と呼びます。この文�
 - 現在のシェルに `PICO_SDK_PATH` を設定し、`PATH` にツールチェーンの `bin`、`nuttx/.venv/bin`、
   `nuttx/script` を加えます。
 
-`nuttx/script/kconfig-tweak` は、NuttX の `tools/configure.sh`（から呼ばれる `tools/sethost.sh`）が
-`.config` の書き換えに使う `kconfig-tweak` の代わりです。kconfiglib には含まれていないため、
-NuttX が使う機能だけを実装しています。
-
 取得したものは Git の管理外です。バージョンを変えるときは、スクリプト冒頭の値を直してから、該当する
 ディレクトリを消して読み込み直します。
 
 ## ビルド（`build.sh`）の動作
 
+ファームウェアは NuttX の CMake のビルドで、ツリーの外の `nuttx/build/cmake` に作ります（Ninja があれば Ninja）。
 スクリプトは次のことを行います。
 
-1. まだ configure していないとき、または前回の configure から defconfig、ボードの `Kconfig` と
-   `scripts/Make.defs`、`nuttx/drivers/` と `nuttx/apps/` の下の `Kconfig`、アプリのディレクトリの
-   構成、パッチ、NuttX と apps の commit のどれかが変わったとき（`nuttx/build/.configure-stamp` に
-   記録）は、NuttX を configure します（`tools/configure.sh -l -a ../nuttx-apps`）。NuttX はボードの
-   `Kconfig` を読み込み `nuttx/apps/Kconfig` を生成するのを configure のときにしか行わず、
-   `scripts/Make.defs` にある boot2 のフラグが変わっても make は boot2 を作り直さないため、
-   `make distclean` からやり直します。それ以外のときは差分ビルドです。
-2. `nuttx/nuttx` で `make` を実行します。
+1. ビルドのディレクトリーがまだ configure されていないとき、`--clean` のとき、または前回の configure から defconfig、
+   ボードの `Kconfig`、`nuttx/drivers/` と `nuttx/apps/` の下の `Kconfig`、アプリのディレクトリ（`CMakeLists.txt` の
+   あるもの）の構成、パッチ、NuttX と apps の commit のどれかが変わったとき（`nuttx/build/.configure-stamp` に記録）は、
+   空のビルドのディレクトリーから configure します（`cmake -S nuttx/nuttx -B nuttx/build/cmake -DBOARD_CONFIG=…/configs/imu`）。
+   `CMakeLists.txt` やビルドの `.config` が変わったときは CMake が自分で configure し直しますが、defconfig は空のビルドの
+   ディレクトリーにしか読み込まず、Kconfig は `.config` を作るときにしか読まず、アプリの Kconfig のメニューと boot2 は
+   configure のときにしか作らないためです。それ以外のときは差分ビルドです。
+2. `cmake --build nuttx/build/cmake` を実行します。`compile_commands.json` もそこに書き出されます。
 3. イメージを検査します。`.boot2` が 0x10000000 にあって 256 バイトであること（`PICO_SDK_PATH` が
-   無いと、NuttX はエラーを出さずに boot2 の無いイメージを作ります）、`nuttx.bin` が ELF の
+   無いと、NuttX は boot2 の無いイメージを作ります）、`nuttx.bin` が ELF の
    flash に載せる範囲とちょうど一致すること、イメージが 0x10ffe000 より前で終わることです。
    flash の末尾 8 KB（0x10ffe000〜0x10ffffff）は、Zephyr 版と同じく KV のためにイメージから
    外してあります。`CONFIG_RP2040_ROM_MEM_OPS` のときは、`__start()` が `memcpy`・`memset` を呼ばないことも
@@ -63,26 +62,39 @@ NuttX が使う機能だけを実装しています。
    あり、libgcc の割り算（`__aeabi_idiv`、`__divsi3`、`__udivmoddi4` など）がイメージに残っていないことを確かめます
    （「整数の割り算」の節）。`script/check_ram_code.py` が、RAM のコードをリンカースクリプトの一覧と照らし、残るヒープを
    確かめます（「RAM に置くコード」の節）。
-4. `nuttx/nuttx/nuttx.bin`（0x10000000 からの生のイメージ。boot2 を含む）を
+4. `nuttx/build/cmake/nuttx.bin`（0x10000000 からの生のイメージ。boot2 を含む）を
    `nuttx/script/bin2uf2.py` で `nuttx/build/nuttx.uf2` に変換し、パスとサイズを表示します。
    変換の前に boot2 のチェックサムを確かめ、256 バイトのペイロードと RP2040 のファミリー ID
-   （0xe48bff56）で書き出します。NuttX 自身の UF2 生成（picotool）は切ってあります。
+   （0xe48bff56）で書き出します。ボードは UF2 を作る自分の段階（Pico のボードの picotool）を持ちません。
 
-どの段階でも、失敗するとエラーで止まります。
+どの段階でも、失敗するとエラーで止まります。NuttX の make のビルドがその場で configure したツリー
+（`nuttx/nuttx/.config` がある）は、NuttX の CMake のビルドと同じく受け付けません。
 
-`--menuconfig` で変えた内容は、次に configure するまで `nuttx/nuttx/.config` にだけ残ります。
-残すには `--savedefconfig` で保存してください。ほかの生成物は、ELF が `nuttx/nuttx/nuttx`、生の
-イメージが `nuttx/nuttx/nuttx.bin` です。NuttX が `nuttx/drivers/` と `nuttx/apps/` に書き出すものを
-含め、ビルドの生成物は Git の管理外です。
+`--menuconfig` はビルドの `menuconfig` ターゲットを実行し、変えた内容は次に configure するまで
+`nuttx/build/cmake/.config` にだけ残ります。`--savedefconfig` がそれを保存します。kconfiglib の `savedefconfig` と
+NuttX の `cmake/savedefconfig.cmake` で最小の設定を書き出し（NuttX の `savedefconfig` ターゲットの手順。ターゲットそのものは
+defconfig を自分で上書きします）、`CONFIG_BASE_DEFCONFIG` を除き、`CONFIG_APPS_DIR` を足して並べ替えます。ほかの生成物は、
+ELF が `nuttx/build/cmake/nuttx`、生のイメージが `nuttx/build/cmake/nuttx.bin`、リンクのマップが
+`nuttx/build/cmake/nuttx.map` です。リポジトリのディレクトリーには `nuttx/build/` のほかに何も書きません（boot2 の
+`rp2040_boot_stage2.*` は NuttX のとおり `nuttx/nuttx/arch/arm/src/rp2040/` に生成されます）。
 
 ## カーネル側のコードのビルドの定義（`nuttx/drivers/`）
 
-`nuttx/drivers/` は、NuttX のカーネル側でビルドするこの移植のコードのビルドの定義です（`nuttx/nuttx/external` からの
-symlink で、`libexternal.a` になります）。`Makefile`・`Kconfig` と、部分ごとのディレクトリー（`Make.defs`、あれば `Kconfig`）:
-`nina/`、`i2c_dw/`、`lsm6dso/`（ST の `st_lsm6dso_reg.c` も）、`compat/`（互換層）、`log/`（RAM ログ）。コードそのものは
-リポジトリの `common/` にあります（ドライバーは `common/drivers/`、互換層は `common/compat/`、その NuttX の実装は
-`common/compat/port/nuttx/`、シェルのコマンドの NuttX の部分は `common/shell/port/nuttx/`、KV のフラッシュの操作は
-`common/chip/rp2040/port/nuttx/`）。ボード側の部分は `nuttx/boards/arduino-nano-rp2040-connect/src/` にあります。
+`nuttx/drivers/` は、NuttX のカーネル側でビルドするこの移植のコードのビルドの定義で、ボードのプラットフォームの
+ドライバーとして扱われます。NuttX の CMake のビルドがボードの `../drivers`（`setup.sh` が作る symlink の
+`nuttx/boards/drivers`）を `add_subdirectory()` で加え、その `Kconfig` を「Device Drivers」のメニューで読みます
+（`nuttx/build/cmake/drivers/platform` を通して）。コードは 1 つのカーネルのライブラリー `libdrivers_platform.a` です。
+`CMakeLists.txt`・`Kconfig` と、部分ごとのディレクトリー（`CMakeLists.txt`、あれば `Kconfig`）: `nina/`、`i2c_dw/`、
+`lsm6dso/`（ST の `st_lsm6dso_reg.c` も）、`compat/`（互換層）、`log/`（RAM ログ）。各部分は `common/` のソースをパスで
+並べ、インクルードのディレクトリーを足します。Zephyr 版と共有のソースは互換層の前置きヘッダーを付けてコンパイルします
+（`nuttx/drivers/CMakeLists.txt` の `drivers_sources_with_prelude()`）。コードそのものはリポジトリの `common/` にあります
+（ドライバーは `common/drivers/`、互換層は `common/compat/`、その NuttX の実装は `common/compat/port/nuttx/`、シェルの
+コマンドの NuttX の部分は `common/shell/port/nuttx/`、KV のフラッシュの操作は `common/chip/rp2040/port/nuttx/`）。
+ボード側は `nuttx/boards/arduino-nano-rp2040-connect/` にあります: `src/CMakeLists.txt`（ボードのソース。NuttX の
+RP2040 のボードで共通のコードと一緒に `libboard.a` になり、共通のコードは自分で加えます）、`cmake/Toolchain.cmake`
+（ビルド全体のフラグ: boot2 のフラッシュのクロック、除算器の `--wrap`、`common/chip/rp2040/include`）、`scripts/` の
+リンカースクリプト。アプリは `nuttx/apps/` にあり、ディレクトリーごとに `CMakeLists.txt` を 1 つ持ちます（コマンドは
+`nuttx_add_application()`、コマンドでないコードは `nuttx_add_library()`）。
 
 ## シェル
 
@@ -1101,7 +1113,7 @@ Zephyr 版は Zephyr の SoC へのローカルのパッチで同じことをし
 `CONFIG_RP2040_PICO_DIVIDER`（ボードの `Kconfig`、既定で有効）で、コンパイラーが出す整数の割り算（`__aeabi_idiv`・`__aeabi_idivmod`・
 `__aeabi_uidiv`・`__aeabi_uidivmod`・`__aeabi_ldivmod`・`__aeabi_uldivmod`）を、libgcc のシフトと減算のループの代わりに
 SIO のハードウェアの除算器で行います。Pico SDK の `pico_divider`（`divider_hardware.S`。`nuttx/pico-sdk` から、ボードの
-`src/pico_sdk` の最小のヘッダーでビルド）を、ボードの `scripts/Make.defs` の `ld --wrap` でつなぎます。
+`src/pico_sdk` の最小のヘッダーでビルド）を、ボードの `cmake/Toolchain.cmake` の `ld --wrap` でつなぎます。
 
 - ルーチンは割り込みを止めません（`PICO_DIVIDER_DISABLE_INTERRUPTS` 0）。割り算の途中に割り込みハンドラーが割り算をすると、
   ルーチンが DIRTY を見て除算器を退避・復元します。
@@ -1138,7 +1150,9 @@ SIO のハードウェアの除算器で行います。Pico SDK の `pico_divide
 NuttX 自身のコード（スケジューラー、セマフォ、タイマー、ソケットの層と usrsock、ファイル記述子と `poll()`）はフラッシュに
 残ります。並べたオブジェクトは `.text` の `EXCLUDE_FILE` でコードを `.data` に回し、`.data` の `*(.text .text.*)` が `.text` の
 残したものを受け取り、`__start()` が `.data` のほかの部分と一緒に RAM へ写します（`_eronly` から `_sdata`〜`_edata` へ）。
-パッチもオプションもありません。リンカースクリプトの一覧がそのまま配置です。
+パッチもオプションもありません。リンカースクリプトの一覧がそのまま配置です。一覧の項目は CMake のビルドのアーカイブと
+オブジェクトの名前なので（`*libdrivers_platform.a:nina_proto.c.o`。ほかに `libboard.a`、`libarch.a`、`imu` アプリの
+`libapps_imu.a`）、`CMakeLists.txt` のライブラリーの名前も配置の一部です。
 
 フラッシュに残さなければならないコードがあり、後の検査が確かめます。
 
@@ -1188,8 +1202,8 @@ NuttX 版のコードはシグナルハンドラーを登録しません（`siga
 
 次のファイルは Zephyr 版と NuttX 版（と FreeRTOS 版・ThreadX 版）が同じものを使い、リポジトリの `common/` に 1 本ずつ置いています（I2C のコアは
 NuttX 版・FreeRTOS 版・ThreadX 版が使います。下の表。`common/` の全体の構成は設計書の §9.1）。
-Zephyr 版の `CMakeLists.txt` と NuttX 版の Makefile（`apps/imu/Makefile`、`apps/nina/Makefile`、`apps/wifi/Makefile`、`apps/sensor/Makefile`、`apps/subcmd/Makefile`、
-`drivers/compat/Make.defs`、`drivers/log/Make.defs`、`drivers/lsm6dso/Make.defs`、`drivers/nina/Make.defs`、ボードの `src/Make.defs`）がそこを参照します。Zephyr の API を
+Zephyr 版の `CMakeLists.txt` と NuttX 版のもの（`apps/imu`、`apps/nina`、`apps/wifi`、`apps/sensor`、`apps/subcmd`、
+`drivers/compat`、`drivers/log`、`drivers/lsm6dso`、`drivers/nina`、ボードの `src` の `CMakeLists.txt`）がそこをパスで参照します。Zephyr の API を
 使うもの（`common/drivers/` の FIFO の設定とストリーム、単発取得の RTIO の経路、NINA の Wi-Fi、sensor シェルと、
 `common/imu/` の取得サービス・時刻同期・校正・MQTT・Wi-Fi のプロファイル）は、NuttX 版では互換層の上で動きます。NuttX 版は `common/` の
 各ファイル（NINA のコア、I2C のコア、`common/chip/` を除く）に前置きヘッダー（`common/compat/port/nuttx/common_prelude.h`）を付けてコンパイルし、OS のファームウェアごとに違う数行は
@@ -1203,8 +1217,8 @@ OS ごとのヘッダー（`sensor_shell_os.h`、`wifi_profile_os.h`、`lsm6dso_
 | `common/drivers/lsm6dso/` | ドライバー。直下にコア `lsm6dso.c`・`lsm6dso_stream.c`・`lsm6dso_cal.c`・`lsm6dso_fifo.c`（OS を持たない。`internal/` に `lsm6dso_core.h`・`lsm6dso_stream.h`・`lsm6dso_fifo_packet.h`、`port/` に境界 `lsm6dso_os.h`・`lsm6dso_stream_req.h`）、`include/` に使う側のヘッダー `lsm6dso_cal.h`・`lsm6dso_fifo.h` と拡張 API `lsm6dso.h`（`common/compat` を通して `<zephyr/drivers/sensor/lsm6dso.h>`）、`port/zephyr/` に Zephyr へのつなぎ（`lsm6dso_sensor.[ch]`・`lsm6dso_decoder.[ch]`・`lsm6dso_rtio.c`・`lsm6dso_rtio_stream.c`・`lsm6dso_os_impl.h`・`lsm6dso_os.c`・`lsm6dso_stream_req_impl.h`。Zephyr 版のモジュール）、`port/nuttx/`・`port/freertos/` に OS ごとの `lsm6dso_instance.h` |
 | `common/drivers/nina/` | NINA のコア: 直下（ヘッダーは `include/`）に `nina_wifi.[ch]`・`nina_sock.[ch]`・`nina_dns.[ch]`・esptool の中継 `nina_passthrough.[ch]`、`internal/` に `nina_proto.[ch]`・`nina_wait.[ch]`、`port/` にコアの境界のヘッダー `nina_os.h`・`nina_bus.h`（中継のものは `nina_passthrough_bus.h`・`nina_passthrough_os.h`）（4 つの OS のファームウェアが使う。Zephyr の API を使わず、NuttX 版では前置きヘッダーなしでコンパイルする。境界は `common/drivers/nina/README_ja.md`）。コアのつなぎは `port/zephyr/`（Zephyr 版・FreeRTOS 版・ThreadX 版）と `port/nuttx/`（NuttX 版: `wlan0`、アプリの Wi-Fi 管理、`nina_os.c`、usrsock、中継のホスト側 `nina_passthrough_os.c`、RP2040 の SPI と線 `nina_bus_rp2040.c`、中継のモジュール側 `nina_passthrough_bus_rp2040.c`） |
 | `common/drivers/stmemsc/` | `stmemsc.h`、`stmemsc_i2c.c`、`stmemsc_mdelay.c`（Zephyr の stmemsc の I2C の部分の写し。NuttX 版・FreeRTOS 版・ThreadX 版が使い、前置きヘッダーなしでコンパイルする。Zephyr 版は Zephyr のものを使う） |
-| `common/drivers/i2c_dw/` | I2C のコア: 直下に `i2c_dw.c`（I2C0 と、`CONFIG_I2C_DW_I2C1`（既定で無効）のとき I2C1）、`internal/` にその定義 `i2c_dw.h`・`i2c_dw_registers.h`・`i2c_dw_rp2040.h` と DMA での読み出し `i2c_dw_rp2040_dma_priv.h`（DMA のコマンド語を含む。Zephyr 版はパッチ 0003 に同じ関数を持つ）（ファイル名はパッチ後の Zephyr のドライバーに合わせる）、`include/` に `i2c_dma` の関数の宣言 `i2c_dw_rp2040_dma.h`、`port/` に境界のヘッダー `i2c_dw_os.h` と DMA 読み出しの `i2c_dw_dma_os.h`（NuttX 版・FreeRTOS 版・ThreadX 版が使う。前置きヘッダーなしでコンパイルする。境界は `common/drivers/i2c_dw/README_ja.md`）。コアのつなぎは `port/nuttx/`（NuttX 版: `i2c_dw_os_impl.h`・`i2c_dw_instance.h`、起動の `i2c_dw_controllers_rp2040.h`、DMA の部分 `i2c_dw_dma_os_rp2040.c`。`nuttx/drivers/i2c_dw/Make.defs` がビルドする）と `port/freertos/`（FreeRTOS 版） |
-| `common/chip/rp2040/` | どの OS も持たない RP2040 のコード: `include/rp2040_timer_us.h`（TIMER の読み出し）、`include/rp2040_watchdog_reboot.h`、KV の領域の flash の境界 `rp2040_flash_kv.c`（`include/rp2040_flash_kv.h`。OS の側の flash の操作は `port/rp2040_flash_kv_os.h` で宣言し、NuttX 版のものは `port/nuttx/rp2040_flash_kv_os.c`）。FreeRTOS 版・ThreadX 版と共有し、ボードの `src/Make.defs` が前置きヘッダーなしでコンパイルする |
+| `common/drivers/i2c_dw/` | I2C のコア: 直下に `i2c_dw.c`（I2C0 と、`CONFIG_I2C_DW_I2C1`（既定で無効）のとき I2C1）、`internal/` にその定義 `i2c_dw.h`・`i2c_dw_registers.h`・`i2c_dw_rp2040.h` と DMA での読み出し `i2c_dw_rp2040_dma_priv.h`（DMA のコマンド語を含む。Zephyr 版はパッチ 0003 に同じ関数を持つ）（ファイル名はパッチ後の Zephyr のドライバーに合わせる）、`include/` に `i2c_dma` の関数の宣言 `i2c_dw_rp2040_dma.h`、`port/` に境界のヘッダー `i2c_dw_os.h` と DMA 読み出しの `i2c_dw_dma_os.h`（NuttX 版・FreeRTOS 版・ThreadX 版が使う。前置きヘッダーなしでコンパイルする。境界は `common/drivers/i2c_dw/README_ja.md`）。コアのつなぎは `port/nuttx/`（NuttX 版: `i2c_dw_os_impl.h`・`i2c_dw_instance.h`、起動の `i2c_dw_controllers_rp2040.h`、DMA の部分 `i2c_dw_dma_os_rp2040.c`。`nuttx/drivers/i2c_dw` がビルドする）と `port/freertos/`（FreeRTOS 版） |
+| `common/chip/rp2040/` | どの OS も持たない RP2040 のコード: `include/rp2040_timer_us.h`（TIMER の読み出し）、`include/rp2040_watchdog_reboot.h`、KV の領域の flash の境界 `rp2040_flash_kv.c`（`include/rp2040_flash_kv.h`。OS の側の flash の操作は `port/rp2040_flash_kv_os.h` で宣言し、NuttX 版のものは `port/nuttx/rp2040_flash_kv_os.c`）。FreeRTOS 版・ThreadX 版と共有し、ボードの `src/CMakeLists.txt` が前置きヘッダーなしでコンパイルする |
 | `common/compat/` | 互換層の OS に依存しない部分（Zephyr の API のヘッダー `zephyr/...`。`i2c_dma` の状態 `zephyr/drivers/i2c/i2c_dw_rp2040_dma.h` は I2C のコアの `common/drivers/i2c_dw/include/i2c_dw_rp2040_dma.h` を読む。`zephyr_compat.h`、ワーク、RTIO、ブロックのプール、デバイスの一覧、`gpio0`、`net_mgmt`、Wi-Fi の要求、sensor の既定の iodev）と、互換層の上でビルドする NuttX 版・FreeRTOS 版・ThreadX 版が使う Zephyr のライブラリーの写し（`sensor_shell_stream.c`・`sensor_shell.h`、`wifi_credentials.c`・`wifi_credentials_backend_settings.c`・`wifi_credentials_internal.h`）、境界のヘッダー（`priorities.h`、`cpu_load.h`、`gpio_os.h`）。Zephyr 版は使わない |
 | `common/shell/` | `sensor_shell.c`（Zephyr 版のツリーにパッチ 0006 を当てたファイル）、`i2c_shell.c`（Zephyr 版のツリーにパッチ 0004 を当てたファイル。`nuttx/apps/i2c` がビルドする）、`subcmd.c` と `include/subcmd.h`（サブコマンドの表の処理）、`zshell.c`（`<zephyr/shell/shell.h>` で書いたコマンドの処理: 語の照合、ワイルドカード、引数の数の検査、ヘルプ）とその OS との境界 `port/zshell_os.h`（NuttX 版の部分は `port/nuttx/zshell_os_impl.h`。sensor シェルの NuttX 版の部分は `port/nuttx/sensor_shell_os.h`・`sensor_shell_nuttx.[ch]`）。前置きヘッダーなしでコンパイルする。Zephyr 版は使わない。ほかに `i2c_dma_shell.c`（3 つの OS のファームウェアの `i2c_dma` コマンド。Zephyr のシェルの API で書いてあり、NuttX 版では `nuttx/apps/i2c_dma` が前置きヘッダー付きでビルドする）と `nina_shell.c`（Zephyr 版と FreeRTOS 版の `nina` コマンド。NuttX 版は自前の `nuttx/apps/nina`） |
 | `common/compat/log/`（ヘッダーは `common/compat/include/`・`internal/`・`port/`） | `log_ring.c` と `internal/log_ring.h`（RAM ログのリング、行の前置き、頻度制限）、`app_log.h`（`LOG_*` マクロ。NuttX の部分は `common/compat/port/nuttx/app_log_os.h`）、`log_ram.c`・`log_ram.h`・`port/log_ram_os.h`（RAM ログと `LOG_*` マクロの関数。FreeRTOS 版・ThreadX 版と共有。NuttX の部分は `common/compat/port/nuttx/log_ram_os_impl.h`、syslog のチャネルは `common/compat/port/nuttx/log_ram_syslog.c`）、`fault_record.c`・`fault_record.h`（異常停止の記録の形式、CRC-32、watchdog の scratch への写し、表示の行。FreeRTOS 版だけが使う）。Zephyr 版は使わない |

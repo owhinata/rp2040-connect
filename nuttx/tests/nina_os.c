@@ -25,7 +25,7 @@
  * - the edge is enabled only during a wait, in the direction of the
  *   desired level, and the semaphore never counts more than one.
  *
- * With CONFIG_NINA_USRSOCK, as nina/Make.defs builds nina_os.c, the
+ * With CONFIG_NINA_USRSOCK, as nuttx/drivers/nina builds nina_os.c, the
  * socket events on the IRQ line
  * (GPIO2): the start (the callback on gpio0, GPIO2's rising edge), the
  * count of the edges, the event thread woken by each
@@ -523,7 +523,7 @@ static void test_events(void)
 }
 
 /* The Wi-Fi operations' lock and requests (CONFIG_NINA_NET, as
- * nina/Make.defs builds nina_os.c with the network device). */
+ * nuttx/drivers/nina builds nina_os.c with the network device). */
 static int critical;
 static unsigned int criticals;
 

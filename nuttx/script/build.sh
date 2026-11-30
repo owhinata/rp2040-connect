@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Build the NuttX firmware for the Arduino Nano RP2040 Connect and convert it
-# to UF2.  Run it from anywhere; it sources nuttx/script/setup.sh itself.
+# Build the NuttX firmware for the Arduino Nano RP2040 Connect with NuttX's
+# CMake build and convert it to UF2.  Run it from anywhere; it sources
+# nuttx/script/setup.sh itself.
 #
 #   nuttx/script/build.sh                 configure if needed, build, write UF2
-#   nuttx/script/build.sh --clean         make distclean and configure first
+#   nuttx/script/build.sh --clean         configure from an empty build directory
 #   nuttx/script/build.sh --menuconfig    configure if needed, run menuconfig
 #   nuttx/script/build.sh --savedefconfig save .config to configs/imu/defconfig
 #
@@ -16,27 +17,29 @@ usage() {
   cat <<'EOF'
 Usage: nuttx/script/build.sh [options]
 
-  (no option)       Configure when needed, build, check the image, write
-                    nuttx/build/nuttx.uf2.
-  --clean           Start from "make distclean" and configure again.
-  --menuconfig      Configure when needed, then run "make menuconfig" (no build).
-  --savedefconfig   Run "make savedefconfig" and write the result, with
-                    CONFIG_APPS_DIR, to boards/arduino-nano-rp2040-connect/
-                    configs/imu/defconfig (no build).
-  -j N              Parallel jobs for make (default: number of CPUs).
-  -v                Verbose make output (V=1).
+  (no option)       Configure when needed, build in nuttx/build/cmake, check
+                    the image, write nuttx/build/nuttx.uf2.
+  --clean           Configure again from an empty build directory.
+  --menuconfig      Configure when needed, then run menuconfig (no build).
+  --savedefconfig   Save the configuration, with CONFIG_APPS_DIR, to
+                    boards/arduino-nano-rp2040-connect/configs/imu/defconfig
+                    (no build).
+  -j N              Parallel jobs (default: number of CPUs).
+  -v                Verbose build output.
   -h, --help        Show this help.
 EOF
 }
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 board_rel=boards/arduino-nano-rp2040-connect
-config_rel="../${board_rel}/configs/imu"   # relative to nuttx/nuttx (TOPDIR)
-defconfig="${root}/${board_rel}/configs/imu/defconfig"
+config_dir="${root}/${board_rel}/configs/imu"
+defconfig="${config_dir}/defconfig"
 nx="${root}/nuttx"
 apps="${root}/nuttx-apps"
 out_dir="${root}/build"
+build_dir="${out_dir}/cmake"
 stamp="${out_dir}/.configure-stamp"
+config="${build_dir}/.config"
 
 flash_base=0x10000000
 image_limit=0x10ffe000   # first byte of the key-value area (see scripts/arduino-nano-rp2040-connect-flash.ld)
@@ -75,33 +78,34 @@ set -eu
 [[ -n "${PICO_SDK_PATH:-}" ]] || die "PICO_SDK_PATH is not set (boot2 would be left out)"
 [[ -f "${PICO_SDK_PATH}/src/rp2040/boot_stage2/boot2_at25sf128a.S" ]] || \
   die "PICO_SDK_PATH=${PICO_SDK_PATH} has no boot_stage2/boot2_at25sf128a.S"
+command -v cmake >/dev/null || die "cmake not found"
 command -v arm-none-eabi-objdump >/dev/null || die "arm-none-eabi-objdump not found"
-
-make_args=(-C "$nx")
-(( verbose )) && make_args+=(V=1)
+# NuttX's CMake build refuses a tree that its make build configured in place.
+[[ ! -e "${nx}/.config" ]] || \
+  die "nuttx/nuttx/.config exists: the tree was configured in place by NuttX's make build (remove what that build made, e.g. with its \"make distclean\")"
 
 # Configure ----------------------------------------------------------------------
-# NuttX reads the board Kconfig (copied to boards/dummy/Kconfig) and generates
-# the apps Kconfig files only when it is configured, so configure again (from
-# distclean) whenever one of those inputs changes.  The stamp records them.
+# CMake runs its configure step again by itself when a CMakeLists.txt or the
+# build's .config changes.  But it reads the defconfig only into an empty
+# build directory, the Kconfig files only when it makes .config, generates
+# the apps' Kconfig (from the app directories with a CMakeLists.txt) once,
+# and makes boot2 when it configures.  So configure again, from an empty
+# build directory, whenever one of those inputs changes.  The stamp records
+# them.
 config_inputs() {
   local f
   printf 'nuttx %s\n' "$(git -C "$nx" rev-parse HEAD 2>/dev/null || echo unknown)"
   printf 'apps %s\n' "$(git -C "$apps" rev-parse HEAD 2>/dev/null || echo unknown)"
-  # scripts/Make.defs: make does not rebuild boot2 when its flags (BOOT2CFLAGS) change.
-  for f in "$defconfig" "${root}/${board_rel}/Kconfig" "${root}/${board_rel}/scripts/Make.defs"; do
+  for f in "$defconfig" "${root}/${board_rel}/Kconfig"; do
     printf '%s %s\n' "${f#"${root}/"}" "$(sha256sum < "$f" | cut -d' ' -f1)"
   done
-  # Kconfig files of the out-of-tree code, and which app directories exist
-  # (the generated nuttx/apps/Kconfig lists those with a Makefile).
+  # Kconfig files of the out-of-tree code, and which app directories exist.
   while IFS= read -r f; do
     printf '%s %s\n' "${f#"${root}/"}" "$(sha256sum < "$f" | cut -d' ' -f1)"
-  done < <(find "${root}/drivers" "${root}/apps" -name Kconfig -type f \
-             ! -path "${root}/apps/Kconfig" | LC_ALL=C sort)
+  done < <(find "${root}/drivers" "${root}/apps" -name Kconfig -type f | LC_ALL=C sort)
   while IFS= read -r f; do
     printf 'appdir %s\n' "${f#"${root}/"}"
-  done < <(find "${root}/apps" -mindepth 2 -maxdepth 2 \( -name Makefile -o -name Make.defs \) \
-             -type f | LC_ALL=C sort)
+  done < <(find "${root}/apps" -mindepth 2 -maxdepth 2 -name CMakeLists.txt -type f | LC_ALL=C sort)
   if [[ -d "${root}/patches" ]]; then
     while IFS= read -r f; do
       printf '%s %s\n' "${f#"${root}/"}" "$(sha256sum < "$f" | cut -d' ' -f1)"
@@ -109,61 +113,67 @@ config_inputs() {
   fi
 }
 
-remove_generated_kconfig() {
-  rm -f "${nx}/boards/dummy/Kconfig" "${root}/apps/Kconfig" "${root}/apps/.kconfig" \
-        "${apps}/Kconfig"
-}
-
 configure() {
-  step "Configure (${config_rel})"
-  if [[ -f "${nx}/.config" || -e "${nx}/Make.defs" ]]; then
-    make "${make_args[@]}" distclean
-  fi
-  remove_generated_kconfig
-  (cd "$nx" && ./tools/configure.sh -l -a ../nuttx-apps "$config_rel")
+  local -a gen=(-G "Unix Makefiles")
+  command -v ninja >/dev/null && gen=(-G Ninja)
+  step "Configure (${config_dir#"${root}/"})"
+  rm -rf "$build_dir"
   mkdir -p "$out_dir"
+  cmake -S "$nx" -B "$build_dir" "${gen[@]}" -DBOARD_CONFIG="$config_dir"
   config_inputs > "$stamp"
 }
 
 mkdir -p "$out_dir"
-if (( clean )); then
-  configure
-elif [[ ! -f "${nx}/.config" ]]; then
+if (( clean )) || [[ ! -f "${build_dir}/CMakeCache.txt" || ! -f "$config" ]]; then
   configure
 elif [[ ! -f "$stamp" ]] || ! cmp -s "$stamp" <(config_inputs); then
   printf 'Configuration inputs changed since the last configure:\n'
   diff "$stamp" <(config_inputs) 2>/dev/null | sed -n 's/^[<>] /  /p' | sort -u || true
   configure
+elif [[ ! -f "${nx}/arch/arm/src/rp2040/rp2040_boot_stage2.S" ]]; then
+  # boot2, made into the chip's directory when CMake configures, is gone.
+  configure
 fi
 
 config_value() {  # name -> value from .config ("" when unset)
-  sed -n "s/^$1=//p" "${nx}/.config"
+  sed -n "s/^$1=//p" "$config"
 }
 
 case "$action" in
   menuconfig)
     step "menuconfig"
-    make "${make_args[@]}" menuconfig
+    cmake --build "$build_dir" --target menuconfig
     printf '\nRun "nuttx/script/build.sh --savedefconfig" to keep the changes in %s.\n' \
       "${defconfig#"${root}/"}"
     exit 0
     ;;
   savedefconfig)
     step "savedefconfig"
-    make "${make_args[@]}" savedefconfig
-    # savedefconfig drops CONFIG_APPS_DIR; put it back and keep the file sorted
-    # the way savedefconfig sorts it (LC_ALL=C sort after the warning header).
-    tmp="${defconfig}.tmp"
+    # The steps of NuttX's savedefconfig target (cmake/menuconfig.cmake),
+    # which would write the board's defconfig itself: the minimal
+    # configuration plus the board's lines (cmake/savedefconfig.cmake), in
+    # the Kconfig environment of that file's targets.  CONFIG_BASE_DEFCONFIG
+    # (the name of this configuration) is left out, as by NuttX's make
+    # savedefconfig.  savedefconfig drops CONFIG_APPS_DIR; put it back and
+    # keep the file sorted the way it sorts it (LC_ALL=C sort after the
+    # warning header).
+    tmp="${build_dir}/defconfig.tmp"
+    saved="${build_dir}/defconfig.saved"
+    (cd "$nx" &&
+     env KCONFIG_CONFIG="$config" EXTERNALDIR=dummy APPSDIR="$apps" \
+       DRIVERS_PLATFORM_DIR=dummy APPSBINDIR="${build_dir}/nuttx-apps" BINDIR="$build_dir" \
+       savedefconfig --out "$tmp" >/dev/null &&
+     cmake -P "${nx}/cmake/savedefconfig.cmake" "$config" "$tmp" "$saved")
     {
-      grep '^#' "${nx}/defconfig" | grep -v '^# CONFIG_'
-      { grep -v '^#' "${nx}/defconfig"; grep '^# CONFIG_' "${nx}/defconfig" || true
+      grep '^#' "$saved" | grep -v '^# CONFIG_'
+      { grep -v -e '^#' -e '^CONFIG_BASE_DEFCONFIG=' "$saved"; grep '^# CONFIG_' "$saved" || true
         echo 'CONFIG_APPS_DIR="../nuttx-apps"'; } | LC_ALL=C sort -u
-    } > "$tmp"
-    if cmp -s "$tmp" "$defconfig"; then
-      rm -f "$tmp"
+    } > "${defconfig}.tmp"
+    if cmp -s "${defconfig}.tmp" "$defconfig"; then
+      rm -f "${defconfig}.tmp"
       printf '%s is unchanged.\n' "${defconfig#"${root}/"}"
     else
-      mv "$tmp" "$defconfig"
+      mv "${defconfig}.tmp" "$defconfig"
       printf 'Wrote %s.\n' "${defconfig#"${root}/"}"
     fi
     # .config already matches the saved defconfig: no need to configure again.
@@ -178,13 +188,17 @@ esac
 [[ "$(config_value CONFIG_RP2040_FLASH_CHIP)" == '"at25sf128a"' ]] || \
   die "CONFIG_RP2040_FLASH_CHIP is $(config_value CONFIG_RP2040_FLASH_CHIP), not \"at25sf128a\""
 
-step "make -j${jobs}"
-make "${make_args[@]}" -j"$jobs"
+step "cmake --build -j${jobs}"
+build_args=(--build "$build_dir" -j "$jobs")
+(( verbose )) && build_args+=(-v)
+cmake "${build_args[@]}"
+elf="${build_dir}/nuttx"
+bin="${build_dir}/nuttx.bin"
+map="${build_dir}/nuttx.map"
+uf2="${out_dir}/nuttx.uf2"
 
 # Check the image ----------------------------------------------------------------
 step "Check the image"
-elf="${nx}/nuttx"
-bin="${nx}/nuttx.bin"
 [[ -f "$elf" && -f "$bin" ]] || die "nuttx or nuttx.bin is missing after the build"
 
 # "objdump -h" prints, per section, "Idx Name Size VMA LMA File-off Algn" and
@@ -220,7 +234,7 @@ if [[ "$(config_value CONFIG_RP2040_ROM_MEM_OPS)" == y ]]; then
   fi
 fi
 # With the SIO divider (CONFIG_RP2040_PICO_DIVIDER), every integer division
-# goes to the Pico SDK's routines (ld --wrap, scripts/Make.defs): none of
+# goes to the Pico SDK's routines (ld --wrap, cmake/Toolchain.cmake): none of
 # libgcc's may be linked (it would mean a call that the wrapping missed).
 if [[ "$(config_value CONFIG_RP2040_PICO_DIVIDER)" == y ]]; then
   syms="$(arm-none-eabi-nm "$elf")"
@@ -241,13 +255,12 @@ fi
 # .data or with an svc, and the heap that is left.
 python3 "${root}/script/check_ram_code.py" \
   --ld "${root}/${board_rel}/scripts/arduino-nano-rp2040-connect-flash.ld" \
-  --map "${nx}/nuttx.map" --elf "$elf" --config "${nx}/.config" || \
+  --map "$map" --elf "$elf" --config "$config" || \
   die "the code in RAM does not pass the check (check_ram_code.py)"
 printf '.boot2 0x%08x, 256 bytes; image 0x%08x-0x%08x (%d bytes, %d bytes left before 0x%08x)\n' \
   "$flash_base" "$flash_base" $((image_end - 1)) "$bin_size" $((image_limit - image_end)) "$image_limit"
 
 # UF2 ----------------------------------------------------------------------------
 step "UF2"
-uf2="${out_dir}/nuttx.uf2"
 python3 "${root}/script/bin2uf2.py" --base "$flash_base" --end "$image_limit" "$bin" "$uf2"
 printf '\nUF2: %s (%d bytes)\n' "$uf2" "$(stat -c %s "$uf2")"

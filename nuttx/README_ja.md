@@ -27,7 +27,7 @@
 - Linux の PC（x86_64）。sudo は要りません。
 - `git`、`curl` または `wget`、`tar`、`xz`、`sha256sum`
 - `python3`（`venv` モジュールを含む。Ubuntu では `python3-venv`）
-- `make`、`gcc`（NuttX がホスト用のツールをビルドするため）
+- `cmake`（3.20 以上）、`gcc`（NuttX がホスト用のツールをビルドするため）。`ninja` があれば使います
 
 ## 環境構築
 
@@ -48,7 +48,7 @@ source nuttx/script/setup.sh
 | `nuttx/stmemsc/` | ST の LSM6DSO レジスタドライバー（`lsm6dso_reg.c`、`lsm6dso_reg.h`） | lsm6dso-pid v3.2.2（Zephyr の hal_st と同じ内容。SHA-256 を検証） |
 | `nuttx/nuttx-apps/system/argtable3/argtable3` | argtable3（`iperf` の引数の解析） | タグ `v3.2.0.7402e6e`（shallow clone） |
 
-あわせて、`nuttx/nuttx/external` → `nuttx/drivers` と `nuttx/nuttx-apps/external` → `nuttx/apps` の symlink を張り、
+あわせて、`nuttx/boards/drivers` → `nuttx/drivers` と `nuttx/nuttx-apps/external` → `nuttx/apps` の symlink を張り、
 下のパッチを当て、現在のシェルに `PICO_SDK_PATH` と `PATH`（ツールチェーン、`nuttx/.venv/bin`、`nuttx/script`）を
 設定します。バージョンはスクリプトの冒頭で固定しています。取得したものは Git の管理外です。パッチの記録や
 クローンに変更があるときの扱いは [`design/nuttx-porting-ja.md`](../design/nuttx-porting-ja.md) の「環境構築（`setup.sh`）の動作」です。
@@ -63,7 +63,7 @@ source nuttx/script/setup.sh
 | `nuttx/0001-cdcacm-no-at-protocol` | CDC ACM のプロトコルを 0 にする（ModemManager がモデムとして扱わない。Zephyr 版と同じ） |
 | `nuttx/0002-cdcacm-drop-output-without-dtr` | PC がポートを開いていない間（DTR なし）の出力を捨てる |
 | `nuttx/0003-serial-canonical-ctrl-c-eof` | 標準入力を読むコマンドを Ctrl-C・Ctrl-D で終わらせる |
-| `nuttx/0004-rp2040-make-defs-alarm-arch-idle-custom` | システム時計とアイドルループをボード側で持つため、in-tree の `rp2040_timerisr.c`・`rp2040_idle.c` を外す |
+| `nuttx/0004-rp2040-alarm-arch-idle-custom` | システム時計とアイドルループをボード側で持つため、in-tree の `rp2040_timerisr.c`・`rp2040_idle.c` を外す |
 | `nuttx/0005-usrsock-dontwait-to-daemon-and-daemon-send-timeout` | usrsock の待たない送受信と送信の期限を Zephyr 版の NINA のソケットと同じにする |
 | `nuttx/0006-telnet-crlf-line-end` | Telnet の出力の改行を CR LF にする |
 | `nuttx/0007-sched-critmon-cpuload-in-perf-counts` | `ps` の CPU 列の積算を 1 µs 単位で行い、終了したタスクで値が壊れるのを直す |
@@ -73,12 +73,15 @@ source nuttx/script/setup.sh
 | `nuttx/0011-rp2040-dmachannel-trywait` | 待たずに DMA のチャネルを取る関数（`rp2040_dmachannel_trywait()`）。I2C0 の読み出し用 |
 | `nuttx/0012-rp2040-dmac-ints0-own-bit` | DMA のチャネルの確保と解放で、自分のチャネルの割り込みの印だけを消す（ほかのチャネルの保留中の印も消していた） |
 | `nuttx/0013-rp2040-spi-dma-channels-trywait` | SPI のドライバーが DMA のチャネルを待たずに取る。2 本取れなければ、その SPI はポーリングで動く（NINA の SPI1 用） |
+| `nuttx/0014-rp2040-cmake-boot2-board-flags` | boot2 のビルドがボードのフラグを受け取る（フラッシュのクロックを clk_sys/2 にする） |
+| `nuttx/0015-cmake-apps-dir-relative-to-nuttx` | 相対パスの `CONFIG_APPS_DIR` を NuttX のディレクトリーから探す（ビルドが自分で構成し直すときも） |
 | `apps/0001-readline-echo-in-readline` | 行の入力中のエコーを readline が行う |
 | `apps/0002-readline-cr-lf-line-end` | CR、LF、CR LF、LF CR のどれでも 1 回の Enter にする |
 | `apps/0003-readline-ctrl-c` | Ctrl-C で入力中の行を捨てて新しいプロンプトを出す |
 | `apps/0004-readline-full-line` | 行が満杯になったら後の文字を捨てる |
 | `apps/0005-iperf-free-argtable` | `iperf` が実行のたびにヒープを失うのを直す |
 | `apps/0006-iperf-len-option-udp-eagain` | `iperf` に `-l` を足し、UDP の送信の `EAGAIN` で待って送り直す |
+| `apps/0007-builtin-cmake-sorted-by-name` | 組み込みのコマンドを名前の順に並べる（`help` の表示） |
 
 ## ビルド
 
@@ -86,20 +89,22 @@ source nuttx/script/setup.sh
 nuttx/script/build.sh
 ```
 
-ボード `nuttx/boards/arduino-nano-rp2040-connect/` を唯一の構成 `configs/imu/defconfig` でビルドし、
-`nuttx/build/nuttx.uf2` を作ります。`setup.sh` は自分で読み込みます。defconfig・Kconfig・パッチなどが
+ボード `nuttx/boards/arduino-nano-rp2040-connect/` を唯一の構成 `configs/imu/defconfig` で、NuttX の CMake のビルドで
+ビルドし（`nuttx/build/cmake`）、`nuttx/build/nuttx.uf2` を作ります。`setup.sh` は自分で読み込みます。defconfig・Kconfig・パッチなどが
 変わったときは自動で configure し直し、イメージ（boot2、flash の範囲、KV の領域との重なり）を確かめてから
 UF2 にします（[`design/nuttx-porting-ja.md`](../design/nuttx-porting-ja.md) の「ビルド（`build.sh`）の動作」）。
 
 | オプション | 動作 |
 |---|---|
-| `--clean` | `make distclean` から configure し直す |
-| `--menuconfig` | 必要なら configure し、`make menuconfig` を実行する（ビルドはしない） |
-| `--savedefconfig` | `make savedefconfig` の結果を `configs/imu/defconfig` に書き戻す（ビルドはしない） |
-| `-j N` | make の並列数（既定は CPU の数） |
-| `-v` | make の出力を詳しくする（`V=1`） |
+| `--clean` | 空のビルドのディレクトリーから configure し直す |
+| `--menuconfig` | 必要なら configure し、menuconfig を実行する（ビルドはしない） |
+| `--savedefconfig` | いまの構成を `configs/imu/defconfig` に書き戻す（ビルドはしない） |
+| `-j N` | 並列数（既定は CPU の数） |
+| `-v` | ビルドの出力を詳しくする |
 
 `--menuconfig` で変えた内容は、`--savedefconfig` で保存しないと次の configure で消えます。
+
+`nuttx/build/cmake/` には、ELF の `nuttx`、`nuttx.bin`、`nuttx.map` と、clangd が読む `compile_commands.json` もできます。
 
 次のオプションは既定で有効です。
 
@@ -467,10 +472,10 @@ OS に依存しない部分のホストテスト 73 本を PC 上でビルドし
 | 置き場所 | 内容 |
 |---|---|
 | `boards/arduino-nano-rp2040-connect/` | ボード定義（`configs/imu/defconfig`、`include/board.h`、リンカースクリプト、`src/` の起動処理・時計・I2C0 と DMA の NuttX の部分・KV の flash など） |
-| `drivers/` | カーネル側のコード（`libexternal.a` になる）: NINA（`nina/`: オプションとビルドの規則。ドライバーは `../common/drivers/nina/` と、その NuttX へのつなぎ `port/nuttx/`）、I2C（`i2c_dw/`: オプションとビルドの規則。ドライバーは `../common/drivers/i2c_dw/` と `port/nuttx/`）、LSM6DSOX（`lsm6dso/`）、RAM ログ（`log/`: ビルドの規則。ソースは `../common/compat/log/` と `../common/compat/port/nuttx/`）、Zephyr の API の互換層のビルドの規則（`compat/`。NuttX の実装は `../common/compat/port/nuttx/`） |
+| `drivers/` | カーネル側のコード（`libdrivers_platform.a` になる）: NINA（`nina/`: オプションとビルドの規則。ドライバーは `../common/drivers/nina/` と、その NuttX へのつなぎ `port/nuttx/`）、I2C（`i2c_dw/`: オプションとビルドの規則。ドライバーは `../common/drivers/i2c_dw/` と `port/nuttx/`）、LSM6DSOX（`lsm6dso/`）、RAM ログ（`log/`: ビルドの規則。ソースは `../common/compat/log/` と `../common/compat/port/nuttx/`）、Zephyr の API の互換層のビルドの規則（`compat/`。NuttX の実装は `../common/compat/port/nuttx/`） |
 | `apps/` | アプリ: `init`（起動処理と Telnet）、`imu`（取得・MQTT・時刻同期・校正・KV）、`kv`、`nina`、`ntp`、`wifi`、`sensor`、`i2c_dma`、`dmesg`、`irqstack`、`bootsel`、`subcmd`（Zephyr のシェルのコマンド処理とサブコマンドの処理。ソースは `../common/shell/`、ここには NuttX のシェルのバックエンド） |
 | `patches/` | NuttX と nuttx-apps へのパッチ |
-| `script/` | `setup.sh`、`build.sh`、`flash.sh`、`host_tests.sh`、`bin2uf2.py`、`kconfig-tweak` |
+| `script/` | `setup.sh`、`build.sh`、`flash.sh`、`host_tests.sh`、`bin2uf2.py` |
 | `tests/` | ホストテスト（NuttX 版だけのもの） |
 | `../common/` | Zephyr 版・FreeRTOS 版・ThreadX 版と共有するソース（`imu/`、`drivers/lsm6dso/`、`drivers/stmemsc/`、`drivers/nina/`、`drivers/i2c_dw/`、`shell/`。`drivers/nina/` の NINA のコアは 4 つの OS のファームウェアが、`drivers/i2c_dw/` の I2C のコアはNuttX 版と FreeRTOS 版が使う）、互換層の OS に依存しない部分（`compat/`）、シェルのコマンド処理（`shell/`）、`LOG_*` マクロと RAM ログ（`compat/log/`）とそれらのホストテスト。ビルドは `VPATH` でそこを参照し、NINA のコア、I2C のコア、stmemsc、`shell/`、`compat/log/` を除く各ファイルに前置きヘッダー（`../common/compat/port/nuttx/common_prelude.h`）を付けてコンパイルする。オブジェクトは `apps/imu`・`apps/wifi`・`apps/sensor`・`apps/subcmd`・`drivers`・ボードのディレクトリーにできる |
 | `nuttx/`、`nuttx-apps/`、`pico-sdk/`、`toolchain/`、`stmemsc/`、`.venv/`、`build/` | `setup.sh` が取得するものとビルドの生成物（Git 管理外） |

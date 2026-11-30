@@ -4,7 +4,7 @@
  * service (CONFIG_APP_IMU) hands every batch to imu_raw_mqtt_submit() and
  * starts, stops and reads the transport through imu_raw_mqtt.h in every
  * build.  OS-independent (the layer's kernel API and the POSIX
- * <arpa/inet.h>); the NuttX build selects it (nuttx/apps/imu/Makefile).
+ * <arpa/inet.h>); the NuttX build selects it (nuttx/apps/imu).
  *
  * The API of imu_raw_mqtt.h behaving as the Zephyr build's transport does
  * while the board has no network: the connection never comes up, so every

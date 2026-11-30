@@ -4,7 +4,7 @@
  * (CONFIG_APP_IMU) needs time_sync.h in every build: its monotonic clock,
  * time_sync_mono_us(), stamps the batches, and app_main() calls
  * time_sync_init() (app_main.h).  OS-independent; the NuttX build selects it
- * (nuttx/apps/imu/Makefile).
+ * (nuttx/apps/imu).
  *
  * The API of time_sync.h as the Zephyr build's time_sync.c behaves before
  * its first NTP reply: no server time estimate exists, so

@@ -22,7 +22,7 @@
 
 /* The tickless system timer (CONFIG_RP2040_TICKLESS).  Takes the place of
  * arch/arm/src/rp2040/rp2040_timerisr.c (periodic SysTick), which
- * nuttx/patches/nuttx/0004-rp2040-make-defs-alarm-arch-idle-custom.patch
+ * nuttx/patches/nuttx/0004-rp2040-alarm-arch-idle-custom.patch
  * leaves out of the build when CONFIG_ALARM_ARCH is set.  Derived from the
  * CONFIG_RP23XX_SYSTIMER_TICKLESS branch of
  * arch/arm/src/rp23xx/rp23xx_timerisr.c (NuttX 13.1.0).  SysTick is not

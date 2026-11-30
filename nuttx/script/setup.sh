@@ -19,8 +19,9 @@ _nuttx_setup() {
   # Documentation/platforms/arm/rp2040/index.rst and used by NuttX CI.
   local pico_sdk_tag=2.2.0
   local pico_sdk_commit=a1438dff1d38bd9c65dbd693f0e5db4b9ae91779
-  # Only what NuttX's boot2 build reads (arch/arm/src/rp2040/boot2/Make.defs:
-  # the second stage source with pad_checksum, and its include directories)
+  # Only what NuttX's boot2 build reads (arch/arm/src/rp2040/boot2/
+  # rp2040_boot_stage2.cmake: the second stage source with pad_checksum, and
+  # its include directories)
   # and what the board builds of pico_divider (divider_hardware.S and the
   # divider_helper.S it includes, CONFIG_RP2040_PICO_DIVIDER) is checked out,
   # about 4 MB instead of the SDK's 31 MB.  Paths added here are checked out
@@ -57,8 +58,8 @@ _nuttx_setup() {
   local lsm6dso_h_sha256=ee2c5a6cca9fd78a454a25f015c17d73fa809620cdc42b971b1750ba66eb4326
   # argtable3, the command line parser that nuttx-apps' iperf selects
   # (SYSTEM_ARGTABLE3).  The tag is CONFIG_SYSTEM_ARGTABLE3_VERSION's default
-  # in nuttx-apps 13.1.0.  Without a Git clone in place, its Makefile
-  # downloads the tarball at build time and "make distclean" deletes it.
+  # in nuttx-apps 13.1.0.  Without a Git clone in place, its CMakeLists.txt
+  # downloads the tarball when the build is configured.
   local argtable3_tag=v3.2.0.7402e6e
   local argtable3_commit=7402e6ead5dc5ca7db1c321baa8c10ac243907e4
   # ---------------------------------------------------------------------------
@@ -67,7 +68,7 @@ _nuttx_setup() {
   local lsm6dso_url c_sum h_sum
   root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)" || return 1
 
-  for tool in git tar xz python3 make gcc sha256sum; do
+  for tool in git tar xz python3 cmake gcc sha256sum; do
     command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
   done
   if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
@@ -262,16 +263,22 @@ _nuttx_setup() {
   done
 
   # Inside nuttx-apps' system/argtable3 (ignored by its .gitignore), where
-  # its Makefile looks for a clone before downloading.
+  # its CMakeLists.txt looks for a clone before downloading.
   _nuttx_clone https://github.com/argtable/argtable3.git "$argtable3_tag" "$argtable3_commit" \
     "${root}/nuttx-apps/system/argtable3/argtable3" || return 1
 
   _nuttx_patch "${root}/nuttx" "${root}/patches/nuttx" || return 1
   _nuttx_patch "${root}/nuttx-apps" "${root}/patches/apps" || return 1
 
-  # Out-of-tree kernel code and applications (filled by later tasks).
-  _nuttx_link ../drivers "${root}/nuttx/external" || return 1
+  # The kernel-side code is the board's platform drivers: NuttX's CMake
+  # build adds the board's ../drivers, nuttx/boards/drivers.  The
+  # applications are nuttx-apps' external/.  A link nuttx/nuttx/external
+  # to the drivers, which an earlier make build read, is removed.
+  _nuttx_link ../drivers "${root}/boards/drivers" || return 1
   _nuttx_link ../apps "${root}/nuttx-apps/external" || return 1
+  if [[ -L "${root}/nuttx/external" && "$(readlink "${root}/nuttx/external")" == ../drivers ]]; then
+    rm -f -- "${root}/nuttx/external" || return 1
+  fi
 
   # Arm GNU Toolchain ---------------------------------------------------------
   tc_dir="${root}/toolchain/${arm_gnu_dirname}"

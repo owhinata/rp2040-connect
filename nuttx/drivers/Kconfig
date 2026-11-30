@@ -2,11 +2,12 @@
 # For a description of the syntax of this configuration file,
 # see the file kconfig-language.txt in the NuttX tools repository.
 #
-# Kernel-side code of the Nano RP2040 Connect port.  nuttx/nuttx/external is
-# a symlink to this directory; NuttX sources this file at the end of its
-# top-level Kconfig (outside any menu) and links libexternal.a built by
-# ./Makefile.  Each subdirectory with options has its own Kconfig, sourced
-# at the end of this file.
+# Kernel-side code of the Nano RP2040 Connect port: the board's platform
+# drivers.  nuttx/boards/drivers is a symlink to this directory (made by
+# script/setup.sh), the board's ../drivers, which NuttX's CMake build reads
+# as drivers/platform: it sources this file in the "Device Drivers" menu
+# and builds ./CMakeLists.txt (libdrivers_platform.a).  Each subdirectory
+# with options has its own Kconfig, sourced at the end of this file.
 #
 
 config LOG_RAM

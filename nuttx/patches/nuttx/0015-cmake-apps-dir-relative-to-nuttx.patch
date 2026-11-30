@@ -1,0 +1,33 @@
+cmake: look for a relative CONFIG_APPS_DIR from the NuttX directory
+
+Purpose: a relative CONFIG_APPS_DIR (this board's defconfig has
+"../nuttx-apps", as tools/configure.sh takes it, relative to the NuttX
+directory) is made absolute against the NuttX directory, but only after
+it has been checked to exist relative to the directory where cmake runs.
+The check fails when cmake runs elsewhere, among others when the build
+regenerates itself (cmake --regenerate-during-build runs in the build
+directory, after a CMakeLists.txt has changed).
+
+- CMakeLists.txt: make NUTTX_APPS_DIR absolute before the check.
+
+An absolute CONFIG_APPS_DIR, and a run from the NuttX directory, are
+unchanged.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 16f2720b..e7163f2a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -206,11 +206,12 @@ else()
+   set(CONFIG_APPS_DIR)
+ endif()
+ 
++get_filename_component(NUTTX_APPS_DIR ${NUTTX_APPS_DIR} ABSOLUTE)
++
+ if(NOT EXISTS "${NUTTX_APPS_DIR}")
+   message(FATAL_ERROR "Application directory ${NUTTX_APPS_DIR} is not found")
+ endif()
+ 
+-get_filename_component(NUTTX_APPS_DIR ${NUTTX_APPS_DIR} ABSOLUTE)
+ get_filename_component(apps_dir ${NUTTX_APPS_DIR} NAME)
+ set(NUTTX_APPS_BINDIR "${NUTTX_BINARY_DIR}/${apps_dir}")
+ 

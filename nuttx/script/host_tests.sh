@@ -160,7 +160,7 @@ cnina=../common/drivers/nina
 # spin lock), on fakes of NuttX's semaphores, mutexes, sleeps and clock (tests/nina_os_fakes) and
 # of the board's GPIO bank 0: ready during the wait, the timeout, a change right after the read,
 # stale wake-ups.  Also the socket events on the IRQ line (GPIO2, with CONFIG_NINA_USRSOCK as
-# nina/Make.defs builds nina_os.c), with the socket loops' waits (nina_wait.c), and the Wi-Fi
+# drivers/nina builds nina_os.c), with the socket loops' waits (nina_wait.c), and the Wi-Fi
 # operations' lock and the Wi-Fi thread's wake-up (CONFIG_NINA_NET).
 ninaos=(-DCONFIG_NINA_USRSOCK=1 -DCONFIG_NINA_NET=1 -Itests/nina_os_fakes -Itests/fakes -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal"
         -I"$cnina/include" -I"$cnina/internal" -I"$cnina/port" -I"$cnina/port/nuttx")
@@ -293,7 +293,7 @@ run shell_register -D_DEFAULT_SOURCE -DZ_SHELL_CMD_NAMED_MAIN -DIMU_SHELL_INC="\
     -DNTP_SHELL_INC="\"$out/ntp_shell.inc\"" -DKV_SHELL_INC="\"$out/kv_shell.inc\"" \
     -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" "${shinc[@]}" -I"$shnuttx" "$cshell/zshell.c" "$cshell/subcmd.c"
 # The "i2c_dma" command (common/shell/i2c_dma_shell.c, shared with the Zephyr and
-# FreeRTOS builds, with the prelude as apps/i2c_dma/Makefile builds it and
+# FreeRTOS builds, with the prelude as apps/i2c_dma/CMakeLists.txt builds it and
 # Z_SHELL_CMD_NAMED_MAIN) on common/shell/zshell.c, with a fake driver side (the I2C0 core's
 # functions of <zephyr/drivers/i2c/i2c_dw_rp2040_dma.h>, common/compat): the same exit status,
 # calls and output as the NuttX build's earlier command on subcmd_main(), the text itself, and

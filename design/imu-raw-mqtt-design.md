@@ -1000,7 +1000,7 @@ SDK's defaults).
 
 | Item | Zephyr build | NuttX build | FreeRTOS build | ThreadX build |
 |---|---|---|---|---|
-| boot2's flash clock (divider 2, 62.5 MHz) | Local patch of hal_rpi_pico | The board's `scripts/Make.defs` | The Pico SDK's boot2 | The Pico SDK's boot2 |
+| boot2's flash clock (divider 2, 62.5 MHz) | Local patch of hal_rpi_pico | The board's `cmake/Toolchain.cmake` and NuttX patch 0014 | The Pico SDK's boot2 | The Pico SDK's boot2 |
 | Integer division on the hardware divider | `CONFIG_RP2040_PICO_DIVIDER` and a patch of Zephyr (saved in PendSV, only when DIRTY) | `CONFIG_RP2040_PICO_DIVIDER` and `nuttx/0009` (saved in `arm_doirq()`, only when DIRTY) | `pico_divider` (the port saves four words at every switch) | `pico_divider` (ThreadX's Cortex-M0 port does not save it at a switch) |
 | `memcpy` and `memset` from the boot ROM | `CONFIG_RP2040_ROM_MEM_OPS` (a patch of Zephyr's SoC) | `CONFIG_RP2040_ROM_MEM_OPS` of `nuttx/0010` | `pico_mem_ops` | `pico_mem_ops` |
 

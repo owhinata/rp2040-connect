@@ -23,13 +23,15 @@ The table of what is fetched is in "Setup" in `nuttx/README.md`. What the table 
   (the clone fetches blobs later, so this needs the network). A full checkout already in `nuttx/pico-sdk`
   is used as it is. To get the small partial one, delete it and source `setup.sh` again.
 - The argtable3 version is the default `CONFIG_SYSTEM_ARGTABLE3_VERSION` of nuttx-apps 13.1.0.
-  nuttx-apps' Makefile uses a clone in `nuttx/nuttx-apps/system/argtable3/argtable3` if there is
-  one; otherwise it fetches it from GitHub on every build and removes it at `make distclean`.
+  nuttx-apps' CMakeLists.txt uses a clone in `nuttx/nuttx-apps/system/argtable3/argtable3` if
+  there is one; otherwise it fetches the release archive from GitHub when the build is configured.
 
 It also does the following:
 
-- Creates the symlinks `nuttx/nuttx/external` → `nuttx/drivers` and `nuttx/nuttx-apps/external` →
-  `nuttx/apps`. NuttX builds this repository's drivers and applications through them.
+- Creates the symlinks `nuttx/boards/drivers` → `nuttx/drivers` and `nuttx/nuttx-apps/external` →
+  `nuttx/apps`. NuttX builds this repository's drivers (as the board's platform drivers, its
+  `../drivers`) and applications through them. A symlink `nuttx/nuttx/external` to the drivers
+  (which NuttX's make build would read) is removed.
 - Applies `nuttx/patches/nuttx/*.patch` and `nuttx/patches/apps/*.patch` to `nuttx/nuttx` and
   `nuttx/nuttx-apps`, in name order (see "Patches to NuttX" in `nuttx/README.md`). What it applied is recorded in
   the clone's `.git/local-patches/`, and the same patches are not applied again. When a patch is
@@ -40,28 +42,26 @@ It also does the following:
 - Sets `PICO_SDK_PATH` in the current shell and adds the toolchain's `bin`, `nuttx/.venv/bin` and
   `nuttx/script` to `PATH`.
 
-`nuttx/script/kconfig-tweak` stands in for the `kconfig-tweak` that NuttX's `tools/configure.sh`
-(through `tools/sethost.sh`) uses to edit `.config`. kconfiglib does not include it, so only the
-features NuttX uses are implemented.
-
 The fetched files are not tracked by Git. To change a version, edit the value at the top of the
 script, delete the corresponding directory and source the script again.
 
 ## What `build.sh` does
 
-The script does the following:
+The firmware is built with NuttX's CMake build, out of the tree in `nuttx/build/cmake` (Ninja when it
+is installed). The script does the following:
 
-1. Configures NuttX (`tools/configure.sh -l -a ../nuttx-apps`) when it has not been configured
-   yet, or when the defconfig, the board's `Kconfig` or `scripts/Make.defs`, a `Kconfig` under
-   `nuttx/drivers/` or `nuttx/apps/`, the set of application directories, the patches or the
+1. Configures (`cmake -S nuttx/nuttx -B nuttx/build/cmake -DBOARD_CONFIG=…/configs/imu`, from an
+   empty build directory) when the build directory has not been configured yet, with `--clean`, or
+   when the defconfig, the board's `Kconfig`, a `Kconfig` under `nuttx/drivers/` or `nuttx/apps/`,
+   the set of application directories (those with a `CMakeLists.txt`), the patches or the
    NuttX/apps commit have changed since the last configure (recorded in
-   `nuttx/build/.configure-stamp`). NuttX reads the board's `Kconfig` and generates
-   `nuttx/apps/Kconfig` only at configure time, and make does not rebuild boot2 when its flags in
-   `scripts/Make.defs` change, so it starts from `make distclean`. Otherwise the build is
-   incremental.
-2. Runs `make` in `nuttx/nuttx`.
+   `nuttx/build/.configure-stamp`). CMake itself configures again when a `CMakeLists.txt` or the
+   build's `.config` changes, but it reads the defconfig only into an empty build directory, the
+   Kconfig files only when it makes `.config`, and generates the applications' Kconfig menu and
+   boot2 only when it configures. Otherwise the build is incremental.
+2. Runs `cmake --build nuttx/build/cmake`. `compile_commands.json` is written there too.
 3. Checks the image: `.boot2` is at 0x10000000 and is 256 bytes (without `PICO_SDK_PATH`, NuttX
-   would silently leave boot2 out), `nuttx.bin` covers exactly what the ELF loads into flash,
+   would leave boot2 out), `nuttx.bin` covers exactly what the ELF loads into flash,
    and the image ends before 0x10ffe000. The last 8 KB of the flash (0x10ffe000–0x10ffffff) is
    kept out of the image for the key-value store, as in the Zephyr build. With
    `CONFIG_RP2040_ROM_MEM_OPS` it also checks that `__start()` calls neither `memcpy` nor `memset`
@@ -69,28 +69,44 @@ The script does the following:
    `__wrap___aeabi_*` are there and that no libgcc division (`__aeabi_idiv`, `__divsi3`, `__udivmoddi4` and
    so on) is left in the image (section "Integer division"). `script/check_ram_code.py` checks the code
    in RAM against the list in the linker script and the heap that is left (section "Code in RAM").
-4. Converts `nuttx/nuttx/nuttx.bin` (raw image from 0x10000000, boot2 included) to
+4. Converts `nuttx/build/cmake/nuttx.bin` (raw image from 0x10000000, boot2 included) to
    `nuttx/build/nuttx.uf2` with `nuttx/script/bin2uf2.py` and prints the path and size. The
    converter checks the boot2 checksum first and writes 256-byte payloads with the RP2040 family
-   ID (0xe48bff56). NuttX's own UF2 step (picotool) is turned off.
+   ID (0xe48bff56). The board defines no UF2 step of its own (the Pico board's picotool step).
 
-Any failed step stops the script with an error.
+Any failed step stops the script with an error. A tree that NuttX's make build configured in place
+(`nuttx/nuttx/.config`) is refused, as NuttX's CMake build refuses it.
 
-Changes made with `--menuconfig` stay in `nuttx/nuttx/.config` until the next configure; save
-them with `--savedefconfig` to keep them. Other outputs: the ELF is `nuttx/nuttx/nuttx` and the
-raw image `nuttx/nuttx/nuttx.bin`. Build products, including those NuttX writes into
-`nuttx/drivers/` and `nuttx/apps/`, are not tracked by Git.
+`--menuconfig` runs the build's `menuconfig` target; the changes stay in `nuttx/build/cmake/.config`
+until the next configure. `--savedefconfig` saves them: it writes the minimal configuration with
+kconfiglib's `savedefconfig` and NuttX's `cmake/savedefconfig.cmake` (the steps of NuttX's
+`savedefconfig` target, which would overwrite the defconfig itself), leaves out
+`CONFIG_BASE_DEFCONFIG`, adds `CONFIG_APPS_DIR` and keeps the lines sorted. Other outputs: the ELF
+`nuttx/build/cmake/nuttx`, the raw image `nuttx/build/cmake/nuttx.bin` and the link map
+`nuttx/build/cmake/nuttx.map`. Nothing is written into the repository's directories but
+`nuttx/build/` (boot2's `rp2040_boot_stage2.*` are generated into `nuttx/nuttx/arch/arm/src/rp2040/`,
+as NuttX does).
 
 ## Build definitions of the kernel-side code (`nuttx/drivers/`)
 
-`nuttx/drivers/` holds the build definitions of the port's code that NuttX builds on the kernel side
-(through the symlink `nuttx/nuttx/external`, into `libexternal.a`): `Makefile`, `Kconfig` and one
-directory per part with its `Make.defs` (and `Kconfig`): `nina/`, `i2c_dw/`, `lsm6dso/` (also ST's
-`st_lsm6dso_reg.c`), `compat/` (the compatibility layer) and `log/` (the RAM log). The code itself is in
-the repository's `common/`: the drivers in `common/drivers/`, the compatibility layer in `common/compat/`
-with its NuttX implementation in `common/compat/port/nuttx/`, the shell commands' NuttX part in
-`common/shell/port/nuttx/`, the key-value area's flash operations in `common/chip/rp2040/port/nuttx/`.
-The board's part is in `nuttx/boards/arduino-nano-rp2040-connect/src/`.
+`nuttx/drivers/` holds the build definitions of the port's code that NuttX builds on the kernel side,
+as the board's platform drivers: NuttX's CMake build adds the board's `../drivers`
+(`nuttx/boards/drivers`, a symlink made by `setup.sh`) with `add_subdirectory()` and sources its
+`Kconfig` in the "Device Drivers" menu (through `nuttx/build/cmake/drivers/platform`). The code is one
+kernel library, `libdrivers_platform.a`: `CMakeLists.txt`, `Kconfig` and one directory per part with
+its `CMakeLists.txt` (and `Kconfig`): `nina/`, `i2c_dw/`, `lsm6dso/` (also ST's `st_lsm6dso_reg.c`),
+`compat/` (the compatibility layer) and `log/` (the RAM log). Each part names its sources by path in
+`common/` and adds its include directories; the sources shared with the Zephyr build are compiled
+with the compatibility layer's prelude (`drivers_sources_with_prelude()` of `nuttx/drivers/CMakeLists.txt`).
+The code itself is in the repository's `common/`: the drivers in `common/drivers/`, the compatibility
+layer in `common/compat/` with its NuttX implementation in `common/compat/port/nuttx/`, the shell
+commands' NuttX part in `common/shell/port/nuttx/`, the key-value area's flash operations in
+`common/chip/rp2040/port/nuttx/`. The board's part is in `nuttx/boards/arduino-nano-rp2040-connect/`:
+`src/CMakeLists.txt` (its sources, in `libboard.a` with NuttX's RP2040 boards' common code, which it
+adds itself), `cmake/Toolchain.cmake` (the flags of the whole build: boot2's flash clock, the
+divider's `--wrap`, `common/chip/rp2040/include`) and the linker script in `scripts/`. The
+applications are in `nuttx/apps/`, one `CMakeLists.txt` per directory (`nuttx_add_application()` for
+a command, `nuttx_add_library()` for the code that is not a command).
 
 ## Shell
 
@@ -1275,7 +1291,7 @@ With `CONFIG_RP2040_PICO_DIVIDER` (board `Kconfig`, on by default), the integer 
 (`__aeabi_idiv`, `__aeabi_idivmod`, `__aeabi_uidiv`, `__aeabi_uidivmod`, `__aeabi_ldivmod`, `__aeabi_uldivmod`)
 run on the SIO hardware divider instead of libgcc's shift-and-subtract loops. The Pico SDK's `pico_divider`
 (`divider_hardware.S`, from `nuttx/pico-sdk`, built with the minimal headers of the board's `src/pico_sdk`) is
-linked in with `ld --wrap` in the board's `scripts/Make.defs`.
+linked in with `ld --wrap` in the board's `cmake/Toolchain.cmake`.
 
 - The routines do not mask interrupts (`PICO_DIVIDER_DISABLE_INTERRUPTS` 0). When an interrupt handler
   divides in the middle of a division, the routine sees DIRTY and saves and restores the divider.
@@ -1321,7 +1337,9 @@ NuttX's own code (the scheduler, semaphores, timers, the socket layer and usrsoc
 `poll()`) stays in the flash. The objects leave their code to `.data` through the `EXCLUDE_FILE` of
 `.text`; `.data`'s `*(.text .text.*)` takes what `.text` left, and `__start()` copies it to RAM with
 the rest of `.data` (`_sdata`..`_edata` from `_eronly`). No patch and no option: the list in the linker
-script is the placement.
+script is the placement. Its entries are the archive and object names of the CMake build
+(`*libdrivers_platform.a:nina_proto.c.o`; also `libboard.a`, `libarch.a` and the `imu` application's
+`libapps_imu.a`), so a library's name in a `CMakeLists.txt` is part of the placement.
 
 Some code must stay in the flash, and the check below enforces it:
 
@@ -1378,10 +1396,9 @@ The present code registers no handler, so normal operation does not take this pa
 The following files are used by both the Zephyr and the NuttX build (and the FreeRTOS and ThreadX builds) and are kept once each in the
 repository's `common/` (the NuttX, FreeRTOS and ThreadX builds use the I2C core;
 see the table; the layout of `common/` as a whole is in §9.1 of the design document). The Zephyr
-build's `CMakeLists.txt` and the NuttX build's Makefiles
-(`apps/imu/Makefile`, `apps/nina/Makefile`, `apps/wifi/Makefile`, `apps/sensor/Makefile`, `apps/subcmd/Makefile`, `drivers/compat/Make.defs`,
-`drivers/log/Make.defs`, `drivers/lsm6dso/Make.defs`, `drivers/nina/Make.defs`, the board's `src/Make.defs`) refer to them
-there. The files that use
+build's `CMakeLists.txt` and the NuttX build's (the `CMakeLists.txt` of `apps/imu`, `apps/nina`, `apps/wifi`,
+`apps/sensor`, `apps/subcmd`, `drivers/compat`, `drivers/log`, `drivers/lsm6dso`, `drivers/nina` and the board's `src`)
+name them there by path. The files that use
 Zephyr's API (in `common/drivers/`, the FIFO setup and stream, the RTIO single reads, the NINA's
 Wi-Fi and the sensor shell; in `common/imu/`, the acquisition service, the time synchronization,
 the calibration, MQTT and the Wi-Fi profile) run on
@@ -1400,8 +1417,8 @@ with the layer's NuttX implementation (`common/compat/port/nuttx/`; the Zephyr b
 | `common/drivers/lsm6dso/` | The driver: at the top its core `lsm6dso.c`, `lsm6dso_stream.c`, `lsm6dso_cal.c`, `lsm6dso_fifo.c` (with no OS; in `internal/` `lsm6dso_core.h`, `lsm6dso_stream.h` and `lsm6dso_fifo_packet.h`, in `port/` the boundaries `lsm6dso_os.h` and `lsm6dso_stream_req.h`), in `include/` the headers for its users `lsm6dso_cal.h`, `lsm6dso_fifo.h` and the extended API `lsm6dso.h` (`<zephyr/drivers/sensor/lsm6dso.h>` through `common/compat`), in `port/zephyr/` the Zephyr binding (`lsm6dso_sensor.[ch]`, `lsm6dso_decoder.[ch]`, `lsm6dso_rtio.c`, `lsm6dso_rtio_stream.c`, `lsm6dso_os_impl.h`, `lsm6dso_os.c`, `lsm6dso_stream_req_impl.h`; the Zephyr build's module), in `port/nuttx/` and `port/freertos/` each build's `lsm6dso_instance.h` |
 | `common/drivers/nina/` | The NINA core: at the top (headers in `include/`) `nina_wifi.[ch]`, `nina_sock.[ch]`, `nina_dns.[ch]`, the esptool passthrough `nina_passthrough.[ch]`; in `internal/` `nina_proto.[ch]` and `nina_wait.[ch]`; in `port/` the headers of its boundaries, `nina_os.h` and `nina_bus.h` (the passthrough's `nina_passthrough_bus.h` and `nina_passthrough_os.h`) (the four builds use them; they do not use Zephyr's API and the NuttX build compiles them without the prelude; the boundary is described in `common/drivers/nina/README.md`); the core's bindings in `port/zephyr/` (the Zephyr, FreeRTOS and ThreadX builds) and `port/nuttx/` (this build: `wlan0`, the applications' Wi-Fi management, `nina_os.c`, usrsock, the passthrough's host side `nina_passthrough_os.c`, the RP2040's SPI and lines `nina_bus_rp2040.c`, the passthrough's module side `nina_passthrough_bus_rp2040.c`) |
 | `common/drivers/stmemsc/` | `stmemsc.h`, `stmemsc_i2c.c`, `stmemsc_mdelay.c` (a copy of the I2C part of Zephyr's stmemsc, used by the NuttX, FreeRTOS and ThreadX builds and compiled without the prelude; the Zephyr build uses Zephyr's) |
-| `common/drivers/i2c_dw/` | The I2C core: at the top `i2c_dw.c` (I2C0, and I2C1 with `CONFIG_I2C_DW_I2C1`, off by default); in `internal/` its definitions `i2c_dw.h`, `i2c_dw_registers.h`, `i2c_dw_rp2040.h` and its DMA reads `i2c_dw_rp2040_dma_priv.h`, with the DMA command words (the Zephyr build has the same function in patch 0003) (the file names of Zephyr's patched driver); in `include/` the declarations of the `i2c_dma` functions `i2c_dw_rp2040_dma.h`; in `port/` the headers of its boundaries, `i2c_dw_os.h` and, for the DMA reads, `i2c_dw_dma_os.h` (the NuttX, FreeRTOS and ThreadX builds use them; they are compiled without the prelude; the boundaries are described in `common/drivers/i2c_dw/README.md`); the core's bindings in `port/nuttx/` (this build: `i2c_dw_os_impl.h`, `i2c_dw_instance.h`, the start `i2c_dw_controllers_rp2040.h` and the DMA part `i2c_dw_dma_os_rp2040.c`, built by `nuttx/drivers/i2c_dw/Make.defs`) and `port/freertos/` (the FreeRTOS build) |
-| `common/chip/rp2040/` | The RP2040's code that no OS owns: `include/rp2040_timer_us.h` (the TIMER's read), `include/rp2040_watchdog_reboot.h`, and the key-value area's flash boundary `rp2040_flash_kv.c` (`include/rp2040_flash_kv.h`; the OS's flash operations are declared in `port/rp2040_flash_kv_os.h`, the NuttX build's are `port/nuttx/rp2040_flash_kv_os.c`), shared with the FreeRTOS and ThreadX builds and compiled by the board's `src/Make.defs` without the prelude |
+| `common/drivers/i2c_dw/` | The I2C core: at the top `i2c_dw.c` (I2C0, and I2C1 with `CONFIG_I2C_DW_I2C1`, off by default); in `internal/` its definitions `i2c_dw.h`, `i2c_dw_registers.h`, `i2c_dw_rp2040.h` and its DMA reads `i2c_dw_rp2040_dma_priv.h`, with the DMA command words (the Zephyr build has the same function in patch 0003) (the file names of Zephyr's patched driver); in `include/` the declarations of the `i2c_dma` functions `i2c_dw_rp2040_dma.h`; in `port/` the headers of its boundaries, `i2c_dw_os.h` and, for the DMA reads, `i2c_dw_dma_os.h` (the NuttX, FreeRTOS and ThreadX builds use them; they are compiled without the prelude; the boundaries are described in `common/drivers/i2c_dw/README.md`); the core's bindings in `port/nuttx/` (this build: `i2c_dw_os_impl.h`, `i2c_dw_instance.h`, the start `i2c_dw_controllers_rp2040.h` and the DMA part `i2c_dw_dma_os_rp2040.c`, built by `nuttx/drivers/i2c_dw`) and `port/freertos/` (the FreeRTOS build) |
+| `common/chip/rp2040/` | The RP2040's code that no OS owns: `include/rp2040_timer_us.h` (the TIMER's read), `include/rp2040_watchdog_reboot.h`, and the key-value area's flash boundary `rp2040_flash_kv.c` (`include/rp2040_flash_kv.h`; the OS's flash operations are declared in `port/rp2040_flash_kv_os.h`, the NuttX build's are `port/nuttx/rp2040_flash_kv_os.c`), shared with the FreeRTOS and ThreadX builds and compiled by the board's `src/CMakeLists.txt` without the prelude |
 | `common/compat/` | the OS-independent part of the compatibility layer (the headers of Zephyr's API `zephyr/...`, among them the `i2c_dma` state `zephyr/drivers/i2c/i2c_dw_rp2040_dma.h`, which includes the I2C core's `common/drivers/i2c_dw/include/i2c_dw_rp2040_dma.h`, `zephyr_compat.h`, work items, RTIO, the block pool, the device list, `gpio0`, `net_mgmt`, the Wi-Fi requests, the sensors' default iodev) and the copies of Zephyr's libraries that the builds on the layer use (`sensor_shell_stream.c`, `sensor_shell.h`, `wifi_credentials.c`, `wifi_credentials_backend_settings.c`, `wifi_credentials_internal.h`), and boundary headers (`priorities.h`, `cpu_load.h`, `gpio_os.h`); the Zephyr build does not use it |
 | `common/shell/` | `sensor_shell.c` (the file of the Zephyr build's tree with its patch 0006), `i2c_shell.c` (the file of the Zephyr build's tree with its patch 0004; built by `nuttx/apps/i2c`), `subcmd.c` with `include/subcmd.h` (the subcommand tables), `zshell.c` (the handling of commands written with `<zephyr/shell/shell.h>`: word matching, wildcards, argument count checks, help) and its boundary to the OS, `port/zshell_os.h` (the NuttX build's part is `port/nuttx/zshell_os_impl.h`; the sensor shell's NuttX part is `port/nuttx/sensor_shell_os.h`, `sensor_shell_nuttx.[ch]`); compiled without the prelude; the Zephyr build does not use them. Also `i2c_dma_shell.c` (the `i2c_dma` command of the three builds, written on Zephyr's shell API; the NuttX build's `nuttx/apps/i2c_dma` builds it with the prelude), and `nina_shell.c` (the `nina` command of the Zephyr and FreeRTOS builds; the NuttX build has its own, `nuttx/apps/nina`) |
 | `common/compat/log/` (the headers in `common/compat/include/`, `internal/`, `port/`) | `log_ring.c` with `internal/log_ring.h` (the RAM log's ring, line prefix and rate limit), `app_log.h` (the `LOG_*` macros; the NuttX part is `common/compat/port/nuttx/app_log_os.h`), `log_ram.c`, `log_ram.h`, `port/log_ram_os.h` (the RAM log and the functions of the `LOG_*` macros, shared with the FreeRTOS and ThreadX builds; the NuttX part is `common/compat/port/nuttx/log_ram_os_impl.h`, the syslog channel `common/compat/port/nuttx/log_ram_syslog.c`), `fault_record.c`, `fault_record.h` (the record of a fatal error: its format, CRC-32, the copy in the watchdog's scratch registers and its lines; only the FreeRTOS build uses it); the Zephyr build does not use it |

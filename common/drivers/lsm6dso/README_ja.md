@@ -43,7 +43,7 @@
 | `common/shell/sensor_shell.c` | `sensor` コマンド（下の「`sensor` コマンド」） |
 | `common/compat/sensor_shell_stream.c`、`common/compat/include/sensor_shell.h` | Zephyr の `sensor_shell_stream.c` と `sensor_shell.h` の写し（NuttX 版・FreeRTOS 版・ThreadX 版） |
 | `common/shell/port/nuttx/sensor_shell_os.h`、`sensor_shell_nuttx.[ch]`、`common/shell/port/generic/sensor_shell_os.[ch]` | `sensor` コマンドの OS の部分 |
-| `nuttx/drivers/lsm6dso/Kconfig`、`Make.defs`、`st_lsm6dso_reg.c` | NuttX 版のオプションとビルドの規則 |
+| `nuttx/drivers/lsm6dso/Kconfig`、`CMakeLists.txt`、`st_lsm6dso_reg.c` | NuttX 版のオプションとビルドの規則 |
 
 ## コアの動作
 
@@ -212,8 +212,8 @@ Zephyr 互換層を持つ新しい OS は、このドライバーのために何
 
 ### NuttX
 
-`nuttx/drivers/lsm6dso/Make.defs` がドライバーのソース（コア、`port/zephyr/`、`common/drivers/stmemsc/`）を `VPATH` で参照し、オブジェクトは
-`nuttx/drivers` にできます。共有のソースには前置きヘッダー（`common/compat/port/nuttx/common_prelude.h`）を付けてビルドします。オプションは
+`nuttx/drivers/lsm6dso/CMakeLists.txt` がドライバーのソース（コア、`port/zephyr/`、`common/drivers/stmemsc/`）をドライバーの
+ライブラリーに加えます。共有のソースには前置きヘッダー（`common/compat/port/nuttx/common_prelude.h`）を付けてビルドします。オプションは
 `nuttx/drivers/lsm6dso/Kconfig` の `CONFIG_LSM6DSO_LOCAL`（既定で有効。`I2C_DW_I2C0` が要る）と `CONFIG_LSM6DSO_STREAM`（`LSM6DSO_LOCAL` と一緒に常に有効）です。
 
 | ファイル | 役割 |
@@ -221,7 +221,7 @@ Zephyr 互換層を持つ新しい OS は、このドライバーのために何
 | `port/nuttx/lsm6dso_instance.h` | デバイス。Zephyr 版のデバイスツリーのインスタンス化のマクロ（`port/zephyr/lsm6dso_instance.h`）の代わりに、ボードの値を使う `DEVICE_DT_DEFINE()` 1 つ（INT1 の `.fifo_gpio` は `<&gpio0 24 0>`）。`lsm6dso_sensor.c` は末尾で `<lsm6dso_instance.h>` を読み、インクルードパスで `port/nuttx/` が `port/zephyr/` より前にあるので NuttX 版のものになり、`lsm6dso_sensor_init` と `lsm6dso_driver_api` は `static` のまま |
 | `nuttx/drivers/lsm6dso/st_lsm6dso_reg.c` | ST の `lsm6dso_reg.c`（`nuttx/stmemsc/`）をそのままビルドするための 1 行の包み |
 | ボードの `src/rp2040_lsm6dso.[ch]` | I2C0 を互換層のバスのデバイス（`i2c0`、1 MHz）にし、`lsm6dsox` を初期化する（`rp2040_bringup()` から） |
-| `common/compat/port/nuttx/rp2040_gpio_os.c` | 互換層の `gpio0` のための GPIO バンク 0（入力の設定、レベルの読み出し、エッジ・レベルの割り込み）。ボードの `libboard.a` に入る（ボードの `src/Make.defs` が `VPATH` で参照する） |
+| `common/compat/port/nuttx/rp2040_gpio_os.c` | 互換層の `gpio0` のための GPIO バンク 0（入力の設定、レベルの読み出し、エッジ・レベルの割り込み）。ボードの `libboard.a` に入る（ボードの `src/CMakeLists.txt` がビルドする） |
 
 ドライバーが使う OS の機能の、NuttX 版での中身（コアのものは `port/zephyr/lsm6dso_os_impl.h`・`lsm6dso_stream_req_impl.h` を通し、つなぎのものは直接）:
 

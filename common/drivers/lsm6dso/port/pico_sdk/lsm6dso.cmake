@@ -10,8 +10,8 @@
 # i2c_dw.cmake: the layer's kernel, work queues and RTIO, and the device
 # i2c0; the configuration stops if CONFIG_I2C_DW_I2C0 is not on, as the
 # NuttX build's LSM6DSO_LOCAL depends on I2C_DW_I2C0).  It adds to the target the same sources as the NuttX build's
-# CONFIG_LSM6DSO_LOCAL and CONFIG_LSM6DSO_STREAM (nuttx/drivers/lsm6dso/
-# Make.defs, nuttx/drivers/compat/Make.defs):
+# CONFIG_LSM6DSO_LOCAL and CONFIG_LSM6DSO_STREAM (the CMakeLists.txt of
+# nuttx/drivers/lsm6dso and nuttx/drivers/compat):
 #
 # - the driver, shared with the Zephyr and NuttX builds
 #   (common/drivers/lsm6dso, the files of the Zephyr build's module): its

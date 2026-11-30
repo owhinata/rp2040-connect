@@ -302,7 +302,7 @@ configuration. When the Zephyr tree (`zephyr/zephyr`) is there, a host test (`ze
 
   The build checks the request against `[lo, hi)` once more with interrupts off, right before the flash is
   touched. The NuttX build's (`common/chip/rp2040/port/nuttx/rp2040_flash_kv_os.c`, built into `libboard.a` by
-  the board's `src/Make.defs` through `VPATH`): `init` finds the boot ROM's flash functions and copies boot2 into
+  the board's `src/CMakeLists.txt`): `init` finds the boot ROM's flash functions and copies boot2 into
   RAM; `program` and `erase` run a RAM function (`.ram_code.kv_flash_op`) with interrupts disabled that calls the
   boot ROM and the copy of boot2 only. NuttX's own flash driver for the chip (`rp2040_flash_mtd.c`) is not used:
   it is an MTD device for the SmartFS region after the image, which it erases to the end of the flash at its
@@ -509,18 +509,18 @@ NuttX as a whole (`zephyr/net/socket.h`, `net_if.h`, `zephyr/sys/clock.h`, `__as
 the `.c` files of I2C, the interface and the chip ID (`zephyr_i2c.c`, `zephyr_net_if.c`, `zephyr_hwinfo.c`), the
 prelude (`common_prelude.h`), the NuttX parts of the shared headers `app_log.h`, `priorities.h` and the RAM log
 (`app_log_os.h`, `priorities_os.h`, `log_ram_os_impl.h`, with the syslog channel `log_ram_syslog.c`) and GPIO
-bank 0 under `gpio0` (`rp2040_gpio_os.c`). `nuttx/drivers/compat/Make.defs` builds its `.c` files into
-`libexternal.a` (`log_ram_syslog.c` from `nuttx/drivers/log/Make.defs`; both find them through `VPATH`, ahead of
-the shared part's directories), the board's `src/Make.defs` builds `rp2040_gpio_os.c` into `libboard.a` (it
-needs the chip's private headers). None of them gets the prelude.
+bank 0 under `gpio0` (`rp2040_gpio_os.c`). `nuttx/drivers/compat/CMakeLists.txt` builds its `.c` files into
+`libdrivers_platform.a` (`log_ram_syslog.c` from `nuttx/drivers/log/CMakeLists.txt`), the board's
+`src/CMakeLists.txt` builds `rp2040_gpio_os.c` into `libboard.a` (it needs the chip's private headers). None of
+them gets the prelude.
 
 **The include path** is the NuttX implementation (`common/compat/port/nuttx`, for the kernel side, the board and
 the applications), then the shared part (`common/compat/include`, `port`, `internal`;
 `common/compat/port/generic`, the implementation for an OS without its own that the Pico SDK builds use, is not
 on it). The applications with shell commands add the shell's headers (`apps/subcmd`: `common/shell/include`,
 `port` and `port/nuttx`; `apps/sensor`: `common/shell/include` and `port/nuttx`; `apps/nina` and `apps/wifi`:
-`common/shell/include`). The kernel side (`compat/Make.defs`) and the applications (`apps/imu`, `apps/sensor`,
-`apps/wifi`) find the shared `.c` files through `VPATH` and compile them with the prelude
+`common/shell/include`). The kernel side (`nuttx/drivers/compat`) and the applications (`apps/imu`, `apps/sensor`,
+`apps/wifi`) name the shared `.c` files by their paths and compile them with the prelude
 (`sensor_shell_stream.c` is built by `apps/sensor`, the credentials by `apps/wifi`, NVS, settings, CRC-8, the hex
 conversions, `zephyr_flash_kv.c` and `kv_store_wipe.c` by `apps/imu`). The host tests have a fake kernel (the OS
 headers and their functions) in `common/tests/zephyr_fakes`, ahead of the NuttX implementation on the include
@@ -551,9 +551,9 @@ path.
   are undefined). A file that uses both includes the NuttX headers first (for the files of `common/`, the prelude
   does). The board's bring-up does not include the Zephyr headers, only `zephyr_compat.h`.
 - **Prelude** (`common_prelude.h`): when the NuttX build compiles the sources shared with the Zephyr build and the
-  layer's shared `.c` files (the repository's `common/`), its build definitions (the `Makefile` of `apps/imu`,
-  `apps/wifi` and `apps/sensor`, `compat/Make.defs`, `lsm6dso/Make.defs`, `nina/Make.defs`, the board's
-  `src/Make.defs`) include it before each file with `-include` (as the Zephyr build reads its configuration into
+  layer's shared `.c` files (the repository's `common/`), its build definitions (the `CMakeLists.txt` of
+  `apps/imu`, `apps/wifi`, `apps/sensor`, `apps/i2c`, `apps/i2c_dma`, `apps/init`, `nuttx/drivers/compat` and
+  `nuttx/drivers/lsm6dso`) include it before each file with `-include` (as the Zephyr build reads its configuration into
   every file with `-imacros autoconf.h`). It holds `<nuttx/config.h>`, the NuttX headers needed before the layer
   (those that `<zephyr/kernel.h>` reads first: `<sys/types.h>`, `<nuttx/irq.h>`, `<nuttx/mutex.h>`,
   `<nuttx/semaphore.h>`, `<nuttx/wdog.h>`, `<stdio.h>`) and the values of the Zephyr Kconfig options that the
@@ -608,10 +608,10 @@ path.
     session's device is open only while text is written, so the end of the session (when its last descriptor is
     closed) and the next connection are not held up.
   - `SHELL_CMD_REGISTER()` makes the builtin command's entry. By default the entry is `main()`, and the
-    application's main source (`MAINSRC`) is the builtin command as it is (`sensor_shell.c`, `imu_stream.c`). A
+    application's main source (the first of its sources) is the builtin command as it is (`sensor_shell.c`, `imu_stream.c`). A
     file that is not a main source is compiled with `Z_SHELL_CMD_NAMED_MAIN`, which its build definition adds
     for that file only, and the entry is `int z_shell_main_<name>(int argc, char *argv[])`, which the
-    application's `main()` calls (`ntp` of `time_sync.c`: `apps/imu/Makefile` adds it for `time_sync.c`, and
+    application's `main()` calls (`ntp` of `time_sync.c`: `apps/imu/CMakeLists.txt` adds it for `time_sync.c`, and
     `main()` of `apps/ntp/ntp_main.c` calls `z_shell_main_ntp()`). nsh splits the words, and Tab completion is
     nsh's. Each command's task has its session's terminal as stdout and stderr.
 - **Network**: `zsock_inet_pton()` and `zsock_inet_ntop()` are the C library's `inet_pton()` and `inet_ntop()`.

@@ -45,7 +45,7 @@ Related files outside the driver:
 | `common/shell/sensor_shell.c` | The `sensor` command ("The `sensor` command" below) |
 | `common/compat/sensor_shell_stream.c`, `common/compat/include/sensor_shell.h` | Copies of Zephyr's `sensor_shell_stream.c` and `sensor_shell.h` (NuttX, FreeRTOS and ThreadX builds) |
 | `common/shell/port/nuttx/sensor_shell_os.h`, `sensor_shell_nuttx.[ch]`, `common/shell/port/generic/sensor_shell_os.[ch]` | The OS part of the `sensor` command |
-| `nuttx/drivers/lsm6dso/Kconfig`, `Make.defs`, `st_lsm6dso_reg.c` | The NuttX build's options and build rules |
+| `nuttx/drivers/lsm6dso/Kconfig`, `CMakeLists.txt`, `st_lsm6dso_reg.c` | The NuttX build's options and build rules |
 
 ## How the core works
 
@@ -237,8 +237,8 @@ are upstream's and those of the sibling driver with FIFO streaming, `lsm6dsv16x`
 
 ### NuttX
 
-`nuttx/drivers/lsm6dso/Make.defs` finds the driver's sources (the core, `port/zephyr/`, `common/drivers/stmemsc/`)
-through `VPATH`, and the objects are made in `nuttx/drivers`. The shared sources are compiled with the prelude
+`nuttx/drivers/lsm6dso/CMakeLists.txt` adds the driver's sources (the core, `port/zephyr/`, `common/drivers/stmemsc/`)
+to the drivers' library. The shared sources are compiled with the prelude
 (`common/compat/port/nuttx/common_prelude.h`). The options are `CONFIG_LSM6DSO_LOCAL` (on by default; needs
 `I2C_DW_I2C0`) and `CONFIG_LSM6DSO_STREAM` (always on with `LSM6DSO_LOCAL`) of `nuttx/drivers/lsm6dso/Kconfig`.
 
@@ -247,7 +247,7 @@ through `VPATH`, and the objects are made in `nuttx/drivers`. The shared sources
 | `port/nuttx/lsm6dso_instance.h` | The device, in place of the Zephyr version's devicetree instance macros (`port/zephyr/lsm6dso_instance.h`): one `DEVICE_DT_DEFINE()` with the board's values (INT1's `.fifo_gpio` is `<&gpio0 24 0>`). At its end `lsm6dso_sensor.c` includes `<lsm6dso_instance.h>`: `port/nuttx/` comes before `port/zephyr/` on the include path, so it is this version's, and `lsm6dso_sensor_init` and `lsm6dso_driver_api` stay `static` |
 | `nuttx/drivers/lsm6dso/st_lsm6dso_reg.c` | A one-line wrapper that builds ST's `lsm6dso_reg.c` (`nuttx/stmemsc/`) as it is |
 | the board's `src/rp2040_lsm6dso.[ch]` | Makes I2C0 the compatibility layer's bus device (`i2c0`, 1 MHz) and initializes `lsm6dsox` (from `rp2040_bringup()`) |
-| `common/compat/port/nuttx/rp2040_gpio_os.c` | GPIO bank 0 for the compatibility layer's `gpio0` (input set-up, levels, edge and level interrupts). Built into the board's `libboard.a` (the board's `src/Make.defs`, through `VPATH`) |
+| `common/compat/port/nuttx/rp2040_gpio_os.c` | GPIO bank 0 for the compatibility layer's `gpio0` (input set-up, levels, edge and level interrupts). Built into the board's `libboard.a` (the board's `src/CMakeLists.txt`) |
 
 What the driver's calls into the system are on NuttX (those of the core through `port/zephyr/lsm6dso_os_impl.h` and
 `lsm6dso_stream_req_impl.h`, those of the binding directly):

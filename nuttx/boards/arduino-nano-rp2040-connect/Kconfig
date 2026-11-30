@@ -3,9 +3,9 @@
 # see the file kconfig-language.txt in the NuttX tools repository.
 #
 # Board-specific options of arduino-nano-rp2040-connect.  NuttX sources
-# this file inside "if ARCH_BOARD_CUSTOM" through a copy,
-# nuttx/nuttx/boards/dummy/Kconfig, made once at configure time;
-# nuttx/script/build.sh configures again when this file changes.
+# this file inside "if ARCH_BOARD_CUSTOM" through a symlink in the build
+# directory, nuttx/build/cmake/boards/dummy/Kconfig; nuttx/script/build.sh
+# configures again when this file changes.
 #
 
 config RP2040_TICKLESS
@@ -63,7 +63,7 @@ config RP2040_PICO_DIVIDER
 		hardware divider instead of libgcc's shift-and-subtract loops:
 		the Pico SDK's pico_divider (divider_hardware.S, built from
 		nuttx/pico-sdk with the minimal headers of src/pico_sdk),
-		linked with ld --wrap (scripts/Make.defs).  The routines save
+		linked with ld --wrap (cmake/Toolchain.cmake).  The routines save
 		and restore the divider around a division that interrupts
 		another one (PICO_DIVIDER_DISABLE_INTERRUPTS 0), and
 		RP2040_HW_DIVIDER (nuttx/patches/nuttx/0009) moves the divider

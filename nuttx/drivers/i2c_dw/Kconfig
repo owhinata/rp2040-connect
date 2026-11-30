@@ -4,7 +4,7 @@
 #
 # The I2C driver of the RP2040's two controllers: the core
 # common/drivers/i2c_dw/i2c_dw.c with its NuttX binding
-# common/drivers/i2c_dw/port/nuttx, built by ./Make.defs.
+# common/drivers/i2c_dw/port/nuttx, built by ./CMakeLists.txt.
 #
 
 config I2C_DW_I2C0

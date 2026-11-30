@@ -1,0 +1,35 @@
+builtin: list the builtin applications by name in the CMake build
+
+Purpose: the make build writes builtin_list.h from the registry files
+sorted by name (registry/*.bdat), so nsh's "help" lists the commands in
+alphabetical order.  The CMake build lists them in the order their
+directories were added (nuttx-apps' own first, then external/), so the
+same firmware lists its commands in another order.
+
+- builtin/CMakeLists.txt: sort the applications by name before writing
+  builtin_list.h and builtin_proto.h.
+
+The set of applications and their entries are unchanged.
+
+diff --git a/builtin/CMakeLists.txt b/builtin/CMakeLists.txt
+index 3d8b244..178fe5f 100644
+--- a/builtin/CMakeLists.txt
++++ b/builtin/CMakeLists.txt
+@@ -28,6 +28,17 @@ if(CONFIG_BUILTIN)
+   get_property(nuttx_app_libs GLOBAL PROPERTY NUTTX_APPS_LIBRARIES)
+   get_property(only_registers GLOBAL PROPERTY NUTTX_APPS_ONLY_REGISTER)
+   list(APPEND nuttx_app_libs ${only_registers})
++
++  # Sorted by name, as the make build lists them (registry/*.bdat).
++  set(apps_by_name)
++  foreach(module ${nuttx_app_libs})
++    get_target_property(APP_NAME ${module} APP_NAME)
++    list(APPEND apps_by_name "${APP_NAME} ${module}")
++  endforeach()
++  list(SORT apps_by_name)
++  list(TRANSFORM apps_by_name REPLACE "^[^ ]* " "")
++  set(nuttx_app_libs ${apps_by_name})
++
+   set(builtin_list_string)
+   set(builtin_proto_string)
+   foreach(module ${nuttx_app_libs})

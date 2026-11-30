@@ -266,7 +266,7 @@ Zephyr 版が使う部分を改変せずに写し、Zephyr 版と同じ設定で
   ```
 
   OS の側は、flash に触れる直前に割り込みを止めた中で、要求が `[lo, hi)` に収まることをもう一度確かめる。NuttX 版
-  （`common/chip/rp2040/port/nuttx/rp2040_flash_kv_os.c`。ボードの `src/Make.defs` が `VPATH` で `libboard.a` に入れる）: `init` はブート ROM の
+  （`common/chip/rp2040/port/nuttx/rp2040_flash_kv_os.c`。ボードの `src/CMakeLists.txt` が `libboard.a` に入れる）: `init` はブート ROM の
   flash の関数を探し、boot2 を RAM に写す。`program` と `erase` は、割り込みを止めて RAM 上の関数（`.ram_code.kv_flash_op`。ブート ROM と
   boot2 の写しだけを呼ぶ）を動かす。NuttX 自身のこのチップの flash ドライバー（`rp2040_flash_mtd.c`）は使わない: イメージの後ろの SmartFS の
   領域の MTD デバイスで、最初の起動のときにそこから flash の終わりまでを消す。FreeRTOS 版・ThreadX 版
@@ -442,15 +442,15 @@ lock し、`mqtt_client_init()` は接続のたびにクライアントごと 0 
 `zephyr/sys/clock.h`・`__assert.h`、`zephyr/drivers/i2c.h`）と、I2C・インターフェース・チップ ID の `.c`（`zephyr_i2c.c`・`zephyr_net_if.c`・
 `zephyr_hwinfo.c`）、前置きヘッダー（`common_prelude.h`）、共通のヘッダー `app_log.h`・`priorities.h`・RAM ログの NuttX の部分（`app_log_os.h`・
 `priorities_os.h`・`log_ram_os_impl.h` と syslog のチャンネル `log_ram_syslog.c`）、`gpio0` の下の GPIO バンク 0（`rp2040_gpio_os.c`）。
-`.c` は `nuttx/drivers/compat/Make.defs` が `libexternal.a` にビルドし（`log_ram_syslog.c` は `nuttx/drivers/log/Make.defs`。どちらも `VPATH` で、
-共通の部分のディレクトリーより先に参照する）、`rp2040_gpio_os.c` はボードの `src/Make.defs` が `libboard.a` にビルドします（チップの内部の
+`.c` は `nuttx/drivers/compat/CMakeLists.txt` が `libdrivers_platform.a` にビルドし（`log_ram_syslog.c` は
+`nuttx/drivers/log/CMakeLists.txt`）、`rp2040_gpio_os.c` はボードの `src/CMakeLists.txt` が `libboard.a` にビルドします（チップの内部の
 ヘッダーを読むため）。どれも前置きヘッダーを付けません。
 
 **インクルードパス**は NuttX の実装（`common/compat/port/nuttx`。カーネル側・ボード・アプリ）、共通の部分（`common/compat/include`・`port`・
 `internal`）の順です（その仕組みを自分で持たない OS のための実装で、Pico SDK の上の OS が使う `common/compat/port/generic` は入れません）。
 シェルのコマンドを持つアプリは、シェルのヘッダーも足します（`apps/subcmd` は `common/shell/include`・`port`・`port/nuttx`、`apps/sensor` は
-`common/shell/include`・`port/nuttx`、`apps/nina` と `apps/wifi` は `common/shell/include`）。共通の `.c` はカーネル側（`compat/Make.defs`）と
-アプリ（`apps/imu`・`apps/sensor`・`apps/wifi`）が `VPATH` で参照し、前置きヘッダーを付けてコンパイルします（`sensor_shell_stream.c` は
+`common/shell/include`・`port/nuttx`、`apps/nina` と `apps/wifi` は `common/shell/include`）。共通の `.c` はカーネル側（`nuttx/drivers/compat`）と
+アプリ（`apps/imu`・`apps/sensor`・`apps/wifi`）がパスで指定し、前置きヘッダーを付けてコンパイルします（`sensor_shell_stream.c` は
 `apps/sensor`、資格情報は `apps/wifi`、NVS・settings・CRC-8・16 進の変換・`zephyr_flash_kv.c`・`kv_store_wipe.c` は `apps/imu` がビルドする）。
 ホストテストは `common/tests/zephyr_fakes` に偽のカーネル（OS ごとのヘッダーとその関数）を置き、NuttX の実装より先にインクルードパスに
 入れます。
@@ -476,8 +476,8 @@ lock し、`mqtt_client_init()` は接続のたびにクライアントごと 0 
   （`atomic_t` は `zephyr_atomic_t`、NuttX のマクロは `#undef`）。両方を使うファイルは NuttX のヘッダーを先に読みます（`common/` のファイルは
   前置きヘッダーが読む）。ボードの起動処理は Zephyr のヘッダーを読まず、`zephyr_compat.h` だけを読みます。
 - **前置きヘッダー**（`common_prelude.h`）: Zephyr 版と共有するソースと互換層の共通の `.c`（リポジトリの `common/`）を NuttX 版で
-  コンパイルするとき、ビルド定義（`apps/imu`・`apps/wifi`・`apps/sensor` の `Makefile`、`compat/Make.defs`、`lsm6dso/Make.defs`、
-  `nina/Make.defs`、ボードの `src/Make.defs`）が各ファイルの前に `-include` で読ませます（Zephyr 版がすべてのファイルに
+  コンパイルするとき、ビルド定義（`apps/imu`・`apps/wifi`・`apps/sensor`・`apps/i2c`・`apps/i2c_dma`・`apps/init`・
+  `nuttx/drivers/compat`・`nuttx/drivers/lsm6dso` の `CMakeLists.txt`）が各ファイルの前に `-include` で読ませます（Zephyr 版がすべてのファイルに
   `-imacros autoconf.h` で構成を読ませるのと同じ形）。中身は `<nuttx/config.h>`、互換層より先に要る NuttX のヘッダー（`<zephyr/kernel.h>` が
   先に読むもの: `<sys/types.h>`、`<nuttx/irq.h>`、`<nuttx/mutex.h>`、`<nuttx/semaphore.h>`、`<nuttx/wdog.h>`、`<stdio.h>`）と、共有する
   ソースが使う Zephyr の Kconfig の値（`CONFIG_SENSOR_LOG_LEVEL` 3。Zephyr 版の構成と同じ値。`lsm6dso_sensor.c`・`lsm6dso_sensor.h` の
@@ -515,10 +515,10 @@ lock し、`mqtt_client_init()` は接続のたびにクライアントごと 0 
     開いて 1 回の `write()` で書き、閉じます。Telnet のクライアントがいない間は開けないので捨て、次のクライアントに続きます（Zephyr の
     Telnet のバックエンドと同じ）。Telnet のセッションの装置を書く間しか開いていないので、セッションの終わり（最後の記述子が閉じたとき）と
     次の接続を妨げません。
-  - `SHELL_CMD_REGISTER()` が組み込みコマンドの入口を作ります。入口は既定では `main()` で、アプリの main のソース（`MAINSRC`）がそのまま
+  - `SHELL_CMD_REGISTER()` が組み込みコマンドの入口を作ります。入口は既定では `main()` で、アプリの main のソース（ソースの 1 つ目）がそのまま
     組み込みコマンドになります（`sensor_shell.c`、`imu_stream.c`）。main のソースでないファイルは、ビルド定義がそのファイルにだけ
     `Z_SHELL_CMD_NAMED_MAIN` を付けてコンパイルし、入口は `int z_shell_main_<名前>(int argc, char *argv[])` になります。アプリの `main()` が
-    それを呼びます（`time_sync.c` の `ntp`: `apps/imu/Makefile` が `time_sync.c` に付け、`apps/ntp/ntp_main.c` の `main()` が
+    それを呼びます（`time_sync.c` の `ntp`: `apps/imu/CMakeLists.txt` が `time_sync.c` に付け、`apps/ntp/ntp_main.c` の `main()` が
     `z_shell_main_ntp()` を呼ぶ）。語を分けるのは nsh で、Tab 補完も nsh のものです。コマンドごとのタスクが、そのセッションの端末を標準出力・
     標準エラーに持ちます。
 - **ネットワーク**: `zsock_inet_pton()`・`zsock_inet_ntop()` は C ライブラリの `inet_pton()`・`inet_ntop()` です。ネットワークが無効な間は、

@@ -295,11 +295,10 @@ Zephyr の標準機能のうち、Telnet シェル、MQTT クライアント、z
 ### NuttX
 
 コアの NuttX の API へのつなぎは `port/nuttx/` です（RP2040 の SPI と線の `nina_bus_rp2040.c` もここ）。`nuttx/drivers/nina/` には
-`Kconfig` と `Make.defs` だけが残ります。NuttX は `nuttx/drivers` を `external/` としてビルドし（`nuttx/nuttx/external` は
-`script/setup.sh` が作るそこへの symlink）、その `Makefile` が `nina/Make.defs` を、`Kconfig` が `nina/Kconfig` を読むからです。
-コアとつなぎの `.c` は `nina/Make.defs` が `VPATH`（`nuttx/drivers` からの相対パス）で参照し、オブジェクトは `nuttx/drivers` に
-できます。どちらにも前置きヘッダーを付けません（構成の値は、NuttX のヘッダーが読む `<nuttx/config.h>` から入ります）。
-コアのヘッダーは `include/`・`internal/`・`port/`、つなぎのヘッダーは `port/nuttx/` にあり、カーネル側（`nina/Make.defs`）、ボード、
+`Kconfig` と `CMakeLists.txt` だけが残ります。NuttX は `nuttx/drivers` をボードのプラットフォームのドライバーとしてビルドし
+（`nuttx/boards/drivers` は `script/setup.sh` が作るそこへの symlink）、その `CMakeLists.txt` が `nina/` を加え、`Kconfig` が
+`nina/Kconfig` を読むからです。コアとつなぎの `.c` は `nina/CMakeLists.txt` がパスで指定してドライバーのライブラリーに加えます。どちらにも前置きヘッダーを付けません（構成の値は、NuttX のヘッダーが読む `<nuttx/config.h>` から入ります）。
+コアのヘッダーは `include/`・`internal/`・`port/`、つなぎのヘッダーは `port/nuttx/` にあり、カーネル側（`nina/CMakeLists.txt`）、ボード、
 `nina`・`imu`・`init` のアプリがインクルードパスに足します。
 
 | 境界 | NuttX 版の実装 |
@@ -460,7 +459,7 @@ wapi の ioctl（`d_ioctl`。呼び出したスレッドで処理）は次のと
 
 **中継モード**
 
-ホスト側は cdcacm の上の `port/nuttx/nina_passthrough_os.c`（NINA のドライバーと一緒にビルド。`nuttx/drivers/nina/Make.defs`）、
+ホスト側は cdcacm の上の `port/nuttx/nina_passthrough_os.c`（NINA のドライバーと一緒にビルド。`nuttx/drivers/nina/CMakeLists.txt`）、
 モジュール側は RP2040 のレジスターの `port/nuttx/nina_passthrough_bus_rp2040.c`、`CONFIG_NINA_PASSTHROUGH`（既定 y）です。
 
 - 入り方: `nina passthrough confirm`（`nuttx/apps/nina`）が印を書いて再起動します（Pico SDK の `watchdog_reboot(0, 0, 0)` と同じ）。

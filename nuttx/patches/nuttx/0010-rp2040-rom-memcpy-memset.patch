@@ -15,7 +15,8 @@ mem_ops_aeabi.S).  The board's defconfig sets RP2040_ROM_MEM_OPS
   its first call and kept in .bss (an entry left in RAM from before a reset
   is never used).  The weak __aeabi_memclr*() of libs/libc/machine/arm call
   memset().
-- arch/arm/src/rp2040/Make.defs: build them with RP2040_ROM_MEM_OPS.
+- arch/arm/src/rp2040/CMakeLists.txt: build them with RP2040_ROM_MEM_OPS
+  (arch/arm/src/rp2040/Make.defs is not used here).
 - arch/arm/src/rp2040/rp2040_start.c: as the routines need .bss cleared,
   __start() must not call them before; GCC turns its loops that clear .bss
   and copy .data into calls of memset() and memcpy().  With
@@ -27,9 +28,22 @@ With RP2040_ROM_MEM_OPS off the code is upstream's.
 Zephyr: the Zephyr build has the same routines as a local patch to its SoC
 (CONFIG_RP2040_ROM_MEM_OPS, zephyr/manifest/zephyr/patches/zephyr/0002).
 
+--- a/arch/arm/src/rp2040/CMakeLists.txt
++++ b/arch/arm/src/rp2040/CMakeLists.txt
+@@ -41,6 +41,10 @@ if(NOT CONFIG_ALARM_ARCH)
+   list(APPEND SRCS rp2040_timerisr.c)
+ endif()
+ 
++if(CONFIG_RP2040_ROM_MEM_OPS)
++  list(APPEND SRCS rp2040_rom_mem_ops.S rp2040_rom_mem_lookup.c)
++endif()
++
+ if(CONFIG_SMP)
+   list(APPEND SRCS rp2040_cpustart.c rp2040_smpcall.c rp2040_cpuidlestack.c
+        rp2040_testset.c)
 --- a/arch/arm/src/rp2040/Kconfig
 +++ b/arch/arm/src/rp2040/Kconfig
-@@ -25,6 +25,21 @@
+@@ -25,6 +25,21 @@ config RP2040_HW_DIVIDER
  		that interrupts another one, which covers interrupt handlers).
  		Only selects the saving: the board links the routines.
  
@@ -51,59 +65,6 @@ Zephyr: the Zephyr build has the same routines as a local patch to its SoC
  #####################################################################
  #  UART Configuration
  #####################################################################
---- a/arch/arm/src/rp2040/Make.defs
-+++ b/arch/arm/src/rp2040/Make.defs
-@@ -41,6 +41,11 @@
- CHIP_CSRCS += rp2040_pll.c
- CHIP_CSRCS += rp2040_hwspinlock.c
- 
-+ifeq ($(CONFIG_RP2040_ROM_MEM_OPS),y)
-+CHIP_ASRCS += rp2040_rom_mem_ops.S
-+CHIP_CSRCS += rp2040_rom_mem_lookup.c
-+endif
-+
- ifeq ($(CONFIG_SMP),y)
- CHIP_CSRCS += rp2040_cpustart.c
- CHIP_CSRCS += rp2040_smpcall.c
---- a/arch/arm/src/rp2040/rp2040_start.c
-+++ b/arch/arm/src/rp2040/rp2040_start.c
-@@ -45,6 +45,20 @@
- 
- #define IDLE_STACK ((uint32_t)_ebss + CONFIG_IDLETHREAD_STACKSIZE)
- 
-+/* With CONFIG_RP2040_ROM_MEM_OPS, memset() and memcpy() keep the bootrom
-+ * routines they have looked up in .bss (rp2040_rom_mem_lookup.c), so they
-+ * must not run before .bss is cleared.  GCC turns the loops below that
-+ * clear .bss and copy .data into calls of memset() and memcpy()
-+ * (-ftree-loop-distribute-patterns, on at -O2 and -Os); an empty asm that
-+ * may touch memory, in each loop, keeps them as loops.
-+ */
-+
-+#ifdef CONFIG_RP2040_ROM_MEM_OPS
-+#  define START_LOOP_BARRIER() __asm__ __volatile__ ("" ::: "memory")
-+#else
-+#  define START_LOOP_BARRIER()
-+#endif
-+
- /****************************************************************************
-  * Public Data
-  ****************************************************************************/
-@@ -108,6 +122,7 @@
-   for (dest = (uint32_t *)_sbss; dest < (uint32_t *)_ebss; )
-     {
-       *dest++ = 0;
-+      START_LOOP_BARRIER();
-     }
- 
-   /* Set up clock */
-@@ -139,6 +154,7 @@
-       )
-     {
-       *dest++ = *src++;
-+      START_LOOP_BARRIER();
-     }
- #endif
- 
 --- /dev/null
 +++ b/arch/arm/src/rp2040/rp2040_rom_mem.h
 @@ -0,0 +1,61 @@
@@ -371,3 +332,42 @@ Zephyr: the Zephyr build has the same routines as a local patch to its SoC
 +
 +	.ltorg
 +	.end
+--- a/arch/arm/src/rp2040/rp2040_start.c
++++ b/arch/arm/src/rp2040/rp2040_start.c
+@@ -45,6 +45,20 @@
+ 
+ #define IDLE_STACK ((uint32_t)_ebss + CONFIG_IDLETHREAD_STACKSIZE)
+ 
++/* With CONFIG_RP2040_ROM_MEM_OPS, memset() and memcpy() keep the bootrom
++ * routines they have looked up in .bss (rp2040_rom_mem_lookup.c), so they
++ * must not run before .bss is cleared.  GCC turns the loops below that
++ * clear .bss and copy .data into calls of memset() and memcpy()
++ * (-ftree-loop-distribute-patterns, on at -O2 and -Os); an empty asm that
++ * may touch memory, in each loop, keeps them as loops.
++ */
++
++#ifdef CONFIG_RP2040_ROM_MEM_OPS
++#  define START_LOOP_BARRIER() __asm__ __volatile__ ("" ::: "memory")
++#else
++#  define START_LOOP_BARRIER()
++#endif
++
+ /****************************************************************************
+  * Public Data
+  ****************************************************************************/
+@@ -108,6 +122,7 @@ void __start(void)
+   for (dest = (uint32_t *)_sbss; dest < (uint32_t *)_ebss; )
+     {
+       *dest++ = 0;
++      START_LOOP_BARRIER();
+     }
+ 
+   /* Set up clock */
+@@ -139,6 +154,7 @@ void __start(void)
+       )
+     {
+       *dest++ = *src++;
++      START_LOOP_BARRIER();
+     }
+ #endif
+ 

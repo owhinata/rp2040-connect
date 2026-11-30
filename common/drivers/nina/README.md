@@ -317,12 +317,11 @@ Zephyr's Telnet shell, MQTT client and zperf run on these sockets.
 ### NuttX
 
 The core's binding to NuttX's APIs is `port/nuttx/` (which also has the RP2040's SPI and lines, `nina_bus_rp2040.c`).
-`nuttx/drivers/nina/` keeps only `Kconfig` and `Make.defs`, because NuttX builds `nuttx/drivers` as its `external/`
-directory (`nuttx/nuttx/external` is a symlink to it, made by `script/setup.sh`): its `Makefile` includes `nina/Make.defs`
-and its `Kconfig` sources `nina/Kconfig`. `nina/Make.defs` finds the `.c` files of the core and of the binding through
-`VPATH` (paths relative to `nuttx/drivers`), and the objects are made in `nuttx/drivers`. Neither is compiled with the
-prelude (the configuration values come in through `<nuttx/config.h>`, which NuttX's headers read). The core's headers are in
-`include/`, `internal/` and `port/`, the binding's in `port/nuttx/`; the kernel side (`nina/Make.defs`), the board and the
+`nuttx/drivers/nina/` keeps only `Kconfig` and `CMakeLists.txt`, because NuttX builds `nuttx/drivers` as the board's
+platform drivers (`nuttx/boards/drivers` is a symlink to it, made by `script/setup.sh`): its `CMakeLists.txt` adds
+`nina/` and its `Kconfig` sources `nina/Kconfig`. `nina/CMakeLists.txt` adds the `.c` files of the core and of the
+binding, by their paths, to the drivers' library. Neither is compiled with the prelude (the configuration values come in through `<nuttx/config.h>`, which NuttX's headers read). The core's headers are in
+`include/`, `internal/` and `port/`, the binding's in `port/nuttx/`; the kernel side (`nina/CMakeLists.txt`), the board and the
 `nina`, `imu` and `init` applications add those directories to their include paths.
 
 | Boundary | NuttX implementation |
@@ -505,7 +504,7 @@ Other wireless ioctls return `-ENOTTY`. The connection's result is not what `wap
 
 **Passthrough mode**
 
-The host side is `port/nuttx/nina_passthrough_os.c` on cdcacm (built with the NINA driver, `nuttx/drivers/nina/Make.defs`),
+The host side is `port/nuttx/nina_passthrough_os.c` on cdcacm (built with the NINA driver, `nuttx/drivers/nina/CMakeLists.txt`),
 the module side `port/nuttx/nina_passthrough_bus_rp2040.c` on the RP2040's registers, with `CONFIG_NINA_PASSTHROUGH`
 (default y).
 

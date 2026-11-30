@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Host test of the NuttX build's "i2c_dma" command: the command of the
  * Zephyr and FreeRTOS builds, common/shell/i2c_dma_shell.c
- * (included below, compiled as nuttx/apps/i2c_dma/Makefile builds it, with
+ * (included below, compiled as nuttx/apps/i2c_dma/CMakeLists.txt builds it, with
  * the prelude; Z_SHELL_CMD_NAMED_MAIN turns its main() into
  * z_shell_main_i2c_dma()), on common/shell/zshell.c with the NuttX
  * backends (common/shell/port/nuttx/zshell_os_impl.h), with the I2C0 core's side

@@ -43,7 +43,7 @@ Related files outside the driver:
 | `common/shell/i2c_dma_shell.c` | The `i2c_dma` command, shared by the four builds |
 | `common/compat/include/zephyr/drivers/i2c/i2c_dw_rp2040_dma.h` | The layer's `<zephyr/drivers/i2c/i2c_dw_rp2040_dma.h>`, which includes `include/i2c_dw_rp2040_dma.h` |
 | `common/tests/i2c_dw.c`, `i2c_dw_sync.py`, `i2c_dw_sync.expected` | Host tests ("Tests" below) |
-| `nuttx/drivers/i2c_dw/Kconfig`, `Make.defs` | The NuttX build's options and build rules |
+| `nuttx/drivers/i2c_dw/Kconfig`, `CMakeLists.txt` | The NuttX build's options and build rules |
 
 ## How the core works
 
@@ -197,9 +197,9 @@ the patched driver works. Other controllers behave as in Zephyr, but for the two
 
 ### NuttX
 
-NuttX's `rp2040_i2c.c` (`CONFIG_RP2040_I2C`) is not used. `nuttx/drivers/i2c_dw/Make.defs` finds the sources of the core
-and of `port/nuttx/` through `VPATH` and puts `include/`, `internal/`, `port/` and `port/nuttx/` on the include path (the
-objects are made in `nuttx/drivers`). The options are `CONFIG_I2C_DW_I2C0` (on by default), `CONFIG_I2C_DW_I2C1` (off by
+NuttX's `rp2040_i2c.c` (`CONFIG_RP2040_I2C`) is not used. `nuttx/drivers/i2c_dw/CMakeLists.txt` adds the sources of the core
+and of `port/nuttx/` to the drivers' library and puts `include/`, `internal/`, `port/` and `port/nuttx/` on its include
+path. The options are `CONFIG_I2C_DW_I2C0` (on by default), `CONFIG_I2C_DW_I2C1` (off by
 default) and `CONFIG_I2C_DW_RP2040_DMA` (on by default) of `nuttx/drivers/i2c_dw/Kconfig`.
 
 | File | Role |
@@ -268,8 +268,9 @@ The writes of INTE0 (through the set and clear aliases), INTS0 and CHAN_ABORT ca
 - No bus recovery is registered: the recovery before a transfer does nothing, and `I2C_RESET()` returns `-ENOTSUP`.
 - I2C1's pins are `BOARD_I2C1_SDA_GPIO` and `BOARD_I2C1_SCL_GPIO` in the board's `include/board.h`. It has no device of
   the compatibility layer, so the `i2c` command does not reach it. To build it without changing the defconfig: after a
-  build, `printf 'CONFIG_I2C_DW_I2C1=y\n' >> nuttx/nuttx/.config`, `make -C nuttx/nuttx olddefconfig`, then
-  `nuttx/script/build.sh` (without `--clean`, which goes back to the defconfig).
+  build, `printf 'CONFIG_I2C_DW_I2C1=y\n' >> nuttx/build/cmake/.config`,
+  `cmake --build nuttx/build/cmake --target olddefconfig`, then `nuttx/script/build.sh` (without `--clean`, which goes
+  back to the defconfig).
 - The compatibility layer's bus device `i2c0`, which the `i2c` command uses, is Zephyr's I2C calls on a NuttX I2C
   master (`common/compat/port/nuttx/zephyr_i2c.c`), bound to I2C0 by the board's `src/rp2040_lsm6dso.c`.
 

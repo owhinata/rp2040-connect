@@ -1,0 +1,20 @@
+# ##############################################################################
+# nuttx/apps/init/CMakeLists.txt
+#
+# The init task (CONFIG_INIT_ENTRYPOINT="rp2040_init_main"), a library and not
+# a builtin command: nsh on the USB console without the login greeting (with
+# nshlib's internal headers), the Telnet shell, and the application's start
+# shared with the other builds (common/imu/app_main.c and app_init.c, with the
+# prelude).
+# ##############################################################################
+
+if(CONFIG_APP_INIT)
+  nuttx_add_library(init)
+  target_sources(init PRIVATE rp2040_init.c rp2040_telnet.c
+                              ${COMMON}/imu/app_main.c ${COMMON}/imu/app_init.c)
+  set_source_files_properties(${COMMON}/imu/app_main.c ${COMMON}/imu/app_init.c
+                              PROPERTIES COMPILE_OPTIONS "${PRELUDE}")
+  target_include_directories(
+    init PRIVATE ${NUTTX_APPS_DIR}/nshlib ${COMPAT_INCLUDES} ${COMMON}/imu
+                 ${COMMON}/drivers/nina/port/nuttx ${COMMON}/drivers/nina/include)
+endif()

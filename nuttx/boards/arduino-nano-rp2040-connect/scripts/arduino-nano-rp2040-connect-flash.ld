@@ -34,25 +34,30 @@
  *   keeps its load address equal to its RAM address instead of following
  *   .data into flash.
  * - Code in RAM: the RP2040 executes the flash through a 16 KiB cache
- *   (XIP), and the code on the 6667 Hz path of the sensor and on the send
- *   path does not fit in it together.  The objects listed in .text's
- *   EXCLUDE_FILE (between "RAM code begin" and "RAM code end", the only
- *   list) leave their .text and .text.* to .data, whose "*(.text
- *   .text.*)" takes what is left; rp2040_start.c copies .data to RAM
- *   with the rest of it.  Their read-only data stays in flash.  What must
- *   not be listed: code that runs before that copy (rp2040_start.c,
- *   rp2040_clockconfig(), rp2040_boardearlyinitialize() and what they
- *   call: rp2040_gpio.o, divider_hardware.o); code that executes "svc 0"
- *   (on ARMv6-M an svc with interrupts masked becomes a hard fault, which
- *   arm_hardfault.c forwards only from _stext.._etext); the fault path
- *   (the exception entry, arm_hardfault(), _assert() and what they call,
- *   libgcc's helpers among them), so that a fault report does not depend
- *   on code in RAM.  nuttx/script/build.sh checks the list, these rules
- *   and the heap that is left after the link
- *   (nuttx/script/check_ram_code.py).
+ *   (XIP), and the code on the 6667 Hz path of the sensor and on the
+ *   send path does not fit in it together.  The objects listed in
+ *   .text's EXCLUDE_FILE (between "RAM code begin" and "RAM code end",
+ *   the only list) leave their .text and .text.* to .data, whose
+ *   "*(.text .text.*)" takes what is left; rp2040_start.c copies .data
+ *   to RAM with the rest of it.  Their read-only data stays in flash.
+ *   The patterns are archive:object names of NuttX's CMake build: the
+ *   drivers' libdrivers_platform.a (nuttx/drivers), the board's
+ *   libboard.a, the chip's libarch.a and the "imu" application's
+ *   libapps_imu.a, whose objects are named <source>.o (nina_proto.c.o).
+ *   What must not be listed: code that runs before that copy
+ *   (rp2040_start.c, rp2040_clockconfig(), rp2040_boardearlyinitialize()
+ *   and what they call: rp2040_gpio.c.o, divider_hardware.S.o); code
+ *   that executes "svc 0" (on ARMv6-M an svc with interrupts masked
+ *   becomes a hard fault, which arm_hardfault.c forwards only from
+ *   _stext.._etext); the fault path (the exception entry,
+ *   arm_hardfault(), _assert() and what they call, libgcc's helpers
+ *   among them), so that a fault report does not depend on code in RAM.
+ *   nuttx/script/build.sh checks the list, these rules and the heap that
+ *   is left after the link (nuttx/script/check_ram_code.py).
  *
- * This script also links boot2 (arch/arm/src/rp2040/boot2/Make.defs), whose
- * code is in .text; keep it free of ASSERTs that only hold for NuttX.
+ * This script also links boot2 (arch/arm/src/rp2040/boot2/
+ * rp2040_boot_stage2.cmake), whose code is in .text; keep it free of
+ * ASSERTs that only hold for NuttX.
  */
 
 MEMORY
@@ -102,39 +107,39 @@ SECTIONS
              * that the LSM6DSOX's reads go through.
              */
 
-            *libexternal.a:zephyr_kernel.o
-            *libexternal.a:zephyr_mutex.o
-            *libexternal.a:zephyr_work.o
-            *libexternal.a:zephyr_rtio.o
-            *libexternal.a:zephyr_rtio_workq.o
-            *libexternal.a:zephyr_mem_blocks.o
-            *libexternal.a:zephyr_sensor_clock.o
-            *libexternal.a:zephyr_gpio.o
-            *libexternal.a:zephyr_i2c.o
-            *libboard.a:rp2040_gpio_os.o
+            *libdrivers_platform.a:zephyr_kernel.c.o
+            *libdrivers_platform.a:zephyr_mutex.c.o
+            *libdrivers_platform.a:zephyr_work.c.o
+            *libdrivers_platform.a:zephyr_rtio.c.o
+            *libdrivers_platform.a:zephyr_rtio_workq.c.o
+            *libdrivers_platform.a:zephyr_mem_blocks.c.o
+            *libdrivers_platform.a:zephyr_sensor_clock.c.o
+            *libdrivers_platform.a:zephyr_gpio.c.o
+            *libdrivers_platform.a:zephyr_i2c.c.o
+            *libboard.a:rp2040_gpio_os.c.o
 
             /* I2C0 with its DMA reads (the FIFO's status and words) and
              * NuttX's DMA driver, also used by the NINA's SPI.
              */
 
-            *libexternal.a:i2c_dw.o
-            *libexternal.a:i2c_dw_dma_os_rp2040.o
-            *libarch.a:rp2040_dmac.o
+            *libdrivers_platform.a:i2c_dw.c.o
+            *libdrivers_platform.a:i2c_dw_dma_os_rp2040.c.o
+            *libarch.a:rp2040_dmac.c.o
 
             /* The LSM6DSOX: the FIFO stream (status, read, word parse,
              * gyro bias), its RTIO and work item.  Not the ST register
-             * driver (st_lsm6dso_reg.o), which only configures.
+             * driver (st_lsm6dso_reg.c.o), which only configures.
              */
 
-            *libexternal.a:lsm6dso.o
-            *libexternal.a:lsm6dso_stream.o
-            *libexternal.a:lsm6dso_fifo.o
-            *libexternal.a:lsm6dso_cal.o
-            *libexternal.a:lsm6dso_rtio_stream.o
-            *libexternal.a:lsm6dso_rtio.o
-            *libexternal.a:lsm6dso_os.o
-            *libexternal.a:lsm6dso_sensor.o
-            *libexternal.a:stmemsc_i2c.o
+            *libdrivers_platform.a:lsm6dso.c.o
+            *libdrivers_platform.a:lsm6dso_stream.c.o
+            *libdrivers_platform.a:lsm6dso_fifo.c.o
+            *libdrivers_platform.a:lsm6dso_cal.c.o
+            *libdrivers_platform.a:lsm6dso_rtio_stream.c.o
+            *libdrivers_platform.a:lsm6dso_rtio.c.o
+            *libdrivers_platform.a:lsm6dso_os.c.o
+            *libdrivers_platform.a:lsm6dso_sensor.c.o
+            *libdrivers_platform.a:stmemsc_i2c.c.o
 
             /* The IMU service's side of the sensor: the stream thread,
              * the batches and their queue, the time stamps.  Not
@@ -142,12 +147,12 @@ SECTIONS
              * imu_cal.c (read at the start).
              */
 
-            *libapps.a:imu_stream.c.*.o
-            *libapps.a:imu_raw_batch.c.*.o
-            *libapps.a:imu_raw_queue.c.*.o
-            *libapps.a:imu_raw_time.c.*.o
-            *libapps.a:imu_tick_clock.c.*.o
-            *libapps.a:time_offset.c.*.o
+            *libapps_imu.a:imu_stream.c.o
+            *libapps_imu.a:imu_raw_batch.c.o
+            *libapps_imu.a:imu_raw_queue.c.o
+            *libapps_imu.a:imu_raw_time.c.o
+            *libapps_imu.a:imu_tick_clock.c.o
+            *libapps_imu.a:time_offset.c.o
 
             /* The sending: the MQTT packets and their socket calls, the
              * NINA's usrsock binding and event thread, its sockets,
@@ -155,19 +160,19 @@ SECTIONS
              * select).
              */
 
-            *libapps.a:imu_raw_mqtt.c.*.o
-            *libapps.a:imu_raw_packet.c.*.o
-            *libapps.a:mqtt_min.c.*.o
-            *libapps.a:mqtt_min_sock.c.*.o
-            *libexternal.a:nina_usrsock.o
-            *libexternal.a:nina_poller.o
-            *libexternal.a:nina_sock.o
-            *libexternal.a:nina_proto.o
-            *libexternal.a:nina_wait.o
-            *libexternal.a:nina_os.o
-            *libexternal.a:nina_bus_rp2040.o
-            *libarch.a:rp2040_spi.o
-            *libboard.a:rp2040_spi.o
+            *libapps_imu.a:imu_raw_mqtt.c.o
+            *libapps_imu.a:imu_raw_packet.c.o
+            *libapps_imu.a:mqtt_min.c.o
+            *libapps_imu.a:mqtt_min_sock.c.o
+            *libdrivers_platform.a:nina_usrsock.c.o
+            *libdrivers_platform.a:nina_poller.c.o
+            *libdrivers_platform.a:nina_sock.c.o
+            *libdrivers_platform.a:nina_proto.c.o
+            *libdrivers_platform.a:nina_wait.c.o
+            *libdrivers_platform.a:nina_os.c.o
+            *libdrivers_platform.a:nina_bus_rp2040.c.o
+            *libarch.a:rp2040_spi.c.o
+            *libboard.a:rp2040_spi.c.o
 
             /* RAM code end */
         ) *(.text .text.*)
