@@ -3284,9 +3284,15 @@ T01b の結果から（2026-11-17。詳細は `freertos/PORTING_NOTES_T01b.md` �
 - 実機（Zephyr、ThreadX、FreeRTOS の順に書き込み。各 1 回、書き込み直後の最初の計測）: 送信 70 秒はどれも欠落 0、`unix_regressions` 0、`dmesg` に `<err>` なし。
   Telnet の接続と切断を 2 回、`zperf tcp upload`（3.31・3.48・3.52 Mbps）、2 秒の時点でサーバーを `SIGSTOP` で止めると約 16 秒で `-116`。FreeRTOS 版で keepalive の問い合わせが 30 秒に届く。
   `cpu_active`（同じ測り方）は FreeRTOS 15.3% → 15.3%、ThreadX 14.4% → 14.4%。NuttX 版は書いていない（イメージが変わらない）。
-- 別に見つかったこと（未調査）: Zephyr 版を、PC の AP が落ちている状態で起動した。起動時の接続は 6 回タイムアウトし（`Connection request failed (Connection timeout/3)`）、
-  あとで AP が戻ると通信はできた（送信は欠落 0、Telnet と `zperf` も動く）が、`net iface` は down、`wifi status` は DISCONNECTED のままで、NTP が始まらなかった
-  （`ntp status` の queries 0、`unix_valid` 0）。再起動すると正常。NINA が自分でつなぎ直し、ドライバーの側は接続の結果のイベントを出していないと見ている。
-  関係するファイル（`nina_wifi.c`・`nina_net.c`・`time_sync.c`・`wifi_profile.c`）は今回変えていないが、前のイメージで同じことは確かめていない。
+- 別に見つかったこと（1 回だけ。再現していない、原因は未確認）: Zephyr 版を、書き込みの直後に、PC の AP が落ちている状態で起動した（AP が戻るまで約 17 分）。
+  AP が戻ると接続してアドレスが付き、通信もできた（送信は欠落 0、Telnet と `zperf` も動く）が、NTP が始まらなかった（`ntp status` は server none、queries 0、
+  last_error 0。受信器の `unix_valid` 0）。再起動すると正常。NTP のスレッドは接続の成功のイベント（`NET_EVENT_WIFI_CONNECT_RESULT`）で動き始めるので、
+  このイベントが `time_sync.c` に届かなかったと見ている。関係するファイル（`nina_wifi.c`・`nina_net.c`・`time_sync.c`・`wifi_profile.c`）は今回変えていない。
+  調べたこと: (1) AP を落として Zephyr 版を再起動し、約 5.5 分後に AP を戻す（10 秒おきに記録）→ 約 25 秒で接続し、NTP も同期した。再現せず。
+  (2) 起動後に `wifi disconnect` → 存在しない SSID への接続を 1 回失敗させる → `wifi cred auto_connect`（FreeRTOS 版と Zephyr 版）→ NTP は再開した。
+  (3) 切断中に `zperf tcp upload` を 2 回失敗させてから接続（Zephyr 版）→ 再開した。試していない条件は、長い停止（十数分、30 回前後の失敗）と、書き込み直後の最初の起動。
+  コードで見た範囲: `connect_once()` は成功すると必ず `connect_result(0)` を出す（世代が変わる要求は、接続済みなら `-EALREADY` で断られる）。
+  自動の再試行（`wifi_profile.c`）は 32 秒おきに無期限に続く。メインの最初の報告にあった「`net iface` は down、`wifi status` は DISCONNECTED のまま」は誤り
+  （AP が戻る前に読んだ表示。戻ったあとはアドレスが付いていた）。
 - 確かめていない: 実機で別のスレッドから `close` して待ちを終わらせる動き（ホストテストだけ。今のアプリにその呼び出し元は無い）、イベントで待つ送信での 2 つの送信者、
   0011 の `CONFIG_USERSPACE`・`CONFIG_POSIX_DEVICE_IO` の経路（このビルドに無い）、壊れた項目を KV に置いた読み込み、少しずつ読む `iperf3` のサーバー。実機はいま FreeRTOS 版。
