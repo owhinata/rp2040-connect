@@ -137,6 +137,11 @@ the results on a 2048-byte heap of its own); the NuttX build uses it through fun
   once associated it turns power saving off (0x17), reads the IP configuration (0x21) into the interface, and raises the
   result event (failures as `-ETIMEDOUT` and so on). A connection whose request generation
   (`generation`/`request_generation`) has changed ends without a result. The passphrase is never logged.
+- **When the link to the access point drops, the open TCP connections end inside the NINA.** The module's ESP-IDF
+  clears the interface's address on the disconnect event (`esp_netif_down()`), and lwIP aborts every TCP
+  connection bound to that address (`tcp_netif_ip_addr_changed()`). Reconnecting with the same address does not
+  bring them back. This happens before the driver's monitor detects the disconnection, so the sockets see it as
+  an error (Telnet closes its session; the measurement stream reconnects).
 - Power saving is switched off on every connection and reconnection, because with it sending can stall for hundreds of
   milliseconds. Confirming that the setting took effect needs the patched firmware.
 - Credentials are stored with Zephyr's `wifi cred` (in the format of Settings on NVS). At boot and after an unexpected

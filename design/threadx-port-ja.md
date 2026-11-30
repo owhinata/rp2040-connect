@@ -153,7 +153,7 @@ Pico SDK の `mutex_t`・`semaphore_t`・`sleep_ms()` は、既定ではコア�
 
 | スレッド | 優先度（ThreadX、Zephyr） | スタック | 内容 |
 |---|---|---|---|
-| `net_mgmt`、`sysworkq` | 15（−1） | 2048、384 | ネットワークのイベント、システムワークキュー |
+| `net_mgmt`、`sysworkq` | 15（−1） | 2048、512 | ネットワークのイベント、システムワークキュー |
 | `main` | 16（0） | 2048 | 起動の後半。終わると `ps` に出なくなる。スタックは SCRATCH_X |
 | `sensor_shell_tid`、`RTIO WQ 0` | 16（0） | 2048、1024 | `sensor` の結果の表示、RTIO のワーク |
 | `nina_wifi_tid`、`wifi_reconnect_tid` | 24（8） | 2048、2048 | Wi-Fi のスキャン・接続・監視、自動再接続 |

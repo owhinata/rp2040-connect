@@ -185,7 +185,7 @@ thread).
 
 | Thread | Priority (ThreadX, Zephyr) | Stack | Role |
 |---|---|---|---|
-| `net_mgmt`, `sysworkq` | 15 (−1) | 2048, 384 | network events, the system work queue |
+| `net_mgmt`, `sysworkq` | 15 (−1) | 2048, 512 | network events, the system work queue |
 | `main` | 16 (0) | 2048 | the second half of the start; once ended, not shown by `ps`; stack in SCRATCH_X |
 | `sensor_shell_tid`, `RTIO WQ 0` | 16 (0) | 2048, 1024 | `sensor` output, RTIO work |
 | `nina_wifi_tid`, `wifi_reconnect_tid` | 24 (8) | 2048, 2048 | Wi-Fi scan, connect and watch; automatic reconnection |
