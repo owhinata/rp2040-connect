@@ -631,7 +631,8 @@ tick の一周、割り込みを止めたあとの tick の追いつき（`tick.
 ### ThreadX
 
 **ファイル**（`common/compat/port/threadx/`）: 汎用のカーネルの部分の基本の操作（`zephyr_kernel_os_impl.h`）、そのロックの変数
-（`zephyr_kernel_os.c`）、優先度と時分割（`priorities_os.h`）、ボードのポートのヘッダー（`rp2040/zephyr_os_port.h`）。シェルの汎用のコマンドの
+（`zephyr_kernel_os.c`）、優先度と時分割（`priorities_os.h`）、ボードのポートのヘッダー（`rp2040/zephyr_os_port.h`）。
+`port/pico_sdk/compat.cmake` がこのディレクトリーの `.c` をすべてビルドします。シェルの汎用のコマンドの
 OS の部分は `common/shell/port/threadx/kernel_shell_os_impl.h` です。
 
 基本の操作の一覧とそれぞれに求めることは `port/zephyr_kernel_os.h` と [`design/os-boundary-ja.md`](../../design/os-boundary-ja.md) の 2.5・2.6 に

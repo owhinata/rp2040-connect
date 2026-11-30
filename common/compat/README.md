@@ -755,8 +755,9 @@ The tasks, the tick hook, the start-up and the rest of the FreeRTOS build are in
 
 **Files** (`common/compat/port/threadx/`): the primitives of the generic kernel part
 (`zephyr_kernel_os_impl.h`), the lock's variables (`zephyr_kernel_os.c`), priorities and time slices
-(`priorities_os.h`), the board's port header (`rp2040/zephyr_os_port.h`). The OS part of the shell's generic
-commands is `common/shell/port/threadx/kernel_shell_os_impl.h`.
+(`priorities_os.h`), the board's port header (`rp2040/zephyr_os_port.h`); `port/pico_sdk/compat.cmake` builds
+every `.c` file of the directory. The OS part of the shell's generic commands is
+`common/shell/port/threadx/kernel_shell_os_impl.h`.
 
 The primitives and what each must do are in `port/zephyr_kernel_os.h` and sections 2.5 and 2.6 of
 [`design/os-boundary.md`](../../design/os-boundary.md). The ThreadX build makes them as follows.

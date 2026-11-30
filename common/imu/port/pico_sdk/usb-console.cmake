@@ -11,8 +11,6 @@
 #                              the include path (FreeRTOSConfig.h on
 #                              FreeRTOS, the OS's parts of the
 #                              application's boundaries: idle_os.h)
-#   PICO_SDK_OS_LIBRARIES      the OS's libraries (FreeRTOS-Kernel; none for
-#                              ThreadX), linked after the SDK's
 #   PICO_SDK_USB_PRODUCT       the USB product string, the name under
 #                              /dev/serial/by-id ("FreeRTOS USB Console",
 #                              "ThreadX USB Console"),
@@ -20,18 +18,25 @@
 #   RAM_CODE_OS_SOURCES        the OS's sources whose code runs from RAM
 #                              (ram_code.cmake)
 #
-# then include()s this file, adds the executable with its sources
-# (add_executable(): its own main() first, which calls the shared start of
-# usb_console.h, then the shared ones here, PICO_SDK_APP_DIR, with the
-# OS's own, in the order of the link) and calls
+# then include()s this file, adds the executable with its own sources
+# (add_executable(): main(), which calls the shared start of
+# usb_console.h, and the OS's parts of the application's boundaries:
+# commands_os.c, fault_os.c, ...), adds the kernel to it (the OS port's
+# cmake file: <os>/port) and calls
 #
 #   pico_sdk_usb_console(<target>)
 #
-# which adds the layer and its shell, the key-value store, Wi-Fi, Telnet and
-# zperf (common/compat/port/pico_sdk/*.cmake), the drivers
+# which adds the application's part shared by the builds on the Pico SDK
+# (this directory, PICO_SDK_APP_DIR: the start's shared steps
+# usb_console.c, the commands' table commands.c, the fatal errors fault.c,
+# the idle pass idle.c, the interrupt stack irq_stack.c) with the
+# application's start shared by the four builds (common/imu/app_main.h:
+# app_main.c, app_init.c), the layer and its shell, the key-value store,
+# Wi-Fi, Telnet and zperf (common/compat/port/pico_sdk/*.cmake), the drivers
 # (common/drivers/<driver>/port/pico_sdk/<driver>.cmake: the NINA, I2C0 and
 # the option I2C1, the LSM6DSOX), the IMU service (imu.cmake here), the
-# "sensor" and "i2c" commands (common/shell/port/pico_sdk/*.cmake), the code
+# generic commands, the "sensor" and "i2c" commands
+# (common/shell/port/pico_sdk/*.cmake), the code
 # that runs from RAM (ram_code.cmake), the start-up thread's stack
 # in SCRATCH_X (ld/section_extra_post_scratch.incl), the include
 # directories, the options of the SDK and the outputs (.uf2, .bin, .hex,
@@ -66,6 +71,9 @@ include(${COMMON_DIR}/compat/port/pico_sdk/telnet.cmake)
 # The "zperf" command: TCP tests against iperf3
 # (common/compat/port/pico_sdk/zperf.cmake).
 include(${COMMON_DIR}/compat/port/pico_sdk/zperf.cmake)
+# The generic commands "id", "uptime", "date", "sleep", "devmem", "fault",
+# "reboot" and "bootsel" (common/shell/port/pico_sdk/kernel_shell.cmake).
+include(${COMMON_DIR}/shell/port/pico_sdk/kernel_shell.cmake)
 # The "sensor" command: the Zephyr build's sensor shell with its processing
 # thread (common/shell/port/pico_sdk/sensor_shell.cmake).
 include(${COMMON_DIR}/shell/port/pico_sdk/sensor_shell.cmake)
@@ -88,7 +96,23 @@ function(pico_sdk_usb_console target)
     list(APPEND i2c_dw_options I2C1)
   endif()
 
+  # The application's part shared by the builds on the Pico SDK and its
+  # start shared by the four builds, after the OS's own sources.
+  set(app_common_sources
+    ${COMMON_DIR}/imu/app_main.c
+    ${COMMON_DIR}/imu/app_init.c
+  )
+  target_sources(${target} PRIVATE
+    ${PICO_SDK_APP_DIR}/usb_console.c
+    ${app_common_sources}
+    ${PICO_SDK_APP_DIR}/commands.c
+    ${PICO_SDK_APP_DIR}/fault.c
+    ${PICO_SDK_APP_DIR}/idle.c
+    ${PICO_SDK_APP_DIR}/irq_stack.c
+  )
+
   pico_sdk_zephyr_compat(${target})
+  pico_sdk_kernel_shell(${target})
   pico_sdk_kv(${target})
   pico_sdk_nina(${target})
   pico_sdk_i2c_dw(${target} ${i2c_dw_options})
@@ -124,7 +148,7 @@ function(pico_sdk_usb_console target)
   )
 
   target_compile_options(${target} PRIVATE -Wall -Wextra)
-  set_source_files_properties(${COMMON_DIR}/imu/app_main.c ${COMMON_DIR}/imu/app_init.c PROPERTIES
+  set_source_files_properties(${app_common_sources} PROPERTIES
     COMPILE_OPTIONS "-include;${PICO_SDK_PRELUDE}"
   )
 
@@ -169,7 +193,6 @@ function(pico_sdk_usb_console target)
     hardware_sync
     hardware_timer
     hardware_watchdog
-    ${PICO_SDK_OS_LIBRARIES}
   )
 
   # The console is the USB CDC ACM port; UART0 (GPIO0/1) is left alone.

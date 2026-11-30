@@ -41,10 +41,10 @@ build's part) and [`threadx-port.md`](threadx-port.md) describe for those two.
 
 | Place | Contents |
 |---|---|
-| `common/imu/port/pico_sdk/` | The application's part: the build (`usb-console.cmake`: the drivers, the include directories, the SDK's options; `ram_code.cmake`: the code that runs from RAM; `imu.cmake`: the acquisition service, MQTT and time synchronization of `common/imu/`; `ld/`: the start-up thread's stack in SCRATCH_X), the shared steps of the start (`usb_console.[ch]`, called by the OS's `main()`), the commands `version` and `free` and the table of all commands (`commands.c`, on `commands_os.h`), the idle pass and the CPU load (`idle.c`; the LED's blink `idle_blink.h`), fatal errors (`fault.[ch]`, with the functions the OS's entries call and the ones the OS provides), the free interrupt stack (`irq_stack.c`), `app.h` |
+| `common/imu/port/pico_sdk/` | The application's part: the build (`usb-console.cmake`: the application's shared sources, the drivers, the include directories, the SDK's options; `ram_code.cmake`: the code that runs from RAM; `imu.cmake`: the acquisition service, MQTT and time synchronization of `common/imu/`; `ld/`: the start-up thread's stack in SCRATCH_X), the shared steps of the start (`usb_console.[ch]`, called by the OS's `main()`), the commands `version` and `free` and the table of all commands (`commands.c`, on `commands_os.h`), the idle pass and the CPU load (`idle.c`; the LED's blink `idle_blink.h`), fatal errors (`fault.[ch]`, with the functions the OS's entries call and the ones the OS provides), the free interrupt stack (`irq_stack.c`), `app.h` |
 | `common/chip/rp2040/port/pico_sdk/` | The key-value store's flash operations on the Pico SDK (`rp2040_flash_kv_os.c`, on the boundary `common/chip/rp2040/port/rp2040_flash_kv_os.h` under the RP2040's shared part `common/chip/rp2040/rp2040_flash_kv.c`) and the linker script override (`ld/`: `pico_flash_region.ld`, `section_extra_post_end.incl`); its build is `common/compat/port/pico_sdk/kv.cmake` |
 | `common/compat/port/pico_sdk/` | The layer's part on the Pico SDK (the builds `compat.cmake`, `kv.cmake`, `wifi.cmake`, `telnet.cmake` and `zperf.cmake`, the linker script's part for the socket registrations, the wall clock, GPIO bank 0, the chip ID, the console transport, the stdio replacement, the RAM log's part); [`common/compat/README.md`](../common/compat/README.md) |
-| `common/shell/port/pico_sdk/` | Builds in the `sensor` command (`sensor_shell.cmake`) and the `i2c` command (`i2c_shell.cmake`) |
+| `common/shell/port/pico_sdk/` | Builds in the generic commands (`kernel_shell.cmake`), the `sensor` command (`sensor_shell.cmake`) and the `i2c` command (`i2c_shell.cmake`) |
 | `common/drivers/nina/port/pico_sdk/` | The Pico SDK's part of the NINA's SPI1, DMA, lines and passthrough mode, and its build (`nina.cmake`); [`common/drivers/nina/README.md`](../common/drivers/nina/README.md) |
 | `common/drivers/i2c_dw/port/pico_sdk/` | The I2C devices and their start, the Pico SDK's part of I2C0's DMA reads, and the build (`i2c_dw.cmake`); [`common/drivers/i2c_dw/README.md`](../common/drivers/i2c_dw/README.md) |
 | `common/drivers/lsm6dso/port/pico_sdk/` | The LSM6DSOX's device and its start, the build (`lsm6dso.cmake`); [`common/drivers/lsm6dso/README.md`](../common/drivers/lsm6dso/README.md) |
@@ -66,14 +66,17 @@ of `common/tests/run.sh` compares them), built by the NuttX build too (the Zephy
 A build on the Pico SDK is the shared parts above plus the following (the list, with the header that
 declares each, is in [`os-boundary.md`](os-boundary.md)):
 
-- `<os>/app/usb-console/`: the build (`CMakeLists.txt`, which gives the OS's settings and sources to
-  `common/imu/port/pico_sdk/usb-console.cmake` and lists the OS's code for RAM in `RAM_CODE_OS_SOURCES`), the
+- `<os>/app/usb-console/`: the build (`CMakeLists.txt`, which gives the OS's settings to
+  `common/imu/port/pico_sdk/usb-console.cmake`, lists the OS's code for RAM in `RAM_CODE_OS_SOURCES` and
+  its own sources of `src/` in `add_executable()`, and calls the kernel's function and
+  `pico_sdk_usb_console()`, which adds the shared sources), the
   kernel configuration, and in `src/` the entry of the start (`main.c`) and the OS parts of the shared
   application's boundaries (idle `idle_os.h`, fatal errors `fault_os.c`, `ps` and the kernel's version
   `commands_os.c`);
-- `<os>/port/`: what makes the kernel run on the RP2040 with the Pico SDK: the tick (`tick.c`), and what the
-  kernel's own port does not do (the ThreadX build's `threadx/port/`: SysTick and the exception priorities,
-  the kernel's build file, the interop of the SDK's locks with its threads);
+- `<os>/port/`: what makes the kernel run on the RP2040 with the Pico SDK: the kernel's build file
+  (`freertos_kernel.cmake`, `threadx_kernel.cmake`: the kernel and this directory's sources), the tick
+  (`tick.c`), and what the kernel's own port does not do (the ThreadX build's `threadx/port/`: SysTick and
+  the exception priorities, the interop of the SDK's locks with its threads);
 - `common/compat/port/<os>/`: the primitives of the layer's kernel part, the priorities, the port header
   ([`common/compat/README.md`](../common/compat/README.md));
 - `common/shell/port/<os>/`: the OS part of the generic commands (`kernel_shell_os_impl.h`);
@@ -264,8 +267,8 @@ is `freertos/app/usb-console/src/`.
 
 | Place | Contents |
 |---|---|
-| `freertos/app/usb-console/` | The build (`CMakeLists.txt`: the FreeRTOS settings of `common/imu/port/pico_sdk/usb-console.cmake`, the list of the sources, `RAM_CODE_OS_SOURCES`), the kernel configuration (`FreeRTOSConfig.h`, which also checks the one core), and `src/`: the entry of the start (`main.c`: `main()`, the task "main", the scheduler), and the FreeRTOS parts of the shared application's boundaries: the idle pass (`idle_os.h`: the idle hook), the fatal errors (`fault_os.c`: the running task's name, the stack overflow hook), the commands (`commands_os.c`: `ps` with the clock of its run times, the kernel's version) |
-| `freertos/port/` | FreeRTOS's port to the RP2040 on the Pico SDK beyond the kernel's own RP2040 port: the tick hook (`tick.c`: time slices, the catch-up of lost ticks, whose decision is `common/compat/include/tick_catchup.h`, and the layer's timeouts) |
+| `freertos/app/usb-console/` | The build (`CMakeLists.txt`: the FreeRTOS settings of `common/imu/port/pico_sdk/usb-console.cmake`, the sources of `src/`, `RAM_CODE_OS_SOURCES`), the kernel configuration (`FreeRTOSConfig.h`, which also checks the one core), and `src/`: the entry of the start (`main.c`: `main()`, the task "main", the scheduler), and the FreeRTOS parts of the shared application's boundaries: the idle pass (`idle_os.h`: the idle hook), the fatal errors (`fault_os.c`: the running task's name, the stack overflow hook), the commands (`commands_os.c`: `ps` with the clock of its run times, the kernel's version) |
+| `freertos/port/` | FreeRTOS's port to the RP2040 on the Pico SDK beyond the kernel's own RP2040 port: the kernel's build (`freertos_kernel.cmake`: the kernel's library `FreeRTOS-Kernel` of `FreeRTOS_Kernel_import.cmake`, and `tick.c`), the tick hook (`tick.c`: time slices, the catch-up of lost ticks, whose decision is `common/compat/include/tick_catchup.h`, and the layer's timeouts) |
 | `common/compat/port/freertos/` | The FreeRTOS part of the layer: the primitives of the generic kernel part (`zephyr_kernel_os_impl.h`), the priority mapping (`priorities_os.h`) and the port header (`rp2040/zephyr_os_port.h`) |
 | `common/shell/port/freertos/` | The OS part of the generic commands (`kernel_shell_os_impl.h`, with the tick count of `uptime`) |
 | `common/drivers/i2c_dw/port/freertos/` | The I2C core's waits, clock, sleeps and interrupt masking (`i2c_dw_os_impl.h`) |

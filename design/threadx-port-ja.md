@@ -23,9 +23,9 @@ Pico SDK の上の部分（`common/` の各モジュールの `port/pico_sdk/` �
 
 | 場所 | 内容 |
 |---|---|
-| `threadx/app/usb-console/` | ビルド（`CMakeLists.txt`: 共有の `common/imu/port/pico_sdk/usb-console.cmake` に渡す設定とソース、`RAM_CODE_OS_SOURCES`）、カーネルの設定（`tx_user.h`）、`src/`: 起動の入口（`main.c`: `main()`、カーネルの準備、スレッド "main"、スケジューラー）、共有のアプリの境界の ThreadX の部分（アイドル `idle_os.h`、異常停止 `fault_os.c`、`ps` とバージョン `commands_os.c`）、スレッドごとの実行時間（`run_time.[ch]`） |
+| `threadx/app/usb-console/` | ビルド（`CMakeLists.txt`: 共有の `common/imu/port/pico_sdk/usb-console.cmake` に渡す設定、`RAM_CODE_OS_SOURCES`、`src/` のソース。残りは `threadx_kernel()` と `pico_sdk_usb_console()` が加える）、カーネルの設定（`tx_user.h`）、`src/`: 起動の入口（`main.c`: `main()`、カーネルの準備、スレッド "main"、スケジューラー）、共有のアプリの境界の ThreadX の部分（アイドル `idle_os.h`、異常停止 `fault_os.c`、`ps` とバージョン `commands_os.c`）、スレッドごとの実行時間（`run_time.[ch]`） |
 | `threadx/port/` | Pico SDK の上の RP2040 への ThreadX のポート: カーネルのビルド（`threadx_kernel.cmake`: ThreadX のカーネル・ポート・実行時間のキットをファームウェアのソースとして加え、下のファイルとベクターを足す。`tx_user.h` のディレクトリーはファームウェアが渡す）、SysTick と例外の優先度（`tx_initialize_low_level.c`）、tick（`tick.c`）、Pico SDK のミューテックス・セマフォ・スリープの待ちを ThreadX のスレッドにつなぐもの（`pico_sdk_interop.[ch]`、`pico_sdk_interop.cmake`。下の「Pico SDK のロックの連携」） |
-| `common/compat/port/threadx/` | 互換層の ThreadX の部分: 汎用のカーネルの部分の基本の操作（`zephyr_kernel_os_impl.h`）、そのロックの変数（`zephyr_kernel_os.c`）、優先度と時分割（`priorities_os.h`）、ボードのポートのヘッダー（`rp2040/zephyr_os_port.h`） |
+| `common/compat/port/threadx/` | 互換層の ThreadX の部分: 汎用のカーネルの部分の基本の操作（`zephyr_kernel_os_impl.h`）、そのロックの変数（`zephyr_kernel_os.c`。`compat.cmake` がこのディレクトリーの `.c` をすべてビルドする）、優先度と時分割（`priorities_os.h`）、ボードのポートのヘッダー（`rp2040/zephyr_os_port.h`） |
 | `common/shell/port/threadx/` | 汎用のコマンドの OS の部分（`kernel_shell_os_impl.h`） |
 | `common/drivers/i2c_dw/port/threadx/` | I2C のコアの待ち・時計・スリープ（`i2c_dw_os_impl.h`） |
 | `common/drivers/nina/port/threadx/` | NINA のコアの ThreadX 向けのグルーコード（コアを ThreadX につなぐ部分。`nina_os.c`）と SPI の DMA の待ち（`nina_bus_dma_os_impl.h`） |

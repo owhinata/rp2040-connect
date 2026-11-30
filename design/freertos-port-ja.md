@@ -35,10 +35,10 @@ Pico SDK と互換層の上で書いたもの。その cmake のファイルと�
 
 | 場所 | 内容 |
 |---|---|
-| `common/imu/port/pico_sdk/` | アプリの部分: ビルド（`usb-console.cmake`: ドライバー、インクルードのディレクトリー、SDK のオプション。`ram_code.cmake`: RAM で動かすコード。`imu.cmake`: `common/imu/` の取得サービス・MQTT・時刻同期の組み込み。`ld/`: 起動のスレッドのスタックを SCRATCH_X に）、起動の共有の段階（`usb_console.[ch]`。OS の `main()` が呼ぶ）、コマンド `version`・`free` と全コマンドの表（`commands.c`。境界は `commands_os.h`）、アイドルの 1 回分と CPU 負荷（`idle.c`。LED の点滅は `idle_blink.h`）、異常停止（`fault.[ch]`。OS の入口が呼ぶ関数と、OS が書く関数の宣言も）、割り込み用スタックの空き（`irq_stack.c`）、`app.h` |
+| `common/imu/port/pico_sdk/` | アプリの部分: ビルド（`usb-console.cmake`: アプリの共有のソース、ドライバー、インクルードのディレクトリー、SDK のオプション。`ram_code.cmake`: RAM で動かすコード。`imu.cmake`: `common/imu/` の取得サービス・MQTT・時刻同期の組み込み。`ld/`: 起動のスレッドのスタックを SCRATCH_X に）、起動の共有の段階（`usb_console.[ch]`。OS の `main()` が呼ぶ）、コマンド `version`・`free` と全コマンドの表（`commands.c`。境界は `commands_os.h`）、アイドルの 1 回分と CPU 負荷（`idle.c`。LED の点滅は `idle_blink.h`）、異常停止（`fault.[ch]`。OS の入口が呼ぶ関数と、OS が書く関数の宣言も）、割り込み用スタックの空き（`irq_stack.c`）、`app.h` |
 | `common/chip/rp2040/port/pico_sdk/` | KV のフラッシュの操作を Pico SDK で（`rp2040_flash_kv_os.c`。境界は `common/chip/rp2040/port/rp2040_flash_kv_os.h`、上は RP2040 の共有の部分 `common/chip/rp2040/rp2040_flash_kv.c`）、リンカースクリプトの差し替え（`ld/`: `pico_flash_region.ld`・`section_extra_post_end.incl`）。ビルドは `common/compat/port/pico_sdk/kv.cmake` |
 | `common/compat/port/pico_sdk/` | 互換層の Pico SDK の上の部分（ビルドの `compat.cmake`・`kv.cmake`・`wifi.cmake`・`telnet.cmake`・`zperf.cmake`、ソケットの登録のリンカースクリプトの部分、壁時計、GPIO バンク 0、チップ ID、コンソールの経路、stdio の差し替え、RAM ログの部分）。[`common/compat/README_ja.md`](../common/compat/README_ja.md) |
-| `common/shell/port/pico_sdk/` | `sensor` コマンドの組み込み（`sensor_shell.cmake`）と `i2c` コマンドの組み込み（`i2c_shell.cmake`） |
+| `common/shell/port/pico_sdk/` | 汎用のコマンドの組み込み（`kernel_shell.cmake`）、`sensor` コマンドの組み込み（`sensor_shell.cmake`）、`i2c` コマンドの組み込み（`i2c_shell.cmake`） |
 | `common/drivers/nina/port/pico_sdk/` | NINA の SPI1・DMA・制御線・中継モードの Pico SDK の部分とビルド（`nina.cmake`）。[`common/drivers/nina/README_ja.md`](../common/drivers/nina/README_ja.md) |
 | `common/drivers/i2c_dw/port/pico_sdk/` | I2C のデバイスと起動、I2C0 の DMA 読み出しの Pico SDK の部分とビルド（`i2c_dw.cmake`）。[`common/drivers/i2c_dw/README_ja.md`](../common/drivers/i2c_dw/README_ja.md) |
 | `common/drivers/lsm6dso/port/pico_sdk/` | LSM6DSOX のデバイスと開始、ビルド（`lsm6dso.cmake`）。[`common/drivers/lsm6dso/README_ja.md`](../common/drivers/lsm6dso/README_ja.md) |
@@ -58,11 +58,13 @@ Pico SDK の上の FreeRTOS 版と ThreadX 版だけがビルドする共有フ�
 Pico SDK の上の OS のファームウェアは、上の共有の部分に、次のものを足して作ります（一覧と、それぞれの宣言のヘッダーは
 [`os-boundary-ja.md`](os-boundary-ja.md)）。
 
-- `<OS>/app/usb-console/`: ビルド（`CMakeLists.txt`。`common/imu/port/pico_sdk/usb-console.cmake` に OS の設定とソースを渡し、
-  RAM に置く OS の部分を `RAM_CODE_OS_SOURCES` に並べる）、カーネルの設定、`src/` の起動の入口（`main.c`）、
+- `<OS>/app/usb-console/`: ビルド（`CMakeLists.txt`。`common/imu/port/pico_sdk/usb-console.cmake` に OS の設定を渡し、
+  RAM に置く OS の部分を `RAM_CODE_OS_SOURCES` に、`src/` の自分のソースを `add_executable()` に並べ、カーネルの関数と、共有のソースを
+  加える `pico_sdk_usb_console()` を呼ぶ）、カーネルの設定、`src/` の起動の入口（`main.c`）、
   共有のアプリの境界の OS の部分（アイドル `idle_os.h`、異常停止 `fault_os.c`、`ps` とカーネルのバージョン `commands_os.c`）
-- `<OS>/port/`: Pico SDK の上の RP2040 でカーネルを動かすもの。tick（`tick.c`）と、カーネル自身のポートがしないこと（ThreadX 版の
-  `threadx/port/`: SysTick と例外の優先度、カーネルのビルドのファイル、SDK のロックとスレッドの連携）
+- `<OS>/port/`: Pico SDK の上の RP2040 でカーネルを動かすもの。カーネルのビルドのファイル（`freertos_kernel.cmake`・`threadx_kernel.cmake`:
+  カーネルとこのディレクトリーのソース）、tick（`tick.c`）、カーネル自身のポートがしないこと（ThreadX 版の `threadx/port/`: SysTick と
+  例外の優先度、SDK のロックとスレッドの連携）
 - `common/compat/port/<OS>/`: 互換層のカーネルの部分の基本の操作、優先度、ポートのヘッダー（[`common/compat/README_ja.md`](../common/compat/README_ja.md)）
 - `common/shell/port/<OS>/`: 汎用のコマンドの OS の部分（`kernel_shell_os_impl.h`）
 - `common/drivers/i2c_dw/port/<OS>/`・`common/drivers/nina/port/<OS>/`: ドライバーの待ちとロック
@@ -218,8 +220,8 @@ FreeRTOS 版が自分で持つファイルは `freertos/` にあり、FreeRTOS �
 
 | 場所 | 内容 |
 |---|---|
-| `freertos/app/usb-console/` | ビルド（`CMakeLists.txt`: `common/imu/port/pico_sdk/usb-console.cmake` に渡す FreeRTOS の設定とソースの一覧、`RAM_CODE_OS_SOURCES`）、カーネルの設定（`FreeRTOSConfig.h`。コアが 1 つであることも確かめる）、`src/`: 起動の入口（`main.c`: `main()`、タスク "main"、スケジューラー）、共有のアプリの境界の FreeRTOS の部分: アイドルの 1 回分（`idle_os.h`: アイドルフック）、異常停止（`fault_os.c`: 動いているタスクの名前、スタックのあふれのフック）、コマンド（`commands_os.c`: `ps` とその実行時間の時計、カーネルのバージョン） |
-| `freertos/port/` | カーネル自身の RP2040 のポートのほかに、Pico SDK の上の RP2040 で FreeRTOS を動かすもの: tick フック（`tick.c`: 時分割、失われた tick の追いつき（判定は `common/compat/include/tick_catchup.h`）、互換層のタイムアウト） |
+| `freertos/app/usb-console/` | ビルド（`CMakeLists.txt`: `common/imu/port/pico_sdk/usb-console.cmake` に渡す FreeRTOS の設定、`src/` のソース、`RAM_CODE_OS_SOURCES`）、カーネルの設定（`FreeRTOSConfig.h`。コアが 1 つであることも確かめる）、`src/`: 起動の入口（`main.c`: `main()`、タスク "main"、スケジューラー）、共有のアプリの境界の FreeRTOS の部分: アイドルの 1 回分（`idle_os.h`: アイドルフック）、異常停止（`fault_os.c`: 動いているタスクの名前、スタックのあふれのフック）、コマンド（`commands_os.c`: `ps` とその実行時間の時計、カーネルのバージョン） |
+| `freertos/port/` | カーネル自身の RP2040 のポートのほかに、Pico SDK の上の RP2040 で FreeRTOS を動かすもの: カーネルのビルド（`freertos_kernel.cmake`: `FreeRTOS_Kernel_import.cmake` のカーネルのライブラリー `FreeRTOS-Kernel` と `tick.c`）、tick フック（`tick.c`: 時分割、失われた tick の追いつき（判定は `common/compat/include/tick_catchup.h`）、互換層のタイムアウト） |
 | `common/compat/port/freertos/` | 互換層の FreeRTOS の部分: 汎用のカーネルの部分の基本の操作（`zephyr_kernel_os_impl.h`）、優先度の対応（`priorities_os.h`）、ポートのヘッダー（`rp2040/zephyr_os_port.h`） |
 | `common/shell/port/freertos/` | 汎用のコマンドの OS の部分（`kernel_shell_os_impl.h`。`uptime` の tick の数も） |
 | `common/drivers/i2c_dw/port/freertos/` | I2C のコアの待ち・時計・スリープ・割り込み禁止（`i2c_dw_os_impl.h`） |

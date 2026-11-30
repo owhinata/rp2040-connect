@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: MIT */
 /* The generic shell commands of the builds that run the Zephyr shell's
- * commands on the compatibility layer's shell (the FreeRTOS build,
- * freertos/app/usb-console/CMakeLists.txt; the NuttX build has nsh's and
- * its own applications): "id", "uptime", "date", "sleep", "devmem",
- * "fault", "reboot" and "bootsel", written on Zephyr's shell API and the
- * layer, with the little they need from the OS behind kernel_shell_os.h.
- * The application lists them in its command table.
+ * commands on the compatibility layer's shell (FreeRTOS, ThreadX:
+ * common/shell/port/pico_sdk/kernel_shell.cmake; NuttX has nsh's and its
+ * own applications): "id", "uptime", "date", "sleep", "devmem", "fault",
+ * "reboot" and "bootsel", written on Zephyr's shell API and the layer,
+ * with the little they need from the OS behind kernel_shell_os.h.  The
+ * application lists them in its command table.
  */
 
 #include <errno.h>

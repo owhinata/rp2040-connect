@@ -19,7 +19,10 @@
 #
 # - the kernel part of the layer, the generic one for an OS that offers
 #   only basic primitives (common/compat/kernel_generic: zephyr_kernel.c,
-#   zephyr_mutex.c) on the OS's primitives (its zephyr_kernel_os_impl.h),
+#   zephyr_mutex.c) on the OS's primitives (its zephyr_kernel_os_impl.h,
+#   and every .c file of common/compat/port/<PICO_SDK_OS>: an OS part that
+#   needs variables or functions out of line has them there, as ThreadX's
+#   zephyr_kernel_os.c; FreeRTOS's is headers only),
 #   the realtime clock of <zephyr/sys/clock.h> on the RP2040 TIMER
 #   (common/compat/port/pico_sdk/zephyr_sys_clock.c, which newlib's
 #   gettimeofday() and time() read too) and the
@@ -29,8 +32,9 @@
 #   zephyr_rtio_workq.c, zephyr_mem_blocks.c);
 # - the RAM log (common/compat/log/log_ram.c, on common/compat/log/log_ring.c
 #   and the Pico SDK part of its boundary,
-#   common/compat/port/pico_sdk/log_ram_os_impl.h) and "dmesg"
-#   (common/shell/dmesg_shell.c);
+#   common/compat/port/pico_sdk/log_ram_os_impl.h), "dmesg"
+#   (common/shell/dmesg_shell.c) and the records of fatal errors
+#   (common/compat/log/fault_record.c, written without the prelude);
 # - the shell: the shell engine for an OS without a shell of its own
 #   (common/compat/shell_engine, on the layer: the line editor, the command
 #   table and its execution with "help", the copy of Zephyr's word split,
@@ -109,6 +113,8 @@ set(PICO_SDK_SHELL_ENGINE_DIR ${PICO_SDK_COMMON_DIR}/compat/shell_engine)
 set(PICO_SDK_KERNEL_GENERIC_DIR ${PICO_SDK_COMMON_DIR}/compat/kernel_generic)
 set(PICO_SDK_COMPAT_GENERIC_DIR ${PICO_SDK_COMMON_DIR}/compat/port/generic)
 set(PICO_SDK_PRELUDE ${PICO_SDK_COMPAT_GENERIC_DIR}/common_prelude.h)
+# The OS part's sources (none for FreeRTOS).
+file(GLOB PICO_SDK_COMPAT_OS_SOURCES CONFIGURE_DEPENDS ${PICO_SDK_COMPAT_OS_DIR}/*.c)
 
 function(pico_sdk_zephyr_compat target)
   # The work queues' threads, the system work queue, zephyr_compat_initialize()
@@ -157,6 +163,8 @@ function(pico_sdk_zephyr_compat target)
   )
 
   target_sources(${target} PRIVATE
+    ${PICO_SDK_COMPAT_OS_SOURCES}
+    ${PICO_SDK_COMMON_DIR}/compat/log/fault_record.c
     ${PICO_SDK_KERNEL_GENERIC_DIR}/zephyr_kernel.c
     ${common_kernel_sources}
     ${PICO_SDK_KERNEL_GENERIC_DIR}/zephyr_mutex.c

@@ -39,47 +39,28 @@ set(PICO_SDK_OS threadx)
 # The ThreadX parts of the application's boundaries (src/); tx_user.h comes
 # with the kernel (threadx_kernel()).
 set(PICO_SDK_OS_APP_DIRS ${CMAKE_CURRENT_LIST_DIR}/src)
-set(PICO_SDK_OS_LIBRARIES)
 # The name under /dev/serial/by-id (threadx/script/flash.sh looks for it).
 set(PICO_SDK_USB_PRODUCT "ThreadX USB Console")
 # The NINA core's binding (its locks, waits and READY's interrupt) runs from
 # RAM with the shared code (ram_code.cmake), as in the FreeRTOS build.  The
 # kernel stays in the flash, as in the other builds.
-set(THREADX_SRC $ENV{THREADX_PATH}/common/src)
-set(THREADX_PORT_SRC $ENV{THREADX_PATH}/ports/cortex_m0/gnu/src)
 set(RAM_CODE_OS_SOURCES
   common/drivers/nina/port/threadx/nina_os.c
 )
 include(${COMMON_DIR}/imu/port/pico_sdk/usb-console.cmake)
 
-# The start: main() (src/main.c) with ThreadX's set-up, the thread "main"
-# and the scheduler, which calls the shared steps (usb_console.c of
-# PICO_SDK_APP_DIR, common/imu/port/pico_sdk) and, through them, the
-# application's start shared by the three builds (common/imu/app_main.h:
-# app_main.c, app_init.c); the commands (commands.c there, with "ps" and
-# the kernel's part of "version" of src/commands_os.c here) and the generic
-# commands (common/shell/kernel_shell.c, on kernel_shell_os_impl.h); the
-# fatal errors (fault.c there, with the stack check's handler and the
-# running thread's name, src/fault_os.c), the idle wait (idle.c there, its
-# halves in src/idle_os.h) and the interrupt stack (irq_stack.c there); the
-# run times of "ps" (src/run_time.c); the variables of the layer's ThreadX
-# part; the records of fatal errors.  threadx_kernel() adds ThreadX and its
-# tick.
+# The ThreadX parts of the application: main() with ThreadX's set-up, the
+# thread "main" and the scheduler, which calls the shared steps of the
+# start (common/imu/port/pico_sdk/usb_console.h); "ps" and the kernel's
+# part of "version" (commands_os.c); the running thread's name and the
+# stack check's handler (fault_os.c); the run times of "ps" (run_time.c).
+# threadx_kernel() adds ThreadX and its tick, pico_sdk_usb_console() the
+# rest.
 add_executable(usb-console
   src/main.c
-  ${PICO_SDK_APP_DIR}/usb_console.c
-  ${COMMON_DIR}/imu/app_main.c
-  ${COMMON_DIR}/imu/app_init.c
-  ${PICO_SDK_APP_DIR}/commands.c
   src/commands_os.c
-  ${COMMON_DIR}/shell/kernel_shell.c
-  ${PICO_SDK_APP_DIR}/fault.c
   src/fault_os.c
-  ${PICO_SDK_APP_DIR}/idle.c
-  ${PICO_SDK_APP_DIR}/irq_stack.c
   src/run_time.c
-  ${COMMON_DIR}/compat/port/threadx/zephyr_kernel_os.c
-  ${COMMON_DIR}/compat/log/fault_record.c
 )
 
 threadx_kernel(usb-console)

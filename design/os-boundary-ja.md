@@ -106,9 +106,11 @@ Pico SDK の上の新しい OS が作るのは、`common/compat/port/<OS>/`、`c
   自分のものと見て、出力と入力を黙って捨てます。
 - ドライバーの待ち（5 節）: `common/drivers/i2c_dw/port/<OS>/i2c_dw_os_impl.h`（`i2c_dw_os_sem_init()` を含む）、
   `common/drivers/nina/port/<OS>/nina_os.c` と `nina_bus_dma_os_impl.h`。
-- ビルド: `common/imu/port/pico_sdk/usb-console.cmake` の変数を設定してソースを並べる `CMakeLists.txt`（F は
-  `freertos/app/usb-console/CMakeLists.txt`、T は `threadx/app/usb-console/CMakeLists.txt` と、カーネルとそのポートをソースとして加える
-  `threadx/port/threadx_kernel.cmake`）、取得・ビルド・書き込み・整形・ホストテストのスクリプト（`<OS>/script/`）、書き込みのスクリプト
+- ビルド: `common/imu/port/pico_sdk/usb-console.cmake` の変数を設定し、自分のソース（`main.c` とアプリの OS の部分）だけを並べて、
+  カーネルの関数と、共有のソースを加える `pico_sdk_usb_console()` を呼ぶ `CMakeLists.txt`（F は `freertos/app/usb-console/CMakeLists.txt` と、
+  カーネルのライブラリーと tick のフックを加える `freertos/port/freertos_kernel.cmake`、T は `threadx/app/usb-console/CMakeLists.txt` と、
+  カーネルとそのポートをソースとして加える `threadx/port/threadx_kernel.cmake`）。互換層のビルド（`common/compat/port/pico_sdk/compat.cmake`）は
+  `common/compat/port/<OS>/` の `.c` をすべて加える（T は `zephyr_kernel_os.c`、F には無い）。取得・ビルド・書き込み・整形・ホストテストのスクリプト（`<OS>/script/`）、書き込みのスクリプト
   `script/flash_uf2.sh` の `--target` と USB の製品名。
 - ホストテスト: 互換層のカーネルのホストテストの OS の部分（`zephyr_kernel_test_os_impl.h` とプラットフォームの部分）、ドライバーの待ちの
   テストの OS の部分（F のテストの本体 `freertos/tests/{i2c_dw,nina}/main.c` を、カーネルごとの部分 `*_test_os.[ch]` と一緒にコンパイルする。
@@ -126,8 +128,8 @@ T が書いたもの（`wc -l`。括弧の中はコメントと空行を除い�
 | 優先度と時分割 | `common/compat/port/threadx/priorities_os.h` | 78（10） |
 | Pico SDK のロックの連携 | `threadx/port/pico_sdk_interop.c`、`.h`、`.cmake` | 254（126） |
 | ドライバーの待ち | `common/drivers/i2c_dw/port/threadx/i2c_dw_os_impl.h` 313、`common/drivers/nina/port/threadx/nina_os.c` 510・`nina_bus_dma_os_impl.h` 106 | 929（439） |
-| ビルド | `threadx/app/usb-console/CMakeLists.txt`、`threadx/port/threadx_kernel.cmake` | 180（81） |
-| ファームウェアの合計 | | 2,826（1,340） |
+| ビルド | `threadx/app/usb-console/CMakeLists.txt`、`threadx/port/threadx_kernel.cmake` | 161（68） |
+| ファームウェアの合計 | | 2,807（1,327） |
 | スクリプト | `threadx/script/` の `setup.sh`、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` | 555（369） |
 | ホストテスト | `threadx/tests/compat/`、`i2c_dw/`、`nina/` | 1,426（948） |
 | 実機の試験用ファームウェア（任意） | `threadx/tests/board_kernel/` | 1,356（941） |
@@ -160,12 +162,12 @@ T が共有のファイルに足したのは、`script/flash_uf2.sh` の `--targ
 | N: ドライバーと互換層のビルドの定義 | `nuttx/drivers/<ドライバー>/`、`nuttx/drivers/compat`、`nuttx/drivers/log` | `CMakeLists.txt`（ドライバーは `Kconfig` も）。ボードのプラットフォームのドライバーとして 1 つのカーネルのライブラリー: 各ドライバー、互換層（`common/compat` とその `port/nuttx`）、RAM ログ（`common/compat/log` と `log_ram_syslog.c`） |
 | N: アプリ | `nuttx/apps/*` | init タスク（`init`）、コマンドごとの builtin アプリ、`subcmd.c` とシェルのバックエンドのビルド（`subcmd`）、Wi-Fi とセンサーの部分 |
 | N: NuttX の変更 | `nuttx/patches` | NuttX と nuttx-apps へのローカルのパッチ |
-| F: アプリ | `freertos/app/usb-console` | ビルド（`CMakeLists.txt`: `common/imu/port/pico_sdk/usb-console.cmake` に渡す設定とソース）、`FreeRTOSConfig.h`、起動の入口（`src/main.c`: `main()`、タスク "main"、スケジューラー）、Pico SDK の上のアプリの境界の FreeRTOS の部分（`src/idle_os.h`、`src/fault_os.c`: タスクの名前とスタックのあふれのフック、`src/commands_os.c`: `ps`、その実行時間の時計、カーネルのバージョン） |
-| F: カーネルのポート | `freertos/port` | tick のフック（`tick.c`: 時分割、失われた tick の追いつき、`zephyr_compat_tick()`） |
+| F: アプリ | `freertos/app/usb-console` | ビルド（`CMakeLists.txt`: `common/imu/port/pico_sdk/usb-console.cmake` に渡す設定と `src/` のソース）、`FreeRTOSConfig.h`、起動の入口（`src/main.c`: `main()`、タスク "main"、スケジューラー）、Pico SDK の上のアプリの境界の FreeRTOS の部分（`src/idle_os.h`、`src/fault_os.c`: タスクの名前とスタックのあふれのフック、`src/commands_os.c`: `ps`、その実行時間の時計、カーネルのバージョン） |
+| F: カーネルのポート | `freertos/port` | カーネルのビルド（`freertos_kernel.cmake`: カーネルのライブラリー `FreeRTOS-Kernel` と RP2040 のポート、下のファイルを足す）、tick のフック（`tick.c`: 時分割、失われた tick の追いつき、`zephyr_compat_tick()`） |
 | F: 互換層の OS 部分 | `common/compat/port/freertos` | 汎用のカーネルの部分の基本の操作（`zephyr_kernel_os_impl.h`）、そのポートのヘッダー（`rp2040/zephyr_os_port.h`）、`priorities_os.h` |
 | F: シェルのコマンドの OS 部分 | `common/shell/port/freertos` | 汎用のコマンドの OS の部分（`kernel_shell_os_impl.h`） |
 | F: ドライバーのグルーコード | `common/drivers/<ドライバー>/port/freertos` | NINA（`nina_os.c`、`nina_bus_dma_os_impl.h`）と I2C（`i2c_dw_os_impl.h`）の待ち・ロック・時計。グルーコードの残りは `port/pico_sdk`（5 節） |
-| T: アプリ | `threadx/app/usb-console` | ビルド（`CMakeLists.txt`: `usb-console.cmake` に渡す設定とソース）、カーネルの設定（`tx_user.h`）、起動の入口（`src/main.c`: `main()`、カーネルの準備、スレッド "main"、スケジューラー）、Pico SDK の上のアプリの境界の ThreadX の部分（`src/idle_os.h`、`src/fault_os.c`: スレッドの名前とスタックの検査のハンドラー、`src/commands_os.c`: `ps` とカーネルのバージョン）、`ps` の実行時間（`src/run_time.[ch]`） |
+| T: アプリ | `threadx/app/usb-console` | ビルド（`CMakeLists.txt`: `usb-console.cmake` に渡す設定と `src/` のソース）、カーネルの設定（`tx_user.h`）、起動の入口（`src/main.c`: `main()`、カーネルの準備、スレッド "main"、スケジューラー）、Pico SDK の上のアプリの境界の ThreadX の部分（`src/idle_os.h`、`src/fault_os.c`: スレッドの名前とスタックの検査のハンドラー、`src/commands_os.c`: `ps` とカーネルのバージョン）、`ps` の実行時間（`src/run_time.[ch]`） |
 | T: カーネルのポート | `threadx/port` | カーネルのビルド（`threadx_kernel.cmake`: ThreadX のカーネル・Cortex-M0 のポート・実行時間のキットをソースとして加え、下のファイル、ベクターを足す）、SysTick と例外の優先度（`tx_initialize_low_level.c`）、tick（`tick.c`）、Pico SDK の `pico/lock_core.h` のフック（ミューテックス、セマフォ、スリープの待ち）を ThreadX のスレッドにつなぐもの（`pico_sdk_interop.[ch]`、`pico_sdk_interop.cmake`。3 節） |
 | T: 互換層の OS 部分 | `common/compat/port/threadx` | 汎用のカーネルの部分の基本の操作（`zephyr_kernel_os_impl.h`、そのロックの変数 `zephyr_kernel_os.c`）、ポートのヘッダー（`rp2040/zephyr_os_port.h`）、`priorities_os.h`（時分割も） |
 | T: シェルのコマンドの OS 部分 | `common/shell/port/threadx` | 汎用のコマンドの OS の部分（`kernel_shell_os_impl.h`） |

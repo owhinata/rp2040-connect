@@ -125,9 +125,13 @@ from what F and T share (the modules' `port/pico_sdk/` and `port/generic/`,
 - the drivers' waits (section 5): `common/drivers/i2c_dw/port/<os>/i2c_dw_os_impl.h` (with
   `i2c_dw_os_sem_init()`), `common/drivers/nina/port/<os>/nina_os.c` and `nina_bus_dma_os_impl.h`;
 - the build: a `CMakeLists.txt` that sets the variables of
-  `common/imu/port/pico_sdk/usb-console.cmake` and lists the sources (F:
-  `freertos/app/usb-console/CMakeLists.txt`; T: `threadx/app/usb-console/CMakeLists.txt` with
-  `threadx/port/threadx_kernel.cmake`, which adds the kernel and its port as sources), the scripts that fetch, build, flash, format
+  `common/imu/port/pico_sdk/usb-console.cmake`, lists only its own sources (`main.c` and the OS parts of
+  the application) and calls the kernel's function and `pico_sdk_usb_console()`, which adds the shared
+  sources (F: `freertos/app/usb-console/CMakeLists.txt` with `freertos/port/freertos_kernel.cmake`, which
+  adds the kernel's library and the tick hook; T: `threadx/app/usb-console/CMakeLists.txt` with
+  `threadx/port/threadx_kernel.cmake`, which adds the kernel and its port as sources); the layer's build
+  (`common/compat/port/pico_sdk/compat.cmake`) adds every `.c` file of `common/compat/port/<os>/` (T:
+  `zephyr_kernel_os.c`; F has none), the scripts that fetch, build, flash, format
   and run the host tests (`<os>/script/`), and the build's `--target` and USB product name in the flash
   script `script/flash_uf2.sh`;
 - host tests: the OS part of the host test of the layer's kernel (`zephyr_kernel_test_os_impl.h` and the
@@ -148,8 +152,8 @@ What T wrote (`wc -l`; in brackets the lines without comments and blank lines, f
 | Priorities and time slices | `common/compat/port/threadx/priorities_os.h` | 78 (10) |
 | The Pico SDK's locks | `threadx/port/pico_sdk_interop.c`, `.h`, `.cmake` | 254 (126) |
 | The drivers' waits | `common/drivers/i2c_dw/port/threadx/i2c_dw_os_impl.h` 313, `common/drivers/nina/port/threadx/nina_os.c` 510, `nina_bus_dma_os_impl.h` 106 | 929 (439) |
-| Build | `threadx/app/usb-console/CMakeLists.txt`, `threadx/port/threadx_kernel.cmake` | 180 (81) |
-| Firmware total | | 2,826 (1,340) |
+| Build | `threadx/app/usb-console/CMakeLists.txt`, `threadx/port/threadx_kernel.cmake` | 161 (68) |
+| Firmware total | | 2,807 (1,327) |
 | Scripts | `setup.sh`, `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` of `threadx/script/` | 555 (369) |
 | Host tests | `threadx/tests/compat/`, `i2c_dw/`, `nina/` | 1,426 (948) |
 | Board test firmware (optional) | `threadx/tests/board_kernel/` | 1,356 (941) |
@@ -182,12 +186,12 @@ The one addition T made to a shared file is `--target threadx` of `script/flash_
 | N: build definitions of the drivers and the layer | `nuttx/drivers/<driver>/`, `nuttx/drivers/compat`, `nuttx/drivers/log` | `CMakeLists.txt` (and `Kconfig` of each driver), one kernel library as the board's platform drivers: the drivers, the layer (`common/compat` and its `port/nuttx`), the RAM log (`common/compat/log` and `log_ram_syslog.c`) |
 | N: applications | `nuttx/apps/*` | Init task (`init`), one builtin application per command, the build of `subcmd.c` and the shell backend (`subcmd`), Wi-Fi and sensor parts |
 | N: NuttX changes | `nuttx/patches` | Local patches to NuttX and nuttx-apps |
-| F: application | `freertos/app/usb-console` | the build (`CMakeLists.txt`: the settings of `common/imu/port/pico_sdk/usb-console.cmake` and the sources), `FreeRTOSConfig.h`, the entry of the start (`src/main.c`: `main()`, the task "main", the scheduler), the FreeRTOS parts of the application's boundaries on the Pico SDK (`src/idle_os.h`; `src/fault_os.c`: the task's name and the stack overflow hook; `src/commands_os.c`: `ps`, the clock of its run times, the kernel's version) |
-| F: the kernel's port | `freertos/port` | the tick hook (`tick.c`: time slices, the catch-up of lost ticks, `zephyr_compat_tick()`) |
+| F: application | `freertos/app/usb-console` | the build (`CMakeLists.txt`: the settings of `common/imu/port/pico_sdk/usb-console.cmake`, the sources of `src/`), `FreeRTOSConfig.h`, the entry of the start (`src/main.c`: `main()`, the task "main", the scheduler), the FreeRTOS parts of the application's boundaries on the Pico SDK (`src/idle_os.h`; `src/fault_os.c`: the task's name and the stack overflow hook; `src/commands_os.c`: `ps`, the clock of its run times, the kernel's version) |
+| F: the kernel's port | `freertos/port` | the build of the kernel (`freertos_kernel.cmake`: the kernel's library `FreeRTOS-Kernel` with its RP2040 port, and the file below), the tick hook (`tick.c`: time slices, the catch-up of lost ticks, `zephyr_compat_tick()`) |
 | F: compatibility layer, OS part | `common/compat/port/freertos` | the primitives of the generic kernel part (`zephyr_kernel_os_impl.h`), its port header (`rp2040/zephyr_os_port.h`), `priorities_os.h` |
 | F: shell commands, OS part | `common/shell/port/freertos` | the generic commands' OS part (`kernel_shell_os_impl.h`) |
 | F: drivers' bindings | `common/drivers/<driver>/port/freertos` | the NINA's (`nina_os.c`, `nina_bus_dma_os_impl.h`) and I2C's (`i2c_dw_os_impl.h`) waits, locks and clocks; the rest of the bindings is `port/pico_sdk` (section 5) |
-| T: application | `threadx/app/usb-console` | the build (`CMakeLists.txt`: the settings of `usb-console.cmake` and the sources), the kernel configuration (`tx_user.h`), the entry of the start (`src/main.c`: `main()`, the kernel's set-up, the thread "main", the scheduler), the ThreadX parts of the application's boundaries on the Pico SDK (`src/idle_os.h`; `src/fault_os.c`: the thread's name and the stack check's handler; `src/commands_os.c`: `ps` and the kernel's version), the run times of `ps` (`src/run_time.[ch]`) |
+| T: application | `threadx/app/usb-console` | the build (`CMakeLists.txt`: the settings of `usb-console.cmake`, the sources of `src/`), the kernel configuration (`tx_user.h`), the entry of the start (`src/main.c`: `main()`, the kernel's set-up, the thread "main", the scheduler), the ThreadX parts of the application's boundaries on the Pico SDK (`src/idle_os.h`; `src/fault_os.c`: the thread's name and the stack check's handler; `src/commands_os.c`: `ps` and the kernel's version), the run times of `ps` (`src/run_time.[ch]`) |
 | T: the kernel's port | `threadx/port` | the build of the kernel (`threadx_kernel.cmake`: ThreadX's kernel, its Cortex-M0 port and the execution profile kit as sources, the files below, the vectors), SysTick and the exception priorities (`tx_initialize_low_level.c`), the tick (`tick.c`), the hooks of the Pico SDK's `pico/lock_core.h` (the waits of its mutexes, semaphores and sleeps) on ThreadX's threads (`pico_sdk_interop.[ch]`, `pico_sdk_interop.cmake`; section 3) |
 | T: compatibility layer, OS part | `common/compat/port/threadx` | the primitives of the generic kernel part (`zephyr_kernel_os_impl.h`, with the lock's variables in `zephyr_kernel_os.c`), its port header (`rp2040/zephyr_os_port.h`), `priorities_os.h` (with the time slices) |
 | T: shell commands, OS part | `common/shell/port/threadx` | the generic commands' OS part (`kernel_shell_os_impl.h`) |
