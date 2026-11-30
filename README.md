@@ -331,7 +331,7 @@ credentials share the same 8 KiB area.
 ### Log
 
 The log is kept in a 4 KiB ring buffer in RAM and shown with `dmesg`. It survives a normal
-reset but not a power cycle.
+reset but not a power cycle. Each line starts with the time since the start, `[HH:MM:SS.uuuuuu]`.
 
 On a fatal error (an exception, the stack sentinel and the like) the firmware logs the error report and
 then reboots by itself (`CONFIG_RESET_ON_FATAL_ERROR=y`). The report can be read with `dmesg` after the
@@ -365,7 +365,7 @@ summary (missing batches, valid and reversed times) and at the errors in `imu st
 
 | Path | Content |
 |---|---|
-| `zephyr/app/usb-console/src/` | Application sources of the Zephyr build only (key-value store, RAM log, start-up) |
+| `zephyr/app/usb-console/src/` | Application sources of the Zephyr build only (key-value store, start-up) |
 | `zephyr/app/usb-console/tests/` | Host tests of the Zephyr build only |
 | `zephyr/app/blink/` | LED blink sample |
 | `zephyr/script/` | Setup, host tests |

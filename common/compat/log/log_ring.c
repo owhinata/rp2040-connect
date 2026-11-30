@@ -31,8 +31,8 @@ void log_ring_validate(struct retained_log *log)
 void log_ring_store(struct retained_log *log, uint64_t *dropped,
                     const char *data, size_t length)
 {
-  /* The same result as Zephyr's byte loop (push the oldest byte out when
-   * full, then append), done with at most two copies.
+  /* The same result as a byte loop (push the oldest byte out when full,
+   * then append), done with at most two copies.
    */
 
   size_t over;
@@ -150,22 +150,13 @@ static char *put_str(char *p, const char *end, const char *s)
   return p;
 }
 
-int log_ring_prefix(char *buf, size_t size, uint64_t us, int level,
-                    const char *module, const char *func)
+int log_ring_timestamp(char *buf, uint64_t us)
 {
-  /* "[" + up to 20 digits + ":MM:SS.mmm,uuu] " + "<lvl> " */
-
-  char head[48];
-  char *p = head;
-  uint64_t total_seconds;
-  uint32_t remainder;
-  uint32_t ms;
-  uint32_t usec;
+  char *p = buf;
   uint64_t hours;
+  uint32_t remainder;
   uint32_t seconds;
   uint32_t mins;
-  size_t length;
-  const char *lvl = (level >= 1 && level <= 4) ? severity[level] : "";
 
   /* The 64-bit division is slow on the Cortex-M0+ (libgcc); below 2^32 us
    * (71 minutes) 32-bit arithmetic gives the same values.
@@ -177,20 +168,18 @@ int log_ring_prefix(char *buf, size_t size, uint64_t us, int level,
       uint32_t secs = u / 1000000U;
 
       remainder = u - secs * 1000000U;
-      total_seconds = secs;
       hours = secs / 3600U;
       seconds = secs - (uint32_t)hours * 3600U;
     }
   else
     {
-      total_seconds = us / 1000000U;
+      uint64_t total_seconds = us / 1000000U;
+
       remainder = (uint32_t)(us - total_seconds * 1000000U);
       hours = total_seconds / 3600U;
       seconds = (uint32_t)(total_seconds - hours * 3600U);
     }
 
-  ms = remainder / 1000U;
-  usec = remainder - ms * 1000U;
   mins = seconds / 60U;
   seconds -= mins * 60U;
 
@@ -201,11 +190,24 @@ int log_ring_prefix(char *buf, size_t size, uint64_t us, int level,
   *p++ = ':';
   p = put_small(p, seconds, 2);
   *p++ = '.';
-  p = put_small(p, ms, 3);
-  *p++ = ',';
-  p = put_small(p, usec, 3);
+  p = put_small(p, remainder / 1000U, 3);
+  p = put_small(p, remainder % 1000U, 3);
   *p++ = ']';
   *p++ = ' ';
+  *p = '\0';
+  return (int)(p - buf);
+}
+
+int log_ring_prefix(char *buf, size_t size, uint64_t us, int level,
+                    const char *module, const char *func)
+{
+  /* The time stamp, then "<lvl> " */
+
+  char head[LOG_RING_TIMESTAMP_SIZE + 8];
+  char *p = head + log_ring_timestamp(head, us);
+  size_t length;
+  const char *lvl = (level >= 1 && level <= 4) ? severity[level] : "";
+
   *p++ = '<';
   p = put_str(p, head + sizeof(head), lvl);
   *p++ = '>';

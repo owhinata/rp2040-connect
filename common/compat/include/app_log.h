@@ -6,9 +6,11 @@
  * the Zephyr build, common/, keep Zephyr's include: <zephyr/logging/log.h>
  * of the compatibility layer includes this header).  Each message becomes
  * one line in the RAM log (log_ram.c and log_ring.c here, on the OS's
- * part declared in log_ram_os.h; shown by "dmesg") in Zephyr's format:
+ * part declared in log_ram_os.h; shown by "dmesg") in the format of the
+ * Zephyr build's log (Zephyr's, with the shared time stamp of
+ * log_ring_timestamp()):
  *
- *   [HH:MM:SS.mmm,uuu] <inf> module: message\n
+ *   [HH:MM:SS.uuuuuu] <inf> module: message\n
  *
  * with <err>, <wrn>, <inf> and <dbg>, and "module.function: " for <dbg>
  * (Zephyr's CONFIG_LOG_FUNC_NAME_PREFIX_DBG).  The time is the board's

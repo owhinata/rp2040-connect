@@ -45,10 +45,10 @@ Pico SDK と互換層の上で書いたもの。その cmake のファイルと�
 
 Pico SDK の上の FreeRTOS 版と ThreadX 版だけがビルドする共有ファイル: `common/compat/zephyr_wifi_shell.c`（Zephyr の `wifi_shell.c` から
 `connect`・`disconnect`・`scan`・`status` を取り出したもの）、`common/compat/zephyr_zperf_shell.c`・`zperf_iperf3.c`・`internal/zperf_iperf3.h`（`zperf`）、
-`common/compat/log/fault_record.c`・`common/compat/include/fault_record.h`（異常停止の記録の形式）、`common/shell/dmesg_shell.c`（`dmesg`）、
+`common/compat/log/fault_record.c`・`common/compat/include/fault_record.h`（異常停止の記録の形式）、
 `common/shell/kernel_shell.c`（`id`・`uptime`・`date`・`sleep`・`devmem`・`fault`・`reboot`・`bootsel`。境界は
 `common/shell/port/kernel_shell_os.h`）、`common/shell/ifconfig_shell.c`（`ifconfig`）。RAM ログ `common/compat/log/log_ram.c`（リングは
-`log_ring.c`）は NuttX 版とも共有する。`i2c_dma` の `common/shell/i2c_dma_shell.c` と `nina` の
+`log_ring.c`）は NuttX 版・Zephyr 版とも、`dmesg`（`common/shell/dmesg_shell.c`）は Zephyr 版とも共有する。`i2c_dma` の `common/shell/i2c_dma_shell.c` と `nina` の
 `common/shell/nina_shell.c`（`nina version`・`nina passthrough`）は Zephyr 版もビルドする。`i2c` の
 `common/shell/i2c_shell.c` は、Zephyr の `drivers/i2c/i2c_shell.c` にローカルのパッチ 0004 を当てたものとバイト単位で同じコピーで
 （`common/tests/run.sh` の `zephyr_i2c_shell_patched` が照合する）、NuttX 版もビルドする（Zephyr 版はツリーの中のもとのファイルをビルドする）。
@@ -116,11 +116,11 @@ OS と Pico SDK だけが答えられるコマンドは、`common/imu/port/pico_
 
 ### RAM ログと異常停止
 
-- RAM ログ（NuttX 版とも共有の `common/compat/log/log_ram.c`。Pico SDK の上の部分は `common/compat/port/pico_sdk/log_ram_os_impl.h`。
+- RAM ログ（NuttX 版・Zephyr 版とも共有の `common/compat/log/log_ram.c`。Pico SDK の上の部分は `common/compat/port/pico_sdk/log_ram_os_impl.h`。
   大きさは `common/compat/port/generic/app_log_os.h` の `LOG_RAM_SIZE`）は Zephyr 版と同じ 4 KiB で（異常停止は数行の記録を残し、
   次の起動でそれをログに書く）、起動時に初期化しない RAM（`__uninitialized_ram`）に置きます。
   watchdog の再起動、`reboot`、RESET ボタンでは残り、電源断で消えます。`LOG_*` の行は呼び出した文脈（割り込み
-  ハンドラーを含む）で整形し、時刻は TIMER から取ります。`dmesg`（`common/shell/dmesg_shell.c`）で表示します。
+  ハンドラーを含む）で整形し、時刻は TIMER から取ります（`[HH:MM:SS.uuuuuu]`）。`dmesg`（`common/shell/dmesg_shell.c`）で表示します。
 - 異常停止（`common/imu/port/pico_sdk/fault.[ch]`）: `panic()`、HardFault、OS のアサーションと `assert()`、OS 自身の入口（OS の
   `fault_os.c`。FreeRTOS 版はスタックのあふれのフック、ThreadX 版はスタックの検査のハンドラー）、`_exit()` が 1 つの出口に入り、
   記録（理由、PC、LR、SP、例外のフレーム、スレッド、時刻）を RAM と watchdog の scratch レジスター 0〜3 に残して watchdog で

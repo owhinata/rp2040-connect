@@ -321,7 +321,7 @@ Zephyr の Settings/NVS に保存します。キーは英数字、`_`、`-`、`.
 ### ログ
 
 ログは RAM の 4 KiB のリングバッファに保存し、`dmesg` で表示します。通常のリセットでは
-残りますが、電源断では消えます。
+残りますが、電源断では消えます。各行の先頭は起動からの時刻（`[HH:MM:SS.uuuuuu]`）です。
 
 例外やスタックの番兵などの致命的なエラーが起きると、エラーの報告をログに出してから自動で再起動します
 （`CONFIG_RESET_ON_FATAL_ERROR=y`）。報告は再起動の後に `dmesg` で読めます。
@@ -353,7 +353,7 @@ OS に依存しない部分のテスト（`common/tests/run.sh`）を先に実�
 
 | 場所 | 内容 |
 |---|---|
-| `zephyr/app/usb-console/src/` | Zephyr 版だけのアプリのソース（KV、RAM ログ、起動処理） |
+| `zephyr/app/usb-console/src/` | Zephyr 版だけのアプリのソース（KV、起動処理） |
 | `zephyr/app/usb-console/tests/` | Zephyr 版だけのホストテスト |
 | `zephyr/app/blink/` | LED 点滅のサンプル |
 | `zephyr/script/` | 環境構築、ホストテスト |

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* "dmesg": print the RAM log.  cmd_dmesg() of the Zephyr build's
- * zephyr/app/usb-console/src/log_ram.c: the log is printed in pieces of up
+/* "dmesg": print the RAM log.  cmd_dmesg() of the other builds'
+ * common/shell/dmesg_shell.c: the log is printed in pieces of up
  * to 96 bytes so that no second copy of it is needed, the position counts
  * bytes from boot (log_ram_piece()), which keeps it valid when new messages
  * push old ones out while printing, and printing stops after twice the

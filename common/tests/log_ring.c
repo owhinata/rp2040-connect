@@ -13,7 +13,7 @@
 static struct retained_log ring;
 static uint64_t dropped;
 
-/* cmd_dmesg() of the Zephyr build, collecting the output. */
+/* cmd_dmesg() of common/shell/dmesg_shell.c, collecting the output. */
 static size_t dmesg(char *out, size_t size, int overwrite_after_first)
 {
 	char piece[97];
@@ -42,7 +42,7 @@ static size_t dmesg(char *out, size_t size, int overwrite_after_first)
 	return total;
 }
 
-/* Zephyr's store_output() byte loop. */
+/* The byte loop that log_ring_store() reproduces. */
 static void reference_store(struct retained_log *log, uint64_t *drop, const char *data,
 			    size_t length)
 {
@@ -107,9 +107,8 @@ static void test_validate(void)
 	ring.magic = 0;
 	log_ring_validate(&ring);
 	assert(ring.length == 0 && ring.magic == LOG_RAM_MAGIC);
-	/* The header of the 4096-byte ring of earlier builds (and the Zephyr
-	 * build's magic number): emptied, though its start and length are in
-	 * range here.
+	/* A header with the plain magic number 0x4c4f4752 (older firmware):
+	 * emptied, though its start and length are in range here.
 	 */
 	ring.magic = 0x4c4f4752U;
 	ring.magic_inverse = ~0x4c4f4752U;
@@ -160,7 +159,10 @@ static void test_store_and_dmesg(void)
 	assert(n >= 2U * LOG_RAM_SIZE - 96 && n <= 2U * LOG_RAM_SIZE + 96);
 }
 
-/* Zephyr's timestamp_print() with freq 1 MHz and 64-bit timestamps. */
+/* The arithmetic of Zephyr's timestamp_print() with freq 1 MHz and 64-bit
+ * timestamps, printed without Zephyr's comma between milliseconds and
+ * microseconds.
+ */
 static void zephyr_prefix(char *buf, size_t size, uint64_t timestamp, const char *lvl,
 			  const char *module)
 {
@@ -174,8 +176,21 @@ static void zephyr_prefix(char *buf, size_t size, uint64_t timestamp, const char
 	uint32_t mins = seconds / 60U;
 
 	seconds -= mins * 60U;
-	snprintf(buf, size, "[%02" PRIu64 ":%02u:%02u.%03u,%03u] <%s> %s: ", hours, mins,
+	snprintf(buf, size, "[%02" PRIu64 ":%02u:%02u.%03u%03u] <%s> %s: ", hours, mins,
 		 seconds, ms, us, lvl, module);
+}
+
+static void test_timestamp(void)
+{
+	char t[LOG_RING_TIMESTAMP_SIZE];
+
+	assert(log_ring_timestamp(t, 696289247) == 18 && strcmp(t, "[00:11:36.289247] ") == 0);
+	assert(log_ring_timestamp(t, 0) == 18 && strcmp(t, "[00:00:00.000000] ") == 0);
+	/* Above 2^32 us (the 64-bit branch) and at the largest value: hours grow. */
+	assert(log_ring_timestamp(t, 4294967296ULL) == 18 &&
+	       strcmp(t, "[01:11:34.967296] ") == 0);
+	assert(log_ring_timestamp(t, UINT64_MAX) == 26 &&
+	       strcmp(t, "[5124095576:01:49.551615] ") == 0);
 }
 
 static void test_prefix(void)
@@ -184,18 +199,18 @@ static void test_prefix(void)
 	static const char *const lvl[] = {"", "err", "wrn", "inf", "dbg"};
 
 	log_ring_prefix(a, sizeof(a), 798223, 3, "usb_console", NULL);
-	assert(strcmp(a, "[00:00:00.798,223] <inf> usb_console: ") == 0);
+	assert(strcmp(a, "[00:00:00.798223] <inf> usb_console: ") == 0);
 	log_ring_prefix(a, sizeof(a), 2, 1, "LSM6DSO", NULL);
-	assert(strcmp(a, "[00:00:00.000,002] <err> LSM6DSO: ") == 0);
+	assert(strcmp(a, "[00:00:00.000002] <err> LSM6DSO: ") == 0);
 	log_ring_prefix(a, sizeof(a), 3723004005ULL, 2, "m", NULL);
-	assert(strcmp(a, "[01:02:03.004,005] <wrn> m: ") == 0);
+	assert(strcmp(a, "[01:02:03.004005] <wrn> m: ") == 0);
 	log_ring_prefix(a, sizeof(a), 360000000001ULL, 4, "m", "f");
-	assert(strcmp(a, "[100:00:00.000,001] <dbg> m.f: ") == 0);
+	assert(strcmp(a, "[100:00:00.000001] <dbg> m.f: ") == 0);
 
 	/* Cut like snprintf, returns the full length. */
-	assert(log_ring_prefix(a, 10, 798223, 3, "usb_console", NULL) == 38);
+	assert(log_ring_prefix(a, 10, 798223, 3, "usb_console", NULL) == 37);
 	assert(strncmp(a, "[00:00:00", 9) == 0 && strlen(a) == 9);
-	assert(log_ring_prefix(a, 0, 1, 3, "m", NULL) == 28);
+	assert(log_ring_prefix(a, 0, 1, 3, "m", NULL) == 27);
 
 	srand(1);
 	for (int i = 0; i < 200000; i++) {
@@ -229,6 +244,7 @@ int main(void)
 	test_validate();
 	test_store_matches_zephyr();
 	test_store_and_dmesg();
+	test_timestamp();
 	test_prefix();
 	test_ratelimit();
 	puts("log_ram ok");

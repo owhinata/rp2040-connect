@@ -223,6 +223,19 @@ for f in "${noff_files[@]}"; do
         "${part_shell_engine[@]}" compat/libc_net/
 done
 printf 'ok  net_offload_independent (%d files)\n' "${#noff_files[@]}"
+# The RAM log (compat/log) compiles on its OS part alone (the host's, tests/log_ram_os_host, as
+# each OS's compat/port/<OS>/log_ram_os_impl.h and app_log_os.h; the Zephyr build's part is
+# checked by zephyr/script/host_tests.sh): its sources resolve no header of the other parts, of
+# the layer as a whole, of compat/port/generic or of the layer's substitutes of Zephyr's headers.
+log_inc=(-Itests/log_ram_os_host -Icompat/include -Icompat/internal -Icompat/port)
+log_files=(compat/log/log_ram.c compat/log/log_ring.c compat/log/fault_record.c)
+for f in "${log_files[@]}"; do
+    resolves_none log_independent "\"$f\"" "${flags[@]}" -DLOG_RAM_TEST_SIZE=4096 -I. \
+        "${log_inc[@]}" -- "${part_kernel_generic[@]}" "${part_generic[@]}" \
+        "${part_shell_engine[@]}" "${part_layer[@]}" compat/include/zephyr/ compat/net_offload/ \
+        compat/libc_net/
+done
+printf 'ok  log_independent (%d files)\n' "${#log_files[@]}"
 
 # The NINA-W102 core (drivers/nina) on fakes of its boundary (nina_bus.h: the SPI bus and the
 # module's lines; nina_os.h: locks, requests, sleeps, clock), defined by the tests.

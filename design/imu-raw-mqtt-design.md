@@ -856,7 +856,7 @@ host tests (`common/tests/run.sh`) run first in the `host_tests.sh` of each of t
 | `common/drivers/i2c_dw/` | The I2C core (I2C0 and I2C1; file names as Zephyr's: `i2c_dw.c` at the top and, in `internal/`, `i2c_dw.h`, `i2c_dw_registers.h`, `i2c_dw_rp2040.h`, `i2c_dw_rp2040_dma_priv.h` with the DMA reads and their command words), the declarations of the `i2c_dma` functions in `include/i2c_dw_rp2040_dma.h`, the boundaries `i2c_dw_os.h` and `i2c_dw_dma_os.h` in `port/`, and the bindings in `port/nuttx/`, `port/pico_sdk/`, `port/freertos/` and `port/threadx/` | NuttX, FreeRTOS and ThreadX (the Zephyr build: the same driver in patch 0003, below) |
 | `common/drivers/stmemsc/` | The glue between ST's driver and Zephyr's I2C API | NuttX, FreeRTOS and ThreadX |
 | `common/compat/` | The OS-independent part of the compatibility layer and copies of Zephyr's libraries (the key-value store's NVS and settings, the Wi-Fi credentials, getopt and others) | NuttX, FreeRTOS and ThreadX |
-| `common/shell/`, `common/compat/log/` | Zephyr's shell command handling, the `i2c_dma` and `nina` commands, the `LOG_*` macros and the RAM log's ring | NuttX, FreeRTOS and ThreadX (`i2c_dma` all four, `nina` Zephyr, FreeRTOS and ThreadX) |
+| `common/shell/`, `common/compat/log/` | Zephyr's shell command handling, the `i2c_dma` and `nina` commands, the `LOG_*` macros and the RAM log's ring | NuttX, FreeRTOS and ThreadX (`i2c_dma`, `dmesg` and the RAM log's ring all four, `nina` Zephyr, FreeRTOS and ThreadX) |
 | `common/chip/rp2040/` | The RP2040's code that no OS owns (the TIMER's read, the watchdog's restart, the key-value area's flash boundary) | All four (the flash boundary NuttX, FreeRTOS and ThreadX) |
 | `common/imu/port/pico_sdk/` | The application's part on the Pico SDK (the shared steps of the start, `version`, `free`, the idle windows, fatal errors, the build) | FreeRTOS and ThreadX |
 
@@ -1112,7 +1112,10 @@ written; if either is erased, it erases the area and starts empty).
 
 The board reboots after a fatal error (`CONFIG_RESET_ON_FATAL_ERROR=y`; checked
 once by reading an unmapped address with the shell's `devmem`: the HardFault report stayed in the RAM log
-and the board rebooted). The RAM log is 4 KiB, and log lines are formatted as Zephyr's default, deferred.
+and the board rebooted). The RAM log is 4 KiB, the shared ring of `common/compat/log` filled by a Zephyr log
+backend (`common/compat/port/zephyr/log_ram_backend.c`): log lines are formatted by Zephyr's log_output,
+deferred as Zephyr's default, with the time stamp of the other OSes (`[HH:MM:SS.uuuuuu]`, Zephyr's custom
+time stamp).
 
 #### 9.2.6 Measuring the CPU load
 

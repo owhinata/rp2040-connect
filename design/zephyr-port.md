@@ -28,19 +28,19 @@ needs, in Zephyr's tree (see "Local patches of Zephyr" below): the application's
 source or include path to the patched drivers' libraries.
 
 What is written on Zephyr's APIs (the shell, the sockets, the kernel) uses Zephyr's own, so the Zephyr build does not
-use the compatibility layer (the layer that provides Zephyr's APIs on the other OSes, `common/compat/`).
+use the compatibility layer (the layer that provides Zephyr's APIs on the other OSes, `common/compat/`), except its
+OS-independent RAM log (see "The RAM log" below).
 
 ## The application's directory
 
 | File | Content |
 |---|---|
-| `CMakeLists.txt` | Builds the application's sources of `common/imu/`, the NINA core with its Zephyr binding (`common/drivers/nina/port/zephyr/`), and `nina_shell.c` and `i2c_dma_shell.c` of `common/shell/`. Adds the NINA binding's devicetree binding to `DTS_ROOT` and the LSM6DSO binding (`common/drivers/lsm6dso/port/zephyr/`, a Zephyr module) to `ZEPHYR_EXTRA_MODULES`. Has the divider (see "The divider" below) and includes `ram_code.cmake` |
+| `CMakeLists.txt` | Builds the application's sources of `common/imu/`, the NINA core with its Zephyr binding (`common/drivers/nina/port/zephyr/`), and `nina_shell.c` and `i2c_dma_shell.c` of `common/shell/`. Adds the NINA binding's devicetree binding to `DTS_ROOT` and the LSM6DSO binding (`common/drivers/lsm6dso/port/zephyr/`, a Zephyr module) to `ZEPHYR_EXTRA_MODULES`. Has the divider (see "The divider" below) and includes `ram_code.cmake` and the RAM log's `common/compat/port/zephyr/log_ram.cmake` (see "The RAM log" below) |
 | `Kconfig` | `CONFIG_RP2040_PICO_DIVIDER`, the NINA binding's `Kconfig` (`rsource`), `CONFIG_NINA_PASSTHROUGH`, the NTP settings, the application modules' symbols (`CONFIG_KV_STORE`, `CONFIG_APP_IMU`, `CONFIG_WIFI_PROFILE`) |
-| `prj.conf` | The configuration (only one). The patches' symbols (`CONFIG_RP2040_ROM_MEM_OPS`, `CONFIG_I2C_DW_RP2040_DMA`, `CONFIG_SPI_PL022_DMA_MIN_LEN`), `CONFIG_CODE_DATA_RELOCATION`, `CONFIG_LSM6DSO=n` with `CONFIG_LSM6DSO_LOCAL=y`, `CONFIG_USBD_CDC_ACM_WORKQUEUE` (see "The CDC ACM work queue" below) |
+| `prj.conf` | The configuration (only one). The patches' symbols (`CONFIG_RP2040_ROM_MEM_OPS`, `CONFIG_I2C_DW_RP2040_DMA`, `CONFIG_SPI_PL022_DMA_MIN_LEN`), `CONFIG_CODE_DATA_RELOCATION`, `CONFIG_LSM6DSO=n` with `CONFIG_LSM6DSO_LOCAL=y`, `CONFIG_USBD_CDC_ACM_WORKQUEUE` (see "The CDC ACM work queue" below), `CONFIG_LOG_OUTPUT_FORMAT_CUSTOM_TIMESTAMP` (see "The RAM log" below) |
 | `app.overlay` | Additions to the devicetree (see "Devicetree" below) |
 | `ram_code.cmake`, `ram_code_check.py` | The list of the code in RAM and the check after the link (see "Code in RAM" below) |
 | `src/main.c` | The entry `main()` (calls `app_main()` of the shared start, `common/imu/app_main.c`), `kernel ps`, `bootsel` |
-| `src/log_ram.c` | The RAM log (4096 bytes, `dmesg`) |
 | `src/kv_store_os.h`, `src/wifi_profile_os.h` | The Zephyr build's headers read by shared sources (`common/imu/kv_store.c`, `wifi_profile.c`) |
 | `tests/` | The fakes and tests of the host tests of the Zephyr build only (see "Tests" below) |
 
@@ -72,6 +72,35 @@ completions) from the system work queue to its own. Zephyr 4.5.0's zperf iperf3 
 shell while it holds `srv_lock` on `zperf tcp download stop`, and its `idle_work_handler()` on the
 system work queue waits for `srv_lock`, so without the setting the shell (`shell_uart`) and the system work
 queue wait for each other (both pending at priority -1).
+
+## The RAM log
+
+The log is kept in the RAM log that the four builds share: the ring of `common/compat/log/log_ring.c` with
+the front end `common/compat/log/log_ram.c`, and the `dmesg` command `common/shell/dmesg_shell.c`. The
+Zephyr part is in `common/compat/port/zephyr/`, built by `log_ram.cmake` there:
+
+| File | Content |
+|---|---|
+| `log_ram_backend.c` | A Zephyr log backend (`LOG_BACKEND_DEFINE`, the build's only one): each message is formatted by Zephyr's `log_output_msg_process()` (time stamp, level, LF line ends; printk strings as they are, `CONFIG_LOG_PRINTK`) and stored with `log_ram_store()`. Its init sets the clock of the time stamps (1 MHz) and Zephyr's custom time stamp, and calls `log_ram_initialize()` |
+| `log_ram_os_impl.h` | The OS part of the RAM log (`common/compat/port/log_ram_os.h`): the ring in `__noinit`, the lock `irq_lock()`, the clock (the cycle counter in microseconds), nothing to attach |
+| `app_log_os.h` | The ring's size, 4096 bytes |
+| `log_ram.cmake` | The four sources, with the layer's directories for `""` includes only (`-iquote`), so that the layer's substitutes of Zephyr's headers (`common/compat/include/zephyr/`) never replace Zephyr's |
+
+The time stamp is the one of the other OSes, `[HH:MM:SS.uuuuuu]` (`log_ring_timestamp()`), given to log_output
+through `CONFIG_LOG_OUTPUT_FORMAT_CUSTOM_TIMESTAMP` in place of Zephyr's `[HH:MM:SS.mmm,uuu]`. The option applies to
+every log_output of the build; the RAM log's backend is the only one (`CONFIG_SHELL_LOG_BACKEND=n`,
+`CONFIG_LOG_BACKEND_UART=n`), so the time stamp appears only in `dmesg`.
+
+`log_ram.c` also defines the functions of the other OSes' `LOG_*()` macros (`app_log.h`); nothing calls them in the
+Zephyr build, whose `LOG_*()` are Zephyr's, and the linker leaves them out.
+
+After a fatal error, Zephyr's `k_sys_fatal_error_handler()` calls `LOG_PANIC()`, and the logging core processes
+the pending messages and the later ones in the faulting context through the backend. The ring's lock only disables
+interrupts, so the report is stored whatever the interrupted thread held; then the board reboots
+(`CONFIG_RESET_ON_FATAL_ERROR=y`) and the ring, in `.noinit`, is kept. A power cycle empties it. After flashing another
+OS's firmware the Zephyr build's ring is not read: its header is that of the FreeRTOS and ThreadX builds' 4096-byte
+ring, but Zephyr's linker places it elsewhere (and the NuttX build's ring is 8192 bytes), so the check at the start
+finds no valid header and empties it.
 
 ## Code in RAM
 
@@ -217,5 +246,7 @@ Last it checks the following.
 
 | Test | Covers |
 |---|---|
+| `log_ram_backend` | The RAM log's Zephyr part (`common/compat/port/zephyr/`) with the shared ring, front end and `dmesg`, on fake Zephyr headers (`tests/log_fakes`, whose `log_output_msg_process()` writes a line as Zephyr's does, with the custom time stamp): the init (clock, custom time stamp, ring check, `No logs.`), lines with `[HH:MM:SS.uuuuuu]`, printk strings, a line longer than the output's buffer, a fatal error's message with interrupts already disabled, the ring kept across a restart |
+| `log_ram_zephyr_headers` | The four sources of the RAM log, compiled as `log_ram.cmake` compiles them, read no header of the compatibility layer outside the RAM log's, and none of its substitutes of Zephyr's headers |
 | local patches | `patches.yml` lists each patch file exactly once, and the `sha256sum` of each entry is that of its file (`west patch` refuses the patch otherwise) |
 | `host/imu_host` (syntax) | The PC side's `host/imu_host/*.py` parse as Python |

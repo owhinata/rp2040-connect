@@ -1,25 +1,29 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* The RAM log (log_ram.h) and the functions of the LOG_* macros
- * (app_log.h) for the builds other than Zephyr's: a port of the Zephyr
- * build's zephyr/app/usb-console/src/log_ram.c, on the OS's part declared
- * in log_ram_os.h.
+/* The RAM log (log_ram.h) of the four builds and the functions of the
+ * LOG_* macros (app_log.h) of the builds other than Zephyr's, on the OS's
+ * part declared in log_ram_os.h.  The Zephyr build's LOG_*() are Zephyr's:
+ * its log backend (common/compat/port/zephyr/log_ram_backend.c) stores the
+ * lines of Zephyr's log_output with log_ram_store(), and the functions of
+ * app_log.h, which nothing calls there, are left out by the linker.
  *
  * - The ring (log_ring.[ch]) is in RAM that the start-up code leaves alone
  *   (LOG_RAM_OS_RETAINED(); Zephyr: __noinit) and survives a restart that
  *   keeps the RAM powered; log_ram_initialize() empties it only when its
  *   header is not intact (after power-on).  `dropped` (bytes pushed out
- *   since the start) is cleared at every start, as in Zephyr.
- * - The lock is "interrupts disabled" (log_ram_os_irq_save(); Zephyr: a
- *   spinlock, the same thing on one core), so the LOG_* macros may be used
- *   in interrupt handlers and before the scheduler starts.
+ *   since the start) is cleared at every start.
+ * - The lock is "interrupts disabled" (log_ram_os_irq_save(); on Zephyr
+ *   irq_lock(), what a spinlock is on one core), so the LOG_* macros may be
+ *   used in interrupt handlers and before the scheduler starts, and a fatal
+ *   error's report never waits for it.
  * - LOG_* lines are formatted by app_log_vprintf() at once, in the caller's
- *   context and on its stack: "[HH:MM:SS.mmm,uuu] <lvl> module: message\n"
+ *   context and on its stack: "[HH:MM:SS.uuuuuu] <lvl> module: message\n"
  *   with the time of the call (log_ram_os_uptime_us()).  Zephyr's deferred
  *   mode takes the time at the call too but formats later in its logging
  *   thread.
- * - The OS's own log, if it has one, goes in as it is with log_ram_store()
- *   (log_ram_os_attach(); on NuttX syslog(), common/compat/port/nuttx/
- *   log_ram_syslog.c; Zephyr: printk, CONFIG_LOG_PRINTK).
+ * - The OS's own log, if it has one, goes in as it is with log_ram_store():
+ *   on NuttX syslog() (log_ram_os_attach(), common/compat/port/nuttx/
+ *   log_ram_syslog.c); on Zephyr the lines of its log backend, printk
+ *   included (CONFIG_LOG_PRINTK).
  */
 
 #include "log_ram_os.h"

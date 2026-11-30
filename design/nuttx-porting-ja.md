@@ -148,7 +148,7 @@ UART0（GPIO0 が TX、GPIO1 が RX。Arduino の D1/D0）はコンソールで�
 
 ## ログ（`dmesg`）
 
-Zephyr 版の `src/log_ram.c` と同じ RAM ログで、FreeRTOS 版・ThreadX 版と共有します（`common/compat/log/log_ram.c`。リング・行の前置き・頻度制限は
+Zephyr 版・FreeRTOS 版・ThreadX 版と共有する RAM ログです（`common/compat/log/log_ram.c`。リング・行の前置き・頻度制限は
 `common/compat/log/log_ring.c`、NuttX の部分は `common/compat/port/nuttx/log_ram_os_impl.h`（リングのセクション、割り込みの禁止、TIMER）と
 syslog のチャネル `common/compat/port/nuttx/log_ram_syslog.c`。`LOG_*` マクロは `common/compat/include/app_log.h` で、その NuttX の部分が
 `common/compat/port/nuttx/app_log_os.h`）。
@@ -156,14 +156,14 @@ syslog のチャネル `common/compat/port/nuttx/log_ram_syslog.c`。`LOG_*` マ
 - 8192 バイトのリングバッファーを `.noinit` に置きます（`common/compat/port/nuttx/app_log_os.h` の `LOG_RAM_SIZE`。
   Zephyr 版・FreeRTOS 版・ThreadX 版は 4096 バイト。異常停止の報告が先頭から収まるように広げました）。起動処理はこの領域を消さないので、`reboot` などの
   リセットをまたいで内容が残ります。起動時に先頭の情報（マジックナンバーとその反転、開始位置、長さ）を
-  確かめ、壊れていれば空にします。マジックナンバーは Zephyr 版の `0x4c4f4752` に大きさを XOR した値
-  （`0x4c4f6752`）で、大きさの違うリング（FreeRTOS 版・ThreadX 版の 4096 バイトのもの `0x4c4f5752`、Zephyr 版のもの）が RAM に残っていても、
+  確かめ、壊れていれば空にします。マジックナンバーは `0x4c4f4752` に大きさを XOR した値
+  （`0x4c4f6752`）で、大きさの違うリング（Zephyr 版・FreeRTOS 版・ThreadX 版の 4096 バイトのもの `0x4c4f5752`）が RAM に残っていても、
   読み違えずに空にします。電源を切ると消えます。いっぱいになると古いバイトから上書きします。
 - `dmesg` は保存されている内容をそのまま表示し、空なら `No logs.` と出します。引数は見ません。
   Zephyr 版と同じく 96 バイトずつ取り出して表示し、表示中に新しいログで押し出された部分は飛ばし、
   合わせてリングの 2 倍（16384 バイト。Zephyr 版は 8192 バイト）で打ち切ります。NuttX 標準の `dmesg`（`/dev/kmsg`）は外してあります。
-- 行の形式は Zephyr 版のログと同じ `[時:分:秒.ミリ秒,マイクロ秒] <inf> モジュール名: 本文` で、改行は
-  LF だけです。レベルは `<err>`、`<wrn>`、`<inf>`、`<dbg>` で、`<dbg>` では `モジュール名.関数名: ` に
+- 行の形式は Zephyr 版のログと同じ `[時:分:秒.マイクロ秒] <inf> モジュール名: 本文`（マイクロ秒は 6 桁で、コンマは入れない。
+  Zephyr 版も Zephyr の log_output に同じ時刻の形式を渡す）で、改行は LF だけです。レベルは `<err>`、`<wrn>`、`<inf>`、`<dbg>` で、`<dbg>` では `モジュール名.関数名: ` に
   なります。時は 2 桁以上で、99 時間を超えると桁が増えます。時刻はボードの単調時計（TIMER、
   起動からの µs）で、再起動すると 0 から数え直します（Zephyr 版と同じ見え方）。
 - `syslog()` の出力（カーネルや nsh のメッセージ、PANIC の報告）も同じリングに入ります。Zephyr 版の
@@ -691,9 +691,9 @@ OS を持たないコア `lsm6dso.c`・`lsm6dso_stream.c`（FIFO のストリー
   NVS をマウントするのと同じ順です。`dmesg` の最初の 2 行は Zephyr 版と同じ文です:
 
   ```text
-  [00:00:00.007,154] <inf> LSM6DSO: Initialize device lsm6dsox@6a
-  [00:00:00.008,475] <inf> LSM6DSO: chip id 0x6c
-  [00:00:00.028,920] <inf> fs_nvs: 2 Sectors of 4096 bytes
+  [00:00:00.007154] <inf> LSM6DSO: Initialize device lsm6dsox@6a
+  [00:00:00.008475] <inf> LSM6DSO: chip id 0x6c
+  [00:00:00.028920] <inf> fs_nvs: 2 Sectors of 4096 bytes
   ```
 
   失敗したとき（チップ ID が違う、I2C の失敗）は Zephyr 版と同じ `<err>` の行を残し、デバイスは「準備
@@ -1255,11 +1255,10 @@ Wi-Fi の操作のロックと、Wi-Fi のスレッドを起こす待ちです�
 レート、UART1 の語、リング）は `common/tests/nina_passthrough.c` が確かめます。その NuttX 側
 （`common/drivers/nina/port/nuttx/nina_passthrough_os.c`、`nina_passthrough_bus_rp2040.c`）はホストテストで確かめていません。
 
-`common/tests/cpu_load.c` と `common/tests/log_ring.c` は、Zephyr 版が使わない共通の部分のテストです。前者は
-`common/compat/port/cpu_load.h` の計算を Zephyr の `cpu_load_get_cpu()` の手順（リセット、開いている区間、0 の扱い、
-切り捨て）と比べます。後者は `common/compat/log/log_ring.c` を、Zephyr 版の `log_ram.c` の 1 バイトずつの
-書き込みと乱数の書き込み 2 万回で比べ、行の前置きを Zephyr の `log_output.c` の時刻の計算と乱数 20 万個で
-比べ、`dmesg` の取り出し（上書き中の読み飛ばし、リングの 2 倍での打ち切り）と頻度制限を、各 OS のファームウェアのリングの大きさ（4096 バイトと 8192 バイト）で確かめます（`common/tests/log_ram.c` も同じ）。
+`common/tests/cpu_load.c` は、Zephyr 版が使わない共通の部分のテストで、`common/compat/port/cpu_load.h` の計算を
+Zephyr の `cpu_load_get_cpu()` の手順（リセット、開いている区間、0 の扱い、切り捨て）と比べます。`common/tests/log_ring.c` は
+`common/compat/log/log_ring.c` を 1 バイトずつの書き込みと乱数の書き込み 2 万回で比べ、時刻の形式 `[HH:MM:SS.uuuuuu]` を確かめ、
+行の前置きを Zephyr の `log_output.c` の時刻の計算（コンマを除く）と乱数 20 万個で比べ、`dmesg` の取り出し（上書き中の読み飛ばし、リングの 2 倍での打ち切り）と頻度制限を、各 OS のファームウェアのリングの大きさ（4096 バイトと 8192 バイト）で確かめます（`common/tests/log_ram.c` も同じ）。
 `common/tests/log_ram.c` は `common/compat/log/log_ram.c` を境界のホストの部分（`common/tests/log_ram_os_host/`）の上で動かし、
 `LOG_*` マクロの行（前置き、レベル、関数名、192 バイトでの切り詰め）、そのままのバイト、起動時の確認、時計の上の頻度制限、
 すべての読み書きが割り込みの禁止の中にあることを確かめます。

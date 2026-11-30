@@ -78,6 +78,40 @@ run nina_socket "${nina_socket[@]}"
 run nina_net -std=gnu17 -Wall -Wextra -Werror -I"$app/tests/net_fakes" -I../common/drivers/nina/include \
     -I../common/drivers/nina/internal -I../common/drivers/nina/port -I../common/imu "$app/tests/nina_net.c"
 
+# The RAM log's Zephyr part (common/compat/port/zephyr: the log backend log_ram_backend.c on
+# log_ram_os_impl.h and app_log_os.h there) with the shared ring and front end
+# (common/compat/log/log_ram.c, log_ring.c) and "dmesg" (common/shell/dmesg_shell.c), with the
+# layer's directories for "" includes only, as log_ram.cmake there builds them, on fakes of the
+# Zephyr calls (tests/log_fakes): the backend's init, the lines with the shared time stamp as
+# log_output's custom one, printk strings, a fatal error's message with interrupts disabled,
+# the ring kept at a restart, "dmesg" and "No logs.".  Then each of these sources resolves no
+# header of the layer outside the RAM log's (common/compat/include/app_log.h, log_ram.h,
+# internal/log_ring.h, port/log_ram_os.h, port/zephyr/), and none of the layer's substitutes of
+# Zephyr's headers (common/compat/include/zephyr).
+compat=../common/compat
+log_ram_quote=(-iquote"$compat/port/zephyr" -iquote"$compat/include" -iquote"$compat/internal"
+               -iquote"$compat/port")
+log_ram_sources=("$compat/log/log_ram.c" "$compat/log/log_ring.c"
+                 "$compat/port/zephyr/log_ram_backend.c" ../common/shell/dmesg_shell.c)
+run log_ram_backend -std=gnu17 -Wall -Wextra -Werror -I"$app/tests/log_fakes" "${log_ram_quote[@]}" \
+    "$app/tests/log_ram_backend.c" "${log_ram_sources[@]}"
+log_ram_allowed=("$compat/include/app_log.h" "$compat/include/log_ram.h"
+                 "$compat/internal/log_ring.h" "$compat/port/log_ram_os.h")
+for f in "${log_ram_sources[@]}"; do
+    while IFS= read -r h; do
+        case $h in
+        "$(realpath "$f")" | "$(realpath "$compat")"/port/zephyr/*) ;;
+        "$(realpath "$compat")"/*)
+            if ! printf '%s\n' "${log_ram_allowed[@]}" | xargs realpath | grep -qx "$h"; then
+                printf 'FAIL %s resolves %s\n' "$f" "$h" >&2
+                exit 1
+            fi ;;
+        esac
+    done < <(cc -std=gnu17 -I"$app/tests/log_fakes" "${log_ram_quote[@]}" -M "$f" |
+             tr ' \\' '\n\n' | grep -v -e '^$' -e ':$' | xargs realpath -m | sort -u)
+done
+printf 'ok  %s\n' log_ram_zephyr_headers
+
 # The local patches (manifest/zephyr/patches.yml, applied by script/setup.sh): every patch file
 # is listed once, and the sha256sum of each entry is that of its file ("west patch" refuses the
 # patch otherwise).

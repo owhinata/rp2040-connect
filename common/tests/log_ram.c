@@ -77,11 +77,11 @@ static void test_lines(void)
 	log_ram_store("raw\r\n", 5);
 	assert(log_ram_test_masked == 0);
 	dmesg(text, sizeof(text));
-	assert(strcmp(text, "[01:02:03.004,005] <wrn> test_mod: hello 42\n"
-			    "[00:00:00.798,223] <err> test_mod: e\n"
-			    "[00:00:00.798,223] <inf> test_mod: i\n"
-			    "[00:00:00.798,223] <dbg> test_mod.test_lines: d\n"
-			    "[00:00:00.798,223] <inf> other: \n"
+	assert(strcmp(text, "[01:02:03.004005] <wrn> test_mod: hello 42\n"
+			    "[00:00:00.798223] <err> test_mod: e\n"
+			    "[00:00:00.798223] <inf> test_mod: i\n"
+			    "[00:00:00.798223] <dbg> test_mod.test_lines: d\n"
+			    "[00:00:00.798223] <inf> other: \n"
 			    "raw\r\n") == 0);
 }
 
@@ -95,7 +95,7 @@ static void test_cut(void)
 	log_ram_test_now_us = 1;
 	LOG_INF("%s", message);
 	dmesg(text, sizeof(text));
-	line = strstr(text, "[00:00:00.000,001] <inf> test_mod: xxx");
+	line = strstr(text, "[00:00:00.000001] <inf> test_mod: xxx");
 	assert(line != NULL);
 	/* APP_LOG_LINE_MAX bytes with the '\n', the last of the log. */
 	assert(strlen(line) == APP_LOG_LINE_MAX);
@@ -105,7 +105,7 @@ static void test_cut(void)
 	memset(message, 'm', sizeof(message) - 1);
 	app_log_printf(LOG_LEVEL_ERR, message, NULL, "lost");
 	dmesg(text, sizeof(text));
-	line = strstr(text, "[00:00:00.000,001] <err> mmm");
+	line = strstr(text, "[00:00:00.000001] <err> mmm");
 	assert(line != NULL && strlen(line) == APP_LOG_LINE_MAX);
 	assert(line[APP_LOG_LINE_MAX - 1] == '\n' && line[APP_LOG_LINE_MAX - 2] == 'm');
 }
@@ -136,9 +136,9 @@ static void test_ratelimit(void)
 		assert(log_ram_test_masked == 0);
 	}
 	dmesg(text, sizeof(text));
-	assert(strcmp(text, "[00:00:01.000,000] <wrn> test_mod: r0\n"
-			    "[00:00:06.000,000] <wrn> test_mod: Skipped 1 messages\n"
-			    "[00:00:06.000,000] <wrn> test_mod: r2\n") == 0);
+	assert(strcmp(text, "[00:00:01.000000] <wrn> test_mod: r0\n"
+			    "[00:00:06.000000] <wrn> test_mod: Skipped 1 messages\n"
+			    "[00:00:06.000000] <wrn> test_mod: r2\n") == 0);
 
 	/* The uptime is the clock in milliseconds, wrapping at 32 bits. */
 	uint32_t last = 0, skipped = 0, out = 99;

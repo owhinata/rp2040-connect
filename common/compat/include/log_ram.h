@@ -6,7 +6,9 @@
  * command.  log_ram.c implements these functions on log_ring.h and on the
  * OS's part declared in log_ram_os.h (on NuttX with syslog() as the OS's
  * log, common/compat/port/nuttx/log_ram_syslog.c; the command is nuttx/apps/dmesg;
- * on FreeRTOS common/shell/dmesg_shell.c).
+ * on Zephyr filled by a Zephyr log backend instead of the LOG_* macros,
+ * common/compat/port/zephyr/log_ram_backend.c; elsewhere the command is
+ * common/shell/dmesg_shell.c).
  */
 
 #ifndef COMMON_COMPAT_INCLUDE_LOG_RAM_H

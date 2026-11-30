@@ -52,10 +52,10 @@ build's part) and [`threadx-port.md`](threadx-port.md) describe for those two.
 Shared files only the FreeRTOS and ThreadX builds on the Pico SDK compile: `common/compat/zephyr_wifi_shell.c` (`connect`,
 `disconnect`, `scan` and `status` taken from Zephyr's `wifi_shell.c`), `common/compat/zephyr_zperf_shell.c` and
 `zperf_iperf3.c` with `internal/zperf_iperf3.h` (`zperf`), `common/compat/log/fault_record.c` and `common/compat/include/fault_record.h` (the format of the fatal error record),
-`common/shell/dmesg_shell.c` (`dmesg`), `common/shell/kernel_shell.c` (`id`, `uptime`, `date`, `sleep`, `devmem`,
+`common/shell/kernel_shell.c` (`id`, `uptime`, `date`, `sleep`, `devmem`,
 `fault`, `reboot`, `bootsel`, on the boundary `common/shell/port/kernel_shell_os.h`), `common/shell/ifconfig_shell.c`
 (`ifconfig`). The RAM log `common/compat/log/log_ram.c` (on its ring `log_ring.c`) is shared with
-the NuttX build too.
+the NuttX and Zephyr builds too, and `dmesg` (`common/shell/dmesg_shell.c`) with the Zephyr build.
 `i2c_dma`'s `common/shell/i2c_dma_shell.c` and `nina`'s `common/shell/nina_shell.c` (`nina version`,
 `nina passthrough`) are built by the Zephyr build too. `i2c`'s `common/shell/i2c_shell.c` is a
 byte-for-byte copy of Zephyr's `drivers/i2c/i2c_shell.c` with the local patch 0004 (`zephyr_i2c_shell_patched`
@@ -139,12 +139,12 @@ first at the start).
 
 ### RAM log and fatal errors
 
-- The RAM log (`common/compat/log/log_ram.c`, shared with the NuttX build too; the part on the Pico SDK is
+- The RAM log (`common/compat/log/log_ram.c`, shared with the NuttX and Zephyr builds too; the part on the Pico SDK is
   `common/compat/port/pico_sdk/log_ram_os_impl.h`; its size, `LOG_RAM_SIZE` in `common/compat/port/generic/app_log_os.h`) is
   4 KiB, as in the Zephyr build (a fatal error leaves a record of a few lines, written into the log at the
   next start), in RAM that the start-up code does not initialize (`__uninitialized_ram`). It survives the watchdog's restart, `reboot` and the RESET button, not a power
   cycle. `LOG_*` lines are formatted in the caller's context (interrupt handlers included), timed by the
-  TIMER. `dmesg` (`common/shell/dmesg_shell.c`) prints it.
+  TIMER (`[HH:MM:SS.uuuuuu]`). `dmesg` (`common/shell/dmesg_shell.c`) prints it.
 - Fatal errors (`common/imu/port/pico_sdk/fault.[ch]`): `panic()`, HardFault, the OS's assertion and `assert()`,
   the OS's own entries (the OS's `fault_os.c`: the FreeRTOS build's stack overflow hook, the ThreadX build's
   stack check handler) and `_exit()` end in one exit,

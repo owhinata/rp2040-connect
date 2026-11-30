@@ -7,7 +7,8 @@ Pico SDK + ThreadX, called the Zephyr, NuttX, FreeRTOS and ThreadX builds. The s
 written on Zephyr's API. The compatibility layer provides, under Zephyr's names and no more than needed, the
 part of Zephyr's API that those sources (the copied drivers and their callers: the acquisition service, the
 calibration, the sensor command and others) use; the NuttX, FreeRTOS and ThreadX builds build the shared sources
-on it. The Zephyr build does not use it (it has Zephyr itself). Zephyr's sensor subsystem, RTIO and kernel as a
+on it. The Zephyr build does not use it (it has Zephyr itself), except the OS-independent RAM log (`log/`, "Zephyr"
+below). Zephyr's sensor subsystem, RTIO and kernel as a
 whole are not ported.
 
 The kernel part is made in one of two ways. The NuttX build implements Zephyr's functions (`k_sem_*()`,
@@ -30,11 +31,12 @@ subdirectories that separate the sources; they do not have three layers each.
 | `internal/` | The layer's inner headers (`zephyr_os_internal.h`, `log_ring.h`, `cli.h`, `shell_argv.h`, `wifi_credentials_internal.h`, `zperf_iperf3.h`) |
 | `port/` | The boundary headers an OS implements: the primitives of the generic kernel part (`zephyr_kernel_os.h`), `cpu_load.h`, `gpio_os.h`, `flash_kv_os.h`, `log_ram_os.h`, `shell_serial_os.h` |
 | `port/nuttx/` | The NuttX implementation ("NuttX" below) |
+| `port/zephyr/` | The Zephyr build's part of the RAM log ("Zephyr" below) |
 | `port/freertos/`, `port/threadx/` | The primitives of FreeRTOS and ThreadX (`zephyr_kernel_os_impl.h`), the priority mapping (`priorities_os.h`), the port header (`rp2040/zephyr_os_port.h`); for ThreadX also the lock's variables (`zephyr_kernel_os.c`) |
 | `port/pico_sdk/` | What the builds on the Pico SDK (the FreeRTOS and ThreadX builds) share ("Pico SDK" below) |
 | `port/generic/` | The parts for an OS without the model of its own (the FreeRTOS and ThreadX builds; "Pico SDK" below) |
 | `kernel_generic/` | The kernel part for an OS that offers only basic primitives, OS-independent: `k_sem`, `k_poll()`, the timeouts, the sleeps and the start of a thread (`zephyr_kernel.c`), `k_mutex` (`zephyr_mutex.c`) |
-| `log/` | The RAM log (`log_ram.c`, on its ring `log_ring.c`) and the format of the fatal error record (`fault_record.c`). The NuttX, FreeRTOS and ThreadX builds share the RAM log; the FreeRTOS and ThreadX builds use the fatal error record |
+| `log/` | The RAM log (`log_ram.c`, on its ring `log_ring.c`) and the format of the fatal error record (`fault_record.c`). The four builds share the RAM log; the FreeRTOS and ThreadX builds use the fatal error record |
 | `shell_engine/` | The shell for an OS without one of its own ("Shell engine" below) |
 | `net_offload/` | The network part for an OS without a network stack of its own ("Socket layer (`net_offload`)" below), with its headers in its own `include/` |
 | `libc_net/` | The socket headers newlib lacks (`include/`, types and constants only), `inet_pton` and `inet_ntop` (`inet.c`) |
@@ -470,7 +472,7 @@ Boundary headers that the shared `.c` files and headers read:
 | `include/priorities.h` | The table of thread priorities and stacks (`APP_STACK_NET_MGMT`, `APP_PRIO_RTIO_WQ`, `APP_STACK_RTIO_WQ` and others) | `APP_PRIO_FROM_ZEPHYR()` of the OS part `priorities_os.h` (`port/<os>/`) |
 | `port/gpio_os.h` | GPIO bank 0 under `zephyr_gpio.c` | `port/nuttx/rp2040_gpio_os.c`, `port/pico_sdk/gpio_os_rp2040.c` |
 | `include/app_log.h` | `<zephyr/logging/log.h>`, `sensor_default_rtio.c`, the credentials' log | the OS part `app_log_os.h` (`port/nuttx/`, `port/generic/`) |
-| `port/log_ram_os.h` | The OS part of the RAM log (`log/log_ram.c`) | `log_ram_os_impl.h` (`port/nuttx/`, `port/pico_sdk/`) |
+| `port/log_ram_os.h` | The OS part of the RAM log (`log/log_ram.c`) | `log_ram_os_impl.h` (`port/nuttx/`, `port/pico_sdk/`, `port/zephyr/`) |
 | `port/cpu_load.h` | `cpu_load_get()` of `<zephyr/sys/cpu_load.h>` and its arithmetic | the board (idle) |
 | `port/flash_kv_os.h` | The key-value area's flash ("Key-value store" above) | the RP2040's shared part `common/chip/rp2040/rp2040_flash_kv.c` |
 | `port/shell_serial_os.h` | The shell engine's console transport | `port/pico_sdk/shell_serial_os_impl.h` |
@@ -496,10 +498,18 @@ Boundary headers that the shared `.c` files and headers read:
 
 ### Zephyr
 
-The Zephyr build does not use the layer (it builds the shared sources against Zephyr itself). It has only the
-Zephyr versions of the shared sources' per-OS headers: `zephyr/app/usb-console/src/kv_store_os.h` (empty),
-`zephyr/app/usb-console/src/wifi_profile_os.h`, and `drivers/sensor/sensor_shell_os.h` of its patched tree (does
-nothing).
+The Zephyr build does not use the layer (it builds the shared sources against Zephyr itself), except the RAM log:
+its ring and front end (`log/log_ring.c`, `log/log_ram.c`) and `dmesg` (`common/shell/dmesg_shell.c`), with the
+Zephyr part in `port/zephyr/`: a Zephyr log backend that stores the lines of Zephyr's log_output with
+`log_ram_store()` and gives log_output the shared time stamp (`log_ram_backend.c`), the OS part of the RAM log
+(`log_ram_os_impl.h`: `__noinit`, `irq_lock()`, the cycle counter), the ring's size (`app_log_os.h`) and the build
+(`log_ram.cmake`, included by `zephyr/app/usb-console/CMakeLists.txt`). It puts the layer's directories on the
+include path for `""` includes only (`-iquote`), so the layer's substitutes of Zephyr's headers (`include/zephyr/`)
+never replace Zephyr's. Details are in "The RAM log" of [`design/zephyr-port.md`](../../design/zephyr-port.md).
+
+Besides, it has only the Zephyr versions of the shared sources' per-OS headers:
+`zephyr/app/usb-console/src/kv_store_os.h` (empty), `zephyr/app/usb-console/src/wifi_profile_os.h`, and
+`drivers/sensor/sensor_shell_os.h` of its patched tree (does nothing).
 
 ### NuttX
 
@@ -692,11 +702,11 @@ on these shared parts.
   the rest.
 - **Shared files only the builds on the Pico SDK compile**: `zephyr_wifi_shell.c` (`wifi`),
   `zephyr_zperf_shell.c`, `zperf_iperf3.c` with `internal/zperf_iperf3.h` (`zperf`), `log/fault_record.c` and
-  `include/fault_record.h` (the format of the fatal error record), `common/shell/dmesg_shell.c` (`dmesg`),
+  `include/fault_record.h` (the format of the fatal error record),
   `common/shell/kernel_shell.c` (`id`, `uptime`, `date`, `sleep`, `devmem`, `fault`, `reboot`, `bootsel`, on the
   boundary `common/shell/port/kernel_shell_os.h`, implemented by `common/shell/port/<os>/kernel_shell_os_impl.h`),
   `common/shell/ifconfig_shell.c` (`ifconfig`). The RAM log `log/log_ram.c` (on its ring `log_ring.c`) is shared
-  with the NuttX build.
+  with the NuttX and Zephyr builds, and `dmesg` (`common/shell/dmesg_shell.c`) with the Zephyr build.
 - The RAM log and fatal errors, the start-up steps, the idle and the code in RAM are in
   [`design/freertos-port.md`](../../design/freertos-port.md).
 
@@ -816,14 +826,17 @@ They need no board.
   primitives (`common/tests/kernel_generic_host`) and `port/generic` alone and reads no header of the RAM log,
   the shell engine, `net_offload` or `libc_net`, and `net_offload_independent` that the network part compiles on
   a kernel part written directly on an OS (the fake kernel) without `kernel_generic`, `port/generic`, the RAM log,
-  the shell engine or `libc_net` (`cc -M`).
+  the shell engine or `libc_net`, and `log_independent` that the RAM log's sources (`log/`) compile on their OS
+  part alone (the host's, `common/tests/log_ram_os_host`) and read no header of the other parts, of the layer as a
+  whole, of `port/generic` or of `include/zephyr/` (`cc -M`; the Zephyr build's part is checked by
+  `zephyr/script/host_tests.sh`, `log_ram_zephyr_headers`).
 - **The line editor** (`cli`): `cli.c` on a model of an 80-column VT100 terminal: the bytes of each key, Tab with a
   fake source of candidates, lines over several rows and a full one, and random keys checked against the screen
   after each one. The completion of the commands is tested with the shell engine in `freertos/tests/shell` and
   `freertos/tests/sensor_shell`.
 - **Others**: subcommand matching with the copy of Zephyr's `fnmatch()` (`subcmd_fnmatch`), the copies of getopt
   (`sys_getopt`, with two states parsing two command lines interleaved), the RAM log's ring and the RAM log
-  (`log_ring_*`, `log_ram_*`, with the ring sizes of the FreeRTOS build, 4096, and of the NuttX build, 8192), the
+  (`log_ring_*`, `log_ram_*`, with the ring sizes of the Zephyr, FreeRTOS and ThreadX builds, 4096, and of the NuttX build, 8192; `log_ring_*` also the time stamp `[HH:MM:SS.uuuuuu]`), the
   CPU load arithmetic (`cpu_load`), the fatal error record (`fault_record`), the hex conversions (`hex`), the
   key-value area's helpers (`flash_kv`), the key-value store (`kv_settings`: `common/imu/kv_store.c` on the copies
   of NVS and settings, `zephyr_flash_kv.c` and `kv_store_wipe.c`, on a fake flash: the bytes on the flash, reads,

@@ -17,7 +17,7 @@ config LOG_RAM
 	select SYSLOG_REGISTER
 	---help---
 		common/compat/log/log_ram.c: an 8192-byte ring buffer in .noinit that
-		survives a reset (Zephyr build: src/log_ram.c, 4096 bytes).  The LOG_* macros of
+		survives a reset (the other builds' ring: 4096 bytes).  The LOG_* macros of
 		common/compat/include/app_log.h write lines to it, and it is registered as the
 		syslog channel (common/compat/port/nuttx/log_ram_syslog.c), so syslog()
 		output goes there too.  The "dmesg"

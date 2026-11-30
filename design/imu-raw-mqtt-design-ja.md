@@ -736,7 +736,7 @@ Zephyr の名前のまま提供する互換層の上でビルドする。ホス�
 | `common/drivers/i2c_dw/` | I2C のコア（I2C0 と I2C1。ファイル名は Zephyr のものに合わせる: 直下に `i2c_dw.c`、`internal/` に `i2c_dw.h`・`i2c_dw_registers.h`・`i2c_dw_rp2040.h`・`i2c_dw_rp2040_dma_priv.h`（DMA 読み出しとそのコマンド語））、`i2c_dma` の関数の宣言 `include/i2c_dw_rp2040_dma.h`、`port/` に境界 `i2c_dw_os.h`・`i2c_dw_dma_os.h`、`port/nuttx/`・`port/pico_sdk/`・`port/freertos/`・`port/threadx/` にコアのグルーコード | NuttX 版・FreeRTOS 版・ThreadX 版（Zephyr 版はパッチ 0003 の同じドライバー。下） |
 | `common/drivers/stmemsc/` | ST のドライバーと Zephyr の I2C の API をつなぐグルーコード | NuttX 版・FreeRTOS 版・ThreadX 版 |
 | `common/compat/` | 互換層の OS に依存しない部分と、Zephyr のライブラリーのコピー（KV の NVS と settings、Wi-Fi の資格情報、getopt など） | NuttX 版・FreeRTOS 版・ThreadX 版 |
-| `common/shell/`、`common/compat/log/` | Zephyr のシェルのコマンド処理の再現、`i2c_dma`・`nina` コマンド、`LOG_*` と RAM ログのリング | NuttX 版・FreeRTOS 版・ThreadX 版（`i2c_dma` は 4 つとも、`nina` は Zephyr 版・FreeRTOS 版・ThreadX 版） |
+| `common/shell/`、`common/compat/log/` | Zephyr のシェルのコマンド処理の再現、`i2c_dma`・`nina` コマンド、`LOG_*` と RAM ログのリング | NuttX 版・FreeRTOS 版・ThreadX 版（`i2c_dma`・`dmesg`・RAM ログのリングは 4 つとも、`nina` は Zephyr 版・FreeRTOS 版・ThreadX 版） |
 | `common/chip/rp2040/` | どの OS も持たない RP2040 のコード（TIMER の読み出し、watchdog での再起動、KV の領域の flash の境界） | 4 つとも（flash の境界は NuttX 版・FreeRTOS 版・ThreadX 版） |
 | `common/imu/port/pico_sdk/` | Pico SDK の上のアプリの部分（起動の共有の段階、`version`・`free`、アイドルの区間、異常停止、ビルド） | FreeRTOS 版・ThreadX 版 |
 
@@ -938,7 +938,9 @@ Zephyr の NVS と settings を使う（§9.1）。KV の領域に Zephyr の NV
 #### 9.2.5 異常停止とログ
 
 致命的なエラーの後に再起動する（`CONFIG_RESET_ON_FATAL_ERROR=y`。シェルの `devmem` で存在しないアドレスを読んで HardFault を起こし、
-報告が RAM ログに残って再起動することを 1 回確認した）。RAM ログは 4 KiB で、ログの行の整形は Zephyr の既定の deferred。
+報告が RAM ログに残って再起動することを 1 回確認した）。RAM ログは 4 KiB で、`common/compat/log` の共有のリングに Zephyr のログの
+バックエンド（`common/compat/port/zephyr/log_ram_backend.c`）が書く。ログの行は Zephyr の log_output が整形し（Zephyr の既定の deferred）、
+時刻はほかの OS と同じ `[HH:MM:SS.uuuuuu]`（Zephyr のカスタムのタイムスタンプ）。
 
 #### 9.2.6 CPU 負荷の測り方
 

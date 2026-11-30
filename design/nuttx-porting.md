@@ -164,7 +164,7 @@ UART, as in the Zephyr build, but nothing is written to it.
 
 ## Log (`dmesg`)
 
-The RAM log of the Zephyr build's `src/log_ram.c`, shared with the FreeRTOS and ThreadX builds:
+The RAM log shared with the Zephyr, FreeRTOS and ThreadX builds:
 `common/compat/log/log_ram.c` on the ring, line prefix and rate limit of `common/compat/log/log_ring.c`, with its
 NuttX part `common/compat/port/nuttx/log_ram_os_impl.h` (the ring's section, the interrupt mask, the
 TIMER) and the syslog channel `common/compat/port/nuttx/log_ram_syslog.c`; the `LOG_*` macros are
@@ -175,15 +175,16 @@ TIMER) and the syslog channel `common/compat/port/nuttx/log_ram_syslog.c`; the `
   its first line). The startup code does not clear it, so
   its contents survive a reset such as `reboot`. At boot its header (the magic number and its
   inverse, the start and the length) is checked, and the ring is emptied if it is not intact. The
-  magic number is the Zephyr build's `0x4c4f4752` XORed with the size (`0x4c4f6752`), so a ring
-  of another size left in RAM (the FreeRTOS and ThreadX builds' 4096-byte one, `0x4c4f5752`, or the Zephyr
-  build's) is emptied rather than misread.
+  magic number is `0x4c4f4752` XORed with the size (`0x4c4f6752`), so a ring of another size left
+  in RAM (the 4096-byte one of the Zephyr, FreeRTOS and ThreadX builds, `0x4c4f5752`) is emptied
+  rather than misread.
   Power-off clears it. When it is full, the oldest bytes are overwritten.
 - `dmesg` prints what is stored as is, or `No logs.` when it is empty; arguments are ignored. As in
   the Zephyr build it takes 96 bytes at a time, skips what new messages push out while it
   prints, and stops after twice the ring's size (16384 bytes; 8192 in the Zephyr build). NuttX's own `dmesg` (`/dev/kmsg`) is turned off.
-- Lines have the format of the Zephyr build's log, `[HH:MM:SS.mmm,uuu] <inf> module: message`,
-  ending in LF only. The levels are `<err>`, `<wrn>`, `<inf>` and `<dbg>`; `<dbg>` lines have
+- Lines have the format of the Zephyr build's log, `[HH:MM:SS.uuuuuu] <inf> module: message`
+  (six digits of microseconds, with no comma: the Zephyr build gives Zephyr's log_output the same time
+  stamp), ending in LF only. The levels are `<err>`, `<wrn>`, `<inf>` and `<dbg>`; `<dbg>` lines have
   `module.function: `. Hours take at least two digits and more after 99 hours. The time is the
   board's monotonic clock (the TIMER, µs since boot) and starts again from 0 at every reboot (as
   seen in the Zephyr build).
@@ -796,9 +797,9 @@ runs on the Zephyr build's own files (`common/drivers/lsm6dso/port/zephyr/`) (be
   The first two `dmesg` lines are the Zephyr build's:
 
   ```text
-  [00:00:00.007,154] <inf> LSM6DSO: Initialize device lsm6dsox@6a
-  [00:00:00.008,475] <inf> LSM6DSO: chip id 0x6c
-  [00:00:00.028,920] <inf> fs_nvs: 2 Sectors of 4096 bytes
+  [00:00:00.007154] <inf> LSM6DSO: Initialize device lsm6dsox@6a
+  [00:00:00.008475] <inf> LSM6DSO: chip id 0x6c
+  [00:00:00.028920] <inf> fs_nvs: 2 Sectors of 4096 bytes
   ```
 
   On failure (a wrong chip ID, an I2C error) the same `<err>` lines as in the Zephyr build are
@@ -1462,12 +1463,12 @@ rate, UART1's words, the ring) is tested by `common/tests/nina_passthrough.c`; i
 (`common/drivers/nina/port/nuttx/nina_passthrough_os.c`, `nina_passthrough_bus_rp2040.c`) has no
 host test.
 
-`common/tests/cpu_load.c` and `common/tests/log_ring.c` test shared parts that the Zephyr
-build does not use. The first compares the arithmetic of `common/compat/port/cpu_load.h` with the
-steps of Zephyr's `cpu_load_get_cpu()` (reset, an open window, zero time, rounding down). The second compares
-`common/compat/log/log_ring.c` with the byte-by-byte store of the Zephyr build's `log_ram.c`
-over 20,000 random writes, compares the line prefix with the time arithmetic of Zephyr's
-`log_output.c` for 200,000 random values, and checks the `dmesg` pieces (skipping what is
+`common/tests/cpu_load.c` tests a shared part that the Zephyr build does not use: it compares the
+arithmetic of `common/compat/port/cpu_load.h` with the steps of Zephyr's `cpu_load_get_cpu()` (reset, an
+open window, zero time, rounding down). `common/tests/log_ring.c` compares `common/compat/log/log_ring.c`
+with a byte-by-byte store over 20,000 random writes, checks the time stamp `[HH:MM:SS.uuuuuu]` and compares
+the line prefix with the time arithmetic of Zephyr's `log_output.c` (without its comma) for 200,000 random
+values, and checks the `dmesg` pieces (skipping what is
 overwritten, stopping at twice the ring's size) and the rate limit, with the ring's size of each
 build (4096 and 8192 bytes; so is `common/tests/log_ram.c`). `common/tests/log_ram.c` runs
 `common/compat/log/log_ram.c` on a host part of its boundary (`common/tests/log_ram_os_host/`): the lines
