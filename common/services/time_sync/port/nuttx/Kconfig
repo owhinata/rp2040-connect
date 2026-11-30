@@ -1,0 +1,48 @@
+#
+# For a description of the syntax of this configuration file,
+# see the file kconfig-language.txt in the NuttX tools repository.
+#
+
+config TIME_SYNC
+	bool "Time synchronization with an NTP server (time_sync.c)"
+	default y
+	depends on APP_IMU && NINA_NET && NINA_DNS && NET_USRSOCK_UDP
+	---help---
+		time_sync.c (common/services/time_sync, shared with the Zephyr
+		build) on the Zephyr compatibility layer: the thread
+		time_sync_tid (Zephyr priority 9, NuttX 109, 2048-byte stack),
+		which the init task starts at boot, asks the NTP server (the
+		default gateway, or NINA_NTP_SERVER) every NINA_NTP_INTERVAL_MS
+		while Wi-Fi is connected and keeps the estimate of its time
+		(internal/time_offset.c) that the IMU service puts on its
+		batches (time_sync_unix_us()), and moves the realtime clock
+		forward to it.  The "ntp status" command is APP_NTP.  Without
+		this option time_sync_null.c stands in: no server time.
+
+if TIME_SYNC
+
+config NINA_NTP_SERVER
+	string "NTP server hostname or IPv4 address"
+	default ""
+	---help---
+		The same option as the Zephyr build's.  Empty uses the
+		default gateway, normally the PC that provides the Wi-Fi
+		network and runs an NTP server for the board.
+
+config NINA_NTP_PORT
+	int "NTP server UDP port"
+	default 123
+	range 1 65535
+	---help---
+		The same option as the Zephyr build's.
+
+config NINA_NTP_INTERVAL_MS
+	int "Interval between NTP queries in milliseconds"
+	default 2000
+	range 250 3600000
+	---help---
+		The same option as the Zephyr build's.  Queries go to a
+		server on the local network.  Do not point short intervals at
+		public servers.
+
+endif

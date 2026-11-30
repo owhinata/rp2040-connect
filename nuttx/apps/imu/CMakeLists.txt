@@ -3,12 +3,15 @@
 #
 # The application's module, from common/ and compiled with the prelude: the
 # IMU acquisition service with its "imu" command (APP_IMU), on the key-value
-# store (KV_STORE, common/services/kv/port/nuttx).
+# store (KV_STORE, common/services/kv/port/nuttx) and the time
+# synchronization (common/services/time_sync/port/nuttx: time_sync.c with
+# TIME_SYNC, its null implementation without).
 # ##############################################################################
 
 set(IMU ${COMMON}/imu)
 
-set(IMU_INCLUDES ${COMPAT_INCLUDES} ${COMMON}/services/kv/include ${IMU})
+set(IMU_INCLUDES ${COMPAT_INCLUDES} ${COMMON}/services/kv/include
+                 ${COMMON}/services/time_sync/include ${IMU})
 
 # The IMU service and the "imu" command ----------------------------------------
 # One application, libapps_imu.a (the linker script's RAM list names its
@@ -31,16 +34,6 @@ if(CONFIG_APP_IMU)
          ${IMU}/mqtt_min.c ${IMU}/mqtt_min_sock.c)
   else()
     list(APPEND SRCS ${IMU}/imu_raw_mqtt_null.c)
-  endif()
-
-  # The time synchronization, or its null implementation.  time_sync.c's
-  # SHELL_CMD_REGISTER(ntp, ...) makes z_shell_main_ntp() for ../ntp.
-  if(CONFIG_TIME_SYNC)
-    list(APPEND SRCS ${IMU}/time_sync.c ${IMU}/time_offset.c)
-    set_source_files_properties(
-      ${IMU}/time_sync.c PROPERTIES COMPILE_DEFINITIONS Z_SHELL_CMD_NAMED_MAIN)
-  else()
-    list(APPEND SRCS ${IMU}/time_sync_null.c)
   endif()
 
   nuttx_add_application(

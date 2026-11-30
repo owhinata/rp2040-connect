@@ -9,15 +9,16 @@
 #   common/shell/kv/port/zephyr/kv_shell.cmake, which the application includes);
 # - the IMU acquisition service (CONFIG_APP_IMU: imu_stream.c with the "imu" command and the
 #   thread imu_stream_tid, the batches imu_raw_batch.c, imu_raw_packet.c, imu_raw_time.c,
-#   imu_tick_clock.c, imu_raw_queue.c), its calibration (imu_cal.c, imu_cal_codec.c), the MQTT
-#   transport on Zephyr's MQTT library (imu_raw_mqtt.c, imu_raw_status.c) and the time
-#   synchronization (time_sync.c with its estimate time_offset.c; CONFIG_NINA_NTP_*);
-# - the Wi-Fi profile and its automatic connection (CONFIG_WIFI_PROFILE: wifi_profile.c, on
-#   Zephyr's wifi_credentials; wifi_profile_os.h here: the reconnection thread's ID).
+#   imu_tick_clock.c, imu_raw_queue.c), its calibration (imu_cal.c, imu_cal_codec.c) and the MQTT
+#   transport on Zephyr's MQTT library (imu_raw_mqtt.c, imu_raw_status.c);
+# - the options of the time synchronization and of the Wi-Fi profile (CONFIG_TIME_SYNC with
+#   CONFIG_NINA_NTP_*, CONFIG_WIFI_PROFILE; Kconfig here): the services are
+#   common/services/time_sync/port/zephyr/time_sync.cmake and
+#   common/services/wifi_profile/port/zephyr/wifi_profile.cmake, the "ntp" command
+#   common/shell/ntp/port/zephyr/ntp_shell.cmake, which the application includes.
 #
-# Its include paths: common/imu, this directory (the OS part above), the key-value store's
-# include/ (kv_store.h), the NINA driver's include/ (nina_wifi.h, for the Wi-Fi profile) and
-# common/chip/rp2040/include (rp2040_timer_us.h, for the time synchronization).
+# Its include paths: common/imu and the public headers of the services it uses (include/ of
+# common/services/kv: kv_store.h; time_sync: time_sync.h; wifi_profile: wifi_profile.h).
 set(imu_dir ${CMAKE_CURRENT_LIST_DIR}/../..)
 cmake_path(NORMAL_PATH imu_dir)
 set(imu_common_dir ${imu_dir}/..)
@@ -26,11 +27,8 @@ cmake_path(NORMAL_PATH imu_common_dir)
 zephyr_library_named(imu)
 zephyr_library_sources(${imu_dir}/app_main.c)
 zephyr_library_sources_ifdef(CONFIG_APP_IMU ${imu_dir}/imu_cal.c ${imu_dir}/imu_cal_codec.c
-  ${imu_dir}/time_sync.c ${imu_dir}/time_offset.c ${imu_dir}/imu_stream.c
-  ${imu_dir}/imu_raw_batch.c ${imu_dir}/imu_raw_packet.c ${imu_dir}/imu_raw_time.c
-  ${imu_dir}/imu_tick_clock.c ${imu_dir}/imu_raw_queue.c ${imu_dir}/imu_raw_mqtt.c
-  ${imu_dir}/imu_raw_status.c)
-zephyr_library_sources_ifdef(CONFIG_WIFI_PROFILE ${imu_dir}/wifi_profile.c)
-zephyr_library_include_directories(${imu_dir} ${CMAKE_CURRENT_LIST_DIR}
-  ${imu_common_dir}/services/kv/include ${imu_common_dir}/drivers/nina/include
-  ${imu_common_dir}/chip/rp2040/include)
+  ${imu_dir}/imu_stream.c ${imu_dir}/imu_raw_batch.c ${imu_dir}/imu_raw_packet.c
+  ${imu_dir}/imu_raw_time.c ${imu_dir}/imu_tick_clock.c ${imu_dir}/imu_raw_queue.c
+  ${imu_dir}/imu_raw_mqtt.c ${imu_dir}/imu_raw_status.c)
+zephyr_library_include_directories(${imu_dir} ${imu_common_dir}/services/kv/include
+  ${imu_common_dir}/services/time_sync/include ${imu_common_dir}/services/wifi_profile/include)

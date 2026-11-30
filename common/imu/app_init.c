@@ -66,13 +66,13 @@ void app_threads_start(void)
 #ifdef CONFIG_IMU_RAW_MQTT
 	APP_THREAD_START(imu_raw_mqtt_tid);
 #endif
-	/* The time synchronization's (common/imu/time_sync.c): waits for the
+	/* The time synchronization's (common/services/time_sync): waits for the
 	 * Wi-Fi events of time_sync_init().
 	 */
 #ifdef CONFIG_TIME_SYNC
 	APP_THREAD_START(time_sync_tid);
 #endif
-	/* The Wi-Fi profile's reconnection (common/imu/wifi_profile.c). */
+	/* The Wi-Fi profile's reconnection (common/services/wifi_profile). */
 #ifdef CONFIG_WIFI_PROFILE
 	APP_THREAD_START(wifi_reconnect_tid);
 #endif

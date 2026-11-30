@@ -308,7 +308,8 @@ Zephyr 版が使う部分を改変せずにコピーし、Zephyr 版と同じ設
   約 36 個になると `EAI_MEMORY`）。Telnet のサーバーは、待ち受けのソケットのエラーのあと作り直し、それが失敗する間は 1 秒ごとに
   作り直します。
 - Wi-Fi: NINA のコアの Wi-Fi の操作と Zephyr 版と同じそのグルーコード（`common/drivers/nina/port/zephyr/nina_net.c`: Zephyr の Wi-Fi 管理と
-  インターフェース、スレッド `nina_wifi_tid`）、資格情報、自動再接続（`common/imu/wifi_profile.c`）を、互換層の `net_if`・`net_mgmt`・
+  インターフェース、スレッド `nina_wifi_tid`）、資格情報、自動再接続（Wi-Fi のプロファイル、
+  `common/services/wifi_profile/wifi_profile.c`）を、互換層の `net_if`・`net_mgmt`・
   `wifi_mgmt`（`net_offload/zephyr_net_if.c`）の上で動かします。NINA の側は [NINA-W102 のドライバー](../drivers/nina/README_ja.md)にあります。
 - ネットワークの部分は、汎用のカーネルの部分（`kernel_generic/`）にも POSIX のヘッダー（`libc_net/`）にも頼りません（下の「テスト」の
   `net_offload_independent`）。
@@ -424,8 +425,9 @@ lock し、`mqtt_client_init()` は接続のたびにクライアントごと 0 
 - **OS ごとのヘッダー**（共有するソースの）: 共有するソースのうち OS のファームウェアごとに違う数行は、同じ名前の小さなヘッダーに出し、
   各 OS がそれぞれのものを読みます（LSM6DSO のデバイスの `lsm6dso_instance.h` のほかに。[LSM6DSO のドライバー](../drivers/lsm6dso/README_ja.md)）。
   `sensor_shell_os.h`（`sensor_shell.c` と互換層の `sensor_shell_stream.c` が最初に読む）と `wifi_profile_os.h`（再接続のスレッドの
-  `wifi_reconnect_tid` の宣言。Zephyr 版 `common/imu/port/zephyr/` は `K_THREAD_DEFINE()` が作るとおり `const k_tid_t`、NuttX 版
-  `common/imu/port/nuttx/` と、FreeRTOS 版・ThreadX 版の `common/imu/port/generic/` は、互換層の `K_THREAD_DEFINE()` がスレッドを
+  `wifi_reconnect_tid` の宣言。Zephyr 版 `common/services/wifi_profile/port/zephyr/` は `K_THREAD_DEFINE()` が作るとおり
+  `const k_tid_t`、NuttX 版 `common/services/wifi_profile/port/nuttx/` と、FreeRTOS 版・ThreadX 版の
+  `common/services/wifi_profile/port/generic/` は、互換層の `K_THREAD_DEFINE()` がスレッドを
   始めるときに値を書くので `const` なし）です。
 
 ## 各 OS のグルーコード
@@ -441,8 +443,8 @@ RAM ログの OS の部分（`log_ram_os_impl.h`: `__noinit`、`irq_lock()`、�
 互換層の Zephyr のヘッダーの代わり（`include/zephyr/`）が Zephyr のヘッダーを置き換えないようにしています。詳しくは
 [`design/zephyr-port-ja.md`](../../design/zephyr-port-ja.md) の「RAM ログ」にあります。
 
-ほかに Zephyr 版が持つのは、共有のソースの OS ごとのヘッダーの Zephyr のものだけです: アプリのモジュール（`common/imu/port/zephyr/`）の
-`wifi_profile_os.h`、`kv` コマンド（`common/shell/kv/port/zephyr/`）の `kv_shell_os.h`（`kv wipe` なし）、パッチを当てたツリーの
+ほかに Zephyr 版が持つのは、共有のソースの OS ごとのヘッダーの Zephyr のものだけです: Wi-Fi のプロファイル
+（`common/services/wifi_profile/port/zephyr/`）の `wifi_profile_os.h`、`kv` コマンド（`common/shell/kv/port/zephyr/`）の `kv_shell_os.h`（`kv wipe` なし）、パッチを当てたツリーの
 `drivers/sensor/sensor_shell_os.h`（何もしない）。
 
 ### NuttX
@@ -529,10 +531,9 @@ RAM ログの OS の部分（`log_ram_os_impl.h`: `__noinit`、`irq_lock()`、�
     Telnet のバックエンドと同じ）。Telnet のセッションの装置を書く間しか開いていないので、セッションの終わり（最後の記述子が閉じたとき）と
     次の接続を妨げません。
   - `SHELL_CMD_REGISTER()` が組み込みコマンドの入口を作ります。入口は既定では `main()` で、アプリの main のソース（ソースの 1 つ目）がそのまま
-    組み込みコマンドになります（`sensor_shell.c`、`imu_stream.c`、`kv_shell.c`）。main のソースでないファイルは、ビルド定義がそのファイルにだけ
-    `Z_SHELL_CMD_NAMED_MAIN` を付けてコンパイルし、入口は `int z_shell_main_<名前>(int argc, char *argv[])` になります。アプリの `main()` が
-    それを呼びます（`time_sync.c` の `ntp`: `apps/imu/CMakeLists.txt` が `time_sync.c` に付け、`apps/ntp/ntp_main.c` の `main()` が
-    `z_shell_main_ntp()` を呼ぶ）。語を分けるのは nsh で、Tab 補完も nsh のものです。コマンドごとのタスクが、そのセッションの端末を標準出力・
+    組み込みコマンドになります（`sensor_shell.c`、`imu_stream.c`、`kv_shell.c`、`ntp_shell.c`）。`Z_SHELL_CMD_NAMED_MAIN` を付けて
+    コンパイルしたファイルは、入口が `int z_shell_main_<名前>(int argc, char *argv[])` になり、呼ぶ側がそれを呼びます。これを使うのは
+    ホストテストだけです（`nuttx/script/host_tests.sh`）。語を分けるのは nsh で、Tab 補完も nsh のものです。コマンドごとのタスクが、そのセッションの端末を標準出力・
     標準エラーに持ちます。
 - **ネットワーク**: `zsock_inet_pton()`・`zsock_inet_ntop()` は C ライブラリの `inet_pton()`・`inet_ntop()` です。ネットワークが無効な間は、
   `imu` が `CONFIG_LIBC_IPv4_ADDRCONV` を選んで IPv4 の変換を入れます。`zsock_getaddrinfo()`・`zsock_freeaddrinfo()` は NINA の名前解決

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#ifndef WIFI_PROFILE_H_
-#define WIFI_PROFILE_H_
-#include <zephyr/net/wifi_mgmt.h>
+#ifndef COMMON_SERVICES_WIFI_PROFILE_INCLUDE_WIFI_PROFILE_H
+#define COMMON_SERVICES_WIFI_PROFILE_INCLUDE_WIFI_PROFILE_H
+#include <stdbool.h>
 int wifi_profile_init(void);
 void wifi_profile_pause_reconnect(void);
 void wifi_profile_request_reconnect(void);

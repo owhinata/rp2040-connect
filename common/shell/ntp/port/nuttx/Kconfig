@@ -8,12 +8,10 @@ config APP_NTP
 	default y
 	depends on TIME_SYNC && SUBCMD
 	---help---
-		"ntp status": the Zephyr build's ntp command (cmd_ntp_status()
-		of common/imu/time_sync.c, shared with the Zephyr build) with the
-		same syntax and output.  The handler and its command set stay in
-		that file, as in the Zephyr build (its SHELL_CMD_REGISTER()
-		makes z_shell_main_ntp()); this is the builtin command that runs
-		them.
+		"ntp status": the Zephyr build's ntp command
+		(common/shell/ntp/ntp_shell.c, shared with the Zephyr build)
+		with the same syntax and output, on the time synchronization
+		(TIME_SYNC, common/services/time_sync).
 
 if APP_NTP
 

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Wi-Fi on the Pico SDK: the NINA-W102's network interface, the
-# net_mgmt requests and events, the stored credentials with the automatic
-# (re)connection, and the "wifi" command (the "ifconfig" command is
+# net_mgmt requests and events, the stored credentials, and the "wifi"
+# command (the "ifconfig" command is
 # common/shell/net/port/pico_sdk/ifconfig_shell.cmake's).  include() this
 # file from the application's CMakeLists.txt, then call
 #
@@ -13,9 +13,10 @@
 # common/drivers/nina/port/pico_sdk/nina.cmake: the layer and its shell, the
 # settings on the key-value area, the key-value store's kv_store.h, the NINA
 # link).  It adds to the target what the
-# NuttX build has with CONFIG_NINA_NET, CONFIG_WIFI_CREDENTIALS
-# and CONFIG_WIFI_PROFILE (the CMakeLists.txt of nuttx/drivers/nina,
-# nuttx/drivers/compat and nuttx/apps/wifi):
+# NuttX build has with CONFIG_NINA_NET and CONFIG_WIFI_CREDENTIALS (the
+# CMakeLists.txt of nuttx/drivers/nina, nuttx/drivers/compat and
+# nuttx/apps/wifi); the Wi-Fi profile, with the automatic (re)connection,
+# is common/services/wifi_profile/port/pico_sdk/wifi_profile.cmake's:
 #
 # - the start of the layer's network part, which registers the NINA
 #   driver's interface as Zephyr's net_init() does
@@ -35,21 +36,16 @@
 #   the configuration is the Zephyr build's (2 entries, 128-byte password
 #   room, 30 s connection timeout: the defaults of
 #   <zephyr/net/wifi_credentials.h>);
-# - the Wi-Fi profile (common/imu/wifi_profile.c: the migration of the old
-#   profile, the thread wifi_reconnect_tid; its part for the OSes on the
-#   layer's generic kernel part, common/imu/port/generic/wifi_profile_os.h);
 # - the "wifi" command: connect, disconnect, scan and status
 #   (common/compat/zephyr_wifi_shell.c, the part of Zephyr's wifi_shell.c the
 #   driver serves; wifi_shell_init() at boot) and "wifi cred" (the unchanged
 #   copy of Zephyr's wifi_credentials_shell.c in
-#   common/compat/subsys/net/lib/wifi_credentials);
-# - the include directories common/imu (wifi_profile.h) and
-#   common/imu/port/generic (wifi_profile_os.h).
+#   common/compat/subsys/net/lib/wifi_credentials).
 #
 # The application calls zephyr_net_initialize(), wifi_credentials_init() and
-# wifi_shell_init() in its task "main", starts the threads with
-# K_THREAD_DEFINE_START() and calls wifi_profile_init() after
-# kv_store_init(), in the order of the Zephyr build's boot (see usb_console.c).
+# wifi_shell_init() in its task "main" and starts the threads with
+# K_THREAD_DEFINE_START(), in the order of the Zephyr build's boot (see
+# usb_console.c).
 #
 # Each shared source is compiled with the prelude of the shared sources
 # (common_prelude.h), as in compat.cmake.  The copy of Zephyr's
@@ -68,7 +64,6 @@ function(pico_sdk_wifi target)
     ${PICO_SDK_COMMON_DIR}/compat/zephyr_wifi_utils.c
     ${PICO_SDK_COMMON_DIR}/compat/wifi_credentials.c
     ${PICO_SDK_COMMON_DIR}/compat/wifi_credentials_backend_settings.c
-    ${PICO_SDK_COMMON_DIR}/imu/wifi_profile.c
     ${PICO_SDK_COMMON_DIR}/compat/zephyr_wifi_shell.c
   )
 
@@ -85,14 +80,8 @@ function(pico_sdk_wifi target)
     ${wifi_zephyr_copies}
   )
 
-  target_include_directories(${target} PRIVATE
-    ${PICO_SDK_COMMON_DIR}/imu
-    ${PICO_SDK_COMMON_DIR}/imu/port/generic
-  )
-
   target_compile_definitions(${target} PRIVATE
     CONFIG_WIFI_CREDENTIALS=1
-    CONFIG_WIFI_PROFILE=1
   )
 
   set(prelude "-include;${PICO_SDK_PRELUDE}")

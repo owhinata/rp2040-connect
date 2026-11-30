@@ -18,9 +18,9 @@ config APP_IMU
 		(common/imu/imu_cal.c, shared with the Zephyr build: the stored values
 		of the key-value store for the LSM6DSO driver, "imu cal"); the
 		MQTT transport is IMU_RAW_MQTT (common/imu/imu_raw_mqtt_null.c
-		without it: no network) and the time synchronization
-		TIME_SYNC (common/imu/time_sync_null.c without it: no server
-		time).
+		without it: no network); the time synchronization is
+		TIME_SYNC (common/services/time_sync, its null
+		implementation without it: no server time).
 		inet_pton() and inet_ntop() for imu.host need
 		LIBC_IPv4_ADDRCONV while the network is off.
 
@@ -63,47 +63,3 @@ config IMU_RAW_MQTT
 		(mqtt_min.c, MQTT 3.1.1 over TCP).  Without this option
 		common/imu/imu_raw_mqtt_null.c stands in: every batch is
 		dropped as while disconnected.
-
-config TIME_SYNC
-	bool "Time synchronization with an NTP server (time_sync.c)"
-	default y
-	depends on APP_IMU && NINA_NET && NINA_DNS && NET_USRSOCK_UDP
-	---help---
-		time_sync.c (common/imu, shared with the Zephyr build) on the
-		Zephyr compatibility layer: the thread time_sync_tid (Zephyr
-		priority 9, NuttX 109, 2048-byte stack), which the init task
-		starts at boot, asks the NTP server (the default gateway, or
-		NINA_NTP_SERVER) every NINA_NTP_INTERVAL_MS while
-		Wi-Fi is connected and keeps the estimate of its time
-		(time_offset.c) that the IMU service puts on its batches
-		(time_sync_unix_us()), and moves the realtime clock forward to
-		it.  The "ntp status" command is APP_NTP.  Without this
-		option common/imu/time_sync_null.c stands in: no server time.
-
-if TIME_SYNC
-
-config NINA_NTP_SERVER
-	string "NTP server hostname or IPv4 address"
-	default ""
-	---help---
-		The same option as the Zephyr build's.  Empty uses the
-		default gateway, normally the PC that provides the Wi-Fi
-		network and runs an NTP server for the board.
-
-config NINA_NTP_PORT
-	int "NTP server UDP port"
-	default 123
-	range 1 65535
-	---help---
-		The same option as the Zephyr build's.
-
-config NINA_NTP_INTERVAL_MS
-	int "Interval between NTP queries in milliseconds"
-	default 2000
-	range 250 3600000
-	---help---
-		The same option as the Zephyr build's.  Queries go to a
-		server on the local network.  Do not point short intervals at
-		public servers.
-
-endif

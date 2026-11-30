@@ -289,9 +289,9 @@ int z_shell_cmd_main(const struct shell_static_entry *root, int argc,
  * z_shell_cmd_main().  By default the entry is main() (on NuttX the
  * builtin application's, for the source that is the application's
  * MAINSRC).  A source that is not (its build defines
- * Z_SHELL_CMD_NAMED_MAIN for it) gets
- * z_shell_main_<syntax>() instead, which the application's main() calls
- * (common/imu/time_sync.c: z_shell_main_ntp(), nuttx/apps/ntp/ntp_main.c).
+ * Z_SHELL_CMD_NAMED_MAIN for it: the NuttX build's host tests,
+ * nuttx/script/host_tests.sh) gets z_shell_main_<syntax>() instead, which
+ * the caller (the test) calls.
  */
 
 #ifdef Z_SHELL_CMD_NAMED_MAIN

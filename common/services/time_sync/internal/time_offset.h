@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#ifndef TIME_OFFSET_H_
-#define TIME_OFFSET_H_
+#ifndef COMMON_SERVICES_TIME_SYNC_INTERNAL_TIME_OFFSET_H
+#define COMMON_SERVICES_TIME_SYNC_INTERNAL_TIME_OFFSET_H
 
 #include <stdbool.h>
 #include <stdint.h>

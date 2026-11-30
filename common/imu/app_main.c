@@ -38,7 +38,7 @@ void app_main(void)
 	if (ret) {
 		LOG_ERR("Could not set up the IMU calibration: %d", ret);
 	}
-	/* The time synchronization's Wi-Fi events (common/imu/time_sync.c):
+	/* The time synchronization's Wi-Fi events (common/services/time_sync):
 	 * from a connection on, time_sync_tid asks the NTP server (the
 	 * default gateway, port 123) every 2 s; a disconnection stops it.
 	 * Before wifi_profile_init(), so that the automatic connection's

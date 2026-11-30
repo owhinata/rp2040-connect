@@ -81,14 +81,15 @@ set(RAM_CODE_SOURCES
   ${ZEPHYR_BASE}/drivers/sensor/st/stmemsc/stmemsc_i2c.c
 
   # The IMU service's side of the sensor: the stream thread, the batches
-  # and their queue, the time stamps.  Not time_sync.c (mostly the NTP
-  # exchange and its thread) nor imu_cal.c (read at the start).
+  # and their queue, the time stamps (with the time synchronization's
+  # estimate, time_offset.c).  Not time_sync.c (mostly the NTP exchange and
+  # its thread) nor imu_cal.c (read at the start).
   ${COMMON_DIR}/imu/imu_stream.c
   ${COMMON_DIR}/imu/imu_raw_batch.c
   ${COMMON_DIR}/imu/imu_raw_queue.c
   ${COMMON_DIR}/imu/imu_raw_time.c
   ${COMMON_DIR}/imu/imu_tick_clock.c
-  ${COMMON_DIR}/imu/time_offset.c
+  ${COMMON_DIR}/services/time_sync/internal/time_offset.c
 
   # The sending: the MQTT packets and Zephyr's MQTT library, the sockets
   # (the offload's dispatch, the file descriptors, poll()), the NINA's

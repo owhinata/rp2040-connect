@@ -9,11 +9,12 @@
 # (common/compat/port/pico_sdk/compat.cmake,
 # common/services/kv/port/pico_sdk/kv_store.cmake,
 # common/drivers/lsm6dso/port/pico_sdk/lsm6dso.cmake: the layer, the key-value store and
-# the device lsm6dsox with its FIFO stream), with pico_sdk_nina() and
-# pico_sdk_wifi() in the same target (the sockets of the MQTT transport and
-# of the time synchronization, the default gateway of the interface, the
-# Wi-Fi events).  It adds to the target the NuttX build's sources of
-# CONFIG_APP_IMU with CONFIG_IMU_RAW_MQTT and CONFIG_TIME_SYNC
+# the device lsm6dsox with its FIFO stream), with pico_sdk_nina(),
+# pico_sdk_wifi() and pico_sdk_time_sync() in the same target (the sockets
+# of the MQTT transport, the default gateway of the interface; the time
+# synchronization of common/services/time_sync/port/pico_sdk/time_sync.cmake,
+# whose time_sync.h the service reads).  It adds to the target the NuttX
+# build's sources of CONFIG_APP_IMU with CONFIG_IMU_RAW_MQTT
 # (nuttx/apps/imu/CMakeLists.txt), in its order:
 #
 # - the service (common/imu: imu_stream.c, the "imu" command and the thread
@@ -35,16 +36,6 @@
 #   "(end - cur) < sizeof(uint8_t)"), as Zephyr's library does: the file is
 #   compiled with -Wno-sign-compare, as in the host tests of the NuttX
 #   build and of common/tests;
-# - the time synchronization (common/imu/time_sync.c with its estimate,
-#   time_offset.c; CONFIG_TIME_SYNC of the NuttX build): the thread
-#   time_sync_tid, which the application starts with
-#   K_THREAD_DEFINE_START() and whose Wi-Fi events time_sync_init() asks
-#   for, and the "ntp" command (its SHELL_CMD_REGISTER() makes the root
-#   z_shell_root_ntp for the application's table).  It reads the RP2040
-#   TIMER with rp2040_timer_us() (common/chip/rp2040, on the application's
-#   include path), the realtime clock of the layer's <zephyr/sys/clock.h>
-#   (common/compat/port/pico_sdk/zephyr_sys_clock.c) and the CONFIG_NINA_NTP_*
-#   values of the prelude;
 # - the part of the layer they need: hwinfo_get_device_id()
 #   (common/compat/port/pico_sdk/zephyr_hwinfo.c, on pico_unique_id);
 #   the address conversions of <zephyr/net/socket.h> and newlib's missing
@@ -53,13 +44,11 @@
 #   <zephyr/drivers/sensor/lsm6dso.h>, which the service reads, is
 #   common/compat's).
 #
-# The service needs the transport's and the time synchronization's API in
-# every build: without the MQTT transport, common/imu/imu_raw_mqtt_null.c
-# takes the place of imu_raw_mqtt.c, imu_raw_status.c, mqtt_min.c and
-# mqtt_min_sock.c (and CONFIG_IMU_RAW_MQTT is not defined); without the time
-# synchronization, common/imu/time_sync_null.c that of time_sync.c and
-# time_offset.c (no CONFIG_TIME_SYNC), as in the NuttX build.  This file
-# builds both modules.
+# The service needs the transport's API in every build: without the MQTT
+# transport, common/imu/imu_raw_mqtt_null.c takes the place of
+# imu_raw_mqtt.c, imu_raw_status.c, mqtt_min.c and mqtt_min_sock.c (and
+# CONFIG_IMU_RAW_MQTT is not defined), as in the NuttX build.  This file
+# builds the transport.
 #
 # Besides mqtt_min.c's -Wno-sign-compare, the shared sources build without
 # warnings under the application's -Wall -Wextra.
@@ -82,8 +71,6 @@ function(pico_sdk_imu target)
 
   target_sources(${target} PRIVATE
     ${imu_common_sources}
-    ${PICO_SDK_COMMON_DIR}/imu/time_sync.c
-    ${PICO_SDK_COMMON_DIR}/imu/time_offset.c
     ${PICO_SDK_COMPAT_PORT_DIR}/zephyr_hwinfo.c
   )
 
@@ -96,15 +83,13 @@ function(pico_sdk_imu target)
   target_compile_definitions(${target} PRIVATE
     CONFIG_APP_IMU=1
     CONFIG_IMU_RAW_MQTT=1
-    CONFIG_TIME_SYNC=1
   )
 
   target_link_libraries(${target}
     pico_unique_id
   )
 
-  set_source_files_properties(${imu_common_sources} ${PICO_SDK_COMMON_DIR}/imu/time_offset.c
-    ${PICO_SDK_COMMON_DIR}/imu/time_sync.c PROPERTIES
+  set_source_files_properties(${imu_common_sources} PROPERTIES
     COMPILE_OPTIONS "-include;${PICO_SDK_PRELUDE}"
   )
   set_source_files_properties(${PICO_SDK_COMMON_DIR}/imu/mqtt_min.c PROPERTIES

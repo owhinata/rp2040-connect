@@ -17,7 +17,8 @@ set exactly when the build compiles the defining source:
   defines it when none lists the source;
 - NuttX: X is an option of the NuttX build's Kconfig and the CMakeLists.txt
   that lists the source (in nuttx/, or in a port/nuttx/ directory of common/:
-  the NuttX build rules of a shell command, common/shell/<command>/port/nuttx)
+  the NuttX build rules of a service or a shell command,
+  common/services/<service>/port/nuttx, common/shell/<command>/port/nuttx)
   tests CONFIG_<X> (in an if()); X is no option of the NuttX build when no
   NuttX build file lists the source.
 

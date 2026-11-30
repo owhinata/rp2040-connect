@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* The part of Zephyr's <zephyr/sys/clock.h> (Zephyr v4.5.0) that the time
- * synchronization (common/imu/time_sync.c) uses, with Zephyr's names,
+ * synchronization (common/services/time_sync) uses, with Zephyr's names,
  * values and results, for an OS without a realtime clock of its own:
  *
  *   SYS_CLOCK_REALTIME (1), SYS_CLOCK_MONOTONIC (4)

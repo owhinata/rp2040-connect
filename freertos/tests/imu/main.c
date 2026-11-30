@@ -10,7 +10,7 @@
  *   on a fake of pico_get_unique_board_id(): the 8 bytes unchanged, cut to
  *   the caller's length.
  *
- * The time synchronization (common/imu/time_sync.c) and the MQTT transport
+ * The time synchronization (common/services/time_sync) and the MQTT transport
  * (common/imu/imu_raw_mqtt.c) have their own tests, freertos/tests/time_sync
  * and freertos/tests/mqtt.
  *

@@ -355,7 +355,8 @@ OS-independent.
   that fails.
 - Wi-Fi: the NINA core's Wi-Fi operations with the Zephyr build's binding of them
   (`common/drivers/nina/port/zephyr/nina_net.c`: Zephyr's Wi-Fi management and interface, the thread
-  `nina_wifi_tid`), the credentials and the automatic reconnection (`common/imu/wifi_profile.c`) run on the
+  `nina_wifi_tid`), the credentials and the automatic reconnection (the Wi-Fi profile,
+  `common/services/wifi_profile/wifi_profile.c`) run on the
   layer's `net_if`, `net_mgmt` and `wifi_mgmt` (`net_offload/zephyr_net_if.c`). The NINA's side is in the
   [NINA-W102 driver](../drivers/nina/README.md).
 - The network part relies neither on the generic kernel part (`kernel_generic/`) nor on the POSIX headers
@@ -489,9 +490,10 @@ Boundary headers that the shared `.c` files and headers read:
   builds are in a small header of the same name, of which each OS has its own (besides `lsm6dso_instance.h`,
   the LSM6DSO device; [LSM6DSO driver](../drivers/lsm6dso/README.md)): `sensor_shell_os.h` (included first by
   `sensor_shell.c` and by the layer's `sensor_shell_stream.c`) and `wifi_profile_os.h` (the declaration of the
-  reconnection thread's `wifi_reconnect_tid`: `const k_tid_t` in the Zephyr one, `common/imu/port/zephyr/`,
-  as `K_THREAD_DEFINE()` makes it; without `const` in the NuttX one, `common/imu/port/nuttx/`, and in the
-  FreeRTOS and ThreadX builds' `common/imu/port/generic/`, because the layer's `K_THREAD_DEFINE()` writes
+  reconnection thread's `wifi_reconnect_tid`: `const k_tid_t` in the Zephyr one,
+  `common/services/wifi_profile/port/zephyr/`, as `K_THREAD_DEFINE()` makes it; without `const` in the NuttX
+  one, `common/services/wifi_profile/port/nuttx/`, and in the FreeRTOS and ThreadX builds'
+  `common/services/wifi_profile/port/generic/`, because the layer's `K_THREAD_DEFINE()` writes
   the value when the thread is started).
 
 ## Each OS's binding
@@ -509,7 +511,7 @@ include path for `""` includes only (`-iquote`), so the layer's substitutes of Z
 never replace Zephyr's. Details are in "The RAM log" of [`design/zephyr-port.md`](../../design/zephyr-port.md).
 
 Besides, it has only the Zephyr versions of the shared sources' per-OS headers:
-`wifi_profile_os.h` of the application's module (`common/imu/port/zephyr/`), `kv_shell_os.h` of the `kv`
+`wifi_profile_os.h` of the Wi-Fi profile (`common/services/wifi_profile/port/zephyr/`), `kv_shell_os.h` of the `kv`
 command (`common/shell/kv/port/zephyr/`: no `kv wipe`), and
 `drivers/sensor/sensor_shell_os.h` of its patched tree (does nothing).
 
@@ -624,11 +626,9 @@ path.
     closed) and the next connection are not held up.
   - `SHELL_CMD_REGISTER()` makes the builtin command's entry. By default the entry is `main()`, and the
     application's main source (the first of its sources) is the builtin command as it is (`sensor_shell.c`, `imu_stream.c`,
-    `kv_shell.c`). A
-    file that is not a main source is compiled with `Z_SHELL_CMD_NAMED_MAIN`, which its build definition adds
-    for that file only, and the entry is `int z_shell_main_<name>(int argc, char *argv[])`, which the
-    application's `main()` calls (`ntp` of `time_sync.c`: `apps/imu/CMakeLists.txt` adds it for `time_sync.c`, and
-    `main()` of `apps/ntp/ntp_main.c` calls `z_shell_main_ntp()`). nsh splits the words, and Tab completion is
+    `kv_shell.c`, `ntp_shell.c`). A
+    file compiled with `Z_SHELL_CMD_NAMED_MAIN` gets the entry `int z_shell_main_<name>(int argc, char *argv[])`
+    instead, which its caller calls; only the host tests use it (`nuttx/script/host_tests.sh`). nsh splits the words, and Tab completion is
     nsh's. Each command's task has its session's terminal as stdout and stderr.
 - **Network**: `zsock_inet_pton()` and `zsock_inet_ntop()` are the C library's `inet_pton()` and `inet_ntop()`.
   While networking is off, `imu` selects `CONFIG_LIBC_IPv4_ADDRCONV` for the IPv4 conversions.

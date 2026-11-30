@@ -20,15 +20,19 @@ target_include_directories(app PRIVATE ${COMMON_DIR}/imu ${COMMON_DIR}/drivers/n
 set_property(SOURCE src/main.c APPEND PROPERTY INCLUDE_DIRECTORIES ${COMMON_DIR}/shell/kernel/include
   ${ZEPHYR_BASE}/kernel/include ${ZEPHYR_BASE}/arch/${ARCH}/include)
 
-# The parts that only add sources: the "i2c_dma" command, the RAM log, the key-value store
-# (common/services/kv, port/zephyr) and the "dmesg", "nina" and "kv" commands (each command's
-# build rules are in its directory of common/shell, port/zephyr).
+# The parts that only add sources: the "i2c_dma" command, the RAM log, the services (the
+# key-value store, the time synchronization and the Wi-Fi profile: common/services/<service>,
+# port/zephyr) and the "dmesg", "nina", "kv" and "ntp" commands (each command's build rules are
+# in its directory of common/shell, port/zephyr).
 include(${COMMON_DIR}/shell/i2c_dma/port/zephyr/i2c_dma_shell.cmake)
 include(${COMMON_DIR}/compat/port/zephyr/log_ram.cmake)
 include(${COMMON_DIR}/services/kv/port/zephyr/kv_store.cmake)
+include(${COMMON_DIR}/services/time_sync/port/zephyr/time_sync.cmake)
+include(${COMMON_DIR}/services/wifi_profile/port/zephyr/wifi_profile.cmake)
 include(${COMMON_DIR}/shell/dmesg/port/zephyr/dmesg_shell.cmake)
 include(${COMMON_DIR}/shell/nina/port/zephyr/nina_shell.cmake)
 include(${COMMON_DIR}/shell/kv/port/zephyr/kv_shell.cmake)
+include(${COMMON_DIR}/shell/ntp/port/zephyr/ntp_shell.cmake)
 
 # The code of the sensor's and the send's paths runs from RAM: the list and the check after the
 # link are in ram_code.cmake.

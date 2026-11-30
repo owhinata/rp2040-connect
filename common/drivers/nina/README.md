@@ -148,7 +148,7 @@ the results on a 2048-byte heap of its own); the NuttX build uses it through fun
   milliseconds. Confirming that the setting took effect needs the patched firmware.
 - Credentials are stored with Zephyr's `wifi cred` (in the format of Settings on NVS). At boot and after an unexpected
   disconnection the driver keeps trying the stored settings. It does not reconnect after a manual disconnection
-  (`wifi disconnect`): the core asks `wifi_profile_connection_allowed()` (`common/imu/wifi_profile.c`) for every connection
+  (`wifi disconnect`): the core asks `wifi_profile_connection_allowed()` (`common/services/wifi_profile/wifi_profile.c`) for every connection
   request and refuses one from the reconnection thread with `-ECANCELED` after a disconnection asked for. With several
   stored networks, which one is used is not guaranteed.
 - Firmware 3.0.2 stops Wi-Fi while scanning, so the connection drops briefly (the driver treats it as a disconnection and
@@ -473,7 +473,7 @@ for bad hints, `EAI_SERVICE` for a bad service, `EAI_MEMORY`). The result comes 
 |---|---|
 | `nina_wifi.c` and `include/nina_wifi.h` | The core's Wi-Fi operations |
 | `port/nuttx/nina_netdev.c` | Registers the NINA as the NuttX network device `wlan0`, turns wapi's wireless ioctls into the core's calls, puts the core's results on `wlan0` (addresses, carrier) and starts the thread |
-| `port/nuttx/nina_wifi_mgmt.[ch]` | The Zephyr Wi-Fi management that the applications use (the compatibility layer's `net_mgmt()`), on the core: the interface of `net_if_get_default()`, `NET_REQUEST_WIFI_CONNECT` (which `NET_REQUEST_WIFI_CONNECT_STORED` makes for each stored network), the connection's events, and the Wi-Fi profile's reconnection as the core's hooks (`common/imu/wifi_profile.c` with `CONFIG_WIFI_PROFILE`; without it every connection is allowed and nothing reconnects) |
+| `port/nuttx/nina_wifi_mgmt.[ch]` | The Zephyr Wi-Fi management that the applications use (the compatibility layer's `net_mgmt()`), on the core: the interface of `net_if_get_default()`, `NET_REQUEST_WIFI_CONNECT` (which `NET_REQUEST_WIFI_CONNECT_STORED` makes for each stored network), the connection's events, and the Wi-Fi profile's reconnection as the core's hooks (`common/services/wifi_profile/wifi_profile.c` with `CONFIG_WIFI_PROFILE`; without it every connection is allowed and nothing reconnects) |
 | `port/nuttx/nina_net.h` | `nina_net_initialize()` (the board's bring-up) and `nina_net_start()` (the application's table of threads, `common/imu/app_init.c`, which the init task runs) |
 
 - Start-up: the board's bring-up calls `nina_net_initialize()` after the LSM6DSOX and before the KV store (the Zephyr build
@@ -490,8 +490,9 @@ for bad hints, `EAI_SERVICE` for a bad service, `EAI_MEMORY`). The result comes 
   do nothing (the Zephyr build's interface is always up as well). NuttX's own TCP/IP is not used, so ARP and ICMP are off
   (`CONFIG_NET_ARP`, `CONFIG_NET_ICMP`). `CONFIG_NET_ETHERNET` stays: registering a `NET_LL_IEEE80211` device needs it
   (`netdev_register()` uses `CONFIG_NET_ETH_PKTSIZE`), and so does the MAC address field (`d_mac.ether`).
-- The stored credentials and automatic reconnection (`nuttx/apps/wifi/`: the Zephyr build's own file
-  `common/imu/wifi_profile.c`, copies of Zephyr's `subsys/net/lib/wifi_credentials/`, `wifi cred`; "Stored Wi-Fi
+- The stored credentials and automatic reconnection (`nuttx/apps/wifi/` and
+  `common/services/wifi_profile/port/nuttx/`: the Zephyr build's own file
+  `common/services/wifi_profile/wifi_profile.c`, copies of Zephyr's `subsys/net/lib/wifi_credentials/`, `wifi cred`; "Stored Wi-Fi
   credentials and automatic reconnection (`wifi cred`)" in [`design/nuttx-porting.md`](../../../design/nuttx-porting.md)) use
   the layer's `net_mgmt()` (`NET_REQUEST_WIFI_CONNECT_STORED`), `net_mgmt_add_event_callback()`
   (`NET_EVENT_WIFI_CONNECT_RESULT`), `net_if_get_wifi_sta()`, `net_if_ipv4_get_global_addr()` and `k_current_get()` as the

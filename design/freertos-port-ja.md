@@ -35,11 +35,13 @@ Pico SDK と互換層の上で書いたもの。その cmake のファイルと�
 
 | 場所 | 内容 |
 |---|---|
-| `common/imu/port/pico_sdk/` | アプリの部分: ビルド（`usb-console.cmake`: アプリの共有のソース、ドライバー、インクルードのディレクトリー、SDK のオプション。`ram_code.cmake`: RAM で動かすコード。`imu.cmake`: `common/imu/` の取得サービス・MQTT・時刻同期の組み込み。`ld/`: 起動のスレッドのスタックを SCRATCH_X に）、起動の共有の段階（`usb_console.[ch]`。OS の `main()` が呼ぶ）、コマンド `version`・`free` と全コマンドの表（`commands.c`。境界は `commands_os.h`）、アイドルの 1 回分と CPU 負荷（`idle.c`。LED の点滅は `idle_blink.h`）、異常停止（`fault.[ch]`。OS の入口が呼ぶ関数と、OS が書く関数の宣言も）、割り込み用スタックの空き（`irq_stack.c`）、`app.h` |
+| `common/imu/port/pico_sdk/` | アプリの部分: ビルド（`usb-console.cmake`: アプリの共有のソース、ドライバー、インクルードのディレクトリー、SDK のオプション。`ram_code.cmake`: RAM で動かすコード。`imu.cmake`: `common/imu/` の取得サービス・MQTT の組み込み。`ld/`: 起動のスレッドのスタックを SCRATCH_X に）、起動の共有の段階（`usb_console.[ch]`。OS の `main()` が呼ぶ）、コマンド `version`・`free` と全コマンドの表（`commands.c`。境界は `commands_os.h`）、アイドルの 1 回分と CPU 負荷（`idle.c`。LED の点滅は `idle_blink.h`）、異常停止（`fault.[ch]`。OS の入口が呼ぶ関数と、OS が書く関数の宣言も）、割り込み用スタックの空き（`irq_stack.c`）、`app.h` |
 | `common/chip/rp2040/port/pico_sdk/` | KV のフラッシュの操作を Pico SDK で（`rp2040_flash_kv_os.c`。境界は `common/chip/rp2040/port/rp2040_flash_kv_os.h`、上は RP2040 の共有の部分 `common/chip/rp2040/rp2040_flash_kv.c`）、リンカースクリプトの差し替え（`ld/`: `pico_flash_region.ld`・`section_extra_post_end.incl`）。ビルドは `common/compat/port/pico_sdk/kv.cmake` |
 | `common/compat/port/pico_sdk/` | 互換層の Pico SDK の上の部分（ビルドの `compat.cmake`・`kv.cmake`・`wifi.cmake`・`telnet.cmake`・`zperf.cmake`、ソケットの登録のリンカースクリプトの部分、壁時計、GPIO バンク 0、チップ ID、コンソールの経路、stdio の差し替え、RAM ログの部分）。[`common/compat/README_ja.md`](../common/compat/README_ja.md) |
-| `common/shell/<コマンド>/port/pico_sdk/` | シェルの各コマンドの Pico SDK の上のビルド。`usb-console.cmake` が、コマンドが操作する部品の直後に呼ぶ: `dmesg`（`dmesg_shell.cmake`）、汎用のコマンド（`kernel/`。`kernel_shell.cmake`）、`nina`（`nina_shell.cmake`）、`i2c_dma`（`i2c_dma_shell.cmake`）、`ifconfig`（`net/`。`ifconfig_shell.cmake`）、`sensor`（`sensor_shell.cmake`）、`i2c`（`i2c_shell.cmake`）、`kv`（`kv_shell.cmake`） |
+| `common/shell/<コマンド>/port/pico_sdk/` | シェルの各コマンドの Pico SDK の上のビルド。`usb-console.cmake` が、コマンドが操作する部品の直後に呼ぶ: `dmesg`（`dmesg_shell.cmake`）、汎用のコマンド（`kernel/`。`kernel_shell.cmake`）、`nina`（`nina_shell.cmake`）、`i2c_dma`（`i2c_dma_shell.cmake`）、`ifconfig`（`net/`。`ifconfig_shell.cmake`）、`sensor`（`sensor_shell.cmake`）、`i2c`（`i2c_shell.cmake`）、`kv`（`kv_shell.cmake`）、`ntp`（`ntp_shell.cmake`） |
 | `common/services/kv/port/pico_sdk/` | KV のストアのビルド（`kv_store.cmake`: `common/services/kv/kv_store.c` と `port/generic/kv_store_wipe.c` の `kv_store_wipe()`。`common/compat/port/pico_sdk/kv.cmake` の settings の上） |
+| `common/services/time_sync/port/pico_sdk/` | 時刻同期のビルド（`time_sync.cmake`: `common/services/time_sync/time_sync.c` と推定の `internal/time_offset.c`） |
+| `common/services/wifi_profile/port/pico_sdk/` | Wi-Fi のプロファイルのビルド（`wifi_profile.cmake`: `common/services/wifi_profile/wifi_profile.c` と `port/generic/wifi_profile_os.h`。`wifi.cmake` の資格情報のあと） |
 | `common/drivers/nina/port/pico_sdk/` | NINA の SPI1・DMA・制御線・中継モードの Pico SDK の部分とビルド（`nina.cmake`）。[`common/drivers/nina/README_ja.md`](../common/drivers/nina/README_ja.md) |
 | `common/drivers/i2c_dw/port/pico_sdk/` | I2C のデバイスと起動、I2C0 の DMA 読み出しの Pico SDK の部分とビルド（`i2c_dw.cmake`）。[`common/drivers/i2c_dw/README_ja.md`](../common/drivers/i2c_dw/README_ja.md) |
 | `common/drivers/lsm6dso/port/pico_sdk/` | LSM6DSOX のデバイスと開始、ビルド（`lsm6dso.cmake`）。[`common/drivers/lsm6dso/README_ja.md`](../common/drivers/lsm6dso/README_ja.md) |
@@ -202,8 +204,9 @@ SPI の待つ呼び出し、USB のドライバーの一部）、NINA の中継�
 
 ### 時刻と壁時計、チップ ID
 
-取得サービス（`imu_stream.c`）、時刻同期（`time_sync.c`、`time_offset.c`）、送信（`imu_raw_mqtt.c`、`imu_raw_status.c`）、
-校正（`imu_cal.c`）は `common/imu/` の Zephyr 版と同じファイルで、`common/imu/port/pico_sdk/imu.cmake` がビルドに入れます。
+取得サービス（`imu_stream.c`）、送信（`imu_raw_mqtt.c`、`imu_raw_status.c`）、校正（`imu_cal.c`）は `common/imu/` の
+Zephyr 版と同じファイルで、`common/imu/port/pico_sdk/imu.cmake` がビルドに入れます。時刻同期（`time_sync.c`、
+`internal/time_offset.c`）は `common/services/time_sync/` の Zephyr 版と同じサービスで、そこの `port/pico_sdk/time_sync.cmake` が入れます。
 MQTT のクライアントは NuttX 版とも共有する `common/imu/mqtt_min.c`・`mqtt_min_sock.c` です。
 
 - 壁時計（`common/compat/port/pico_sdk/zephyr_sys_clock.c`）: TIMER と基準値で作り（NuttX 版と同じ作り）、newlib の

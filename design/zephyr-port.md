@@ -56,18 +56,22 @@ as a library of its own, linked whole like Zephyr's libraries; the application o
 | `rp2040` (`rp2040_divider`) | `common/chip/rp2040/port/zephyr/` | hal_rpi_pico's `divider_hardware.S` and the `--wrap` link options (see "The divider" below) | `CONFIG_RP2040_PICO_DIVIDER` |
 | `wifi_nina_local` (`wifi_nina_local`) | `common/drivers/nina/port/zephyr/` | The NINA core and its Zephyr binding and the passthrough mode; the devicetree binding `arduino,nina-spi` (`dts/bindings/`, `dts_root` of `module.yml`) | `CONFIG_WIFI_NINA_LOCAL`, `CONFIG_NINA_TCP_MAX_IO`, `CONFIG_NINA_SEND_RETRY_MS`, `CONFIG_NINA_PASSTHROUGH` |
 | `lsm6dso_local` (`lsm6dso_local`) | `common/drivers/lsm6dso/port/zephyr/` | The LSM6DSO core and its Zephyr binding ([The LSM6DSO driver](../common/drivers/lsm6dso/README.md)) | `CONFIG_LSM6DSO_LOCAL` |
-| `imu` (`imu`) | `common/imu/port/zephyr/` | The application's modules of `common/imu/` (`app_main.c`, the key-value store, the IMU service with the MQTT transport and the time synchronization, the Wi-Fi profile; the key-value store and its command are the cmake files below, under its `CONFIG_KV_STORE`), with the Zephyr build's `wifi_profile_os.h` there | `CONFIG_KV_STORE`, `CONFIG_APP_IMU`, `CONFIG_WIFI_PROFILE`, `CONFIG_NINA_NTP_SERVER`, `CONFIG_NINA_NTP_PORT`, `CONFIG_NINA_NTP_INTERVAL_MS` |
+| `imu` (`imu`) | `common/imu/port/zephyr/` | The application's modules of `common/imu/` (`app_main.c`, the IMU service with the MQTT transport) and the options of the services the application has (the key-value store, the time synchronization, the Wi-Fi profile, and their commands, are the cmake files below, under these options) | `CONFIG_KV_STORE`, `CONFIG_APP_IMU`, `CONFIG_TIME_SYNC`, `CONFIG_WIFI_PROFILE`, `CONFIG_NINA_NTP_SERVER`, `CONFIG_NINA_NTP_PORT`, `CONFIG_NINA_NTP_INTERVAL_MS` |
 
 The parts that only add sources to the application are cmake files the application includes:
 `common/compat/port/zephyr/log_ram.cmake`, the key-value store's `common/services/kv/port/zephyr/kv_store.cmake`
 (`common/services/kv/kv_store.c` on Zephyr's settings, with `CONFIG_KV_STORE`; the Zephyr build has no
-`kv_store_wipe()`) and the shell commands' build rules, each in its command's directory of `common/shell`
+`kv_store_wipe()`), the time synchronization's `common/services/time_sync/port/zephyr/time_sync.cmake`
+(`time_sync.c` with its estimate `internal/time_offset.c`, with `CONFIG_TIME_SYNC`), the Wi-Fi profile's
+`common/services/wifi_profile/port/zephyr/wifi_profile.cmake` (`wifi_profile.c` with `CONFIG_WIFI_PROFILE`; the
+Zephyr build's `wifi_profile_os.h` is in that directory) and the shell commands' build rules, each in its command's directory of `common/shell`
 (`port/zephyr/`): `i2c_dma/port/zephyr/i2c_dma_shell.cmake` (the `i2c_dma` command, with
 `CONFIG_I2C_DW_RP2040_DMA` and `CONFIG_SHELL`), `dmesg/port/zephyr/dmesg_shell.cmake` (`dmesg`, with the RAM log's
 `-iquote` directories), `nina/port/zephyr/nina_shell.cmake` (`nina version` and `nina passthrough`, with
 `CONFIG_WIFI_NINA_LOCAL` and `CONFIG_SHELL`, on the NINA driver's `include/`) and `kv/port/zephyr/kv_shell.cmake`
 (`kv set`, `sethex`, `get` and `delete`, with `CONFIG_KV_STORE` and `CONFIG_SHELL`, on the store's `include/`; its
-`kv_shell_os.h` there has no `kv wipe`). Each library has the include paths of what its
+`kv_shell_os.h` there has no `kv wipe`) and `ntp/port/zephyr/ntp_shell.cmake` (`ntp status`, with `CONFIG_TIME_SYNC`
+and `CONFIG_SHELL`, on the time synchronization's `include/`). Each library has the include paths of what its
 sources read; the NINA's socket sources and `nina_net.c` also have `port/zephyr/posix/`, and its socket sources
 `NINA_OS_DNS_OFFLOAD`. `main.c` reads `common/imu/app_main.h` and `nina_passthrough.h` of the NINA driver's
 `include/`, which the application puts on its own include path.

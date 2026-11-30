@@ -13,6 +13,7 @@ imu=apps/imu
 lsm=drivers/lsm6dso
 cimu=../common/imu
 ckv=../common/services/kv
+cts=../common/services/time_sync
 clsm=../common/drivers/lsm6dso
 # The driver's directories (its top for the tests that include the core) for the sources that
 # include its Zephyr binding: port/nuttx before port/zephyr (lsm6dso_sensor.c reads this build's
@@ -47,7 +48,8 @@ link="-Wl,--gc-sections"
 prelude=$cnuttx/common_prelude.h
 # The fake headers shared with the Zephyr build (common/tests/fakes) and the port's own
 # (tests/fakes: nuttx/config.h).
-inc=(-I../common/tests/fakes -Itests/fakes -I"$imu" -I"$cimu" -I"$ckv/include" -I"$lsm" -I"$clsm/include"
+inc=(-I../common/tests/fakes -Itests/fakes -I"$imu" -I"$cimu" -I"$ckv/include" -I"$cts/include" -I"$lsm"
+     -I"$clsm/include"
      -I"$clsm/internal" -I"$clsm/port" -I"$clsm/port/zephyr")
 
 # run NAME CC-ARGS...: build tests/NAME.c with the arguments, run it, stop on failure.
@@ -59,10 +61,11 @@ run() {
     printf 'ok  %s\n' "$name"
 }
 
-# Application modules and the FIFO word parser (common/), for imu_raw_mqtt below.
+# Application modules, the time synchronization's estimate and the FIFO word parser (common/),
+# for imu_raw_mqtt below.
 lib=("$cimu/imu_raw_queue.c" "$cimu/imu_raw_packet.c" "$cimu/imu_raw_batch.c"
      "$cimu/imu_raw_status.c" "$cimu/imu_raw_time.c" "$cimu/imu_tick_clock.c"
-     "$cimu/time_offset.c" "$clsm/lsm6dso_fifo.c" "$clsm/port/zephyr/lsm6dso_decoder.c")
+     "$cts/internal/time_offset.c" "$clsm/lsm6dso_fifo.c" "$clsm/port/zephyr/lsm6dso_decoder.c")
 
 # The LSM6DSO driver (common/drivers/lsm6dso: the core lsm6dso.c, which the test includes for its
 # static functions, and the Zephyr binding port/zephyr/lsm6dso_sensor.c with
@@ -197,7 +200,7 @@ fi
 # interface (common/compat/port/nuttx/zephyr_net_if.c), on fakes of the device's lock, net_mgmt's events, the
 # core's connect: the start, NET_REQUEST_WIFI_CONNECT and the requests not served, the events,
 # the addresses.
-run nina_wifi_mgmt "${ndinc[@]}" -I"$zfakes" -I"$ccompat/include" -I"$cimu" \
+run nina_wifi_mgmt "${ndinc[@]}" -I"$zfakes" -I"$ccompat/include" \
     "$cnina/port/nuttx/nina_wifi_mgmt.c" "$ccompat/zephyr_wifi_mgmt.c" \
     "$cnuttx/zephyr_net_if.c"
 zinc=(-D_DEFAULT_SOURCE -I"$zfakes" -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" -I"$ccompat/include" -I"$cnina/include")
@@ -281,14 +284,14 @@ fi
 # Board: TIMER count <-> OS tick conversions of the tickless system timer.
 run rp2040_timeconv -Iboards/arduino-nano-rp2040-connect/src
 # The registration of "imu", "ntp" and "kv" (the SHELL_*() text cut out of
-# common/imu/imu_stream.c, time_sync.c and common/shell/kv/kv_shell.c, built with
+# common/imu/imu_stream.c, common/shell/ntp/ntp_shell.c and kv/kv_shell.c, built with
 # Z_SHELL_CMD_NAMED_MAIN on common/shell/zshell.c): the same exit status, handler calls and
 # output as the same sets on subcmd_main() (for "kv": the NuttX build's table before, with
 # "wipe" of common/shell/kv/port/generic/kv_shell_os.h), and where they differ.
 sed -n '/^SHELL_STATIC_SUBCMD_SET_CREATE(imu_commands,/,/^SHELL_CMD_REGISTER(imu,/p' \
     "$cimu/imu_stream.c" >"$out/imu_shell.inc"
 sed -n '/^SHELL_STATIC_SUBCMD_SET_CREATE(ntp_commands,/,/^SHELL_CMD_REGISTER(ntp,/p' \
-    "$cimu/time_sync.c" >"$out/ntp_shell.inc"
+    "$cshell/ntp/ntp_shell.c" >"$out/ntp_shell.inc"
 sed -n '/^SHELL_STATIC_SUBCMD_SET_CREATE($/,/^SHELL_CMD_REGISTER(kv,/p' \
     ../common/shell/kv/kv_shell.c >"$out/kv_shell.inc"
 grep -q '^SHELL_CMD_REGISTER(imu,' "$out/imu_shell.inc"
@@ -332,19 +335,22 @@ printf 'ok  i2c_shell\n'
 # (common/drivers/nina/include/nina_passthrough.h).  The mode itself is common/tests/nina_passthrough.c's.
 run nina_passthrough -DCONFIG_NINA_PASSTHROUGH=1 -I../common/drivers/nina/include -I"$cshell/nina/port/nuttx" "${shinc[@]}" \
     "$cshell/subcmd.c"
-# The time synchronization (common/imu/time_sync.c, shared with the Zephyr build) on the
+# The time synchronization (common/services/time_sync/time_sync.c, shared with the Zephyr
+# build, with the "ntp" command of common/shell/ntp/ntp_shell.c) on the
 # compatibility layer with a fake NINA socket (NuttX's socket calls on usrsock), clock (the
 # TIMER's registers under common/chip's rp2040_timer_us.h, tests/time_sync_fakes), interface
 # and realtime clock: the NTP request and the checks of the reply, where t1 and t4 are read, the 1 ms polling of the reply through recv(MSG_DONTWAIT),
 # answered from the RECVFROM_AVAIL of the event thread (its delay ends up in t4), a receive
 # that waits in NuttX's recv(), the 60 s age, the forward-only realtime clock,
-# the Wi-Fi events and the "ntp status" lines, through z_shell_main_ntp() (the file is built
-# with Z_SHELL_CMD_NAMED_MAIN, as in the NuttX build) on the Zephyr shell's command handling
-# (common/shell/zshell.c).  The prelude follows the fake <nuttx/config.h>, as on NuttX.
+# the Wi-Fi events, time_sync_status_get() and the "ntp status" lines, through
+# z_shell_main_ntp() (ntp_shell.c is built with Z_SHELL_CMD_NAMED_MAIN; in the NuttX build it is
+# the application's main source) on the Zephyr shell's command handling (common/shell/zshell.c).
+# The prelude follows the fake <nuttx/config.h>, as on NuttX.
 cc "${flags[@]}" -D_DEFAULT_SOURCE -DZ_SHELL_CMD_NAMED_MAIN -include tests/time_sync_fakes/nuttx/config.h \
     -include "$prelude" -Itests/time_sync_fakes -I"$zfakes" -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" \
-    -I"$ccompat/include" -I"$cnina/include" -I"$imu" -I"$cimu" "${shinc[@]}" -I"$shnuttx" tests/time_sync.c \
-    "$cimu/time_offset.c" "$cshell/zshell.c" "$cshell/subcmd.c" "${compat[@]}" "$link" -o "$out/time_sync"
+    -I"$ccompat/include" -I"$cnina/include" -I"$imu" -I"$cts/include" -I"$cts/internal" "${shinc[@]}" \
+    -I"$shnuttx" tests/time_sync.c "$cts/internal/time_offset.c" "$cshell/ntp/ntp_shell.c" \
+    "$cshell/zshell.c" "$cshell/subcmd.c" "${compat[@]}" "$link" -o "$out/time_sync"
 "$out/time_sync" >/dev/null
 printf 'ok  time_sync\n'
 # The MQTT transport (common/imu/imu_raw_mqtt.c, shared with the Zephyr build) with the

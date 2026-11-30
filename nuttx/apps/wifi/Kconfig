@@ -48,22 +48,6 @@ config WIFI_CREDENTIALS_CONNECT_STORED_CONNECTION_TIMEOUT
 
 endif
 
-config WIFI_PROFILE
-	bool "Wi-Fi profile and automatic reconnection (wifi_profile.c)"
-	default y
-	depends on WIFI_CREDENTIALS && KV_STORE
-	---help---
-		wifi_profile.c (common/imu, shared with the Zephyr build) on the
-		Zephyr compatibility layer: the thread wifi_reconnect_tid (Zephyr
-		priority 8, NuttX 110, 2048-byte stack), which the init task
-		starts at boot, connects to the stored networks 4 s after a
-		request and then every 32 s while there is no address, from
-		boot when networks are stored and after a lost connection;
-		a disconnection asked for (wapi disconnect) stops it until the
-		next successful connection.  Without it the NINA's connections
-		are all allowed and nothing reconnects
-		(common/drivers/nina/port/nuttx/nina_wifi_mgmt.c).
-
 config APP_WIFI
 	tristate "wifi command (wifi cred)"
 	default y

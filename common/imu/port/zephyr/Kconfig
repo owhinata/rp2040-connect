@@ -14,18 +14,26 @@ config KV_STORE
 config APP_IMU
 	def_bool y
 	help
-	  The IMU acquisition service with its calibration and the time
-	  synchronization (common/imu/imu_stream.c, imu_cal.c, time_sync.c).
+	  The IMU acquisition service with its calibration
+	  (common/imu/imu_stream.c, imu_cal.c).
+
+config TIME_SYNC
+	def_bool y
+	depends on APP_IMU
+	help
+	  The time synchronization with an NTP server
+	  (common/services/time_sync/time_sync.c) and its "ntp" command
+	  (common/shell/ntp/ntp_shell.c).
 
 config WIFI_PROFILE
 	def_bool y
 	depends on WIFI_CREDENTIALS
 	help
 	  The Wi-Fi profile and its automatic connection
-	  (common/imu/wifi_profile.c).
+	  (common/services/wifi_profile/wifi_profile.c).
 
-# The time synchronization's server (common/imu/time_sync.c); the NuttX build's options of the
-# same names are under its TIME_SYNC.
+# The time synchronization's server (common/services/time_sync/time_sync.c); the NuttX build's
+# options of the same names are under its TIME_SYNC.
 
 config NINA_NTP_SERVER
 	string "NTP server hostname or IPv4 address"

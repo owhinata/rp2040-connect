@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: MIT */
 /* The host test of the FreeRTOS build's time synchronization on the FreeRTOS
- * POSIX port: the shared common/imu/time_sync.c and time_offset.c with the
- * prelude, as common/imu/port/pico_sdk/imu.cmake builds them, on the build's OS
+ * POSIX port: the shared common/services/time_sync/time_sync.c and
+ * internal/time_offset.c with the prelude, as its port/pico_sdk/time_sync.cmake
+ * builds them, and the "ntp" command (common/shell/ntp/ntp_shell.c), on the
+ * build's OS
  * parts (the realtime clock of the layer's <zephyr/sys/clock.h>,
  * common/compat/port/pico_sdk/zephyr_sys_clock.c; the interface,
  * zephyr_net_if.c; the net_mgmt events with the thread "net_mgmt",

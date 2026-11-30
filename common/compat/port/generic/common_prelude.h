@@ -27,7 +27,7 @@
  */
 #define CONFIG_SENSOR_LOG_LEVEL 3
 
-/* The time synchronization (common/imu/time_sync.c): the NTP server (empty:
+/* The time synchronization (common/services/time_sync): the NTP server (empty:
  * the default gateway), its UDP port and the interval between queries, the
  * Zephyr build's CONFIG_NINA_NTP_SERVER, CONFIG_NINA_NTP_PORT and
  * CONFIG_NINA_NTP_INTERVAL_MS (common/imu/port/zephyr/Kconfig; the NuttX

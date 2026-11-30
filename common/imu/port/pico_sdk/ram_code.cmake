@@ -85,14 +85,15 @@ set(RAM_CODE_SOURCES
   common/drivers/lsm6dso/port/pico_sdk/lsm6dso_board.c
 
   # The IMU service's side of the sensor: the stream thread, the batches
-  # and their queue, the time stamps.  Not time_sync.c (mostly the NTP
-  # exchange and its thread) nor imu_cal.c (read at the start).
+  # and their queue, the time stamps (with the time synchronization's
+  # estimate, time_offset.c).  Not time_sync.c (mostly the NTP exchange and
+  # its thread) nor imu_cal.c (read at the start).
   common/imu/imu_stream.c
   common/imu/imu_raw_batch.c
   common/imu/imu_raw_queue.c
   common/imu/imu_raw_time.c
   common/imu/imu_tick_clock.c
-  common/imu/time_offset.c
+  common/services/time_sync/internal/time_offset.c
 
   # The sending: the MQTT packets, the layer's sockets, the NINA's sockets,
   # protocol and SPI (with its DMA and READY waits).

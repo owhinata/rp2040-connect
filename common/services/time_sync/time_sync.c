@@ -6,7 +6,6 @@
  * that needs the best time should convert from the monotonic clock with
  * time_sync_unix_us(). */
 #include <errno.h>
-#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,7 +14,6 @@
 #include <zephyr/net/net_mgmt.h>
 #include <zephyr/net/socket.h>
 #include <zephyr/net/wifi_mgmt.h>
-#include <zephyr/shell/shell.h>
 #include <zephyr/sys/clock.h>
 #include "rp2040_timer_us.h"
 #include "time_offset.h"
@@ -312,74 +310,33 @@ void time_sync_init(void)
 	net_mgmt_add_event_callback(&wifi_events);
 }
 
-#define ITEM(sh, name, format, ...) shell_print(sh, "  %-27s " format, name ":", __VA_ARGS__)
-
-static int cmd_ntp_status(const struct shell *sh, size_t argc, char **argv)
+void time_sync_status_get(struct time_sync_status *status)
 {
-	struct time_offset snapshot;
-	struct time_slew slew_snapshot;
-	char address[INET_ADDRSTRLEN] = "none";
-	int64_t unix_us = 0, slewed_us = 0, age, mono;
-	uint32_t delay = 0;
-	bool ready, attempted;
+	int64_t mono;
 
-	ARG_UNUSED(argc);
-	ARG_UNUSED(argv);
+	memset(status, 0, sizeof(*status));
 	k_mutex_lock(&sync_lock, K_FOREVER);
-	snapshot = estimate;
-	slew_snapshot = slewed;
-	age = k_uptime_get() - last_sample_uptime;
+	status->last_reply_age_ms = k_uptime_get() - last_sample_uptime;
 	mono = time_sync_mono_us();
-	ready = estimate_recent() && time_offset_get(&estimate, mono, &unix_us, &delay) &&
-		time_slew_get(&slewed, mono, &slewed_us);
-	attempted = server.sin_addr.s_addr != 0;
-	if (attempted) {
-		(void)zsock_inet_ntop(AF_INET, &server.sin_addr, address, sizeof(address));
+	status->ready = estimate_recent() &&
+			time_offset_get(&estimate, mono, &status->unix_us, &status->delay_us) &&
+			time_slew_get(&slewed, mono, &status->smoothed_us);
+	if (server.sin_addr.s_addr != 0) {
+		(void)zsock_inet_ntop(AF_INET, &server.sin_addr, status->server,
+				      sizeof(status->server));
 	}
+	status->replies = estimate.samples;
+	status->last_delay_us = estimate.last_delay_us;
+	status->min_delay_us = estimate.min_delay_us;
+	status->rate_valid = estimate.rate_valid;
+	status->rate_ppb = estimate.rate_ppb;
+	status->last_residual_us = estimate.last_residual_us;
+	status->slew_ppb = slewed.now.slew_ppb;
+	status->steps = slewed.steps;
+	status->queries = (int)atomic_get(&queries);
+	status->timeouts = (int)atomic_get(&timeouts);
+	status->rejected = (int)atomic_get(&rejected);
+	status->last_error = (int)atomic_get(&last_error);
+	status->clock_steps = (int)atomic_get(&clock_steps);
 	k_mutex_unlock(&sync_lock);
-	shell_print(sh, "state: %s", ready ? "synchronized" : "not synchronized");
-	ITEM(sh, "server", "%s:%u%s", address, CONFIG_NINA_NTP_PORT,
-	     sizeof(CONFIG_NINA_NTP_SERVER) == 1 ? " (default gateway)"
-						 : " (" CONFIG_NINA_NTP_SERVER ")");
-	ITEM(sh, "interval_ms", "%d", CONFIG_NINA_NTP_INTERVAL_MS);
-	if (ready) {
-		ITEM(sh, "unix_time", "%" PRId64 ".%06" PRId64, slewed_us / USEC_PER_SEC,
-		     slewed_us % USEC_PER_SEC);
-		ITEM(sh, "last_reply_ms_ago", "%" PRId64, age);
-	}
-	shell_print(sh, "exchanges:");
-	ITEM(sh, "queries", "%d", (int)atomic_get(&queries));
-	ITEM(sh, "replies", "%" PRIu32, snapshot.samples);
-	ITEM(sh, "timeouts", "%d", (int)atomic_get(&timeouts));
-	ITEM(sh, "rejected", "%d", (int)atomic_get(&rejected));
-	ITEM(sh, "last_error", "%d", (int)atomic_get(&last_error));
-	if (!snapshot.samples) {
-		return 0;
-	}
-	/* Round trip without the server's processing time. Half of the one in
-	 * use bounds the error from an asymmetric path. */
-	shell_print(sh, "round_trip:");
-	ITEM(sh, "last_us", "%" PRIu32, snapshot.last_delay_us);
-	ITEM(sh, "min_us", "%" PRIu32, snapshot.min_delay_us);
-	if (ready) {
-		ITEM(sh, "in_use_us", "%" PRIu32, delay);
-	}
-	shell_print(sh, "clock:");
-	ITEM(sh, "rate_valid", "%d", snapshot.rate_valid);
-	ITEM(sh, "rate_ppb", "%" PRId64, snapshot.rate_ppb);
-	ITEM(sh, "last_residual_us", "%" PRId64, snapshot.last_residual_us);
-	ITEM(sh, "slew_ppb", "%" PRId64, slew_snapshot.now.slew_ppb);
-	if (ready) {
-		ITEM(sh, "smoothed_minus_estimate_us", "%" PRId64, slewed_us - unix_us);
-	}
-	ITEM(sh, "steps", "%" PRIu32, slew_snapshot.steps);
-	ITEM(sh, "realtime_clock_steps", "%d", (int)atomic_get(&clock_steps));
-	return 0;
 }
-
-SHELL_STATIC_SUBCMD_SET_CREATE(ntp_commands,
-			       SHELL_CMD(status, NULL,
-					 "Show time synchronization status",
-					 cmd_ntp_status),
-			       SHELL_SUBCMD_SET_END);
-SHELL_CMD_REGISTER(ntp, &ntp_commands, "Network time synchronization", NULL);

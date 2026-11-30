@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* The part of Zephyr's <zephyr/net/net_if.h> (Zephyr v4.5.0) that the
- * applications (wifi_profile.c, time_sync.c, imu_raw_mqtt.c of common/imu)
+ * services and applications (wifi_profile, time_sync, common/imu)
  * and the layer's Wi-Fi requests (common/compat/zephyr_wifi_mgmt.c) use,
  * with Zephyr's names and meanings, on one NuttX network device:
  *

@@ -11,7 +11,7 @@
  * negative, so that zsock_getaddrinfo() returns the Zephyr build's numbers.
  * NuttX's EAI_* are positive and its AI_NUMERICSERV and AI_ADDRCONFIG
  * differ; the shared sources use the names only (the time synchronization
- * looks at whether the result is 0, common/imu/time_sync.c).
+ * looks at whether the result is 0, common/services/time_sync).
  * Part of the POSIX network headers for a C library that has none
  * (common/compat/libc_net), which the FreeRTOS build uses with newlib.
  */

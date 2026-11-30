@@ -107,9 +107,10 @@ adds itself), `cmake/Toolchain.cmake` (the flags of the whole build: boot2's fla
 divider's `--wrap`, `common/chip/rp2040/include`) and the linker script in `scripts/`. The
 applications are one directory each with a `CMakeLists.txt` (`nuttx_add_application()` for
 a command, `nuttx_add_library()` for the code that is not a command) and a `Kconfig`: those of the port in
-`nuttx/apps/` (`init`, `bootsel`, `irqstack`, `ntp`, `imu`, `wifi`, `subcmd`), the shared services' in their
-`port/nuttx/` under `common/services/` (`kv`: the key-value store's library) and the shared shell
-commands' in their `port/nuttx/` under `common/shell/` (`dmesg`, `i2c`, `i2c_dma`, `kv`, `nina`, `sensor`, with the
+`nuttx/apps/` (`init`, `bootsel`, `irqstack`, `imu`, `wifi`, `subcmd`), the shared services' in their
+`port/nuttx/` under `common/services/` (the libraries `kv`, the key-value store, `time_sync`, the time
+synchronization, and `wifi_profile`, the Wi-Fi profile) and the shared shell
+commands' in their `port/nuttx/` under `common/shell/` (`dmesg`, `i2c`, `i2c_dma`, `kv`, `nina`, `ntp`, `sensor`, with the
 builtin command's entry where the NuttX build has its own, `dmesg_main.c` and `nina_main.c`).
 `nuttx/apps/CMakeLists.txt` adds the services first, then the others in the order of their names, which is the order of their
 archives (`libapps_<name>.a`) on the link line, and writes the menu that sources their `Kconfig` files in
@@ -391,10 +392,9 @@ The handler gets the backend of the command's terminal (a `struct shell`) as `sh
 
 The compatibility layer's `<zephyr/shell/shell.h>` makes a command's registration
 (`SHELL_CMD_REGISTER()`) the builtin command's entry. In the application's main source
-(`MAINSRC`) the entry is `main()` (`sensor_shell.c`, `imu_stream.c`). A file that is not a main
-source (`time_sync.c`: `ntp` is an application of its own, apart from `imu`) is compiled with
-`Z_SHELL_CMD_NAMED_MAIN` by its build, and the entry is `z_shell_main_<name>()`
-(`z_shell_main_ntp()`), which the application's `main()` (`nuttx/apps/ntp/ntp_main.c`) calls.
+(`MAINSRC`) the entry is `main()` (`sensor_shell.c`, `imu_stream.c`, `ntp_shell.c`). A file that is not a
+main source is compiled with `Z_SHELL_CMD_NAMED_MAIN`, and the entry is `z_shell_main_<name>()`
+instead; only the host tests use it (`nuttx/script/host_tests.sh`).
 
 ## NINA-W102 (`nina`)
 
@@ -527,7 +527,8 @@ The credentials of the networks to join are stored, and the board joins again by
 and when the connection is lost. The credentials are a copy of Zephyr's library
 (`subsys/net/lib/wifi_credentials/` with its settings backend), the command a copy of
 `wifi_credentials_shell.c` (`nuttx/apps/wifi/`), and the reconnection is the Zephyr build's own
-file, `common/imu/wifi_profile.c`. Syntax,
+file, `common/services/wifi_profile/wifi_profile.c` (its library and the option `WIFI_PROFILE` in
+`port/nuttx/` there). Syntax,
 output, error messages and return values are the Zephyr build's.
 
 ```
@@ -1066,21 +1067,22 @@ events that advance them are the same as in the Zephyr build.
 
 ## Time synchronization (`ntp`)
 
-`common/imu/time_sync.c` is the Zephyr build's file (`nuttx/apps/imu/` builds it). The compatibility
+`common/services/time_sync/time_sync.c` is the Zephyr build's file (its `port/nuttx/` builds it, with the
+estimate `internal/time_offset.c`, into the library `libtime_sync.a`). The compatibility
 layer provides the calls into the system (sockets, `net_mgmt` events, the realtime clock) under
 Zephyr's names. `time_sync_mono_us()` is `rp2040_timer_us()` of `common/chip/rp2040`, the TIMER's
 read that all four builds share. The Kconfig options
 that the file uses (`CONFIG_NINA_NTP_*`) are the NuttX build's options of the same names. The
-layer makes the command registration at the end
-`z_shell_main_ntp()`, which the `main()` of the builtin command `ntp` (`nuttx/apps/ntp/`) calls
-(see "Subcommands of the commands"). The NTP
+command is `common/shell/ntp/ntp_shell.c`, the main source of the builtin command `ntp` (its
+`port/nuttx/`; see "Subcommands of the commands"), which shows one snapshot of the state that
+`time_sync_status_get()` takes under the service's lock. The NTP
 packet and the checks of the reply, where t1 (right before the send) and t4 (right after the
 reply is received) are read, the estimate (`time_offset.c`, an unchanged copy: the reply with the
 shortest round trip of the last 8 is used), the estimate's expiry after 60 s without a reply, the
 clock that follows it at up to ±500 ppm without going back, moving the realtime clock only
 forward, the query interval, wait and retry, the counters and the output of `ntp status` are the
 Zephyr build's. It is built with `CONFIG_TIME_SYNC` (on by default); without it the null implementation
-`common/imu/time_sync_null.c` stands in (only `time_sync_mono_us()` is real; no synchronization).
+`common/services/time_sync/time_sync_null.c` stands in (only `time_sync_mono_us()` is real; no synchronization).
 
 ```text
 nsh$ ntp
@@ -1351,8 +1353,8 @@ NuttX's own code (the scheduler, semaphores, timers, the socket layer and usrsoc
 `.text`; `.data`'s `*(.text .text.*)` takes what `.text` left, and `__start()` copies it to RAM with
 the rest of `.data` (`_sdata`..`_edata` from `_eronly`). No patch and no option: the list in the linker
 script is the placement. Its entries are the archive and object names of the CMake build
-(`*libdrivers_platform.a:nina_proto.c.o`; also `libboard.a`, `libarch.a` and the `imu` application's
-`libapps_imu.a`), so a library's name in a `CMakeLists.txt` is part of the placement.
+(`*libdrivers_platform.a:nina_proto.c.o`; also `libboard.a`, `libarch.a`, the `imu` application's
+`libapps_imu.a` and the time synchronization's `libtime_sync.a`), so a library's name in a `CMakeLists.txt` is part of the placement.
 
 Some code must stay in the flash, and the check below enforces it:
 
@@ -1413,20 +1415,22 @@ build's `CMakeLists.txt` and the NuttX build's (the `CMakeLists.txt` of `apps/im
 the shell commands' `common/shell/<command>/port/nuttx`, `drivers/compat`, `drivers/log`, `drivers/lsm6dso`, `drivers/nina` and the board's `src`)
 name them there by path. The files that use
 Zephyr's API (in `common/drivers/`, the FIFO setup and stream, the RTIO single reads, the NINA's
-Wi-Fi and the sensor shell; in `common/imu/`, the acquisition service, the time synchronization,
-the calibration, MQTT and the Wi-Fi profile) run on
+Wi-Fi and the sensor shell; in `common/imu/`, the acquisition service, the calibration and MQTT;
+in `common/services/`, the time synchronization and the Wi-Fi profile) run on
 the compatibility layer in the NuttX build. The NuttX build compiles each file of `common/` (but the NINA core, the I2C core and `common/chip/`) with
 the prelude (`common/compat/port/nuttx/common_prelude.h`), and the few lines that differ between the
 builds are in headers of each OS (`sensor_shell_os.h`, `wifi_profile_os.h`, `lsm6dso_instance.h`;
-the Zephyr build's under `drivers/sensor/` of the patched tree, `common/imu/port/zephyr/` and
+the Zephyr build's under `drivers/sensor/` of the patched tree, `common/services/wifi_profile/port/zephyr/` and
 `common/drivers/lsm6dso/port/zephyr/`, the NuttX
-build's under `common/shell/sensor/port/nuttx/`, `common/imu/port/nuttx/` and `common/drivers/lsm6dso/port/nuttx/`) (`common/compat/README.md`). The
+build's under `common/shell/sensor/port/nuttx/`, `common/services/wifi_profile/port/nuttx/` and `common/drivers/lsm6dso/port/nuttx/`) (`common/compat/README.md`). The
 OS-independent part of the compatibility layer is in `common/compat/` too; the NuttX build uses it
 with the layer's NuttX implementation (`common/compat/port/nuttx/`; the Zephyr build does not use it).
 
 | Location | Contents |
 |---|---|
-| `common/imu/` | `imu_stream.c`, `imu_raw_{batch,packet,queue,status,time}`, `imu_tick_clock`, `time_sync.[ch]`, `time_offset`, `imu_cal_codec.c`, `imu_cal.[ch]`, `imu_raw_mqtt.[ch]`, `wifi_profile.[ch]`, `mqtt_min.[ch]` and `mqtt_min_sock.c` (the MQTT client of the builds on the compatibility layer and its socket layer; the Zephyr build does not use them), `imu_raw_mqtt_null.c` and `time_sync_null.c` (the null implementations for a build without `CONFIG_IMU_RAW_MQTT` or `CONFIG_TIME_SYNC`); the NuttX part of the Wi-Fi profile in `port/nuttx/wifi_profile_os.h` |
+| `common/imu/` | `imu_stream.c`, `imu_raw_{batch,packet,queue,status,time}`, `imu_tick_clock`, `imu_cal_codec.c`, `imu_cal.[ch]`, `imu_raw_mqtt.[ch]`, `mqtt_min.[ch]` and `mqtt_min_sock.c` (the MQTT client of the builds on the compatibility layer and its socket layer; the Zephyr build does not use them), `imu_raw_mqtt_null.c` (the null implementation for a build without `CONFIG_IMU_RAW_MQTT`) |
+| `common/services/time_sync/` | The time synchronization: `time_sync.c` with `include/time_sync.h` (with `time_sync_status_get()`), the estimate `internal/time_offset.[ch]`, `time_sync_null.c` (the null implementation for a build without `CONFIG_TIME_SYNC`), and the NuttX build rules in `port/nuttx/` (the library `time_sync`, the options `TIME_SYNC` and `NINA_NTP_*`) |
+| `common/services/wifi_profile/` | The Wi-Fi profile: `wifi_profile.c` with `include/wifi_profile.h`, the NuttX part `port/nuttx/wifi_profile_os.h`, and the NuttX build rules in `port/nuttx/` (the library `wifi_profile`, the option `WIFI_PROFILE`) |
 | `common/services/kv/` | The key-value store: `kv_store.c` with `include/kv_store.h` (the Zephyr build's API, `kv_store_key_allowed()` and `kv_store_wipe()`), `port/generic/kv_store_wipe.c` (the wipe on the layer's settings), and the NuttX build rules in `port/nuttx/` (the library with the copies of Zephyr's settings and NVS and the layer's flash device, the option `KV_STORE`) |
 | `common/drivers/lsm6dso/` | The driver: at the top its core `lsm6dso.c`, `lsm6dso_stream.c`, `lsm6dso_cal.c`, `lsm6dso_fifo.c` (with no OS; in `internal/` `lsm6dso_core.h`, `lsm6dso_stream.h` and `lsm6dso_fifo_packet.h`, in `port/` the boundaries `lsm6dso_os.h` and `lsm6dso_stream_req.h`), in `include/` the headers for its users `lsm6dso_cal.h`, `lsm6dso_fifo.h` and the extended API `lsm6dso.h` (`<zephyr/drivers/sensor/lsm6dso.h>` through `common/compat`), in `port/zephyr/` the Zephyr binding (`lsm6dso_sensor.[ch]`, `lsm6dso_decoder.[ch]`, `lsm6dso_rtio.c`, `lsm6dso_rtio_stream.c`, `lsm6dso_os_impl.h`, `lsm6dso_os.c`, `lsm6dso_stream_req_impl.h`; the Zephyr build's module), in `port/nuttx/` and `port/freertos/` each build's `lsm6dso_instance.h` |
 | `common/drivers/nina/` | The NINA core: at the top (headers in `include/`) `nina_wifi.[ch]`, `nina_sock.[ch]`, `nina_dns.[ch]`, the esptool passthrough `nina_passthrough.[ch]`; in `internal/` `nina_proto.[ch]` and `nina_wait.[ch]`; in `port/` the headers of its boundaries, `nina_os.h` and `nina_bus.h` (the passthrough's `nina_passthrough_bus.h` and `nina_passthrough_os.h`) (the four builds use them; they do not use Zephyr's API and the NuttX build compiles them without the prelude; the boundary is described in `common/drivers/nina/README.md`); the core's bindings in `port/zephyr/` (the Zephyr, FreeRTOS and ThreadX builds) and `port/nuttx/` (this build: `wlan0`, the applications' Wi-Fi management, `nina_os.c`, usrsock, the passthrough's host side `nina_passthrough_os.c`, the RP2040's SPI and lines `nina_bus_rp2040.c`, the passthrough's module side `nina_passthrough_bus_rp2040.c`) |
@@ -1434,7 +1438,7 @@ with the layer's NuttX implementation (`common/compat/port/nuttx/`; the Zephyr b
 | `common/drivers/i2c_dw/` | The I2C core: at the top `i2c_dw.c` (I2C0, and I2C1 with `CONFIG_I2C_DW_I2C1`, off by default); in `internal/` its definitions `i2c_dw.h`, `i2c_dw_registers.h`, `i2c_dw_rp2040.h` and its DMA reads `i2c_dw_rp2040_dma_priv.h`, with the DMA command words (the Zephyr build has the same function in patch 0003) (the file names of Zephyr's patched driver); in `include/` the declarations of the `i2c_dma` functions `i2c_dw_rp2040_dma.h`; in `port/` the headers of its boundaries, `i2c_dw_os.h` and, for the DMA reads, `i2c_dw_dma_os.h` (the NuttX, FreeRTOS and ThreadX builds use them; they are compiled without the prelude; the boundaries are described in `common/drivers/i2c_dw/README.md`); the core's bindings in `port/nuttx/` (this build: `i2c_dw_os_impl.h`, `i2c_dw_instance.h`, the start `i2c_dw_controllers_rp2040.h` and the DMA part `i2c_dw_dma_os_rp2040.c`, built by `nuttx/drivers/i2c_dw`) and `port/freertos/` (the FreeRTOS build) |
 | `common/chip/rp2040/` | The RP2040's code that no OS owns: `include/rp2040_timer_us.h` (the TIMER's read), `include/rp2040_watchdog_reboot.h`, and the key-value area's flash boundary `rp2040_flash_kv.c` (`include/rp2040_flash_kv.h`; the OS's flash operations are declared in `port/rp2040_flash_kv_os.h`, the NuttX build's are `port/nuttx/rp2040_flash_kv_os.c`), shared with the FreeRTOS and ThreadX builds and compiled by the board's `src/CMakeLists.txt` without the prelude |
 | `common/compat/` | the OS-independent part of the compatibility layer (the headers of Zephyr's API `zephyr/...`, among them the `i2c_dma` state `zephyr/drivers/i2c/i2c_dw_rp2040_dma.h`, which includes the I2C core's `common/drivers/i2c_dw/include/i2c_dw_rp2040_dma.h`, `zephyr_compat.h`, work items, RTIO, the block pool, the device list, `gpio0`, `net_mgmt`, the Wi-Fi requests, the sensors' default iodev) and the copies of Zephyr's libraries that the builds on the layer use (`sensor_shell_stream.c`, `sensor_shell.h`, `wifi_credentials.c`, `wifi_credentials_backend_settings.c`, `wifi_credentials_internal.h`), and boundary headers (`priorities.h`, `cpu_load.h`, `gpio_os.h`); the Zephyr build does not use it |
-| `common/shell/` | `subcmd.c` with `include/subcmd.h` (the subcommand tables), `zshell.c` (the handling of commands written with `<zephyr/shell/shell.h>`: word matching, wildcards, argument count checks, help) and its boundary to the OS, `port/zshell_os.h` (the NuttX build's part is `port/nuttx/zshell_os_impl.h`), compiled without the prelude, and one directory per command with the command's NuttX build rules in its `port/nuttx/`: `sensor/sensor_shell.c` (the file of the Zephyr build's tree with its patch 0006; the NuttX part `port/nuttx/sensor_shell_os.h`, `sensor_shell_nuttx.[ch]`), `i2c/i2c_shell.c` (the file of the Zephyr build's tree with its patch 0004), `i2c_dma/i2c_dma_shell.c` (the `i2c_dma` command of the four builds, written on Zephyr's shell API; built with the prelude), `kv/kv_shell.c` (the `kv` command of the four builds on the key-value store's public header; the NuttX build's part is `port/generic/kv_shell_os.h` with `kv wipe`; built with the prelude), `dmesg/` and `nina/` (the commands of the other builds, `dmesg_shell.c` and `nina_shell.c`; the NuttX build has its own entries, `port/nuttx/dmesg_main.c` and `nina_main.c`); the Zephyr build uses only `i2c_dma_shell.c`, `dmesg_shell.c` and `nina_shell.c` |
+| `common/shell/` | `subcmd.c` with `include/subcmd.h` (the subcommand tables), `zshell.c` (the handling of commands written with `<zephyr/shell/shell.h>`: word matching, wildcards, argument count checks, help) and its boundary to the OS, `port/zshell_os.h` (the NuttX build's part is `port/nuttx/zshell_os_impl.h`), compiled without the prelude, and one directory per command with the command's NuttX build rules in its `port/nuttx/`: `sensor/sensor_shell.c` (the file of the Zephyr build's tree with its patch 0006; the NuttX part `port/nuttx/sensor_shell_os.h`, `sensor_shell_nuttx.[ch]`), `i2c/i2c_shell.c` (the file of the Zephyr build's tree with its patch 0004), `i2c_dma/i2c_dma_shell.c` (the `i2c_dma` command of the four builds, written on Zephyr's shell API; built with the prelude), `kv/kv_shell.c` (the `kv` command of the four builds on the key-value store's public header; the NuttX build's part is `port/generic/kv_shell_os.h` with `kv wipe`; built with the prelude), `ntp/ntp_shell.c` (the `ntp` command of the four builds on the time synchronization's public header; built with the prelude), `dmesg/` and `nina/` (the commands of the other builds, `dmesg_shell.c` and `nina_shell.c`; the NuttX build has its own entries, `port/nuttx/dmesg_main.c` and `nina_main.c`); the Zephyr build uses only `i2c_dma_shell.c`, `kv_shell.c`, `ntp_shell.c`, `dmesg_shell.c` and `nina_shell.c` |
 | `common/compat/log/` (the headers in `common/compat/include/`, `internal/`, `port/`) | `log_ring.c` with `internal/log_ring.h` (the RAM log's ring, line prefix and rate limit), `app_log.h` (the `LOG_*` macros; the NuttX part is `common/compat/port/nuttx/app_log_os.h`), `log_ram.c`, `log_ram.h`, `port/log_ram_os.h` (the RAM log and the functions of the `LOG_*` macros, shared with the FreeRTOS and ThreadX builds; the NuttX part is `common/compat/port/nuttx/log_ram_os_impl.h`, the syslog channel `common/compat/port/nuttx/log_ram_syslog.c`), `fault_record.c`, `fault_record.h` (the record of a fatal error: its format, CRC-32, the copy in the watchdog's scratch registers and its lines; only the FreeRTOS build uses it); the Zephyr build does not use it |
 | `common/tests/` | the 37 tests of the files above and the checks against the Zephyr tree, `zephyr_copies` and `zephyr_sensor_shell_patched` (run by `common/tests/run.sh`, which the `host_tests.sh` of the four builds call first; the layer's `zephyr_rtio`, `zephyr_work` and `mqtt_min` on the fake kernel, the NINA core's `nina_proto`, `nina_sock`, `nina_wifi`, `nina_dns` and `nina_passthrough` on fakes of its boundaries defined by the tests, `nina_core_independent`, each core file compiled with the C library and its own headers only, `i2c_dw_public_headers`, the I2C core's `include/` compiled with that directory alone, and the LSM6DSO's `lsm6dso_core_independent` and `lsm6dso_public_headers`, the same for its core and its `include/`); `lsm6dso_stream` runs the core's stream `lsm6dso_stream.c` on the host's parts of its boundaries (`common/tests/lsm6dso_os_host/`) with fakes of the core's FIFO calls |
 | `common/tests/fakes/` | stand-ins for the Zephyr and ST headers the tests need (`zephyr/drivers/sensor.h`, `zephyr/drivers/sensor_clock.h`, `zephyr/drivers/i2c.h`, `zephyr/rtio/rtio.h`, `lsm6dso_reg.h`) |
@@ -1522,7 +1526,7 @@ help texts (newlines, the line break before column 80, a newline at the end).
 `nuttx/tests/shell_register.c` checks the registration of `imu`, `ntp` and `kv` (`kv` against the
 earlier NuttX build's `subcmd` table with `wipe` added). `host_tests.sh` cuts
 the text from `SHELL_STATIC_SUBCMD_SET_CREATE()` to `SHELL_CMD_REGISTER()` out of
-`common/imu/imu_stream.c`, `time_sync.c` and `common/shell/kv/kv_shell.c`; the test builds it with the compatibility layer's
+`common/imu/imu_stream.c`, `common/shell/ntp/ntp_shell.c` and `common/shell/kv/kv_shell.c`; the test builds it with the compatibility layer's
 `<zephyr/shell/shell.h>` and `Z_SHELL_CMD_NAMED_MAIN`, runs it on `common/shell/zshell.c` (with the
 NuttX backends, `common/shell/port/nuttx/zshell_os_impl.h`), and
 compares it with the same tables written as `subcmd` tables (`subcmd_main()`, whose handlers get

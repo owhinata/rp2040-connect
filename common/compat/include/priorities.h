@@ -27,7 +27,7 @@
 
 /* Application threads (zephyr/app/usb-console and common/). */
 
-/* common/imu/wifi_profile.c:186
+/* common/services/wifi_profile/wifi_profile.c:187
  * K_THREAD_DEFINE(wifi_reconnect_tid, 2048, .., 8)
  */
 
@@ -43,7 +43,7 @@
 #define APP_PRIO_NINA_WIFI          APP_PRIO_FROM_ZEPHYR(8)
 #define APP_STACK_NINA_WIFI         2048
 
-/* common/imu/time_sync.c:295 time_sync_tid (2048, 9) */
+/* common/services/time_sync/time_sync.c:281 time_sync_tid (2048, 9) */
 
 #define APP_PRIO_TIME_SYNC          APP_PRIO_FROM_ZEPHYR(9)
 #define APP_STACK_TIME_SYNC         2048

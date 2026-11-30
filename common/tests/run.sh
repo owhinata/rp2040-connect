@@ -16,12 +16,16 @@ cd "$(dirname "$0")/.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 imu=imu
+ts=services/time_sync
 lsm=drivers/lsm6dso
 flags=(-std=c17 -Wall -Wextra -Werror -ffunction-sections -fdata-sections)
 link="-Wl,--gc-sections"
 # The LSM6DSO driver's headers: its public ones (include/), its core's (internal/, the boundary
 # in port/) and its Zephyr binding's (port/zephyr), which the NuttX and FreeRTOS builds compile too.
-inc=(-Itests/fakes -I"$imu" -I"$lsm/include" -I"$lsm/internal" -I"$lsm/port" -I"$lsm/port/zephyr")
+# The time synchronization's estimate (services/time_sync/internal: time_offset.h), which the
+# test time_offset reads.
+inc=(-Itests/fakes -I"$imu" -I"$ts/internal" -I"$lsm/include" -I"$lsm/internal" -I"$lsm/port"
+     -I"$lsm/port/zephyr")
 
 run() {
     local name=$1
@@ -31,11 +35,11 @@ run() {
     printf 'ok  %s\n' "$name"
 }
 
-# Application modules, the FIFO word parser (lsm6dso_fifo.c) and the stream's buffers
-# (port/zephyr/lsm6dso_decoder.c).
+# Application modules, the time synchronization's estimate (time_offset.c), the FIFO word parser
+# (lsm6dso_fifo.c) and the stream's buffers (port/zephyr/lsm6dso_decoder.c).
 lib=("$imu/imu_raw_queue.c" "$imu/imu_raw_packet.c" "$imu/imu_raw_batch.c"
      "$imu/imu_raw_status.c" "$imu/imu_raw_time.c" "$imu/imu_tick_clock.c"
-     "$imu/time_offset.c" "$lsm/lsm6dso_fifo.c" "$lsm/port/zephyr/lsm6dso_decoder.c")
+     "$ts/internal/time_offset.c" "$lsm/lsm6dso_fifo.c" "$lsm/port/zephyr/lsm6dso_decoder.c")
 for test in fifo_words imu_raw_packet imu_raw_batch imu_raw_queue imu_raw_status imu_raw_time \
             imu_tick_clock time_offset; do
     run "$test" "${flags[@]}" "${inc[@]}" "tests/$test.c" "${lib[@]}"
@@ -172,12 +176,10 @@ if [[ $listed != "$(sort -u <<<"$listed")" || $listed != "$present" ]]; then
     diff <(printf '%s\n' "$listed") <(printf '%s\n' "$present") || true
     exit 1
 fi
-# The OS parts of the application's boundary (imu/port/<OS>: the headers its shared sources
-# include, as wifi_profile_os.h of imu/wifi_profile.c, and the boundary of the Pico SDK's part)
+# The OS parts of the application's boundary (imu/port/<OS>: the boundary of the Pico SDK's part)
 # are common/imu's: they are listed here, and no file of the layer includes one of their names
 # unless the layer has a header of that name itself.
-part_imu_os=(imu/port/generic/wifi_profile_os.h imu/port/nuttx/wifi_profile_os.h
-             imu/port/pico_sdk/commands_os.h imu/port/zephyr/wifi_profile_os.h)
+part_imu_os=(imu/port/pico_sdk/commands_os.h)
 imu_os_present=$(git ls-files --cached --others --exclude-standard 'imu/port/*_os.h' | existing |
                  sort -u)
 if [[ $(printf '%s\n' "${part_imu_os[@]}" | sort -u) != "$imu_os_present" ]]; then
@@ -251,8 +253,8 @@ printf 'ok  shell_headers (%d files; %d of commands, none read by the features)\
     "$(wc -l <<<"$shell_listed")" "${#part_shell_commands[@]}"
 # The services (services/<service>) are used through their public headers (include/) alone: no
 # file outside a service includes a header of its internal/ or port/ (by name; a header of the
-# same name elsewhere is not one of them), and the public headers compile with their directory
-# alone.
+# same name elsewhere is not one of them), except the host tests (tests/), which test the inside,
+# and the public headers compile with their directory alone.
 svc_private=$(git ls-files --cached --others --exclude-standard 'services/*.h' | existing |
               grep -v '^services/[^/]*/include/' || true)
 for h in $svc_private; do
@@ -261,7 +263,7 @@ for h in $svc_private; do
     grep -qx "$name" <<<"$(git ls-files --cached --others --exclude-standard '*.h' | existing |
                            grep -v "^$svc/" | sed 's,.*/,,')" && continue
     users=$(git grep -l -E "#[[:space:]]*include[[:space:]]*[\"<]([^\">]*/)?$name[\">]" -- . \
-                ":!$svc" || true)
+                ":!$svc" ':!tests' || true)
     if [[ -n $users ]]; then
         printf 'services: %s includes %s, a header inside %s\n' "$users" "$name" "$svc"
         exit 1
@@ -285,7 +287,22 @@ if [[ $kvsh_svc != services/kv/include/kv_store.h ]]; then
         "$(tr '\n' ' ' <<<"$kvsh_svc")"
     exit 1
 fi
-printf 'ok  services_headers (%d public, %d inside, none read from outside; kv_shell.c)\n' \
+# The "ntp" command (shell/ntp/ntp_shell.c, with the prelude of the builds on the layer for the
+# CONFIG_NINA_NTP_* values) likewise reads nothing of the time synchronization but its public
+# header.
+ntpsh_inc=(-D_DEFAULT_SOURCE -I. -Itests/zephyr_fakes -Icompat/port/generic -Icompat/include
+           -Icompat/port -Iservices/time_sync/include
+           -include compat/port/generic/common_prelude.h)
+printf '#include "shell/ntp/ntp_shell.c"\n' | cc "${flags[@]}" "${ntpsh_inc[@]}" -fsyntax-only -x c -
+ntpsh_svc=$(printf '#include "shell/ntp/ntp_shell.c"\n' | cc "${flags[@]}" "${ntpsh_inc[@]}" -M -x c - |
+            tr ' \\' '\n\n' | grep -v -e '^$' -e ':$' | xargs -r -d '\n' realpath -m --relative-to=. |
+            grep '^services/' || true)
+if [[ $ntpsh_svc != services/time_sync/include/time_sync.h ]]; then
+    printf 'services: shell/ntp/ntp_shell.c reads %s, not the public header of services/time_sync alone\n' \
+        "$(tr '\n' ' ' <<<"$ntpsh_svc")"
+    exit 1
+fi
+printf 'ok  services_headers (%d public, %d inside, none read from outside; kv_shell.c, ntp_shell.c)\n' \
     "${#svc_public[@]}" "$(wc -w <<<"$svc_private")"
 # resolves_none NAME FILE CC-ARGS... -- FORBIDDEN...: FILE (an #include argument) compiles with
 # CC-ARGS and resolves none of FORBIDDEN (files, or directories ending in /).

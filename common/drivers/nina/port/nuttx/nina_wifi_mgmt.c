@@ -4,13 +4,13 @@
  * applications are the sources shared with the Zephyr build, on the
  * Zephyr compatibility layer:
  *
- *   wifi_profile.c (common/imu)  NET_REQUEST_WIFI_CONNECT_STORED,
+ *   wifi_profile.c (services)    NET_REQUEST_WIFI_CONNECT_STORED,
  *                                NET_EVENT_WIFI_CONNECT_RESULT,
  *                                net_if_get_wifi_sta(),
  *                                net_if_ipv4_get_global_addr()
  *   "wifi cred auto_connect"     NET_REQUEST_WIFI_CONNECT_STORED
  *   (nuttx/apps/wifi)
- *   time_sync.c (common/imu)     NET_EVENT_WIFI_CONNECT_RESULT and
+ *   time_sync.c (services)       NET_EVENT_WIFI_CONNECT_RESULT and
  *                                _DISCONNECT_RESULT, net_if_get_default(),
  *                                net_if_ipv4_get_gw()
  *   imu_raw_mqtt.c (common/imu)  net_if_get_default(), net_if_ipv4_get_gw()

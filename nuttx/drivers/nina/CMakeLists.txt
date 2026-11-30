@@ -41,9 +41,3 @@ if(SRCS)
     drivers_platform PRIVATE ${NINA}/include ${NINA}/internal ${NINA}/port
                              ${NINA}/port/nuttx)
 endif()
-
-# wifi_profile.h of the application, for the Wi-Fi profile's reconnection.
-
-if(CONFIG_NINA AND CONFIG_NINA_NET)
-  target_include_directories(drivers_platform PRIVATE ${COMMON}/imu)
-endif()

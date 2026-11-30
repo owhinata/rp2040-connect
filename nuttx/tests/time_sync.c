@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* Host test of the time synchronization (common/imu/time_sync.c, shared
- * with the Zephyr build) on the Zephyr compatibility
+/* Host test of the time synchronization (common/services/time_sync/
+ * time_sync.c, shared with the Zephyr build) on the Zephyr compatibility
  * layer, with a fake NINA socket, clock, network interface and realtime
  * clock.  The source is included, so its static functions are tested
  * directly:
@@ -29,9 +29,12 @@
  *   back.
  * - The Wi-Fi events: connection generation, state and wake-up.
  * - The server address: the default gateway, -ENETDOWN, -EHOSTUNREACH.
- * - "ntp status" and "ntp" alone (z_shell_main_ntp(), the file's
- *   SHELL_CMD_REGISTER() of the compatibility layer, on
- *   common/shell/zshell.c): the Zephyr build's lines.
+ * - time_sync_status_get(): the state it copies under the lock, before and
+ *   after an exchange.
+ * - "ntp status" and "ntp" alone (z_shell_main_ntp(), the
+ *   SHELL_CMD_REGISTER() of common/shell/ntp/ntp_shell.c with the
+ *   compatibility layer's shell, on common/shell/zshell.c): the Zephyr
+ *   build's lines.
  */
 #include <assert.h>
 #include <errno.h>
@@ -76,7 +79,11 @@ ssize_t fake_sendto(int fd, const void *buf, size_t len, int flags, const struct
 int fake_clock_gettime(clockid_t id, struct timespec *ts);
 int fake_clock_settime(clockid_t id, const struct timespec *ts);
 
-#include "../../common/imu/time_sync.c"
+#include "../../common/services/time_sync/time_sync.c"
+
+/* The "ntp" command (common/shell/ntp/ntp_shell.c, built with
+ * Z_SHELL_CMD_NAMED_MAIN). */
+int z_shell_main_ntp(int argc, char *argv[]);
 
 int64_t test_uptime_get(void)
 {
@@ -710,11 +717,16 @@ static void test_status_output(void)
 		"  rejected:                   0\n"
 		"  last_error:                 0\n";
 	char expected[1024];
+	struct time_sync_status st;
 
 	time_offset_init(&estimate);
 	time_slew_init(&slewed);
 	memset(&server, 0, sizeof(server));
 	atomic_set(&clock_steps, 0);
+	memset(&st, 0x55, sizeof(st));
+	time_sync_status_get(&st);
+	assert(!st.ready && st.server[0] == '\0' && st.replies == 0 && st.steps == 0 &&
+	       st.unix_us == 0 && st.smoothed_us == 0 && st.delay_us == 0 && st.clock_steps == 0);
 	assert(run_ntp("status") == 0);
 	assert(strcmp(out, not_synced) == 0);
 	/* The help of "ntp" alone. */
@@ -740,6 +752,22 @@ static void test_status_output(void)
 	atomic_set(&rejected, 1);
 	atomic_set(&last_error, 0);
 	test_now_us += 58000;
+	time_sync_status_get(&st);
+	/* One exchange: the estimate rests on it.  The times are those of the
+	 * server's clock (2026-11-14), the smoothed one within the step limit.
+	 */
+	assert(st.ready && strcmp(st.server, "10.42.0.1") == 0);
+	assert(st.delay_us == estimate.last_delay_us && st.delay_us > 0);
+	assert(st.unix_us / 1000000 >= 1794614400LL && st.unix_us / 1000000 < 1794614400LL + 60);
+	assert(st.smoothed_us - st.unix_us < TIME_SLEW_STEP_US &&
+	       st.unix_us - st.smoothed_us < TIME_SLEW_STEP_US);
+	assert(st.last_reply_age_ms == 58 && st.queries == 3 && st.timeouts == 1 &&
+	       st.rejected == 1 && st.last_error == 0 && st.clock_steps == 1);
+	assert(st.replies == 1 && st.replies == estimate.samples &&
+	       st.last_delay_us == estimate.last_delay_us &&
+	       st.min_delay_us == estimate.min_delay_us && !st.rate_valid && st.rate_ppb == 0 &&
+	       st.last_residual_us == 0 && st.slew_ppb == slewed.now.slew_ppb &&
+	       st.steps == slewed.steps);
 	assert(run_ntp("status") == 0);
 	snprintf(expected, sizeof(expected),
 		 "state: synchronized\n"

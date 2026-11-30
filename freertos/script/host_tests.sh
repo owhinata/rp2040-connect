@@ -31,7 +31,7 @@
 #   broker, about 20 s; then against the host's receiver, host/imu_host's
 #   "imu-host check" on 127.0.0.1, about 30 s, skipped without
 #   host/.venv: freertos/tests/mqtt), and the time synchronization
-#   (common/imu/time_sync.c on the build's realtime clock, TIMER read and
+#   (common/services/time_sync/time_sync.c on the build's realtime clock, TIMER read and
 #   thread, with fake sockets and a fake NTP server: freertos/tests/time_sync), and the
 #   layer's socket part (the reduced copies of Zephyr's socket layer and descriptor table)
 #   and k_heap on fake implementations (freertos/tests/sockets), and the sockets: the zsock_*()
@@ -474,8 +474,10 @@ else
     printf 'skip mqtt live (no host/.venv/bin/imu-host or python3)\n'
 fi
 
-# The time synchronization (freertos/tests/time_sync): the shared common/imu/time_sync.c and
-# time_offset.c with the prelude, as common/imu/port/pico_sdk/imu.cmake builds them, on the build's realtime
+# The time synchronization (freertos/tests/time_sync): the shared
+# common/services/time_sync/time_sync.c and internal/time_offset.c with the prelude, as its
+# port/pico_sdk/time_sync.cmake builds them, and the "ntp" command (common/shell/ntp/ntp_shell.c),
+# on the build's realtime
 # clock (common/compat/port/pico_sdk/zephyr_sys_clock.c), interface (common/compat/net_offload/zephyr_net_if.c)
 # and net_mgmt events (common/compat/zephyr_net_mgmt.c with the "net_mgmt" thread), the build's
 # shell on a console that captures, fake zsock_*() calls with a fake NTP server, and the TIMER's
@@ -483,7 +485,8 @@ fi
 # read), on the same kernel and layer objects.  It waits for the real intervals (2 s): about 12 s.
 tsinc=(-DZ_SHELL_CMD_ROOT_GLOBAL -DCONFIG_GETOPT_LONG=1 -U_FORTIFY_SOURCE
        -Itests/shell -I../common/compat/port/generic -I$lnet/include "${shinc_dirs[@]}"
-       -I../common/compat/lib/utils/getopt -I../common/imu -ffunction-sections -fdata-sections)
+       -I../common/compat/lib/utils/getopt -I../common/services/time_sync/include
+       -I../common/services/time_sync/internal -ffunction-sections -fdata-sections)
 tsobjs=()
 for src in tests/time_sync/main.c ../common/compat/port/pico_sdk/zephyr_sys_clock.c $noff/zephyr_net_if.c \
            $lnet/inet.c $seng/getopt_state.c $seng/shell_console.c \
@@ -491,10 +494,12 @@ for src in tests/time_sync/main.c ../common/compat/port/pico_sdk/zephyr_sys_cloc
            ../common/shell/zshell.c ../common/shell/subcmd.c \
            ../common/compat/subsys/portability/posix/c_lib_ext/fnmatch.c \
            ../common/compat/lib/utils/getopt/getopt.c ../common/compat/lib/utils/getopt/getopt_long.c \
-           ../common/imu/time_sync.c ../common/imu/time_offset.c ../common/compat/zephyr_net_mgmt.c; do
+           ../common/services/time_sync/time_sync.c ../common/services/time_sync/internal/time_offset.c \
+           ../common/shell/ntp/ntp_shell.c ../common/compat/zephyr_net_mgmt.c; do
     obj="$out/time_sync_$(basename "$src" .c).o"
     extra=()
     case $src in
+        ../common/shell/ntp/*) extra=(-include ../common/compat/port/generic/common_prelude.h) ;;
         ../common/shell/*|*/fnmatch.c|*/getopt*.c|$noff/*|$lnet/*) ;;
         ../common/*/port/pico_sdk/*) ;;
         ../common/*) extra=(-include ../common/compat/port/generic/common_prelude.h) ;;
@@ -586,9 +591,10 @@ printf 'ok  socket (descriptors, wait loops, options, poll, resolver, FreeRTOS P
 # common/compat/port/pico_sdk/wifi.cmake builds them (the NINA core's Wi-Fi operations common/drivers/nina/
 # nina_wifi.c and its Zephyr binding common/drivers/nina/port/zephyr/nina_net.c, the
 # layer's net_mgmt and Wi-Fi requests, the stored credentials and their settings backend, the
-# Wi-Fi profile, the "wifi" command and the copy of Zephyr's wifi_credentials_shell.c, with the
-# "ifconfig" command (common/shell/net/ifconfig_shell.c), with the
-# prelude, CONFIG_WIFI_CREDENTIALS and the same per-file options), on the store and the
+# "wifi" command and the copy of Zephyr's wifi_credentials_shell.c, with the prelude,
+# CONFIG_WIFI_CREDENTIALS and the same per-file options), the Wi-Fi profile as
+# common/services/wifi_profile/port/pico_sdk/wifi_profile.cmake builds it, and the "ifconfig"
+# command (common/shell/net/ifconfig_shell.c), on the store and the
 # copies of Zephyr's settings and NVS over the shared fake flash (common/tests/kv_flash_fake.c),
 # the build's shell on a console that captures, and a fake module (the test's nina_proto_request());
 # on the same kernel and layer objects.  It waits for the driver's and the profile's real
@@ -599,7 +605,8 @@ wifiinc=(-D_GNU_SOURCE -DZ_SHELL_CMD_ROOT_GLOBAL -DCONFIG_GETOPT_LONG=1 -DCONFIG
          -U_FORTIFY_SOURCE -Itests/shell -I../common/compat/port/generic
          "${shinc_dirs[@]}" -I../common/compat/lib/utils/getopt -I../common/drivers/nina/include
          -I../common/drivers/nina/internal -I../common/drivers/nina/port
-         -I../common/imu -I../common/imu/port/generic -I../common/services/kv/include
+         -I../common/services/wifi_profile/include -I../common/services/wifi_profile/port/generic
+         -I../common/services/kv/include
          -I../common/tests -I../common/compat/subsys/settings/include
          -I../common/compat/subsys/settings/src -ffunction-sections -fdata-sections)
 wifiobjs=()
@@ -614,7 +621,7 @@ for src in $noff/zephyr_net_if.c $noff/zephyr_net_init.c ../common/shell/net/ifc
            ../common/compat/zephyr_net_mgmt.c \
            ../common/compat/zephyr_wifi_mgmt.c ../common/compat/zephyr_wifi_utils.c \
            ../common/compat/wifi_credentials.c ../common/compat/wifi_credentials_backend_settings.c \
-           ../common/imu/wifi_profile.c ../common/compat/zephyr_wifi_shell.c \
+           ../common/services/wifi_profile/wifi_profile.c ../common/compat/zephyr_wifi_shell.c \
            ../common/compat/subsys/net/lib/wifi_credentials/wifi_credentials_shell.c \
            ../common/tests/kv_flash_fake.c ../common/services/kv/kv_store.c \
            ../common/services/kv/port/generic/kv_store_wipe.c ../common/compat/zephyr_flash_kv.c \

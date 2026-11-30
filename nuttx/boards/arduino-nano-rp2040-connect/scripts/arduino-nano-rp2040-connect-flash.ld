@@ -42,8 +42,10 @@
  *   to RAM with the rest of it.  Their read-only data stays in flash.
  *   The patterns are archive:object names of NuttX's CMake build: the
  *   drivers' libdrivers_platform.a (nuttx/drivers), the board's
- *   libboard.a, the chip's libarch.a and the "imu" application's
- *   libapps_imu.a, whose objects are named <source>.o (nina_proto.c.o).
+ *   libboard.a, the chip's libarch.a, the "imu" application's
+ *   libapps_imu.a and the time synchronization's libtime_sync.a
+ *   (common/services/time_sync/port/nuttx), whose objects are named
+ *   <source>.o (nina_proto.c.o).
  *   What must not be listed: code that runs before that copy
  *   (rp2040_start.c, rp2040_clockconfig(), rp2040_boardearlyinitialize()
  *   and what they call: rp2040_gpio.c.o, divider_hardware.S.o); code
@@ -142,7 +144,8 @@ SECTIONS
             *libdrivers_platform.a:stmemsc_i2c.c.o
 
             /* The IMU service's side of the sensor: the stream thread,
-             * the batches and their queue, the time stamps.  Not
+             * the batches and their queue, the time stamps (with the time
+             * synchronization's estimate, time_offset.c).  Not
              * time_sync.c (mostly the NTP exchange and its thread) nor
              * imu_cal.c (read at the start).
              */
@@ -152,7 +155,7 @@ SECTIONS
             *libapps_imu.a:imu_raw_queue.c.o
             *libapps_imu.a:imu_raw_time.c.o
             *libapps_imu.a:imu_tick_clock.c.o
-            *libapps_imu.a:time_offset.c.o
+            *libtime_sync.a:time_offset.c.o
 
             /* The sending: the MQTT packets and their socket calls, the
              * NINA's usrsock binding and event thread, its sockets,

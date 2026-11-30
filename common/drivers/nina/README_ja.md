@@ -134,7 +134,7 @@ NuttX 版は専用の関数で使います（下の「NuttX」）。
   確認するには、パッチを当てたファームウェアが必要です。
 - 認証情報は Zephyr の `wifi cred`（Settings/NVS の形式）に保存します。起動時と予期しない切断のあとは、保存済みの設定で接続を試み
   続けます。手動の切断（`wifi disconnect`）のあとは再接続しません: コアは接続の要求のたびに `wifi_profile_connection_allowed()`
-  （`common/imu/wifi_profile.c`）を呼び、再接続のスレッドからの要求を、手動の切断の後は `-ECANCELED` で断ります。複数の設定を
+  （`common/services/wifi_profile/wifi_profile.c`）を呼び、再接続のスレッドからの要求を、手動の切断の後は `-ECANCELED` で断ります。複数の設定を
   登録した場合、どれに繋がるかは保証しません。
 - ファームウェア 3.0.2 はスキャン中に Wi-Fi を止めるため、接続は一時的に切れます（ドライバーは切断として扱い、スキャンのあとで
   繋ぎ直します）。接続を保つファームウェアでは切れません（下の節）。結果は最大 10 件です。
@@ -429,7 +429,7 @@ SPI の失敗 `EAI_AGAIN`、アドレスの長さが違う `EAI_FAIL`、ヒン�
 |---|---|
 | `nina_wifi.c`・`include/nina_wifi.h` | コアの Wi-Fi の操作 |
 | `port/nuttx/nina_netdev.c` | NINA を NuttX のネットワークデバイス `wlan0` として登録し、wapi の無線の ioctl をコアの呼び出しにし、コアの結果を `wlan0`（アドレス、キャリア）に反映し、スレッドを始める |
-| `port/nuttx/nina_wifi_mgmt.[ch]` | アプリが使う Zephyr の Wi-Fi 管理（互換層の `net_mgmt()`）をコアの上で：`net_if_get_default()` のインターフェース、`NET_REQUEST_WIFI_CONNECT`（`NET_REQUEST_WIFI_CONNECT_STORED` が保存したネットワークごとに出す）、接続のイベント、Wi-Fi のプロファイルの再接続をコアのフックに（`CONFIG_WIFI_PROFILE` のとき `common/imu/wifi_profile.c`。無ければ接続はすべて許し、再接続しない） |
+| `port/nuttx/nina_wifi_mgmt.[ch]` | アプリが使う Zephyr の Wi-Fi 管理（互換層の `net_mgmt()`）をコアの上で：`net_if_get_default()` のインターフェース、`NET_REQUEST_WIFI_CONNECT`（`NET_REQUEST_WIFI_CONNECT_STORED` が保存したネットワークごとに出す）、接続のイベント、Wi-Fi のプロファイルの再接続をコアのフックに（`CONFIG_WIFI_PROFILE` のとき `common/services/wifi_profile/wifi_profile.c`。無ければ接続はすべて許し、再接続しない） |
 | `port/nuttx/nina_net.h` | `nina_net_initialize()`（ボードの起動処理）と `nina_net_start()`（init が実行するアプリのスレッドの表、`common/imu/app_init.c`） |
 
 - 起動: ボードの起動処理が `nina_net_initialize()` を LSM6DSOX の後、KV の前に呼びます（Zephyr 版がインターフェースを `POST_KERNEL` で
@@ -444,7 +444,8 @@ SPI の失敗 `EAI_AGAIN`、アドレスの長さが違う `EAI_FAIL`、ヒン�
   何もしません（Zephyr 版のインターフェースも常に有効）。NuttX 自身の TCP/IP は使わないので、ARP と ICMP は切ってあります
   （`CONFIG_NET_ARP`・`CONFIG_NET_ICMP`）。`CONFIG_NET_ETHERNET` は、`NET_LL_IEEE80211` の登録（`netdev_register()` が
   `CONFIG_NET_ETH_PKTSIZE` を使う）と MAC アドレスの欄（`d_mac.ether`）に要るので残します。
-- 資格情報の保存と自動再接続（`nuttx/apps/wifi/`。Zephyr 版と同じファイル `common/imu/wifi_profile.c` と、Zephyr の
+- 資格情報の保存と自動再接続（`nuttx/apps/wifi/` と `common/services/wifi_profile/port/nuttx/`。Zephyr 版と同じファイル
+  `common/services/wifi_profile/wifi_profile.c` と、Zephyr の
   `subsys/net/lib/wifi_credentials/` のコピー、`wifi cred`。[`design/nuttx-porting-ja.md`](../../../design/nuttx-porting-ja.md) の
   「Wi-Fi の資格情報と自動再接続（`wifi cred`）」）は、互換層の `net_mgmt()`（`NET_REQUEST_WIFI_CONNECT_STORED`）、
   `net_mgmt_add_event_callback()`（`NET_EVENT_WIFI_CONNECT_RESULT`）、`net_if_get_wifi_sta()`、`net_if_ipv4_get_global_addr()`、

@@ -5,9 +5,10 @@
  * under the shared ones as
  * common/compat/port/pico_sdk/wifi.cmake builds them (common/drivers/nina/nina_wifi.c and its
  * Zephyr binding common/drivers/nina/port/zephyr/nina_net.c, common/compat/zephyr_net_mgmt.c,
- * zephyr_wifi_mgmt.c, zephyr_wifi_utils.c, wifi_credentials.c and its settings backend,
- * common/imu/wifi_profile.c, the "wifi" command of common/compat/zephyr_wifi_shell.c and the copy
- * of Zephyr's wifi_credentials_shell.c), on the store as the board builds it
+ * zephyr_wifi_mgmt.c, zephyr_wifi_utils.c, wifi_credentials.c and its settings backend, the
+ * "wifi" command of common/compat/zephyr_wifi_shell.c and the copy of Zephyr's
+ * wifi_credentials_shell.c) and the Wi-Fi profile as its port/pico_sdk/wifi_profile.cmake builds
+ * it (common/services/wifi_profile/wifi_profile.c), on the store as the board builds it
  * (common/services/kv, the copies of Zephyr's settings and NVS) over the
  * shared fake of the key-value area's flash (common/tests/kv_flash_fake.c),
  * the build's shell (common/compat/shell_engine) on a console that captures,

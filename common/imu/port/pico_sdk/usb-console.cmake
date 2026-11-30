@@ -33,8 +33,9 @@
 # application's start shared by the four builds (common/imu/app_main.h:
 # app_main.c, app_init.c), the layer and its shell, the settings on the
 # key-value area, Wi-Fi, Telnet and zperf
-# (common/compat/port/pico_sdk/*.cmake), the key-value store
-# (common/services/kv/port/pico_sdk/kv_store.cmake), the drivers
+# (common/compat/port/pico_sdk/*.cmake), the services (common/services/
+# <service>/port/pico_sdk/*.cmake: the key-value store, the time
+# synchronization, the Wi-Fi profile), the drivers
 # (common/drivers/<driver>/port/pico_sdk/<driver>.cmake: the NINA, I2C0 and
 # the option I2C1, the LSM6DSOX), the IMU service (imu.cmake here), the
 # shell commands (common/shell/<command>/port/pico_sdk/*.cmake), the code
@@ -61,14 +62,18 @@ include(${COMMON_DIR}/drivers/i2c_dw/port/pico_sdk/i2c_dw.cmake)
 # The LSM6DSOX with its FIFO stream, on i2c0 and the layer's gpio0 and RTIO
 # (common/drivers/lsm6dso/port/pico_sdk/lsm6dso.cmake).
 include(${COMMON_DIR}/drivers/lsm6dso/port/pico_sdk/lsm6dso.cmake)
-# The IMU acquisition service and the "imu" command, with its MQTT transport,
-# and the time synchronization with the "ntp" command
+# The IMU acquisition service and the "imu" command, with its MQTT transport
 # (imu.cmake).
 include(${CMAKE_CURRENT_LIST_DIR}/imu.cmake)
+# The time synchronization with an NTP server
+# (common/services/time_sync/port/pico_sdk/time_sync.cmake).
+include(${COMMON_DIR}/services/time_sync/port/pico_sdk/time_sync.cmake)
 # Wi-Fi: the NINA's network interface, the net_mgmt events, the stored
-# credentials with the automatic reconnection and the "wifi" command
-# (common/compat/port/pico_sdk/wifi.cmake).
+# credentials and the "wifi" command (common/compat/port/pico_sdk/wifi.cmake),
+# and the Wi-Fi profile with the automatic reconnection
+# (common/services/wifi_profile/port/pico_sdk/wifi_profile.cmake).
 include(${COMMON_DIR}/compat/port/pico_sdk/wifi.cmake)
+include(${COMMON_DIR}/services/wifi_profile/port/pico_sdk/wifi_profile.cmake)
 # The Telnet shell on TCP port 23 (common/compat/port/pico_sdk/telnet.cmake).
 include(${COMMON_DIR}/compat/port/pico_sdk/telnet.cmake)
 # The "zperf" command: TCP tests against iperf3
@@ -79,11 +84,13 @@ include(${COMMON_DIR}/compat/port/pico_sdk/zperf.cmake)
 # "uptime", "date", "sleep", "devmem", "fault", "reboot" and "bootsel"
 # (kernel); "nina"; "i2c_dma"; "ifconfig" (net); "sensor", the Zephyr
 # build's sensor shell with its processing thread; "i2c", the Zephyr
-# build's I2C shell; "kv", the key-value store's.
+# build's I2C shell; "kv", the key-value store's; "ntp", the time
+# synchronization's.
 include(${COMMON_DIR}/shell/dmesg/port/pico_sdk/dmesg_shell.cmake)
 include(${COMMON_DIR}/shell/kernel/port/pico_sdk/kernel_shell.cmake)
 include(${COMMON_DIR}/shell/kv/port/pico_sdk/kv_shell.cmake)
 include(${COMMON_DIR}/shell/nina/port/pico_sdk/nina_shell.cmake)
+include(${COMMON_DIR}/shell/ntp/port/pico_sdk/ntp_shell.cmake)
 include(${COMMON_DIR}/shell/i2c_dma/port/pico_sdk/i2c_dma_shell.cmake)
 include(${COMMON_DIR}/shell/net/port/pico_sdk/ifconfig_shell.cmake)
 include(${COMMON_DIR}/shell/sensor/port/pico_sdk/sensor_shell.cmake)
@@ -132,7 +139,10 @@ function(pico_sdk_usb_console target)
   pico_sdk_i2c_dma_shell(${target})
   pico_sdk_lsm6dso(${target})
   pico_sdk_imu(${target})
+  pico_sdk_time_sync(${target})
+  pico_sdk_ntp_shell(${target})
   pico_sdk_wifi(${target})
+  pico_sdk_wifi_profile(${target})
   pico_sdk_ifconfig_shell(${target})
   pico_sdk_telnet(${target})
   pico_sdk_zperf(${target})
