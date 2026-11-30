@@ -3290,7 +3290,9 @@ T01b の結果から（2026-11-17。詳細は `freertos/PORTING_NOTES_T01b.md` �
   このイベントが `time_sync.c` に届かなかったと見ている。関係するファイル（`nina_wifi.c`・`nina_net.c`・`time_sync.c`・`wifi_profile.c`）は今回変えていない。
   調べたこと: (1) AP を落として Zephyr 版を再起動し、約 5.5 分後に AP を戻す（10 秒おきに記録）→ 約 25 秒で接続し、NTP も同期した。再現せず。
   (2) 起動後に `wifi disconnect` → 存在しない SSID への接続を 1 回失敗させる → `wifi cred auto_connect`（FreeRTOS 版と Zephyr 版）→ NTP は再開した。
-  (3) 切断中に `zperf tcp upload` を 2 回失敗させてから接続（Zephyr 版）→ 再開した。試していない条件は、長い停止（十数分、30 回前後の失敗）と、書き込み直後の最初の起動。
+  (3) 切断中に `zperf tcp upload` を 2 回失敗させてから接続（Zephyr 版）→ 再開した。(4) 最初のときに近い条件: AP を落とした状態で Zephyr 版を書き込み（書き込み直後の最初の起動）、コンソールへの問い合わせを 1 分おきに減らして
+  約 20 分置いてから AP を戻す → 次の記録（約 1 分以内）で接続と NTP の同期を確認。再現せず。最初のときとの違いで残るのは、切断中にこちらのスクリプトが続けて送った
+  コマンドの並び（`ifconfig`・`net iface` を 40 回、Telnet の接続の試み、`zperf` 2 回、`dmesg`）と、偶然のタイミングだけ。これ以上は追っていない。
   コードで見た範囲: `connect_once()` は成功すると必ず `connect_result(0)` を出す（世代が変わる要求は、接続済みなら `-EALREADY` で断られる）。
   自動の再試行（`wifi_profile.c`）は 32 秒おきに無期限に続く。メインの最初の報告にあった「`net iface` は down、`wifi status` は DISCONNECTED のまま」は誤り
   （AP が戻る前に読んだ表示。戻ったあとはアドレスが付いていた）。
