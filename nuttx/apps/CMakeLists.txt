@@ -28,11 +28,11 @@ set(COMPAT_INCLUDES ${COMMON}/compat/port/nuttx ${COMMON}/compat/include
 
 # The services of common/services built here: common/services/<name>/port/nuttx.
 
-set(APPS_SERVICES kv time_sync wifi_profile)
+set(APPS_SERVICES kv imu time_sync wifi_profile)
 
 # The shell commands of common/shell built here: common/shell/<name>/port/nuttx.
 
-set(APPS_SHELL_COMMANDS dmesg i2c i2c_dma kv nina ntp sensor)
+set(APPS_SHELL_COMMANDS dmesg i2c i2c_dma imu kv nina ntp sensor)
 
 file(
   GLOB apps_local

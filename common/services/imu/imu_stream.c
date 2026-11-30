@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* IMU acquisition service: reads the LSM6DSO FIFO stream, numbers and times
- * the samples, and hands RAW batches to the MQTT transport. Started and
- * stopped from the shell ("imu start", "imu stop"); acquisition does not
- * depend on the network once it runs. See design/imu-raw-mqtt-design-ja.md.
+/* IMU acquisition service (imu_stream.h): reads the LSM6DSO FIFO stream,
+ * numbers and times the samples, and hands RAW batches to the MQTT
+ * transport. Started and stopped by imu_stream_start() and
+ * imu_stream_stop() (the "imu" command, common/shell/imu); acquisition does
+ * not depend on the network once it runs. See
+ * design/imu-raw-mqtt-design-ja.md.
  */
 #include <errno.h>
-#include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
 #include <zephyr/device.h>
@@ -15,20 +16,19 @@
 #include <zephyr/net/net_if.h>
 #include <zephyr/net/socket.h>
 #include <zephyr/rtio/rtio.h>
-#include <zephyr/shell/shell.h>
 #include <zephyr/sys/atomic.h>
 #include <zephyr/sys/byteorder.h>
 #include <zephyr/sys/cpu_load.h>
 
-#include "imu_cal.h"
 #include "imu_raw_batch.h"
 #include "imu_raw_mqtt.h"
+#include "imu_stream.h"
 #include "imu_tick_clock.h"
 #include "kv_store.h"
 #include "time_sync.h"
 #include <zephyr/drivers/sensor/lsm6dso.h>
 
-/* Settings read from the key-value store by "imu start"; all are optional. */
+/* Settings read from the key-value store by imu_stream_start(); all are optional. */
 #define KEY_HOST      "imu.host"      /* IPv4 text; default: the default gateway,
 				       * looked up at every connection attempt */
 #define KEY_PORT      "imu.port"      /* decimal text; default DEFAULT_PORT */
@@ -64,28 +64,8 @@ K_SEM_DEFINE(start_request, 0, 1);
 K_SEM_DEFINE(stop_signal, 0, 1);
 K_MUTEX_DEFINE(snapshot_lock);
 
-/* What "imu status" shows. The stream thread works on its own copy and
- * publishes it under snapshot_lock. */
-struct imu_stream_status {
-	bool started, running;
-	uint8_t session_id[16];
-	int64_t start_us, end_us; /* board clock (time_sync_mono_us) */
-	uint64_t packets, accel, gyro, batches, timestamp_words;
-	uint64_t unsent_batches; /* refused by the transport: disconnected or queue full */
-	uint32_t epoch, recoveries, discontinuities;
-	int last_recovery_error;
-	/* error: why the stream ended, 0 for a requested stop. */
-	int error, batch_error, stop_error;
-	struct lsm6dso_fifo_stats fifo; /* summed over FIFO restarts */
-	uint32_t dropped_completions, bufferless_completions, invalid_packets;
-	bool cleanup_timeout;
-	struct imu_raw_time time;
-	uint32_t time_point_failures, time_point_window_us, unix_unavailable, monotonic_holds;
-	uint32_t clock_refused, clock_restarts;
-	int64_t us_per_million_ticks;
-	int cpu_permille; /* at the end of the run; negative if unavailable */
-};
-
+/* What imu_stream_status_get() returns. The stream thread works on its own
+ * copy and publishes it under snapshot_lock. */
 static struct imu_stream_status snapshot;
 static atomic_t stream_running, stop_requested, restart_blocked;
 static struct imu_raw_mqtt_config transport_config;
@@ -185,7 +165,7 @@ static void take_time_point(const struct device *dev)
 	time_point.valid = true;
 }
 
-/* Refreshes the counters, publishes them for "imu status" and hands them to
+/* Refreshes the counters, publishes them (imu_stream_status_get()), hands them to
  * the transport. Returns true once the driver statistics belong to this run
  * (the FIFO starts asynchronously), which is when info can be sent. */
 static bool report(const struct device *dev, enum imu_raw_state state, bool send_info)
@@ -624,39 +604,38 @@ static int next_session(uint8_t session[16])
 	return 0;
 }
 
-static int cmd_start(const struct shell *sh, size_t argc, char **argv)
+int imu_stream_start(struct imu_stream_config *config, enum imu_stream_start_step *step)
 {
 	const struct device *dev = DEVICE_DT_GET(DT_NODELABEL(lsm6dsox));
 	struct imu_raw_mqtt_config *cfg = &transport_config;
 	struct sensor_value odr = {.val1 = DEFAULT_ODR_HZ};
 	unsigned long number, watermark = DEFAULT_WATERMARK;
-	char text[IMU_RAW_MQTT_DEVICE_ID_MAX + 1], address[32];
+	char text[IMU_RAW_MQTT_DEVICE_ID_MAX + 1];
 	struct lsm6dso_fifo_stats fifo;
 	int rc;
 
-	ARG_UNUSED(argc);
-	ARG_UNUSED(argv);
 	if (!device_is_ready(dev)) {
+		*step = IMU_STREAM_START_NOT_READY;
 		return -ENODEV;
 	}
 	if (atomic_get(&restart_blocked)) {
-		shell_error(sh, "The previous stop timed out; reboot before starting again");
+		*step = IMU_STREAM_START_BLOCKED;
 		return -EBUSY;
 	}
 	if (!atomic_cas(&stream_running, 0, 1)) {
-		shell_error(sh, "Already running");
+		*step = IMU_STREAM_START_RUNNING;
 		return -EBUSY;
 	}
 	lsm6dso_fifo_get_stats(dev, &fifo);
 	if (fifo.active) {
-		shell_error(sh, "The IMU FIFO is in use (sensor stream?)");
+		*step = IMU_STREAM_START_FIFO_BUSY;
 		rc = -EBUSY;
 		goto failed;
 	}
 	memset(cfg, 0, sizeof(*cfg));
 	if (kv_text(KEY_HOST, text, sizeof(text))) {
 		if (zsock_inet_pton(AF_INET, text, &cfg->address) != 1) {
-			shell_error(sh, KEY_HOST " is not an IPv4 address");
+			*step = IMU_STREAM_START_HOST;
 			rc = -EINVAL;
 			goto failed;
 		}
@@ -675,28 +654,24 @@ static int cmd_start(const struct shell *sh, size_t argc, char **argv)
 		rc = lsm6dso_fifo_set_watermark(dev, (uint16_t)watermark);
 	}
 	if (rc) {
-		shell_error(sh, "Sensor setup failed (%d)", rc);
+		*step = IMU_STREAM_START_SENSOR;
 		goto failed;
 	}
 	rc = next_session(cfg->session_id);
 	if (rc) {
-		shell_error(sh, "Cannot assign a session ID (%d)", rc);
+		*step = IMU_STREAM_START_SESSION;
 		goto failed;
 	}
 	rc = imu_raw_mqtt_start(cfg);
 	if (rc) {
-		shell_error(sh, "Transport not ready (%d)", rc);
+		*step = IMU_STREAM_START_TRANSPORT;
 		goto failed;
 	}
 	atomic_clear(&stop_requested);
 	k_sem_reset(&stop_signal);
-	if (cfg->address.s_addr) {
-		(void)zsock_inet_ntop(AF_INET, &cfg->address, address, sizeof(address));
-	} else {
-		strcpy(address, "the default gateway");
-	}
-	shell_print(sh, "Streaming %" PRId32 " Hz to %s, port %u, as imu/%s/raw", odr.val1, address,
-		    cfg->port, cfg->device_id);
+	config->odr_hz = odr.val1;
+	config->transport = *cfg;
+	*step = IMU_STREAM_START_OK;
 	k_sem_give(&start_request);
 	return 0;
 failed:
@@ -704,135 +679,24 @@ failed:
 	return rc;
 }
 
-static int cmd_stop(const struct shell *sh, size_t argc, char **argv)
+int imu_stream_stop(void)
 {
-	ARG_UNUSED(argc);
-	ARG_UNUSED(argv);
 	if (!atomic_get(&stream_running)) {
-		shell_print(sh, "Not running");
-		return 0;
+		return -EALREADY;
 	}
 	atomic_set(&stop_requested, 1);
 	k_sem_give(&stop_signal);
 	return 0;
 }
 
-/* One item per line, grouped, so that a value that is not zero stands out. */
-#define ITEM(sh, name, format, ...) shell_print(sh, "  %-23s " format, name ":", __VA_ARGS__)
-
-static int cmd_status(const struct shell *sh, size_t argc, char **argv)
+bool imu_stream_is_running(void)
 {
-	static struct imu_stream_status s;
-	struct imu_raw_mqtt_stats m;
-	char text[33];
-	int cpu;
+	return atomic_get(&stream_running) != 0;
+}
 
-	ARG_UNUSED(argc);
-	ARG_UNUSED(argv);
+void imu_stream_status_get(struct imu_stream_status *status)
+{
 	k_mutex_lock(&snapshot_lock, K_FOREVER);
-	s = snapshot;
+	*status = snapshot;
 	k_mutex_unlock(&snapshot_lock);
-	imu_raw_mqtt_get_stats(&m);
-	if (!s.started) {
-		shell_print(sh, "state: %s", atomic_get(&stream_running) ? "starting" : "idle");
-		return 0;
-	}
-	for (size_t i = 0; i < 16; i++) {
-		snprintk(text + i * 2, 3, "%02x", s.session_id[i]);
-	}
-	/* Until the new run publishes its first snapshot, the values below are
-	 * still those of the previous run.
-	 */
-	shell_print(sh, "state: %s", s.running ? "running" :
-		    atomic_get(&stream_running) ? "starting" : "stopped");
-	ITEM(sh, "session", "%s", text);
-	ITEM(sh, "epoch", "%" PRIu32, s.epoch);
-	ITEM(sh, "elapsed_ms", "%" PRId64, (s.end_us - s.start_us) / 1000);
-	/* Share of time not idle, interrupts included, since the start. */
-	cpu = s.running ? cpu_load_get(false) : s.cpu_permille;
-	if (cpu >= 0) {
-		ITEM(sh, "cpu_active", "%d.%d%%", cpu / 10, cpu % 10);
-	} else {
-		ITEM(sh, "cpu_active", "%s", "unavailable");
-	}
-	shell_print(sh, "acquired:");
-	ITEM(sh, "accel", "%" PRIu64, s.accel);
-	ITEM(sh, "gyro", "%" PRIu64, s.gyro);
-	ITEM(sh, "batches", "%" PRIu64, s.batches);
-	ITEM(sh, "fifo_packets", "%" PRIu64, s.packets);
-	ITEM(sh, "timestamp_words", "%" PRIu64, s.timestamp_words);
-	shell_print(sh, "errors:");
-	ITEM(sh, "stream", "%d", s.error);
-	ITEM(sh, "batch", "%d", s.batch_error);
-	ITEM(sh, "stop", "%d", s.stop_error);
-	ITEM(sh, "stop_timeout", "%d", s.cleanup_timeout);
-	shell_print(sh, "fifo:");
-	ITEM(sh, "overruns", "%" PRIu32, s.fifo.overrun_observations);
-	ITEM(sh, "i2c_errors", "%" PRIu32, s.fifo.i2c_errors);
-	ITEM(sh, "buffer_too_small", "%" PRIu32, s.fifo.buffer_too_small);
-	ITEM(sh, "fault", "%d", s.fifo.fault);
-	ITEM(sh, "recoveries", "%" PRIu32, s.recoveries);
-	ITEM(sh, "last_recovery_error", "%d", s.last_recovery_error);
-	ITEM(sh, "discontinuities", "%" PRIu32, s.discontinuities);
-	ITEM(sh, "dropped_completions", "%" PRIu32, s.dropped_completions);
-	ITEM(sh, "bufferless_completions", "%" PRIu32, s.bufferless_completions);
-	ITEM(sh, "invalid_packets", "%" PRIu32, s.invalid_packets);
-	ITEM(sh, "max_transfer_us", "%" PRIu64, s.fifo.max_transfer_time_ns / 1000);
-	shell_print(sh, "time:");
-	ITEM(sh, "synchronized", "%d", time_sync_is_ready());
-	ITEM(sh, "unix_unavailable", "%" PRIu32, s.unix_unavailable);
-	ITEM(sh, "timestamp_anchors", "%" PRIu64, s.time.anchors);
-	ITEM(sh, "irregular_periods", "%" PRIu64, s.time.irregular_periods);
-	ITEM(sh, "counter_mismatches", "%" PRIu64, s.time.counter_mismatches);
-	ITEM(sh, "counter_skips", "%" PRIu64, s.time.counter_skips);
-	ITEM(sh, "counter_restarts", "%" PRIu64, s.time.restarts);
-	ITEM(sh, "tick_read_failures", "%" PRIu32, s.time_point_failures);
-	ITEM(sh, "tick_read_us", "%" PRIu32, s.time_point_window_us);
-	ITEM(sh, "tick_read_rejected", "%" PRIu32, s.clock_restarts);
-	ITEM(sh, "tick_out_of_range", "%" PRIu32, s.clock_refused);
-	ITEM(sh, "monotonic_holds", "%" PRIu32, s.monotonic_holds);
-	ITEM(sh, "us_per_1e6_ticks", "%" PRId64, s.us_per_million_ticks);
-	shell_print(sh, "mqtt:");
-	if (m.address.s_addr) {
-		(void)zsock_inet_ntop(AF_INET, &m.address, text, sizeof(text));
-	} else {
-		strcpy(text, "none");
-	}
-	ITEM(sh, "server", "%s:%u%s", text, m.port, m.via_gateway ? " (default gateway)" : "");
-	ITEM(sh, "connected", "%d", m.connected);
-	ITEM(sh, "connects", "%" PRIu32, m.connects);
-	ITEM(sh, "failures", "%" PRIu32, m.failures);
-	ITEM(sh, "published", "%" PRIu32, m.published);
-	ITEM(sh, "dropped_batches", "%" PRIu64, m.dropped_batches);
-	ITEM(sh, "dropped_accel", "%" PRIu64, m.dropped_accel);
-	ITEM(sh, "dropped_gyro", "%" PRIu64, m.dropped_gyro);
-	ITEM(sh, "queued", "%zu", m.queued);
-	ITEM(sh, "queue_high", "%zu", m.queue_high);
-	ITEM(sh, "lock_wait_max_us", "%" PRIu64, m.lock_wait_max_us);
-	ITEM(sh, "publish_max_us", "%" PRIu64, m.publish_max_us);
-	return 0;
 }
-
-static int cmd_cal(const struct shell *sh, size_t argc, char **argv)
-{
-	/* A measurement tracks the gyro bias from its own data. Reading the sensor
-	 * here would also hold up a measurement that is just starting.
-	 */
-	if (argc > 1 && strcmp(argv[1], "zero") == 0 && atomic_get(&stream_running)) {
-		shell_error(sh, "A measurement is running; it tracks the gyro bias itself");
-		return -EBUSY;
-	}
-	return imu_cal_shell(sh, argc, argv);
-}
-
-SHELL_STATIC_SUBCMD_SET_CREATE(imu_commands,
-	SHELL_CMD_ARG(start, NULL, "Start streaming to the MQTT server (settings: kv imu.*)",
-		      cmd_start, 1, 0),
-	SHELL_CMD_ARG(stop, NULL, "Stop streaming", cmd_stop, 1, 0),
-	SHELL_CMD_ARG(cal, NULL,
-		      "Show the conversion used by sensor get/stream: [reload|zero]",
-		      cmd_cal, 1, 1),
-	SHELL_CMD_ARG(status, NULL, "Show counters and errors of the current or last run",
-		      cmd_status, 1, 0),
-	SHELL_SUBCMD_SET_END);
-SHELL_CMD_REGISTER(imu, &imu_commands, "IMU RAW streaming", NULL);

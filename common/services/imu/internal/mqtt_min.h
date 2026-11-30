@@ -16,8 +16,8 @@
  * fake instead.
  */
 
-#ifndef __NUTTX_APPS_IMU_MQTT_MIN_H
-#define __NUTTX_APPS_IMU_MQTT_MIN_H
+#ifndef COMMON_SERVICES_IMU_INTERNAL_MQTT_MIN_H
+#define COMMON_SERVICES_IMU_INTERNAL_MQTT_MIN_H
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -42,4 +42,4 @@ ssize_t mqtt_min_sock_sendmsg(int sock, const struct msghdr *msg,
 ssize_t mqtt_min_sock_recv(int sock, void *buf, size_t len, int flags);
 int mqtt_min_sock_close(int sock);
 
-#endif /* __NUTTX_APPS_IMU_MQTT_MIN_H */
+#endif /* COMMON_SERVICES_IMU_INTERNAL_MQTT_MIN_H */

@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#ifndef APP_IMU_CAL_H_
-#define APP_IMU_CAL_H_
+#ifndef COMMON_SERVICES_IMU_INCLUDE_IMU_CAL_H
+#define COMMON_SERVICES_IMU_INCLUDE_IMU_CAL_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <zephyr/drivers/sensor/lsm6dso.h>
@@ -39,10 +40,19 @@ int imu_cal_decode(const uint8_t *blob, size_t len, enum lsm6dso_cal_kind kind, 
 /* Makes the IMU driver use the stored calibration. Call after kv_store_init(). */
 int imu_cal_init(void);
 
-struct shell;
-/* "imu cal [reload|zero]": shows the conversion in use, after reading the KV store
- * again or taking the gyro bias from the sensor at rest when asked.
+/* The driver's calibration of the IMU (the device lsm6dsox), for "imu cal"
+ * (common/shell/imu).  Call the others only while this is true.
  */
-int imu_cal_shell(const struct shell *sh, size_t argc, char **argv);
+bool imu_cal_ready(void);
+/* Reads the stored values again (lsm6dso_cal_reload()). */
+void imu_cal_reload(void);
+/* Takes the gyro bias from the sensor at rest (lsm6dso_cal_zero()): 0,
+ * -EBUSY while the sensor streams, -EAGAIN when it did not stay at rest,
+ * -ERANGE when the reading is too far from the stored bias, or the error of
+ * the read.
+ */
+int imu_cal_zero(void);
+/* The conversion and the gyro bias in use (lsm6dso_cal_status()). */
+void imu_cal_status_get(struct lsm6dso_cal_status *status);
 
 #endif

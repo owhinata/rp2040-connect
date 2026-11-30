@@ -4,13 +4,12 @@
  * service (CONFIG_APP_IMU) hands every batch to imu_raw_mqtt_submit() and
  * starts, stops and reads the transport through imu_raw_mqtt.h in every
  * build.  OS-independent (the layer's kernel API and the POSIX
- * <arpa/inet.h>); the NuttX build selects it (nuttx/apps/imu).
+ * <arpa/inet.h>); the NuttX build selects it (port/nuttx).
  *
  * The API of imu_raw_mqtt.h behaving as the Zephyr build's transport does
  * while the board has no network: the connection never comes up, so every
  * batch is refused and counted as dropped, and nothing is published. It is
- * the code of common/imu/imu_raw_mqtt.c without the
- * MQTT client and its thread:
+ * the code of imu_raw_mqtt.c without the MQTT client and its thread:
  *
  * - imu_raw_mqtt_start(): the same checks (-EBUSY, -EINVAL) and resets.
  *   The transport thread is not there; in the Zephyr build it would try to

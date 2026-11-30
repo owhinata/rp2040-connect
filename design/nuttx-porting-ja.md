@@ -45,7 +45,7 @@ Zephyr 版・NuttX 版・FreeRTOS 版・ThreadX 版と呼びます。この文�
 スクリプトは次のことを行います。
 
 1. ビルドのディレクトリーがまだ configure されていないとき、`--clean` のとき、または前回の configure から defconfig、
-   ボードの `Kconfig`、`nuttx/drivers/`・`nuttx/apps/`・シェルのコマンドの `common/shell/<コマンド>/port/nuttx/` の下の `Kconfig`、
+   ボードの `Kconfig`、`nuttx/drivers/`・`nuttx/apps/`・サービスの `common/services/<サービス>/port/nuttx/`・シェルのコマンドの `common/shell/<コマンド>/port/nuttx/` の下の `Kconfig`、
    `nuttx/apps/CMakeLists.txt`、アプリのディレクトリ（`CMakeLists.txt` のあるもの）の構成、パッチ、NuttX と apps の commit のどれかが変わったとき（`nuttx/build/.configure-stamp` に記録）は、
    空のビルドのディレクトリーから configure します（`cmake -S nuttx/nuttx -B nuttx/build/cmake -DBOARD_CONFIG=…/configs/imu`）。
    `CMakeLists.txt` やビルドの `.config` が変わったときは CMake が自分で configure し直しますが、defconfig は空のビルドの
@@ -95,9 +95,9 @@ RP2040 のボードで共通のコードと一緒に `libboard.a` になり、�
 （ビルド全体のフラグ: boot2 のフラッシュのクロック、除算器の `--wrap`、`common/chip/rp2040/include`）、`scripts/` の
 リンカースクリプト。アプリは 1 つずつ、`CMakeLists.txt`（コマンドは `nuttx_add_application()`、コマンドでないコードは
 `nuttx_add_library()`）と `Kconfig` を持つディレクトリーです。この移植のものは `nuttx/apps/`（`init`・`bootsel`・`irqstack`・
-`imu`・`wifi`・`subcmd`）、共有のサービスのものは `common/services/` のそのサービスの `port/nuttx/`（ライブラリー `kv`: KV のストア、
-`time_sync`: 時刻同期、`wifi_profile`: Wi-Fi のプロファイル）、
-共有のシェルのコマンドのものは `common/shell/` のそのコマンドの `port/nuttx/`（`dmesg`・`i2c`・`i2c_dma`・`kv`・
+`wifi`・`subcmd`）、共有のサービスのものは `common/services/` のそのサービスの `port/nuttx/`（ライブラリー `kv`: KV のストア、
+`imu`: IMU の取得サービス、`time_sync`: 時刻同期、`wifi_profile`: Wi-Fi のプロファイル）、
+共有のシェルのコマンドのものは `common/shell/` のそのコマンドの `port/nuttx/`（`dmesg`・`i2c`・`i2c_dma`・`imu`・`kv`・
 `nina`・`ntp`・`sensor`。NuttX 版が自分の入口を持つものは、その `dmesg_main.c`・`nina_main.c` も）にあります。`nuttx/apps/CMakeLists.txt` が
 サービスを先に、ほかを名前の順に加え（リンクの行のアーカイブ `libapps_<名前>.a` の順になる）、その順にそれぞれの `Kconfig` を読むメニューを書きます
 （NuttX の `nuttx_generate_kconfig()` がディレクトリーの下のディレクトリーについて書くのと同じ形）。
@@ -336,7 +336,7 @@ KV のストア（`common/services/kv/kv_store.c`）とその `kv` コマンド�
 `shell_print()` などはコマンドの標準出力・標準エラーに書きます。
 
 コマンドの登録（`SHELL_CMD_REGISTER()`）は、互換層の `<zephyr/shell/shell.h>` が組み込みコマンドの入口にします。
-そのファイルがアプリの main のソース（`MAINSRC`）なら入口は `main()` です（`sensor_shell.c`、`imu_stream.c`、`ntp_shell.c`）。
+そのファイルがアプリの main のソース（`MAINSRC`）なら入口は `main()` です（`sensor_shell.c`、`imu_shell.c`、`ntp_shell.c`）。
 main のソースでないファイルは `Z_SHELL_CMD_NAMED_MAIN` を付けてコンパイルし、入口は `z_shell_main_<名前>()` になります。
 これを使うのはホストテストだけです（`nuttx/script/host_tests.sh`）。
 
@@ -818,9 +818,12 @@ channel type=3(accel_xyz) index=0 shift=4 num_samples=1 value=<時刻>ns, (<x>, 
 
 ## IMU の取得（`imu`）
 
-取得サービスは `common/imu/imu_stream.c` で、Zephyr 版と同じファイルです（`nuttx/apps/imu/` が組み込みコマンド
-`imu` の main のソースとしてビルドする）。OS を呼ぶ部分は互換層（`common/compat/` とその NuttX の部分 `common/compat/port/nuttx/`。Zephyr の名前のまま）が
-提供し、定数、分岐、順序、待ち時間、カウンター、出力の文は Zephyr 版のものがそのまま使われます。末尾の
+取得サービスは `common/services/imu/imu_stream.c` で、Zephyr 版と同じファイルです（`common/services/imu/port/nuttx/` が
+ライブラリー `imu` にビルドする。`APP_IMU`）。そのコマンドは同じく Zephyr 版と同じファイルの `common/shell/imu/imu_shell.c` で、
+`common/shell/imu/port/nuttx/` が組み込みコマンド `imu` の main のソースとしてビルドします。コマンドはサービスを
+`include/imu_stream.h`（`imu_stream_start()`・`imu_stream_stop()`・`imu_stream_is_running()`・`imu_stream_status_get()`）だけで読みます。
+OS を呼ぶ部分は互換層（`common/compat/` とその NuttX の部分 `common/compat/port/nuttx/`。Zephyr の名前のまま）が
+提供し、定数、分岐、順序、待ち時間、カウンター、出力の文は Zephyr 版のものがそのまま使われます。`imu_shell.c` の末尾の
 コマンドの登録（`SHELL_CMD_REGISTER()`）も Zephyr 版の文のままで、互換層がそれを組み込みコマンド `imu` の
 `main()` にします（「コマンドのサブコマンド」）。
 
@@ -849,7 +852,8 @@ Subcommands:
 
 ### 校正（`imu cal`）
 
-`common/imu/imu_cal.c` は Zephyr 版と同じファイルです（値の形式の `imu_cal_codec.c`・`imu_cal.h` も同じく `common/imu/` にあります）。
+`common/services/imu/imu_cal.c` は Zephyr 版と同じファイルです（値の形式の `imu_cal_codec.c`・`include/imu_cal.h` も同じく
+`common/services/imu/` にあります。`imu cal` のコマンドは `common/shell/imu/imu_shell.c`）。
 KV のキー（`imu.cal.accel.<µg/LSB>`、`imu.cal.gyro.<µdps/LSB>`）と値（56 バイト）、現在の感度のキーだけを
 使うこと、`imu cal`・`imu cal reload`・`imu cal zero` の構文・出力・エラーの文は Zephyr 版と同じです
 （Zephyr 版の README の「校正値の適用」、設計書 §8）。
@@ -875,9 +879,9 @@ conversion:
 
 ### MQTT の送信
 
-`common/imu/imu_raw_mqtt.c`・`imu_raw_mqtt.h` は Zephyr 版と同じファイルです（`imu_raw_mqtt.h` が読む
+`common/services/imu/imu_raw_mqtt.c`・`include/imu_raw_mqtt.h` は Zephyr 版と同じファイルです（`imu_raw_mqtt.h` が読む
 `<zephyr/net/net_ip.h>` は、互換層のものが `<netinet/in.h>` を読みます）。`CONFIG_IMU_RAW_MQTT`（既定で
-有効）で入り、無ければ代わりの `common/imu/imu_raw_mqtt_null.c`（Zephyr 版がネットワークに繋がっていないときと同じく、
+有効）で入り、無ければ代わりの `common/services/imu/imu_raw_mqtt_null.c`（Zephyr 版がネットワークに繋がっていないときと同じく、
 バッチをすべて捨てて数える）になります。トピック（`imu/<device>/raw`・`status`・`info`）と QoS（raw と
 status は 0、info は 1 で retain）、クライアント ID（`imu-<device>`）、keepalive（60 秒）、クリーン
 セッションなし、送信の順（接続のたびに info、status、キューのバッチ。status は 1 秒ごとと状態の変化時、
@@ -889,7 +893,8 @@ status は 0、info は 1 で retain）、クライアント ID（`imu-<device>`
 - スレッド `imu_raw_mqtt_tid`（Zephyr の優先度 11 → 107、スタック 2048 の静的な配列）。init が起動処理の
   最初に始め、`imu start` を待ちます。
 - MQTT のクライアントは、Zephyr の MQTT ライブラリ（`subsys/net/lib/mqtt/`）のうち使う部分のコピー
-  （`common/imu/mqtt_min.c`、API は互換層の `<zephyr/net/mqtt.h>`。ソケットの層は `common/imu/mqtt_min_sock.c`）です。MQTT 3.1.1、TCP だけで、
+  （`common/services/imu/internal/mqtt_min.c`、API は互換層の `<zephyr/net/mqtt.h>`。ソケットの層は
+  `common/services/imu/internal/mqtt_min_sock.c`）です。MQTT 3.1.1、TCP だけで、
   送るバイト列、既定値、受信の分け方は Zephyr のライブラリと同じです（ホストテスト `mqtt_min` は同じ
   テストを Zephyr の本物のライブラリでも動かします）。PUBLISH は固定ヘッダーと本体を 2 つのベクターの
   `sendmsg()` 1 回で渡し、NINA のドライバーがそれを 1 つの送信の命令にまとめます（Zephyr 版と同じ）。
@@ -1158,8 +1163,8 @@ NuttX 自身のコード（スケジューラー、セマフォ、タイマー�
 残ります。並べたオブジェクトは `.text` の `EXCLUDE_FILE` でコードを `.data` に回し、`.data` の `*(.text .text.*)` が `.text` の
 残したものを受け取り、`__start()` が `.data` のほかの部分と一緒に RAM へコピーします（`_eronly` から `_sdata`〜`_edata` へ）。
 パッチもオプションもありません。リンカースクリプトの一覧がそのまま配置です。一覧の項目は CMake のビルドのアーカイブと
-オブジェクトの名前なので（`*libdrivers_platform.a:nina_proto.c.o`。ほかに `libboard.a`、`libarch.a`、`imu` アプリの
-`libapps_imu.a`、時刻同期の `libtime_sync.a`）、`CMakeLists.txt` のライブラリーの名前も配置の一部です。
+オブジェクトの名前なので（`*libdrivers_platform.a:nina_proto.c.o`。ほかに `libboard.a`、`libarch.a`、IMU の取得サービスの
+`libimu.a`、時刻同期の `libtime_sync.a`）、`CMakeLists.txt` のライブラリーの名前も配置の一部です。
 
 フラッシュに残さなければならないコードがあり、後の検査が確かめます。
 
@@ -1209,10 +1214,11 @@ NuttX 版のコードはシグナルハンドラーを登録しません（`siga
 
 次のファイルは Zephyr 版と NuttX 版（と FreeRTOS 版・ThreadX 版）が同じものを使い、リポジトリの `common/` に 1 本ずつ置いています（I2C のコアは
 NuttX 版・FreeRTOS 版・ThreadX 版が使います。下の表。`common/` の全体の構成は設計書の §9.1）。
-Zephyr 版の `CMakeLists.txt` と NuttX 版のもの（`apps/imu`、`apps/wifi`、`apps/subcmd`、シェルのコマンドの `common/shell/<コマンド>/port/nuttx`、
+Zephyr 版の `CMakeLists.txt` と NuttX 版のもの（`apps/wifi`、`apps/subcmd`、サービスの `common/services/<サービス>/port/nuttx`、
+シェルのコマンドの `common/shell/<コマンド>/port/nuttx`、
 `drivers/compat`、`drivers/log`、`drivers/lsm6dso`、`drivers/nina`、ボードの `src` の `CMakeLists.txt`）がそこをパスで参照します。Zephyr の API を
 使うもの（`common/drivers/` の FIFO の設定とストリーム、単発取得の RTIO の経路、NINA の Wi-Fi、sensor シェルと、
-`common/imu/` の取得サービス・校正・MQTT、`common/services/` の時刻同期・Wi-Fi のプロファイル）は、NuttX 版では互換層の上で動きます。NuttX 版は `common/` の
+`common/services/` の IMU の取得サービス（校正・MQTT を含む）・時刻同期・Wi-Fi のプロファイル）は、NuttX 版では互換層の上で動きます。NuttX 版は `common/` の
 各ファイル（NINA のコア、I2C のコア、`common/chip/` を除く）に前置きヘッダー（`common/compat/port/nuttx/common_prelude.h`）を付けてコンパイルし、OS のファームウェアごとに違う数行は
 OS ごとのヘッダー（`sensor_shell_os.h`、`wifi_profile_os.h`、`lsm6dso_instance.h`。Zephyr 版はパッチを当てたツリーの
 `drivers/sensor/`・`common/services/wifi_profile/port/zephyr/`・`common/drivers/lsm6dso/port/zephyr/` の下、NuttX 版は `common/shell/sensor/port/nuttx/`・`common/services/wifi_profile/port/nuttx/`・`common/drivers/lsm6dso/port/nuttx/` の下）に出しています（`common/compat/README_ja.md`）。互換層のうち OS に依存しない部分も `common/compat/` に置き、NuttX 版はそれと NuttX の
@@ -1220,7 +1226,8 @@ OS ごとのヘッダー（`sensor_shell_os.h`、`wifi_profile_os.h`、`lsm6dso_
 
 | 置き場所 | 内容 |
 |---|---|
-| `common/imu/` | `imu_stream.c`、`imu_raw_{batch,packet,queue,status,time}`、`imu_tick_clock`、`imu_cal_codec.c`、`imu_cal.[ch]`、`imu_raw_mqtt.[ch]`、`mqtt_min.[ch]`・`mqtt_min_sock.c`（互換層の上でビルドする NuttX 版・FreeRTOS 版・ThreadX 版の MQTT クライアントとそのソケットの層。Zephyr 版は使わない）、`imu_raw_mqtt_null.c`（`CONFIG_IMU_RAW_MQTT` が無いときの代わり） |
+| `common/imu/` | アプリの起動: `app_main.c`、`app_init.c`、`app_main.h`（`nuttx/apps/init` がビルドする） |
+| `common/services/imu/` | IMU の取得サービス: `imu_stream.c` と `include/imu_stream.h`、`imu_raw_{status,time}`、`imu_cal_codec.c`、`imu_cal.c` と `include/imu_cal.h`、`imu_raw_mqtt.c` と `include/imu_raw_mqtt.h`。`internal/` に `imu_raw_{batch,packet,queue}`、`imu_tick_clock`、`mqtt_min.[ch]`・`mqtt_min_sock.c`（互換層の上でビルドする NuttX 版・FreeRTOS 版・ThreadX 版の MQTT クライアントとそのソケットの層。Zephyr 版は使わない）。`imu_raw_mqtt_null.c`（`CONFIG_IMU_RAW_MQTT` が無いときの代わり）、`port/nuttx/` の NuttX 版のビルドの定義（ライブラリー `imu`、オプション `IMU_RAW_MQTT`。`APP_IMU` は `imu` コマンドの `common/shell/imu/port/nuttx/` にある） |
 | `common/services/time_sync/` | 時刻同期: `time_sync.c` と `include/time_sync.h`（`time_sync_status_get()` を含む）、推定 `internal/time_offset.[ch]`、`time_sync_null.c`（`CONFIG_TIME_SYNC` が無いときの代わり）、`port/nuttx/` の NuttX 版のビルドの定義（ライブラリー `time_sync`、オプション `TIME_SYNC`・`NINA_NTP_*`） |
 | `common/services/wifi_profile/` | Wi-Fi のプロファイル: `wifi_profile.c` と `include/wifi_profile.h`、NuttX の部分 `port/nuttx/wifi_profile_os.h`、`port/nuttx/` の NuttX 版のビルドの定義（ライブラリー `wifi_profile`、オプション `WIFI_PROFILE`） |
 | `common/services/kv/` | KV のストア: `kv_store.c` と `include/kv_store.h`（Zephyr 版の API、`kv_store_key_allowed()`・`kv_store_wipe()`）、`port/generic/kv_store_wipe.c`（互換層の settings の上の消去）、`port/nuttx/` の NuttX 版のビルドの定義（Zephyr の settings と NVS のコピー、互換層の flash デバイスと一緒のライブラリー、オプション `KV_STORE`） |
@@ -1298,7 +1305,7 @@ NuttX の NVS の索引をそれぞれ受け付け、相手の形式の索引の
 ヘルプ）、入れ子の表、省略可の引数、ヘルプの文の並べ方（改行、80 桁での折り返し、末尾の改行）で確かめます。
 
 `nuttx/tests/shell_register.c` は `imu`・`ntp`・`kv` のコマンドの登録を確かめます（`kv` は以前の NuttX 版の
-`subcmd` の表に `wipe` を足したものと比べる）。`common/imu/imu_stream.c`・
+`subcmd` の表に `wipe` を足したものと比べる）。`common/shell/imu/imu_shell.c`・
 `common/shell/ntp/ntp_shell.c`・`common/shell/kv/kv_shell.c` の `SHELL_STATIC_SUBCMD_SET_CREATE()` から `SHELL_CMD_REGISTER()` までの文を `host_tests.sh` が切り出し、
 互換層の `<zephyr/shell/shell.h>` と `Z_SHELL_CMD_NAMED_MAIN` でビルドして `common/shell/zshell.c`（NuttX のバックエンド
 `common/shell/port/nuttx/zshell_os_impl.h` と）で動かし、同じ表を
@@ -1352,11 +1359,12 @@ Zephyr のフラグへの変換、`IC_DATA_CMD` に書く語の列（`i2c` ツ�
 ワークキューでの単発取得とデコーダーを確かめます。
 
 `nuttx/tests/imu_cal.c` も NuttX 版だけのテストです。`lsm6dso_driver.c` を読み込んで同じ偽のセンサーを使い
-（`lsm6dso_driver` の確認を先に一通り動かします）、`common/imu/imu_cal.c` を偽の KV と一緒にビルドして確かめます:
+（`lsm6dso_driver` の確認を先に一通り動かします）、`common/services/imu/imu_cal.c` と、読み込んだ `common/shell/imu/imu_shell.c` の
+`imu cal` のハンドラーを偽の KV と一緒にビルドして確かめます:
 起動時の読み込み（キー 2 つ）、保存した値が単発取得の出力に掛かること（`M·(raw−bias)`）、長さ・形式のバージョン・種類・感度・
 予約バイトが合わない値や長すぎる値は公称の変換になること、レンジの変更で別の感度のキーを読むことと戻ること、
 `reload`（消したキーは公称に戻る、追従したバイアスを捨てる）、`zero`（静止時、保存したバイアスから遠い、
-ストリーム中、I2C のエラー）、使い方の誤り、IMU が準備できていないとき、`imu cal` の各行（バイアスの小数 2 桁の
+ストリーム中、I2C のエラー）、使い方の誤り、IMU が準備できていないとき、計測中の `zero` を断ること、`imu cal` の各行（バイアスの小数 2 桁の
 丸めを含む）と出力先（stdout と stderr）。
 
 `nuttx/tests/sensor_shell.c` も NuttX 版だけのテストです。`lsm6dso_driver.c` を読み込んで同じ偽のセンサーを使い、

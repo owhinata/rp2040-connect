@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* The host test of the FreeRTOS build's parts of the IMU service on the
- * FreeRTOS POSIX port, as common/imu/port/pico_sdk/imu.cmake builds them:
+ * FreeRTOS POSIX port, as common/services/imu/port/pico_sdk/imu.cmake builds
+ * them:
  *
  * - inet_pton() and inet_ntop() (common/compat/libc_net/inet.c), Zephyr's
  *   zsock_inet_pton() and zsock_inet_ntop() of the layer's
@@ -11,7 +12,7 @@
  *   the caller's length.
  *
  * The time synchronization (common/services/time_sync) and the MQTT transport
- * (common/imu/imu_raw_mqtt.c) have their own tests, freertos/tests/time_sync
+ * (common/services/imu/imu_raw_mqtt.c) have their own tests, freertos/tests/time_sync
  * and freertos/tests/mqtt.
  *
  * Built and run by freertos/script/host_tests.sh.

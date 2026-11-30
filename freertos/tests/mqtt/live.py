@@ -19,7 +19,7 @@ board's 18830):
   again); the receiver's missing batches are the board's dropped ones plus
   the few that the board's socket had taken when the connection went
   (counted as published: "accepted by the socket, not confirmed delivered",
-  common/imu/imu_raw_mqtt.h).
+  common/services/imu/include/imu_raw_mqtt.h).
 """
 import json
 import socket

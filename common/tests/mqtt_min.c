@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* The minimal MQTT client (common/imu/mqtt_min.c) on a fake socket: the bytes
- * it sends (CONNECT, PUBLISH QoS 0/1/2, PINGREQ, DISCONNECT, remaining
- * lengths), the CONNACK codes, packets that arrive in pieces, malformed
+/* The minimal MQTT client (common/services/imu/internal/mqtt_min.c) on
+ * a fake socket: the bytes it sends (CONNECT, PUBLISH QoS 0/1/2, PINGREQ,
+ * DISCONNECT, remaining lengths), the CONNACK codes, packets that arrive in pieces, malformed
  * packets, short writes, socket errors, keep-alive, PUBACK and the order
  * of the events.  The expected values follow MQTT 3.1.1 (OASIS standard,
  * sections 2 and 3) and Zephyr's library.

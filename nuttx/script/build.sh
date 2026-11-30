@@ -99,13 +99,15 @@ config_inputs() {
   for f in "$defconfig" "${root}/${board_rel}/Kconfig"; do
     printf '%s %s\n' "${f#"${root}/"}" "$(sha256sum < "$f" | cut -d' ' -f1)"
   done
-  # Kconfig files of the out-of-tree code (with the shell commands' NuttX build
-  # rules, common/shell/<command>/port/nuttx), the list of the apps
+  # Kconfig files of the out-of-tree code (with the NuttX build rules of the
+  # services and of the shell commands, common/services/<service>/port/nuttx
+  # and common/shell/<command>/port/nuttx), the list of the apps
   # (nuttx/apps/CMakeLists.txt), and which app directories exist.
   while IFS= read -r f; do
     printf '%s %s\n' "${f#"${root}/"}" "$(sha256sum < "$f" | cut -d' ' -f1)"
   done < <({ find "${root}/drivers" "${root}/apps" -name Kconfig -type f
-             find "${root}/../common/shell" -path '*/port/nuttx/Kconfig' -type f; } | LC_ALL=C sort)
+             find "${root}/../common/services" "${root}/../common/shell" \
+               -path '*/port/nuttx/Kconfig' -type f; } | LC_ALL=C sort)
   printf 'apps/CMakeLists.txt %s\n' "$(sha256sum < "${root}/apps/CMakeLists.txt" | cut -d' ' -f1)"
   while IFS= read -r f; do
     printf 'appdir %s\n' "${f#"${root}/"}"

@@ -34,15 +34,14 @@
 # app_main.c, app_init.c), the layer and its shell, the settings on the
 # key-value area, Wi-Fi, Telnet and zperf
 # (common/compat/port/pico_sdk/*.cmake), the services (common/services/
-# <service>/port/pico_sdk/*.cmake: the key-value store, the time
-# synchronization, the Wi-Fi profile), the drivers
+# <service>/port/pico_sdk/*.cmake: the key-value store, the IMU acquisition
+# service, the time synchronization, the Wi-Fi profile), the drivers
 # (common/drivers/<driver>/port/pico_sdk/<driver>.cmake: the NINA, I2C0 and
-# the option I2C1, the LSM6DSOX), the IMU service (imu.cmake here), the
-# shell commands (common/shell/<command>/port/pico_sdk/*.cmake), the code
-# that runs from RAM (ram_code.cmake), the start-up thread's stack
-# in SCRATCH_X (ld/section_extra_post_scratch.incl), the include
-# directories, the options of the SDK and the outputs (.uf2, .bin, .hex,
-# .dis, .map).
+# the option I2C1, the LSM6DSOX), the shell commands
+# (common/shell/<command>/port/pico_sdk/*.cmake), the code that runs from
+# RAM (ram_code.cmake), the start-up thread's stack in SCRATCH_X
+# (ld/section_extra_post_scratch.incl), the include directories, the
+# options of the SDK and the outputs (.uf2, .bin, .hex, .dis, .map).
 
 get_filename_component(PICO_SDK_APP_DIR ${CMAKE_CURRENT_LIST_DIR} ABSOLUTE)
 
@@ -62,9 +61,9 @@ include(${COMMON_DIR}/drivers/i2c_dw/port/pico_sdk/i2c_dw.cmake)
 # The LSM6DSOX with its FIFO stream, on i2c0 and the layer's gpio0 and RTIO
 # (common/drivers/lsm6dso/port/pico_sdk/lsm6dso.cmake).
 include(${COMMON_DIR}/drivers/lsm6dso/port/pico_sdk/lsm6dso.cmake)
-# The IMU acquisition service and the "imu" command, with its MQTT transport
-# (imu.cmake).
-include(${CMAKE_CURRENT_LIST_DIR}/imu.cmake)
+# The IMU acquisition service with its MQTT transport
+# (common/services/imu/port/pico_sdk/imu.cmake).
+include(${COMMON_DIR}/services/imu/port/pico_sdk/imu.cmake)
 # The time synchronization with an NTP server
 # (common/services/time_sync/port/pico_sdk/time_sync.cmake).
 include(${COMMON_DIR}/services/time_sync/port/pico_sdk/time_sync.cmake)
@@ -84,9 +83,10 @@ include(${COMMON_DIR}/compat/port/pico_sdk/zperf.cmake)
 # "uptime", "date", "sleep", "devmem", "fault", "reboot" and "bootsel"
 # (kernel); "nina"; "i2c_dma"; "ifconfig" (net); "sensor", the Zephyr
 # build's sensor shell with its processing thread; "i2c", the Zephyr
-# build's I2C shell; "kv", the key-value store's; "ntp", the time
-# synchronization's.
+# build's I2C shell; "kv", the key-value store's; "imu", the IMU service's;
+# "ntp", the time synchronization's.
 include(${COMMON_DIR}/shell/dmesg/port/pico_sdk/dmesg_shell.cmake)
+include(${COMMON_DIR}/shell/imu/port/pico_sdk/imu_shell.cmake)
 include(${COMMON_DIR}/shell/kernel/port/pico_sdk/kernel_shell.cmake)
 include(${COMMON_DIR}/shell/kv/port/pico_sdk/kv_shell.cmake)
 include(${COMMON_DIR}/shell/nina/port/pico_sdk/nina_shell.cmake)
@@ -139,6 +139,7 @@ function(pico_sdk_usb_console target)
   pico_sdk_i2c_dma_shell(${target})
   pico_sdk_lsm6dso(${target})
   pico_sdk_imu(${target})
+  pico_sdk_imu_shell(${target})
   pico_sdk_time_sync(${target})
   pico_sdk_ntp_shell(${target})
   pico_sdk_wifi(${target})
@@ -158,7 +159,7 @@ function(pico_sdk_usb_console target)
 
   # The OS's directories (PICO_SDK_OS_APP_DIRS); this directory (app.h,
   # fault.h, usb_console.h, commands_os.h, which the OS's sources include
-  # too);
+  # too); the application's start (common/imu: app_main.h);
   # priorities.h and fault_record.h (common/compat/include), cpu_load.h
   # (common/compat/port); the RP2040's code that no OS owns
   # (common/chip/rp2040/include: rp2040_timer_us.h; rp2040_flash_kv.h of
@@ -167,6 +168,7 @@ function(pico_sdk_usb_console target)
   target_include_directories(${target} PRIVATE
     ${PICO_SDK_OS_APP_DIRS}
     ${PICO_SDK_APP_DIR}
+    ${COMMON_DIR}/imu
     ${COMMON_DIR}/compat/include
     ${COMMON_DIR}/compat/port
     ${COMMON_DIR}/chip/rp2040/include

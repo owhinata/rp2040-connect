@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.28.0)
 # The parts of common/ that the application links: each is a Zephyr module with its own build
 # rules and options (zephyr/module.yml, CMakeLists.txt and Kconfig in its directory): the
 # RP2040's divider, the NINA-W102 driver with its devicetree binding, the LSM6DSO driver, and
-# the measurement application's modules (common/imu).
+# the measurement application's modules with their options (common/imu).
 set(COMMON_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../common)
 cmake_path(NORMAL_PATH COMMON_DIR)
 list(APPEND ZEPHYR_EXTRA_MODULES ${COMMON_DIR}/chip/rp2040/port/zephyr
@@ -21,17 +21,19 @@ set_property(SOURCE src/main.c APPEND PROPERTY INCLUDE_DIRECTORIES ${COMMON_DIR}
   ${ZEPHYR_BASE}/kernel/include ${ZEPHYR_BASE}/arch/${ARCH}/include)
 
 # The parts that only add sources: the "i2c_dma" command, the RAM log, the services (the
-# key-value store, the time synchronization and the Wi-Fi profile: common/services/<service>,
-# port/zephyr) and the "dmesg", "nina", "kv" and "ntp" commands (each command's build rules are
-# in its directory of common/shell, port/zephyr).
+# key-value store, the IMU acquisition service, the time synchronization and the Wi-Fi profile:
+# common/services/<service>, port/zephyr) and the "dmesg", "nina", "kv", "imu" and "ntp"
+# commands (each command's build rules are in its directory of common/shell, port/zephyr).
 include(${COMMON_DIR}/shell/i2c_dma/port/zephyr/i2c_dma_shell.cmake)
 include(${COMMON_DIR}/compat/port/zephyr/log_ram.cmake)
 include(${COMMON_DIR}/services/kv/port/zephyr/kv_store.cmake)
+include(${COMMON_DIR}/services/imu/port/zephyr/imu.cmake)
 include(${COMMON_DIR}/services/time_sync/port/zephyr/time_sync.cmake)
 include(${COMMON_DIR}/services/wifi_profile/port/zephyr/wifi_profile.cmake)
 include(${COMMON_DIR}/shell/dmesg/port/zephyr/dmesg_shell.cmake)
 include(${COMMON_DIR}/shell/nina/port/zephyr/nina_shell.cmake)
 include(${COMMON_DIR}/shell/kv/port/zephyr/kv_shell.cmake)
+include(${COMMON_DIR}/shell/imu/port/zephyr/imu_shell.cmake)
 include(${COMMON_DIR}/shell/ntp/port/zephyr/ntp_shell.cmake)
 
 # The code of the sensor's and the send's paths runs from RAM: the list and the check after the

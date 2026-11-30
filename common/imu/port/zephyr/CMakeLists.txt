@@ -7,10 +7,9 @@
 # - the option of the key-value store (CONFIG_KV_STORE, Kconfig here; the store and its "kv"
 #   command are common/services/kv/port/zephyr/kv_store.cmake and
 #   common/shell/kv/port/zephyr/kv_shell.cmake, which the application includes);
-# - the IMU acquisition service (CONFIG_APP_IMU: imu_stream.c with the "imu" command and the
-#   thread imu_stream_tid, the batches imu_raw_batch.c, imu_raw_packet.c, imu_raw_time.c,
-#   imu_tick_clock.c, imu_raw_queue.c), its calibration (imu_cal.c, imu_cal_codec.c) and the MQTT
-#   transport on Zephyr's MQTT library (imu_raw_mqtt.c, imu_raw_status.c);
+# - the option of the IMU acquisition service (CONFIG_APP_IMU, Kconfig here): the service and its
+#   "imu" command are common/services/imu/port/zephyr/imu.cmake and
+#   common/shell/imu/port/zephyr/imu_shell.cmake, which the application includes;
 # - the options of the time synchronization and of the Wi-Fi profile (CONFIG_TIME_SYNC with
 #   CONFIG_NINA_NTP_*, CONFIG_WIFI_PROFILE; Kconfig here): the services are
 #   common/services/time_sync/port/zephyr/time_sync.cmake and
@@ -18,7 +17,8 @@
 #   common/shell/ntp/port/zephyr/ntp_shell.cmake, which the application includes.
 #
 # Its include paths: common/imu and the public headers of the services it uses (include/ of
-# common/services/kv: kv_store.h; time_sync: time_sync.h; wifi_profile: wifi_profile.h).
+# common/services/kv: kv_store.h; imu: imu_cal.h; time_sync: time_sync.h; wifi_profile:
+# wifi_profile.h).
 set(imu_dir ${CMAKE_CURRENT_LIST_DIR}/../..)
 cmake_path(NORMAL_PATH imu_dir)
 set(imu_common_dir ${imu_dir}/..)
@@ -26,9 +26,6 @@ cmake_path(NORMAL_PATH imu_common_dir)
 
 zephyr_library_named(imu)
 zephyr_library_sources(${imu_dir}/app_main.c)
-zephyr_library_sources_ifdef(CONFIG_APP_IMU ${imu_dir}/imu_cal.c ${imu_dir}/imu_cal_codec.c
-  ${imu_dir}/imu_stream.c ${imu_dir}/imu_raw_batch.c ${imu_dir}/imu_raw_packet.c
-  ${imu_dir}/imu_raw_time.c ${imu_dir}/imu_tick_clock.c ${imu_dir}/imu_raw_queue.c
-  ${imu_dir}/imu_raw_mqtt.c ${imu_dir}/imu_raw_status.c)
 zephyr_library_include_directories(${imu_dir} ${imu_common_dir}/services/kv/include
-  ${imu_common_dir}/services/time_sync/include ${imu_common_dir}/services/wifi_profile/include)
+  ${imu_common_dir}/services/imu/include ${imu_common_dir}/services/time_sync/include
+  ${imu_common_dir}/services/wifi_profile/include)

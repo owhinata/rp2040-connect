@@ -26,7 +26,7 @@
 #   layer's gpio0 and the LSM6DSO's FIFO interrupt on fakes of the Pico SDK's
 #   GPIO and IRQ functions (freertos/tests/gpio), and the IMU service's
 #   parts of the build (address conversions, hwinfo: freertos/tests/imu),
-#   and the MQTT transport (common/imu/imu_raw_mqtt.c with the port's MQTT
+#   and the MQTT transport (common/services/imu/imu_raw_mqtt.c with the port's MQTT
 #   client and its socket layer, the thread, on fake sockets and a fake
 #   broker, about 20 s; then against the host's receiver, host/imu_host's
 #   "imu-host check" on 127.0.0.1, about 30 s, skipped without
@@ -402,18 +402,21 @@ else
 fi
 printf 'ok  imu (address conversions, hwinfo, FreeRTOS POSIX port)\n'
 
-# The MQTT transport (freertos/tests/mqtt): the shared common/imu/imu_raw_mqtt.c with its JSON
-# messages (imu_raw_status.c), the port's MQTT client (mqtt_min.c, with -Wno-sign-compare) and
-# its socket layer (mqtt_min_sock.c), the queue and the packets (imu_raw_queue.c,
-# imu_raw_packet.c), with the prelude, as common/imu/port/pico_sdk/imu.cmake builds them, on the build's
+# The MQTT transport (freertos/tests/mqtt): the shared common/services/imu/imu_raw_mqtt.c with its
+# JSON messages (imu_raw_status.c), the port's MQTT client (internal/mqtt_min.c, with
+# -Wno-sign-compare) and its socket layer (internal/mqtt_min_sock.c), the queue and the
+# packets (internal/imu_raw_queue.c, internal/imu_raw_packet.c), with the prelude, as
+# common/services/imu/port/pico_sdk/imu.cmake builds them, on the build's
 # interface (common/compat/net_offload/zephyr_net_if.c), fake zsock_*() calls with the NINA's
 # waits and a fake broker (tests/mqtt/main.c), on the same kernel and layer objects: the thread, the
 # connection, the messages, the intervals, congestion, failures, CONNACK, the stop.  It waits
 # for the real intervals: about 20 s.
-mqttsrcs=($noff/zephyr_net_if.c ../common/imu/imu_raw_mqtt.c ../common/imu/imu_raw_status.c
-          ../common/imu/mqtt_min.c ../common/imu/mqtt_min_sock.c ../common/imu/imu_raw_queue.c
-          ../common/imu/imu_raw_packet.c)
-mqttinc=(-I$lnet/include -I../common/imu)
+cimu=../common/services/imu
+mqttsrcs=($noff/zephyr_net_if.c $cimu/imu_raw_mqtt.c $cimu/imu_raw_status.c
+          $cimu/internal/mqtt_min.c $cimu/internal/mqtt_min_sock.c
+          $cimu/internal/imu_raw_queue.c $cimu/internal/imu_raw_packet.c)
+imuinc_svc=(-I$cimu/include -I$cimu/internal)
+mqttinc=(-I$lnet/include "${imuinc_svc[@]}")
 mqttobjs=()
 for src in tests/mqtt/main.c $lnet/inet.c "${mqttsrcs[@]}"; do
     obj="$out/mqtt_$(basename "$src" .c).o"
@@ -446,7 +449,7 @@ printf 'ok  mqtt (thread, connection, messages, congestion, failures, stop, Free
 # About 30 s.  Skipped without host/.venv or python3.
 imuhost=../host/.venv/bin/imu-host
 if [[ -x $imuhost ]] && command -v python3 >/dev/null; then
-    liveinc=(-D_GNU_SOURCE -Itests/telnet -I../common/imu)
+    liveinc=(-D_GNU_SOURCE -Itests/telnet "${imuinc_svc[@]}")
     liveobjs=()
     for src in tests/mqtt/live.c tests/telnet/host_sock.c "${mqttsrcs[@]}"; do
         obj="$out/live_$(basename "$src" .c).o"
@@ -712,8 +715,11 @@ fi
 
 # The "sensor" command (freertos/tests/sensor_shell): the shared common/shell/sensor/
 # sensor_shell.c, the copy of Zephyr's sensor_shell_stream.c with its processing thread and the
-# build's part (port/generic/sensor_shell_os.c there), with "imu cal" (common/imu/imu_cal.c,
-# imu_cal_codec.c, on a fake key-value store), on the shared LSM6DSO driver with its FIFO stream
+# build's part (port/generic/sensor_shell_os.c there), and the "imu" command
+# (common/shell/imu/imu_shell.c) on the IMU service (common/services/imu: imu_stream.c with its
+# thread, the batches, the calibration imu_cal.c and imu_cal_codec.c, the transport's null
+# implementation imu_raw_mqtt_null.c; a fake key-value store, a fake time synchronization), on
+# the shared LSM6DSO driver with its FIFO stream
 # and ST's lsm6dso_reg.c (fetched above), the layer's devices, gpio0, RTIO and its work queue
 # and the default sensor iodev and decoder, with the prelude, CONFIG_LSM6DSO_STREAM and the
 # per-file options of common/drivers/lsm6dso/port/pico_sdk/lsm6dso.cmake and
@@ -722,7 +728,9 @@ fi
 # shell with two sessions on consoles that capture; a fake LSM6DSOX behind a fake i2c0 and a fake INT1 on the layer's GPIO
 # boundary.  On the same kernel objects.  The results on the session that asked, the wait of
 # "sensor get", the calibration in the printed values, "sensor stream" from one session and "off"
-# from the other, a session whose terminal is gone, the FIFO taken by another stream.  About 2 s.
+# from the other, a session whose terminal is gone, the FIFO taken by another stream; "imu
+# start", "imu stop" and "imu status" (a start waits 3 s for the transport, which never
+# connects).  About 6 s.
 if (( have_stdc )); then
     ssinc=(-D_GNU_SOURCE -DZ_SHELL_CMD_ROOT_GLOBAL -DCONFIG_GETOPT_LONG=1 -DCONFIG_LSM6DSO_STREAM=1
            -U_FORTIFY_SOURCE -Itests/shell -I../common/compat/port/generic
@@ -730,7 +738,8 @@ if (( have_stdc )); then
            -I../common/drivers/lsm6dso/port/pico_sdk
            -I../common/drivers/lsm6dso/port/zephyr -I../common/drivers/lsm6dso/include
            -I../common/drivers/lsm6dso/internal -I../common/drivers/lsm6dso/port
-           -I../common/drivers/stmemsc -I$stdc -I../common/imu -I../common/services/kv/include
+           -I../common/drivers/stmemsc -I$stdc -I../common/services/imu/include
+           -I../common/services/kv/include -I../common/services/time_sync/include
            -ffunction-sections -fdata-sections)
     cc "${flags[@]}" -w -I$stdc -c $stdc/lsm6dso_reg.c -o "$out/sensor_lsm6dso_reg.o"
     ssobjs=("$out/sensor_lsm6dso_reg.o")
@@ -742,7 +751,14 @@ if (( have_stdc )); then
                ../common/compat/subsys/portability/posix/c_lib_ext/fnmatch.c \
                ../common/compat/lib/utils/getopt/getopt.c ../common/compat/lib/utils/getopt/getopt_long.c \
                ../common/shell/sensor/sensor_shell.c ../common/compat/sensor_shell_stream.c \
-               ../common/imu/imu_cal.c ../common/imu/imu_cal_codec.c \
+               ../common/shell/imu/imu_shell.c ../common/services/imu/imu_stream.c \
+               ../common/services/imu/imu_cal.c ../common/services/imu/imu_cal_codec.c \
+               ../common/services/imu/internal/imu_raw_batch.c \
+               ../common/services/imu/internal/imu_raw_packet.c \
+               ../common/services/imu/imu_raw_time.c \
+               ../common/services/imu/internal/imu_tick_clock.c \
+               ../common/services/imu/internal/imu_raw_queue.c \
+               ../common/services/imu/imu_raw_mqtt_null.c \
                ../common/drivers/lsm6dso/lsm6dso.c ../common/drivers/lsm6dso/lsm6dso_cal.c \
                ../common/drivers/lsm6dso/lsm6dso_fifo.c ../common/drivers/lsm6dso/lsm6dso_stream.c \
                ../common/drivers/lsm6dso/port/zephyr/lsm6dso_sensor.c \
@@ -757,11 +773,14 @@ if (( have_stdc )); then
         obj="$out/sensor_$(basename "$src" .c).o"
         extra=()
         case $src in
-            ../common/shell/sensor/sensor_shell.c|*/sensor_shell_os.c)
+            ../common/shell/sensor/sensor_shell.c|*/sensor_shell_os.c|*/imu_shell.c)
                 extra=(-include ../common/compat/port/generic/common_prelude.h) ;;
             ../common/shell/*|*/fnmatch.c|*/getopt*.c) ;;
             ../common/*/port/pico_sdk/*) ;;
             ../common/*|tests/sensor_shell/*) extra=(-include ../common/compat/port/generic/common_prelude.h) ;;
+        esac
+        case $src in
+            */imu_stream.c|*/imu_raw_mqtt_null.c) extra+=(-I../common/services/imu/internal) ;;
         esac
         case $src in
             */lsm6dso_sensor.c) extra+=(-Wno-unused-parameter -Wno-sign-compare -Wno-cast-function-type) ;;
@@ -782,7 +801,7 @@ if (( have_stdc )); then
     else
         timeout 120 "$out/sensor_shell" >"$out/log" 2>&1 || { cat "$out/log"; exit 1; }
     fi
-    printf 'ok  sensor_shell (sessions, get, Tab, calibration, stream, FreeRTOS POSIX port)\n'
+    printf 'ok  sensor_shell (sessions, get, Tab, calibration, stream, imu, FreeRTOS POSIX port)\n'
 else
     printf 'skip sensor_shell (lsm6dso_reg.c could not be fetched: see the message above)\n'
 fi

@@ -9,9 +9,8 @@ cd "$(dirname "$0")/.."
 ../common/tests/run.sh
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-imu=apps/imu
 lsm=drivers/lsm6dso
-cimu=../common/imu
+cimu=../common/services/imu
 ckv=../common/services/kv
 cts=../common/services/time_sync
 clsm=../common/drivers/lsm6dso
@@ -48,7 +47,8 @@ link="-Wl,--gc-sections"
 prelude=$cnuttx/common_prelude.h
 # The fake headers shared with the Zephyr build (common/tests/fakes) and the port's own
 # (tests/fakes: nuttx/config.h).
-inc=(-I../common/tests/fakes -Itests/fakes -I"$imu" -I"$cimu" -I"$ckv/include" -I"$cts/include" -I"$lsm"
+inc=(-I../common/tests/fakes -Itests/fakes -I"$cimu/include" -I"$cimu/internal" -I"$ckv/include"
+     -I"$cts/include" -I"$lsm"
      -I"$clsm/include"
      -I"$clsm/internal" -I"$clsm/port" -I"$clsm/port/zephyr")
 
@@ -61,10 +61,11 @@ run() {
     printf 'ok  %s\n' "$name"
 }
 
-# Application modules, the time synchronization's estimate and the FIFO word parser (common/),
-# for imu_raw_mqtt below.
-lib=("$cimu/imu_raw_queue.c" "$cimu/imu_raw_packet.c" "$cimu/imu_raw_batch.c"
-     "$cimu/imu_raw_status.c" "$cimu/imu_raw_time.c" "$cimu/imu_tick_clock.c"
+# The IMU service's batches, packets, queue, messages and clocks, the time synchronization's
+# estimate and the FIFO word parser (common/), for imu_raw_mqtt below.
+lib=("$cimu/internal/imu_raw_queue.c" "$cimu/internal/imu_raw_packet.c"
+     "$cimu/internal/imu_raw_batch.c" "$cimu/imu_raw_status.c" "$cimu/imu_raw_time.c"
+     "$cimu/internal/imu_tick_clock.c"
      "$cts/internal/time_offset.c" "$clsm/lsm6dso_fifo.c" "$clsm/port/zephyr/lsm6dso_decoder.c")
 
 # The LSM6DSO driver (common/drivers/lsm6dso: the core lsm6dso.c, which the test includes for its
@@ -103,17 +104,21 @@ if cmake -P "$clsm/lsm6dso_STdC.cmake"; then
         -o "$out/lsm6dso_driver"
     "$out/lsm6dso_driver" >/dev/null
     printf 'ok  lsm6dso_driver\n'
-    # The calibration (common/imu/imu_cal.c, shared with the Zephyr build) on the same driver
-    # and fake sensor (the test includes tests/lsm6dso_driver.c and runs it first) with a
-    # fake key-value store: the lookup of the stored values, the driver's output with them,
-    # range changes, reload, zero and the "imu cal" lines.
+    # The calibration (common/services/imu/imu_cal.c, shared with the Zephyr build) and the
+    # "imu cal" command (common/shell/imu/imu_shell.c, which the test includes, built with
+    # Z_SHELL_CMD_NAMED_MAIN on common/shell/zshell.c) on the same driver and fake sensor (the
+    # test includes tests/lsm6dso_driver.c and runs it first) with a fake key-value store: the
+    # lookup of the stored values, the driver's output with them, range changes, reload, zero
+    # and the "imu cal" lines.
     cc "${flags[@]}" -Wno-unused-parameter -Wno-cast-function-type -Wno-sign-compare \
-        -D_DEFAULT_SOURCE -D'DEBUGASSERT(x)=assert(x)' -include tests/lsm6dso_fakes/nuttx/config.h \
+        -D_DEFAULT_SOURCE -D'DEBUGASSERT(x)=assert(x)' -DZ_SHELL_CMD_NAMED_MAIN \
+        -include tests/lsm6dso_fakes/nuttx/config.h \
         -include "$prelude" -Itests/lsm6dso_fakes \
         -I"$zfakes" \
-        -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" -I"$ccompat/include" -I"$stdc" -I"$lsm" "${lsmdirs[@]}" -I"$cstm" -I"$imu" -I"$cimu" -I"$ckv/include" \
+        -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" -I"$ccompat/include" -I"$stdc" -I"$lsm" "${lsmdirs[@]}" -I"$cstm" -I"$cimu/include" -I"$ckv/include" \
+        -I"$cts/include" -I../common/drivers/nina/include -I"$cshell/imu" "${shinc[@]}" -I"$shnuttx" \
         -Iboards/arduino-nano-rp2040-connect/src \
-        tests/imu_cal.c "$cimu/imu_cal.c" "$cimu/imu_cal_codec.c" \
+        tests/imu_cal.c "$cimu/imu_cal.c" "$cimu/imu_cal_codec.c" "$cshell/zshell.c" "$cshell/subcmd.c" \
         "$cstm/stmemsc_i2c.c" "$cstm/stmemsc_mdelay.c" \
         "$clsm/lsm6dso_cal.c" "$clsm/lsm6dso_fifo.c" "$clsm/lsm6dso_stream.c" \
         "$clsm/port/zephyr/lsm6dso_sensor.c" "$clsm/port/zephyr/lsm6dso_rtio.c" \
@@ -262,8 +267,8 @@ for variant in i2c0 i2c1 nodma; do
     timeout 60 "$out/i2c_dw_instance_$variant" >/dev/null
 done
 printf 'ok  i2c_dw_instance (I2C0, I2C1 with CONFIG_I2C_DW_I2C1, I2C0 without the DMA)\n'
-# The test of the minimal MQTT client (common/tests/mqtt_min.c; the client, common/imu/mqtt_min.c,
-# is tested in common/tests/run.sh) on Zephyr's own library when the Zephyr tree is there
+# The test of the minimal MQTT client (common/tests/mqtt_min.c; the client,
+# common/services/imu/internal/mqtt_min.c, is tested in common/tests/run.sh) on Zephyr's own library when the Zephyr tree is there
 # (tests/mqtt_ref: its log, mutex and socket names on the host, with this build's
 # <zephyr/net/socket.h>), so the expected bytes, events and errors are Zephyr's.
 zmqtt=../zephyr/zephyr/subsys/net/lib/mqtt
@@ -271,10 +276,10 @@ if [[ -f $zmqtt/mqtt.c ]]; then
     zobjs=()
     for f in mqtt mqtt_rx mqtt_encoder mqtt_decoder mqtt_transport mqtt_transport_socket_tcp; do
         cc -std=c17 -w -DCONFIG_MQTT_KEEPALIVE=60 -DCONFIG_MQTT_LOG_LEVEL=0 -Itests/mqtt_ref \
-            "${zinc[@]}" -I"$cimu" -include zephyr/net/socket.h -c "$zmqtt/$f.c" -o "$out/zmqtt_$f.o"
+            "${zinc[@]}" -I"$cimu/internal" -include zephyr/net/socket.h -c "$zmqtt/$f.c" -o "$out/zmqtt_$f.o"
         zobjs+=("$out/zmqtt_$f.o")
     done
-    cc "${flags[@]}" "${zinc[@]}" -I"$cimu" ../common/tests/mqtt_min.c "${zobjs[@]}" "${compat[@]}" "$link" \
+    cc "${flags[@]}" "${zinc[@]}" -I"$cimu/internal" ../common/tests/mqtt_min.c "${zobjs[@]}" "${compat[@]}" "$link" \
         -o "$out/mqtt_zephyr"
     "$out/mqtt_zephyr" >/dev/null
     printf 'ok  mqtt_min (on Zephyr'\''s MQTT library)\n'
@@ -284,12 +289,12 @@ fi
 # Board: TIMER count <-> OS tick conversions of the tickless system timer.
 run rp2040_timeconv -Iboards/arduino-nano-rp2040-connect/src
 # The registration of "imu", "ntp" and "kv" (the SHELL_*() text cut out of
-# common/imu/imu_stream.c, common/shell/ntp/ntp_shell.c and kv/kv_shell.c, built with
+# common/shell/imu/imu_shell.c, ntp/ntp_shell.c and kv/kv_shell.c, built with
 # Z_SHELL_CMD_NAMED_MAIN on common/shell/zshell.c): the same exit status, handler calls and
 # output as the same sets on subcmd_main() (for "kv": the NuttX build's table before, with
 # "wipe" of common/shell/kv/port/generic/kv_shell_os.h), and where they differ.
 sed -n '/^SHELL_STATIC_SUBCMD_SET_CREATE(imu_commands,/,/^SHELL_CMD_REGISTER(imu,/p' \
-    "$cimu/imu_stream.c" >"$out/imu_shell.inc"
+    "$cshell/imu/imu_shell.c" >"$out/imu_shell.inc"
 sed -n '/^SHELL_STATIC_SUBCMD_SET_CREATE(ntp_commands,/,/^SHELL_CMD_REGISTER(ntp,/p' \
     "$cshell/ntp/ntp_shell.c" >"$out/ntp_shell.inc"
 sed -n '/^SHELL_STATIC_SUBCMD_SET_CREATE($/,/^SHELL_CMD_REGISTER(kv,/p' \
@@ -348,12 +353,12 @@ run nina_passthrough -DCONFIG_NINA_PASSTHROUGH=1 -I../common/drivers/nina/includ
 # The prelude follows the fake <nuttx/config.h>, as on NuttX.
 cc "${flags[@]}" -D_DEFAULT_SOURCE -DZ_SHELL_CMD_NAMED_MAIN -include tests/time_sync_fakes/nuttx/config.h \
     -include "$prelude" -Itests/time_sync_fakes -I"$zfakes" -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" \
-    -I"$ccompat/include" -I"$cnina/include" -I"$imu" -I"$cts/include" -I"$cts/internal" "${shinc[@]}" \
+    -I"$ccompat/include" -I"$cnina/include" -I"$cts/include" -I"$cts/internal" "${shinc[@]}" \
     -I"$shnuttx" tests/time_sync.c "$cts/internal/time_offset.c" "$cshell/ntp/ntp_shell.c" \
     "$cshell/zshell.c" "$cshell/subcmd.c" "${compat[@]}" "$link" -o "$out/time_sync"
 "$out/time_sync" >/dev/null
 printf 'ok  time_sync\n'
-# The MQTT transport (common/imu/imu_raw_mqtt.c, shared with the Zephyr build) with the
+# The MQTT transport (common/services/imu/imu_raw_mqtt.c, shared with the Zephyr build) with the
 # port's MQTT client and its socket layer on the compatibility layer's zsock_*() calls, on a
 # fake socket (NuttX's socket calls on usrsock, with the RECVFROM_AVAIL that the NINA driver
 # keeps or drops after a receive), clock and interface: the start checks and topics, the
@@ -362,7 +367,8 @@ printf 'ok  time_sync\n'
 # of info, status and batch with header and body in one
 # sendmsg(), the status and input intervals, dropped batches and the error paths.
 cc "${flags[@]}" -Wno-sign-compare -D_DEFAULT_SOURCE -include "$prelude" -Itests/time_sync_fakes \
-    -Itests/lsm6dso_fakes "${zinc[@]}" "${inc[@]}" tests/imu_raw_mqtt.c "$cimu/mqtt_min.c" "${lib[@]}" "${compat[@]}" "$link" \
+    -Itests/lsm6dso_fakes "${zinc[@]}" "${inc[@]}" -I"$cimu/internal" tests/imu_raw_mqtt.c \
+    "$cimu/internal/mqtt_min.c" "${lib[@]}" "${compat[@]}" "$link" \
     -o "$out/imu_raw_mqtt"
 "$out/imu_raw_mqtt" >/dev/null
 printf 'ok  imu_raw_mqtt\n'

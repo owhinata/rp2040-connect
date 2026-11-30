@@ -1,0 +1,22 @@
+#
+# For a description of the syntax of this configuration file,
+# see the file kconfig-language.txt in the NuttX tools repository.
+#
+
+config IMU_RAW_MQTT
+	bool "MQTT transport of the IMU service (imu_raw_mqtt.c)"
+	default y
+	depends on APP_IMU && NINA_NET && NET_USRSOCK_TCP
+	---help---
+		imu_raw_mqtt.c (common/services/imu, shared with the Zephyr
+		build) on the Zephyr compatibility layer: the thread
+		imu_raw_mqtt_tid (Zephyr priority 11, NuttX 107, 2048-byte
+		stack), which the init task starts at boot, connects to the MQTT
+		receiver (imu.host and imu.port, by default the default
+		gateway's port 1883) while a measurement runs, publishes the
+		batches of the send queue (internal/imu_raw_queue.c), the status
+		and the info (imu_raw_status.c), and reconnects every second
+		after a failure.  The MQTT client is the port's copy of the part
+		of Zephyr's MQTT library it uses (internal/mqtt_min.c, MQTT
+		3.1.1 over TCP).  Without this option imu_raw_mqtt_null.c stands
+		in: every batch is dropped as while disconnected.

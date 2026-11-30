@@ -50,8 +50,8 @@ is installed). The script does the following:
 
 1. Configures (`cmake -S nuttx/nuttx -B nuttx/build/cmake -DBOARD_CONFIG=…/configs/imu`, from an
    empty build directory) when the build directory has not been configured yet, with `--clean`, or
-   when the defconfig, the board's `Kconfig`, a `Kconfig` under `nuttx/drivers/`, `nuttx/apps/` or a shell
-   command's `common/shell/<command>/port/nuttx/`, `nuttx/apps/CMakeLists.txt`, the set of application
+   when the defconfig, the board's `Kconfig`, a `Kconfig` under `nuttx/drivers/`, `nuttx/apps/`, a service's
+   `common/services/<service>/port/nuttx/` or a shell command's `common/shell/<command>/port/nuttx/`, `nuttx/apps/CMakeLists.txt`, the set of application
    directories (those with a `CMakeLists.txt`), the patches or the
    NuttX/apps commit have changed since the last configure (recorded in
    `nuttx/build/.configure-stamp`). CMake itself configures again when a `CMakeLists.txt` or the
@@ -107,10 +107,11 @@ adds itself), `cmake/Toolchain.cmake` (the flags of the whole build: boot2's fla
 divider's `--wrap`, `common/chip/rp2040/include`) and the linker script in `scripts/`. The
 applications are one directory each with a `CMakeLists.txt` (`nuttx_add_application()` for
 a command, `nuttx_add_library()` for the code that is not a command) and a `Kconfig`: those of the port in
-`nuttx/apps/` (`init`, `bootsel`, `irqstack`, `imu`, `wifi`, `subcmd`), the shared services' in their
-`port/nuttx/` under `common/services/` (the libraries `kv`, the key-value store, `time_sync`, the time
-synchronization, and `wifi_profile`, the Wi-Fi profile) and the shared shell
-commands' in their `port/nuttx/` under `common/shell/` (`dmesg`, `i2c`, `i2c_dma`, `kv`, `nina`, `ntp`, `sensor`, with the
+`nuttx/apps/` (`init`, `bootsel`, `irqstack`, `wifi`, `subcmd`), the shared services' in their
+`port/nuttx/` under `common/services/` (the libraries `kv`, the key-value store, `imu`, the IMU
+acquisition service, `time_sync`, the time synchronization, and `wifi_profile`, the Wi-Fi profile) and
+the shared shell commands' in their `port/nuttx/` under `common/shell/` (`dmesg`, `i2c`, `i2c_dma`, `imu`,
+`kv`, `nina`, `ntp`, `sensor`, with the
 builtin command's entry where the NuttX build has its own, `dmesg_main.c` and `nina_main.c`).
 `nuttx/apps/CMakeLists.txt` adds the services first, then the others in the order of their names, which is the order of their
 archives (`libapps_<name>.a`) on the link line, and writes the menu that sources their `Kconfig` files in
@@ -392,7 +393,7 @@ The handler gets the backend of the command's terminal (a `struct shell`) as `sh
 
 The compatibility layer's `<zephyr/shell/shell.h>` makes a command's registration
 (`SHELL_CMD_REGISTER()`) the builtin command's entry. In the application's main source
-(`MAINSRC`) the entry is `main()` (`sensor_shell.c`, `imu_stream.c`, `ntp_shell.c`). A file that is not a
+(`MAINSRC`) the entry is `main()` (`sensor_shell.c`, `imu_shell.c`, `ntp_shell.c`). A file that is not a
 main source is compiled with `Z_SHELL_CMD_NAMED_MAIN`, and the entry is `z_shell_main_<name>()`
 instead; only the host tests use it (`nuttx/script/host_tests.sh`).
 
@@ -956,11 +957,15 @@ stack, started by init at boot) writes them.
 
 ## IMU acquisition (`imu`)
 
-The acquisition service is `common/imu/imu_stream.c`, the Zephyr build's file (`nuttx/apps/imu/`
-builds it as the main source of the builtin command `imu`). The compatibility layer
+The acquisition service is `common/services/imu/imu_stream.c`, the Zephyr build's file, which
+`common/services/imu/port/nuttx/` builds into the library `imu` (`APP_IMU`). Its command is
+`common/shell/imu/imu_shell.c`, the Zephyr build's file too, which `common/shell/imu/port/nuttx/`
+builds as the main source of the builtin command `imu`; the command reads the service through
+`include/imu_stream.h` (`imu_stream_start()`, `imu_stream_stop()`, `imu_stream_is_running()`,
+`imu_stream_status_get()`). The compatibility layer
 (`common/compat/` and its NuttX part `common/compat/port/nuttx/`, which keep Zephyr's names) provides the calls into the system, and the
 constants, branches, order, waits, counters and output text are the Zephyr build's. The command
-registration at the end (`SHELL_CMD_REGISTER()`) is the Zephyr build's text too; the
+registration at the end of `imu_shell.c` (`SHELL_CMD_REGISTER()`) is the Zephyr build's text too; the
 compatibility layer makes it the `main()` of the builtin command `imu` (see "Subcommands of the
 commands").
 
@@ -993,8 +998,8 @@ Subcommands:
 
 ### Calibration (`imu cal`)
 
-`common/imu/imu_cal.c` is the Zephyr build's own file (as are the value format, `imu_cal_codec.c` and
-`imu_cal.h`, in `common/imu/`). The KV keys
+`common/services/imu/imu_cal.c` is the Zephyr build's own file (as are the value format, `imu_cal_codec.c`
+and `include/imu_cal.h`, in `common/services/imu/`; the `imu cal` command is in `common/shell/imu/imu_shell.c`). The KV keys
 (`imu.cal.accel.<ug/LSB>`, `imu.cal.gyro.<udps/LSB>`) and values (56 bytes), using only the key of
 the current sensitivity, and the syntax, output and error messages of `imu cal`,
 `imu cal reload` and `imu cal zero` are the Zephyr build's (the Zephyr build's README,
@@ -1023,10 +1028,10 @@ conversion:
 
 ### MQTT transport
 
-`common/imu/imu_raw_mqtt.c` and `imu_raw_mqtt.h` are the Zephyr build's own files (the
+`common/services/imu/imu_raw_mqtt.c` and `include/imu_raw_mqtt.h` are the Zephyr build's own files (the
 `<zephyr/net/net_ip.h>` that `imu_raw_mqtt.h` includes is the compatibility layer's, which includes
 `<netinet/in.h>`). It is built with `CONFIG_IMU_RAW_MQTT` (on by
-default); without it the null implementation `common/imu/imu_raw_mqtt_null.c` stands in (it drops and counts every batch, as
+default); without it the null implementation `common/services/imu/imu_raw_mqtt_null.c` stands in (it drops and counts every batch, as
 the Zephyr build does without a network). The topics (`imu/<device>/raw`, `status`, `info`)
 and QoS (0 for raw and status, 1 with retain for info), the client ID (`imu-<device>`), the
 keep-alive (60 s), no clean session, the order of sending (on every connection the info, the
@@ -1040,8 +1045,8 @@ events that advance them are the same as in the Zephyr build.
 - Thread `imu_raw_mqtt_tid` (Zephyr priority 11 → 107, a static 2048-byte stack). init starts it
   at the start of its start-up work; it waits for `imu start`.
 - The MQTT client is a copy of the part of Zephyr's MQTT library (`subsys/net/lib/mqtt/`) that is
-  used (`common/imu/mqtt_min.c`, with the API of the compatibility layer's
-  `<zephyr/net/mqtt.h>`; its socket layer is `common/imu/mqtt_min_sock.c`): MQTT 3.1.1 over TCP only, with the bytes it sends, the defaults and the
+  used (`common/services/imu/internal/mqtt_min.c`, with the API of the compatibility layer's
+  `<zephyr/net/mqtt.h>`; its socket layer is `common/services/imu/internal/mqtt_min_sock.c`): MQTT 3.1.1 over TCP only, with the bytes it sends, the defaults and the
   way it reads in pieces of Zephyr's library (the host test `mqtt_min` runs the same test on
   Zephyr's own library as well). A PUBLISH goes as its fixed header and its body in two vectors
   of one `sendmsg()`, which the NINA driver joins into one send command (as in the Zephyr
@@ -1353,8 +1358,8 @@ NuttX's own code (the scheduler, semaphores, timers, the socket layer and usrsoc
 `.text`; `.data`'s `*(.text .text.*)` takes what `.text` left, and `__start()` copies it to RAM with
 the rest of `.data` (`_sdata`..`_edata` from `_eronly`). No patch and no option: the list in the linker
 script is the placement. Its entries are the archive and object names of the CMake build
-(`*libdrivers_platform.a:nina_proto.c.o`; also `libboard.a`, `libarch.a`, the `imu` application's
-`libapps_imu.a` and the time synchronization's `libtime_sync.a`), so a library's name in a `CMakeLists.txt` is part of the placement.
+(`*libdrivers_platform.a:nina_proto.c.o`; also `libboard.a`, `libarch.a`, the IMU service's
+`libimu.a` and the time synchronization's `libtime_sync.a`), so a library's name in a `CMakeLists.txt` is part of the placement.
 
 Some code must stay in the flash, and the check below enforces it:
 
@@ -1411,12 +1416,12 @@ The present code registers no handler, so normal operation does not take this pa
 The following files are used by both the Zephyr and the NuttX build (and the FreeRTOS and ThreadX builds) and are kept once each in the
 repository's `common/` (the NuttX, FreeRTOS and ThreadX builds use the I2C core;
 see the table; the layout of `common/` as a whole is in §9.1 of the design document). The Zephyr
-build's `CMakeLists.txt` and the NuttX build's (the `CMakeLists.txt` of `apps/imu`, `apps/wifi`, `apps/subcmd`,
-the shell commands' `common/shell/<command>/port/nuttx`, `drivers/compat`, `drivers/log`, `drivers/lsm6dso`, `drivers/nina` and the board's `src`)
+build's `CMakeLists.txt` and the NuttX build's (the `CMakeLists.txt` of `apps/wifi`, `apps/subcmd`, the services'
+`common/services/<service>/port/nuttx`, the shell commands' `common/shell/<command>/port/nuttx`, `drivers/compat`, `drivers/log`, `drivers/lsm6dso`, `drivers/nina` and the board's `src`)
 name them there by path. The files that use
 Zephyr's API (in `common/drivers/`, the FIFO setup and stream, the RTIO single reads, the NINA's
-Wi-Fi and the sensor shell; in `common/imu/`, the acquisition service, the calibration and MQTT;
-in `common/services/`, the time synchronization and the Wi-Fi profile) run on
+Wi-Fi and the sensor shell; in `common/services/`, the IMU acquisition service with its calibration and MQTT,
+the time synchronization and the Wi-Fi profile) run on
 the compatibility layer in the NuttX build. The NuttX build compiles each file of `common/` (but the NINA core, the I2C core and `common/chip/`) with
 the prelude (`common/compat/port/nuttx/common_prelude.h`), and the few lines that differ between the
 builds are in headers of each OS (`sensor_shell_os.h`, `wifi_profile_os.h`, `lsm6dso_instance.h`;
@@ -1428,7 +1433,8 @@ with the layer's NuttX implementation (`common/compat/port/nuttx/`; the Zephyr b
 
 | Location | Contents |
 |---|---|
-| `common/imu/` | `imu_stream.c`, `imu_raw_{batch,packet,queue,status,time}`, `imu_tick_clock`, `imu_cal_codec.c`, `imu_cal.[ch]`, `imu_raw_mqtt.[ch]`, `mqtt_min.[ch]` and `mqtt_min_sock.c` (the MQTT client of the builds on the compatibility layer and its socket layer; the Zephyr build does not use them), `imu_raw_mqtt_null.c` (the null implementation for a build without `CONFIG_IMU_RAW_MQTT`) |
+| `common/imu/` | The application's start: `app_main.c`, `app_init.c`, `app_main.h` (built by `nuttx/apps/init`) |
+| `common/services/imu/` | The IMU acquisition service: `imu_stream.c` with `include/imu_stream.h`, `imu_raw_{status,time}`, `imu_cal_codec.c`, `imu_cal.c` with `include/imu_cal.h`, `imu_raw_mqtt.c` with `include/imu_raw_mqtt.h`; in `internal/` `imu_raw_{batch,packet,queue}`, `imu_tick_clock`, `mqtt_min.[ch]` and `mqtt_min_sock.c` (the MQTT client of the builds on the compatibility layer and its socket layer; the Zephyr build does not use them); `imu_raw_mqtt_null.c` (the null implementation for a build without `CONFIG_IMU_RAW_MQTT`), and the NuttX build rules in `port/nuttx/` (the library `imu`, the option `IMU_RAW_MQTT`; `APP_IMU` is the `imu` command's, `common/shell/imu/port/nuttx/`) |
 | `common/services/time_sync/` | The time synchronization: `time_sync.c` with `include/time_sync.h` (with `time_sync_status_get()`), the estimate `internal/time_offset.[ch]`, `time_sync_null.c` (the null implementation for a build without `CONFIG_TIME_SYNC`), and the NuttX build rules in `port/nuttx/` (the library `time_sync`, the options `TIME_SYNC` and `NINA_NTP_*`) |
 | `common/services/wifi_profile/` | The Wi-Fi profile: `wifi_profile.c` with `include/wifi_profile.h`, the NuttX part `port/nuttx/wifi_profile_os.h`, and the NuttX build rules in `port/nuttx/` (the library `wifi_profile`, the option `WIFI_PROFILE`) |
 | `common/services/kv/` | The key-value store: `kv_store.c` with `include/kv_store.h` (the Zephyr build's API, `kv_store_key_allowed()` and `kv_store_wipe()`), `port/generic/kv_store_wipe.c` (the wipe on the layer's settings), and the NuttX build rules in `port/nuttx/` (the library with the copies of Zephyr's settings and NVS and the layer's flash device, the option `KV_STORE`) |
@@ -1526,7 +1532,7 @@ help texts (newlines, the line break before column 80, a newline at the end).
 `nuttx/tests/shell_register.c` checks the registration of `imu`, `ntp` and `kv` (`kv` against the
 earlier NuttX build's `subcmd` table with `wipe` added). `host_tests.sh` cuts
 the text from `SHELL_STATIC_SUBCMD_SET_CREATE()` to `SHELL_CMD_REGISTER()` out of
-`common/imu/imu_stream.c`, `common/shell/ntp/ntp_shell.c` and `common/shell/kv/kv_shell.c`; the test builds it with the compatibility layer's
+`common/shell/imu/imu_shell.c`, `common/shell/ntp/ntp_shell.c` and `common/shell/kv/kv_shell.c`; the test builds it with the compatibility layer's
 `<zephyr/shell/shell.h>` and `Z_SHELL_CMD_NAMED_MAIN`, runs it on `common/shell/zshell.c` (with the
 NuttX backends, `common/shell/port/nuttx/zshell_os_impl.h`), and
 compares it with the same tables written as `subcmd` tables (`subcmd_main()`, whose handlers get
@@ -1599,12 +1605,12 @@ work queue with the decoders.
 
 `nuttx/tests/imu_cal.c` is a test of the NuttX build only too. It includes `lsm6dso_driver.c` for
 the same fake sensor (running the checks of `lsm6dso_driver` first) and builds
-`common/imu/imu_cal.c` with a fake KV store. It checks the loading at boot (two keys), that a stored
+`common/services/imu/imu_cal.c` and the `imu cal` handler of `common/shell/imu/imu_shell.c` (which it includes) with a fake KV store. It checks the loading at boot (two keys), that a stored
 value is applied to the single reads (`M·(raw−bias)`), that a value of the wrong length, version,
 kind, sensitivity or reserved bytes, or one too long, leaves the nominal conversion, that a range
 change reads the key of the other sensitivity and back, `reload` (a deleted key is nominal again,
 a tracked bias is dropped), `zero` (at rest, far from the stored bias, during a stream, on an I2C
-error), the usage error, an IMU that is not ready, and every line of `imu cal` (including the
+error), the usage error, an IMU that is not ready, `zero` refused while a measurement runs, and every line of `imu cal` (including the
 rounding of the bias to two decimals) with where it goes (stdout or stderr).
 
 `nuttx/tests/sensor_shell.c` is a test of the NuttX build only too. It includes `lsm6dso_driver.c`

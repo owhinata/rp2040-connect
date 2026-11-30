@@ -1,20 +1,21 @@
 /* SPDX-License-Identifier: MIT */
 /* The host test of the FreeRTOS build's MQTT transport on the FreeRTOS POSIX
- * port: the shared common/imu/imu_raw_mqtt.c with its JSON messages
- * (imu_raw_status.c), the port's MQTT client (mqtt_min.c) and its socket
- * layer (mqtt_min_sock.c), the queue and the packets (imu_raw_queue.c,
- * imu_raw_packet.c), with the prelude, as common/imu/port/pico_sdk/imu.cmake
- * builds them, on the build's interface (common/compat/net_offload/
- * zephyr_net_if.c) and the layer's thread, mutex, semaphore, sleeps and
- * clock, with fake zsock_*() calls (here) that behave as the build's NINA
- * sockets do where the transport depends on it (one descriptor from 0, a
- * blocking send that waits while the module has no room, a read that does
- * not wait, a poll every 20 ms, POLLERR for a failed connection) and a fake
- * broker that decodes what the board sends.  The shared code's details (the
- * client's bytes on Zephyr's own library, the socket calls in order, the
- * CONNACK wait as the Zephyr build's poll) are tested by common/tests
- * (mqtt_min) and nuttx/tests/imu_raw_mqtt.c; this test is about the
- * FreeRTOS build's thread and boundary and the behaviour of the whole:
+ * port: the shared common/services/imu/imu_raw_mqtt.c with its JSON messages
+ * (imu_raw_status.c), the port's MQTT client (internal/mqtt_min.c) and its
+ * socket layer (internal/mqtt_min_sock.c), the queue and the packets
+ * (internal/imu_raw_queue.c, internal/imu_raw_packet.c), with the prelude, as
+ * common/services/imu/port/pico_sdk/imu.cmake builds them, on the build's
+ * interface (common/compat/net_offload/zephyr_net_if.c) and the layer's
+ * thread, mutex, semaphore, sleeps and clock, with fake zsock_*() calls
+ * (here) that behave as the build's NINA sockets do where the transport
+ * depends on it (one descriptor from 0, a blocking send that waits while the
+ * module has no room, a read that does not wait, a poll every 20 ms, POLLERR
+ * for a failed connection) and a fake broker that decodes what the board
+ * sends.  The shared code's details (the client's bytes on Zephyr's own
+ * library, the socket calls in order, the CONNACK wait as the Zephyr build's
+ * poll) are tested by common/tests (mqtt_min) and nuttx/tests/imu_raw_mqtt.c;
+ * this test is about the FreeRTOS build's thread and boundary and the
+ * behaviour of the whole:
  *
  * - The thread: "imu_raw_mqtt_tid" at Zephyr's 11 (APP_PRIO_IMU_RAW_MQTT,
  *   FreeRTOS 9: below the acquisition's 11 and 10, above the shell's 6),

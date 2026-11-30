@@ -3,7 +3,9 @@
  * (common/shell/sensor/port/generic/sensor_shell_os.c: the shared
  * common/shell/sensor/sensor_shell.c, the copy of Zephyr's sensor_shell_stream.c with its
  * processing thread, and the FreeRTOS part sensor_shell_os.c) and of the
- * calibration it shows ("imu cal": the shared common/imu/imu_cal.c), on the
+ * "imu" command (common/shell/imu/imu_shell.c) on the IMU acquisition
+ * service (common/services/imu: imu_stream.c, the calibration imu_cal.c, the
+ * MQTT transport's null implementation imu_raw_mqtt_null.c), on the
  * FreeRTOS POSIX port with the build's shell (common/compat/shell_engine, two
  * sessions on two consoles that capture), the Zephyr compatibility layer
  * (its kernel part, work queues, RTIO with its work queue, devices, gpio0,
@@ -22,9 +24,7 @@
  * - the calibration: the conversion of the stored values (a fake key-value
  *   store with the values of imu.cal.accel.244 and imu.cal.gyro.70000)
  *   after "imu cal reload", the gyro bias taken at rest by "imu cal zero",
- *   both in the values that "sensor get" prints and in "imu cal".  "imu"
- *   here has only "cal": the test's stand-in for common/imu/imu_stream.c's
- *   command, which calls the same imu_cal_shell().
+ *   both in the values that "sensor get" prints and in "imu cal".
  * - "sensor stream ... on fifo_wm incl" from one session: the batches on
  *   that session's console with their trigger line; "sensor get" from the
  *   other meanwhile ("Read failed: -16", the FIFO is the stream's); the
@@ -32,9 +32,14 @@
  *   thread goes on (the other session's commands still work); "off" from
  *   the other session ("Disabling existing stream"), the stream ends.
  * - a stream of another RTIO context (as "imu start" makes one,
- *   common/imu/imu_stream.c): "sensor get", "sensor stream" and "sensor
- *   attr_set" get -EBUSY; during "sensor stream" the driver reports the FIFO
- *   active, which "imu start" refuses ("The IMU FIFO is in use").
+ *   common/services/imu/imu_stream.c): "sensor get", "sensor stream" and
+ *   "sensor attr_set" get -EBUSY.
+ * - "imu start", "imu stop" and "imu status" (imu_stream_start(),
+ *   imu_stream_stop(), imu_stream_status_get() through the command): idle,
+ *   not running, a refused imu.host, the settings of the key-value store
+ *   in the start's message and the stored session counter, a second start,
+ *   "imu cal zero" during the measurement, the counters while running and
+ *   after the stop, and a start refused while "sensor stream" has the FIFO.
  * - "sensor info": no such subcommand (CONFIG_SENSOR_INFO is not set), the
  *   help of "sensor".
  * - Tab on the sessions (the engine's completion, shell_engine.c): the
@@ -53,6 +58,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "FreeRTOS.h"
@@ -259,9 +265,11 @@ bool app_log_ratelimit_pass(uint32_t *last_ms, uint32_t *skipped, uint32_t rate_
 	return true;
 }
 
-/* A fake key-value store: the calibration values (common/services/kv/include/kv_store.h) */
+/* A fake key-value store: the calibration values and the IMU service's
+ * settings (common/services/kv/include/kv_store.h).
+ */
 
-#define KV_MAX 4
+#define KV_MAX 8
 
 static struct {
 	char key[KV_STORE_KEY_MAX];
@@ -283,6 +291,96 @@ ssize_t kv_store_get(const char *key, void *value, size_t capacity)
 	return -ENOENT;
 }
 
+int kv_store_set(const char *key, const void *value, size_t len)
+{
+	int i, free_slot = -1;
+
+	CHECK(len <= sizeof(kv[0].value) && strlen(key) < sizeof(kv[0].key));
+	for (i = 0; i < KV_MAX; i++) {
+		if (strcmp(kv[i].key, key) == 0) {
+			break;
+		}
+		if (free_slot < 0 && kv[i].key[0] == '\0') {
+			free_slot = i;
+		}
+	}
+	if (i == KV_MAX) {
+		CHECK(free_slot >= 0);
+		i = free_slot;
+	}
+	strcpy(kv[i].key, key);
+	memcpy(kv[i].value, value, len);
+	kv[i].len = len;
+	return 0;
+}
+
+static void kv_set_text(const char *key, const char *text)
+{
+	CHECK(kv_store_set(key, text, strlen(text)) == 0);
+}
+
+static void kv_remove(const char *key)
+{
+	for (int i = 0; i < KV_MAX; i++) {
+		if (strcmp(kv[i].key, key) == 0) {
+			memset(&kv[i], 0, sizeof(kv[i]));
+		}
+	}
+}
+
+/* The rest of what the IMU service reads: the chip's ID
+ * (common/compat/port/pico_sdk/zephyr_hwinfo.c), the CPU load
+ * (<zephyr/sys/cpu_load.h>) and the time synchronization before its first
+ * reply (common/services/time_sync/time_sync_null.c, on the host's clock).
+ */
+ssize_t hwinfo_get_device_id(uint8_t *buffer, size_t length)
+{
+	static const uint8_t id[8] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08};
+
+	CHECK(length >= sizeof(id));
+	memcpy(buffer, id, sizeof(id));
+	return sizeof(id);
+}
+
+int cpu_load_get(bool reset)
+{
+	(void)reset;
+	return 123;
+}
+
+void time_sync_init(void)
+{
+}
+
+bool time_sync_is_ready(void)
+{
+	return false;
+}
+
+int64_t time_sync_mono_us(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
+}
+
+bool time_sync_unix_us(int64_t mono_us, int64_t *unix_us, uint32_t *delay_us)
+{
+	(void)mono_us;
+	(void)unix_us;
+	(void)delay_us;
+	return false;
+}
+
+bool time_sync_estimate_us(int64_t mono_us, int64_t *unix_us, uint32_t *delay_us)
+{
+	(void)mono_us;
+	(void)unix_us;
+	(void)delay_us;
+	return false;
+}
+
 static void put_le32(uint8_t *p, uint32_t v)
 {
 	for (int i = 0; i < 4; i++) {
@@ -290,7 +388,9 @@ static void put_le32(uint8_t *p, uint32_t v)
 	}
 }
 
-/* Stores a calibration as host/imu_host writes it (common/imu/imu_cal.h). */
+/* Stores a calibration as host/imu_host writes it
+ * (common/services/imu/include/imu_cal.h).
+ */
 static void kv_put_cal(enum lsm6dso_cal_kind kind, uint32_t gain, const struct lsm6dso_cal *cal)
 {
 	int i;
@@ -554,21 +654,9 @@ static const struct device *imu(void)
 	return DEVICE_DT_GET(DT_NODELABEL(lsm6dsox));
 }
 
-/* The command of common/imu/imu_stream.c, with "cal" only ----------------*/
+/* The commands: "imu" (common/shell/imu/imu_shell.c) and "sensor". */
 
-static int cmd_cal(const struct shell *sh, size_t argc, char **argv)
-{
-	return imu_cal_shell(sh, argc, argv);
-}
-
-SHELL_STATIC_SUBCMD_SET_CREATE(imu_commands,
-			       SHELL_CMD_ARG(cal, NULL,
-					     "Show the conversion used by sensor get/stream: "
-					     "[reload|zero]",
-					     cmd_cal, 1, 1),
-			       SHELL_SUBCMD_SET_END);
-SHELL_CMD_REGISTER(imu, &imu_commands, "IMU RAW streaming", NULL);
-
+SHELL_ENGINE_CMD_DECLARE(imu);
 SHELL_ENGINE_CMD_DECLARE(sensor);
 
 const struct shell_engine_cmd shell_engine_cmds[] = {
@@ -948,8 +1036,12 @@ static void test_stream(void)
 	snprintf(want, sizeof(want), "Failed to set channel(all) attribute(fifo_watermark): %d\r\n",
 		 -EBUSY);
 	CHECK(strstr(b->text, want) != NULL);
-	/* "imu start" would refuse: the driver reports the FIFO in use. */
+	/* "imu start" refuses: the driver reports the FIFO in use. */
 	CHECK(stream_active());
+	run(b, "imu start");
+	expect(b, "imu start\r\nThe IMU FIFO is in use (sensor stream?)\r\nb$ ");
+	run(b, "imu status");
+	expect(b, "imu status\r\nstate: idle\r\nb$ ");
 
 	/* Session a's terminal goes away: its text is dropped, the processing
 	 * thread goes on, session b still works.
@@ -984,7 +1076,7 @@ static void test_stream(void)
 }
 
 /* A stream of another RTIO context, as "imu start" makes one
- * (common/imu/imu_stream.c).
+ * (common/services/imu/imu_stream.c).
  */
 SENSOR_DT_STREAM_IODEV(test_stream_iodev, DT_NODELABEL(lsm6dsox),
 		       {SENSOR_TRIG_FIFO_WATERMARK, SENSOR_STREAM_DATA_INCLUDE});
@@ -1041,6 +1133,94 @@ static void test_other_stream(void)
 	CHECK(strstr(a->text, "(accel_xyz) index=0 shift=4 num_samples=1 value=") != NULL);
 }
 
+/* Waits up to MS for "imu status" on S to show WHAT. */
+static bool wait_status(struct session *s, const char *what, int ms)
+{
+	for (int i = 0; i < ms; i += 20) {
+		run(s, "imu status");
+		if (contains(s, what)) {
+			return true;
+		}
+		vTaskDelay(pdMS_TO_TICKS(20));
+	}
+	return false;
+}
+
+/* The "imu" command on the IMU service: start, stop and status through
+ * imu_stream.h.  The transport is the null implementation: it never
+ * connects, so the start waits CONNECT_WAIT_MS (3 s) before the stream and
+ * every batch is dropped.
+ */
+static void test_imu(void)
+{
+	static const char session[] = "01020304050607080000000100000000";
+	char want[160];
+	uint8_t counter[4];
+
+	run(a, "imu status");
+	expect(a, "imu status\r\nstate: idle\r\na$ ");
+	run(a, "imu stop");
+	expect(a, "imu stop\r\nNot running\r\na$ ");
+
+	/* imu.host that is not an address: refused, nothing stored. */
+	kv_set_text("imu.host", "10.42.0");
+	run(a, "imu start");
+	expect(a, "imu start\r\nimu.host is not an IPv4 address\r\na$ ");
+	CHECK(kv_store_get("imu.session", counter, sizeof(counter)) == -ENOENT);
+
+	/* The settings in the message; the first session of this chip. */
+	kv_set_text("imu.host", "10.42.0.1");
+	kv_set_text("imu.port", "18831");
+	kv_set_text("imu.device", "test-1");
+	kv_set_text("imu.watermark", "32");
+	run(a, "imu start");
+	expect(a, "imu start\r\nStreaming 6667 Hz to 10.42.0.1, port 18831, as imu/test-1/raw\r\n"
+		  "a$ ");
+	CHECK(kv_store_get("imu.session", counter, sizeof(counter)) == 4);
+	CHECK(counter[0] == 0 && counter[1] == 0 && counter[2] == 0 && counter[3] == 1);
+
+	run(b, "imu start");
+	expect(b, "imu start\r\nAlready running\r\nb$ ");
+	run(b, "imu cal zero");
+	expect(b,
+	       "imu cal zero\r\nA measurement is running; it tracks the gyro bias itself\r\nb$ ");
+
+	/* After the transport's wait, the stream; then the counters. */
+	for (int i = 0; i < 5000 && !stream_active(); i++) {
+		vTaskDelay(pdMS_TO_TICKS(1));
+	}
+	CHECK(stream_active());
+	push_pairs(20); /* 40 words, the watermark is 32 */
+	CHECK(wait_status(b, "  fifo_packets:           1\r\n", 3000));
+	CHECK(starts(b, "imu status\r\nstate: running\r\n"));
+	snprintf(want, sizeof(want),
+		 "  session:                %s\r\n  epoch:                  0\r\n", session);
+	CHECK(strstr(b->text, want) != NULL);
+	CHECK(strstr(b->text, "  cpu_active:             12.3%\r\nacquired:\r\n") != NULL);
+	CHECK(strstr(b->text, "errors:\r\n  stream:                 0\r\n") != NULL);
+	CHECK(strstr(b->text, "time:\r\n  synchronized:           0\r\n") != NULL);
+	CHECK(strstr(b->text, "mqtt:\r\n  server:                 10.42.0.1:18831\r\n"
+			      "  connected:              0\r\n") != NULL);
+
+	/* The stop: no message; the run ends with the counters of its end. */
+	run(a, "imu stop");
+	expect(a, "imu stop\r\na$ ");
+	CHECK(wait_status(b, "state: stopped\r\n", 5000));
+	CHECK(strstr(b->text, want) != NULL);
+	CHECK(strstr(b->text,
+		     "  stream:                 0\r\n  batch:                  0\r\n"
+		     "  stop:                   0\r\n  stop_timeout:           0\r\n") != NULL);
+	CHECK(strstr(b->text, "  fifo_packets:           1\r\n") != NULL);
+	CHECK(strstr(b->text, "  cpu_active:             12.3%\r\n") != NULL);
+	CHECK(wait_stream_ended());
+	run(a, "imu stop");
+	expect(a, "imu stop\r\nNot running\r\na$ ");
+	kv_remove("imu.host");
+	kv_remove("imu.port");
+	kv_remove("imu.device");
+	kv_remove("imu.watermark");
+}
+
 static void test_main(void *arg)
 {
 	(void)arg;
@@ -1052,6 +1232,7 @@ static void test_main(void *arg)
 	CHECK(device_init(imu()) == 0);
 	CHECK(strstr(log_text, "Initialize device lsm6dsox@6a") != NULL);
 	CHECK(K_THREAD_DEFINE_START(sensor_shell_tid) == 0);
+	CHECK(K_THREAD_DEFINE_START(imu_stream_tid) == 0);
 	CHECK(imu_cal_init() == 0);
 
 	test_help();
@@ -1060,6 +1241,7 @@ static void test_main(void *arg)
 	test_calibration();
 	test_stream();
 	test_other_stream();
+	test_imu();
 	_exit(0);
 }
 

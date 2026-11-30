@@ -1,0 +1,47 @@
+#
+# For a description of the syntax of this configuration file,
+# see the file kconfig-language.txt in the NuttX tools repository.
+#
+
+config APP_IMU
+	tristate "IMU acquisition service and the imu command"
+	default y
+	depends on KV_STORE && SUBCMD && LSM6DSO_STREAM
+	select LIBC_IPv4_ADDRCONV if !NET_IPv4
+	---help---
+		The IMU acquisition service (common/services/imu, shared with
+		the Zephyr build; common/services/imu/port/nuttx) on the Zephyr
+		compatibility layer (common/compat, its NuttX part in
+		common/compat/port/nuttx): the thread imu_stream_tid (Zephyr
+		priority 9, NuttX 109, 2048-byte stack), which the init task
+		starts at boot, and the calibration (imu_cal.c: the stored
+		values of the key-value store for the LSM6DSO driver); and the
+		"imu start|stop|status|cal" command (common/shell/imu/imu_shell.c,
+		shared with the Zephyr build) with the Zephyr build's syntax and
+		output.  The MQTT transport is IMU_RAW_MQTT (imu_raw_mqtt_null.c
+		without it: no network); the time synchronization is TIME_SYNC
+		(common/services/time_sync, its null implementation without it:
+		no server time).  inet_pton() and inet_ntop() for imu.host need
+		LIBC_IPv4_ADDRCONV while the network is off.
+
+if APP_IMU
+
+config APP_IMU_PRIORITY
+	int "imu task priority"
+	default 104
+	---help---
+		The shell's priority (APP_PRIO_SHELL in
+		common/compat/include/priorities.h): the Zephyr build runs shell
+		commands in its shell thread.  The acquisition itself runs in
+		imu_stream_tid (109).
+
+config APP_IMU_STACKSIZE
+	int "imu task stack size"
+	default 3072
+	---help---
+		The Zephyr build runs the command on the shell thread's stack
+		(CONFIG_SHELL_STACK_SIZE 3072).  "imu start" writes the session
+		counter to the key-value store (settings and NVS, with garbage
+		collection) on this stack.
+
+endif

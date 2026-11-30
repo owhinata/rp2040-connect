@@ -2,10 +2,11 @@
 /* The part of POSIX's <netinet/in.h> that the FreeRTOS build needs, which
  * newlib does not have: the IPv4 address and socket address types, the
  * protocol numbers, and the IPv6 socket address, whose size the MQTT client
- * takes for an address that is not IPv4 (common/imu/mqtt_min.c; the build
- * has no IPv6).  Addresses and ports are in network byte order, as in POSIX
- * and Zephyr.  The byte order functions are <arpa/inet.h>'s.  The values
- * are Linux's (and Zephyr's and NuttX's): IPPROTO_TCP 6, IPPROTO_UDP 17.
+ * takes for an address that is not IPv4
+ * (common/services/imu/internal/mqtt_min.c; the build has no IPv6).
+ * Addresses and ports are in network byte order, as in POSIX and Zephyr.  The
+ * byte order functions are <arpa/inet.h>'s.  The values are Linux's (and
+ * Zephyr's and NuttX's): IPPROTO_TCP 6, IPPROTO_UDP 17.
  * Part of the POSIX network headers for a C library that has none
  * (common/compat/libc_net), which the FreeRTOS build uses with newlib.
  */

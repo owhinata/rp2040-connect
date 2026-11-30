@@ -28,7 +28,7 @@
 
 #include "zephyr_kernel_host.h"
 
-/* imu_stream.c:64 */
+/* common/services/imu/imu_stream.c:62 */
 RTIO_DEFINE_WITH_MEMPOOL(test_rtio, 4, 16, 128, 64, 4);
 
 static struct rtio_iodev_sqe *held[32];

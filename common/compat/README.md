@@ -534,8 +534,8 @@ the applications), then the shared part (`common/compat/include`, `port`, `inter
 on it). The applications with shell commands add the shell's headers (`apps/subcmd`: `common/shell/include`,
 `port` and `port/nuttx`; `sensor`, whose build rules are `common/shell/sensor/port/nuttx/`: `common/shell/include`
 and that directory; `nina`, `common/shell/nina/port/nuttx/`, and `apps/wifi`:
-`common/shell/include`). The kernel side (`nuttx/drivers/compat`) and the applications (`apps/imu`, `sensor`,
-`kv`, `apps/wifi`, the key-value store) name the shared `.c` files by their paths and compile them with the prelude
+`common/shell/include`). The kernel side (`nuttx/drivers/compat`) and the applications (`imu`, `sensor`,
+`kv`, `apps/wifi`, the key-value store, the IMU service) name the shared `.c` files by their paths and compile them with the prelude
 (`sensor_shell_stream.c` is built by the `sensor` command's rules, the credentials by `apps/wifi`, NVS, settings, CRC-8
 and `zephyr_flash_kv.c` by the key-value store's (`common/services/kv/port/nuttx/`), the hex conversions by the `kv`
 command's (`common/shell/kv/port/nuttx/`)). The host tests have a fake kernel (the OS
@@ -568,8 +568,8 @@ path.
   does). The board's bring-up does not include the Zephyr headers, only `zephyr_compat.h`.
 - **Prelude** (`common_prelude.h`): when the NuttX build compiles the sources shared with the Zephyr build and the
   layer's shared `.c` files (the repository's `common/`), its build definitions (the `CMakeLists.txt` of
-  `apps/imu`, `apps/wifi`, `apps/init`, the key-value store's `common/services/kv/port/nuttx`, the commands'
-  `common/shell/{sensor,i2c,i2c_dma,kv}/port/nuttx`, `nuttx/drivers/compat` and
+  `apps/wifi`, `apps/init`, the services' `common/services/{kv,imu}/port/nuttx`, the commands'
+  `common/shell/{sensor,i2c,i2c_dma,imu,kv}/port/nuttx`, `nuttx/drivers/compat` and
   `nuttx/drivers/lsm6dso`) include it before each file with `-include` (as the Zephyr build reads its configuration into
   every file with `-imacros autoconf.h`). It holds `<nuttx/config.h>`, the NuttX headers needed before the layer
   (those that `<zephyr/kernel.h>` reads first: `<sys/types.h>`, `<nuttx/irq.h>`, `<nuttx/mutex.h>`,
@@ -625,7 +625,7 @@ path.
     session's device is open only while text is written, so the end of the session (when its last descriptor is
     closed) and the next connection are not held up.
   - `SHELL_CMD_REGISTER()` makes the builtin command's entry. By default the entry is `main()`, and the
-    application's main source (the first of its sources) is the builtin command as it is (`sensor_shell.c`, `imu_stream.c`,
+    application's main source (the first of its sources) is the builtin command as it is (`sensor_shell.c`, `imu_shell.c`,
     `kv_shell.c`, `ntp_shell.c`). A
     file compiled with `Z_SHELL_CMD_NAMED_MAIN` gets the entry `int z_shell_main_<name>(int argc, char *argv[])`
     instead, which its caller calls; only the host tests use it (`nuttx/script/host_tests.sh`). nsh splits the words, and Tab completion is
@@ -823,7 +823,7 @@ They need no board.
 
 - **The layer on the fake kernel** (`common/tests/zephyr_fakes`: the OS part, `zephyr_os*.h`, and its functions):
   RTIO (pool, completions, multishot, cancellation, work queue) in `zephyr_rtio`, work items (submit, schedule,
-  reschedule, cancel) in `zephyr_work`, and the minimal MQTT client (`common/imu/mqtt_min.c`) in `mqtt_min`.
+  reschedule, cancel) in `zephyr_work`, and the minimal MQTT client (`common/services/imu/internal/mqtt_min.c`) in `mqtt_min`.
   `nuttx/script/host_tests.sh` also runs the MQTT test on Zephyr's own library when the Zephyr tree is there.
 - **Tick catch-up** (`tick_catchup`): the step of `include/tick_catchup.h` alone and on a model of SysTick, its
   pending bit and masked interrupts.

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#ifndef IMU_TICK_CLOCK_H_
-#define IMU_TICK_CLOCK_H_
+#ifndef COMMON_SERVICES_IMU_INTERNAL_IMU_TICK_CLOCK_H
+#define COMMON_SERVICES_IMU_INTERNAL_IMU_TICK_CLOCK_H
 
 #include <stdbool.h>
 #include <stdint.h>

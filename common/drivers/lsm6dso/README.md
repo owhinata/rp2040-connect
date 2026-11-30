@@ -92,7 +92,7 @@ work queue only wakes the stream's work queue, which does all the I2C reads.
   header plus 512 words).
 - On a **FIFO overrun** (`-EOVERFLOW`), an I2C error (that error) or a buffer that is too small (`-ENOMEM`), the FIFO is
   stopped and the stream ends with an error. The number of lost samples is unknown, so nothing that looks continuous is
-  returned. Whether to restart is up to the caller (`common/imu/imu_stream.c`). Ending puts the FIFO back in bypass and
+  returned. Whether to restart is up to the caller (`common/services/imu/imu_stream.c`). Ending puts the FIFO back in bypass and
   turns the INT1 routing and the interrupt off.
 - **Stopping** is requested with `lsm6dso_fifo_request_stop()`. The worker stops batching (BDR 0), delivers the words
   left in the FIFO as a last partial batch, then puts the FIFO in bypass and posts a terminal completion
@@ -143,7 +143,7 @@ out = M · (raw − bias)
 - A calibration comes from the function registered with `lsm6dso_cal_set_lookup()`. The driver calls it with the
   current sensitivity at registration, on `lsm6dso_cal_reload()` (`imu cal reload`), and whenever a range is set. If it
   has nothing, the nominal conversion is used. The driver does not read the KV store: the lookup function is registered
-  by the application's `common/imu/imu_cal.c` (on NuttX in init's `imu_cal_init()`).
+  by the IMU service's `common/services/imu/imu_cal.c` (`imu_cal_init()`, which the application's start calls).
 - Each FIFO buffer carries the conversion in effect when it was read. The decoder needs only the buffer, and a range or
   calibration change in between does not affect buffers already read.
 - The calibration applies to the output of the single reads (`sensor_channel_get()`) and of the FIFO decoder, not to

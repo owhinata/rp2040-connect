@@ -15,17 +15,17 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-imu=imu
+imu=services/imu
 ts=services/time_sync
 lsm=drivers/lsm6dso
 flags=(-std=c17 -Wall -Wextra -Werror -ffunction-sections -fdata-sections)
 link="-Wl,--gc-sections"
 # The LSM6DSO driver's headers: its public ones (include/), its core's (internal/, the boundary
 # in port/) and its Zephyr binding's (port/zephyr), which the NuttX and FreeRTOS builds compile too.
-# The time synchronization's estimate (services/time_sync/internal: time_offset.h), which the
-# test time_offset reads.
-inc=(-Itests/fakes -I"$imu" -I"$ts/internal" -I"$lsm/include" -I"$lsm/internal" -I"$lsm/port"
-     -I"$lsm/port/zephyr")
+# The IMU service's headers (services/imu: include/ and internal/) and the time synchronization's
+# estimate (services/time_sync/internal: time_offset.h), which the tests of their inside read.
+inc=(-Itests/fakes -I"$imu/include" -I"$imu/internal" -I"$ts/internal" -I"$lsm/include"
+     -I"$lsm/internal" -I"$lsm/port" -I"$lsm/port/zephyr")
 
 run() {
     local name=$1
@@ -35,10 +35,12 @@ run() {
     printf 'ok  %s\n' "$name"
 }
 
-# Application modules, the time synchronization's estimate (time_offset.c), the FIFO word parser
-# (lsm6dso_fifo.c) and the stream's buffers (port/zephyr/lsm6dso_decoder.c).
-lib=("$imu/imu_raw_queue.c" "$imu/imu_raw_packet.c" "$imu/imu_raw_batch.c"
-     "$imu/imu_raw_status.c" "$imu/imu_raw_time.c" "$imu/imu_tick_clock.c"
+# The IMU service's batches, packets, queue, messages and clocks, the time synchronization's
+# estimate (time_offset.c), the FIFO word parser (lsm6dso_fifo.c) and the stream's buffers
+# (port/zephyr/lsm6dso_decoder.c).
+lib=("$imu/internal/imu_raw_queue.c" "$imu/internal/imu_raw_packet.c"
+     "$imu/internal/imu_raw_batch.c" "$imu/imu_raw_status.c" "$imu/imu_raw_time.c"
+     "$imu/internal/imu_tick_clock.c"
      "$ts/internal/time_offset.c" "$lsm/lsm6dso_fifo.c" "$lsm/port/zephyr/lsm6dso_decoder.c")
 for test in fifo_words imu_raw_packet imu_raw_batch imu_raw_queue imu_raw_status imu_raw_time \
             imu_tick_clock time_offset; do
@@ -112,19 +114,20 @@ for f in "${i2c_dw_public[@]}"; do
 done
 printf 'ok  i2c_dw_public_headers (%d files)\n' "${#i2c_dw_public[@]}"
 
-# The compatibility layer on the fake kernel (tests/zephyr_fakes: the OS part, zephyr_os*.h,
-# and its functions): RTIO (pool, completions, multishot, cancellation, work queue), work items
-# (submit, schedule, reschedule, cancel), and the minimal MQTT client (imu/mqtt_min.c, the
-# copied part of Zephyr's MQTT library; its text compares signed with unsigned, as in the
-# Zephyr build) on a fake socket.  nuttx/script/host_tests.sh also runs the MQTT test on
-# Zephyr's own library when the Zephyr tree is there.
+# The compatibility layer on the fake kernel (tests/zephyr_fakes: the OS part, zephyr_os*.h, and
+# its functions): RTIO (pool, completions, multishot, cancellation, work queue), work items
+# (submit, schedule, reschedule, cancel), and the minimal MQTT client
+# (services/imu/internal/mqtt_min.c, the copied part of Zephyr's MQTT library; its text
+# compares signed with unsigned, as in the Zephyr build) on a fake socket.
+# nuttx/script/host_tests.sh also runs the MQTT test on Zephyr's own library when the Zephyr tree
+# is there.
 compat=(compat/zephyr_work.c compat/zephyr_rtio.c compat/zephyr_mem_blocks.c
         compat/zephyr_rtio_workq.c tests/zephyr_fakes/zephyr_kernel_host.c)
 zinc=(-D_DEFAULT_SOURCE -Itests/zephyr_fakes -Icompat/include -Icompat/port)
 run zephyr_rtio "${flags[@]}" "${zinc[@]}" tests/zephyr_rtio.c "${compat[@]}"
 run zephyr_work "${flags[@]}" "${zinc[@]}" tests/zephyr_work.c "${compat[@]}"
-run mqtt_min "${flags[@]}" -Wno-sign-compare "${zinc[@]}" -I"$imu" tests/mqtt_min.c \
-    "$imu/mqtt_min.c" "${compat[@]}"
+run mqtt_min "${flags[@]}" -Wno-sign-compare "${zinc[@]}" -I"$imu/internal" tests/mqtt_min.c \
+    "$imu/internal/mqtt_min.c" "${compat[@]}"
 
 # The kernel tick's catch-up for an OS with a periodic tick (compat/include/tick_catchup.h,
 # of the generic kernel part; the tick hooks of the builds on the Pico SDK): the step alone and on a model
@@ -254,7 +257,9 @@ printf 'ok  shell_headers (%d files; %d of commands, none read by the features)\
 # The services (services/<service>) are used through their public headers (include/) alone: no
 # file outside a service includes a header of its internal/ or port/ (by name; a header of the
 # same name elsewhere is not one of them), except the host tests (tests/), which test the inside,
-# and the public headers compile with their directory alone.
+# and the public headers compile with their directory alone; those of the IMU service also with
+# the public headers they read of the LSM6DSO driver (<zephyr/drivers/sensor/lsm6dso.h>, its fake
+# of tests/fakes) and of the layer (<zephyr/net/net_ip.h>, compat/include).
 svc_private=$(git ls-files --cached --others --exclude-standard 'services/*.h' | existing |
               grep -v '^services/[^/]*/include/' || true)
 for h in $svc_private; do
@@ -271,7 +276,9 @@ for h in $svc_private; do
 done
 svc_public=($(git ls-files --cached --others --exclude-standard 'services/*/include/*.h' | existing))
 for f in "${svc_public[@]}"; do
-    printf '#include "%s"\n' "${f##*/}" | cc "${flags[@]}" -I"${f%/*}" -fsyntax-only -x c -
+    deps=()
+    [[ $f == services/imu/* ]] && deps=(-Itests/fakes -Icompat/include)
+    printf '#include "%s"\n' "${f##*/}" | cc "${flags[@]}" -I"${f%/*}" "${deps[@]}" -fsyntax-only -x c -
 done
 # The "kv" command (shell/kv/kv_shell.c, with its OS part of the builds on the layer, port/generic)
 # compiles on the layer's shell (the fake kernel, tests/zephyr_fakes) and reads nothing of the
@@ -302,8 +309,26 @@ if [[ $ntpsh_svc != services/time_sync/include/time_sync.h ]]; then
         "$(tr '\n' ' ' <<<"$ntpsh_svc")"
     exit 1
 fi
-printf 'ok  services_headers (%d public, %d inside, none read from outside; kv_shell.c, ntp_shell.c)\n' \
-    "${#svc_public[@]}" "$(wc -w <<<"$svc_private")"
+# The "imu" command (shell/imu/imu_shell.c, with the prelude of the builds on the layer) reads
+# nothing of the IMU service but its public headers, and nothing of the time synchronization but
+# its public header.
+imush_inc=(-D_DEFAULT_SOURCE -I. -Itests/zephyr_fakes -Icompat/port/generic
+           -Icompat/net_offload/include -Icompat/include -Icompat/port -Itests/fakes
+           -Iservices/imu/include -Iservices/time_sync/include
+           -include compat/port/generic/common_prelude.h)
+printf '#include "shell/imu/imu_shell.c"\n' | cc "${flags[@]}" "${imush_inc[@]}" -fsyntax-only -x c -
+imush_svc=$(printf '#include "shell/imu/imu_shell.c"\n' | cc "${flags[@]}" "${imush_inc[@]}" -M -x c - |
+            tr ' \\' '\n\n' | grep -v -e '^$' -e ':$' | xargs -r -d '\n' realpath -m --relative-to=. |
+            grep '^services/' | sort -u || true)
+if [[ -z $imush_svc ]] || grep -v -x -e 'services/imu/include/[^/]*\.h' \
+       -e services/time_sync/include/time_sync.h <<<"$imush_svc"; then
+    printf 'services: shell/imu/imu_shell.c reads %s, not the public headers of services/imu and\n' \
+        "$(tr '\n' ' ' <<<"$imush_svc")"
+    printf '  services/time_sync alone\n'
+    exit 1
+fi
+printf 'ok  services_headers (%d public, %d inside, none read from outside; %s)\n' \
+    "${#svc_public[@]}" "$(wc -w <<<"$svc_private")" "kv_shell.c, ntp_shell.c, imu_shell.c"
 # resolves_none NAME FILE CC-ARGS... -- FORBIDDEN...: FILE (an #include argument) compiles with
 # CC-ARGS and resolves none of FORBIDDEN (files, or directories ending in /).
 resolves_none() {

@@ -88,19 +88,19 @@ set(RAM_CODE_SOURCES
   # and their queue, the time stamps (with the time synchronization's
   # estimate, time_offset.c).  Not time_sync.c (mostly the NTP exchange and
   # its thread) nor imu_cal.c (read at the start).
-  common/imu/imu_stream.c
-  common/imu/imu_raw_batch.c
-  common/imu/imu_raw_queue.c
-  common/imu/imu_raw_time.c
-  common/imu/imu_tick_clock.c
+  common/services/imu/imu_stream.c
+  common/services/imu/internal/imu_raw_batch.c
+  common/services/imu/internal/imu_raw_queue.c
+  common/services/imu/imu_raw_time.c
+  common/services/imu/internal/imu_tick_clock.c
   common/services/time_sync/internal/time_offset.c
 
   # The sending: the MQTT packets, the layer's sockets, the NINA's sockets,
   # protocol and SPI (with its DMA and READY waits).
-  common/imu/imu_raw_mqtt.c
-  common/imu/imu_raw_packet.c
-  common/imu/mqtt_min.c
-  common/imu/mqtt_min_sock.c
+  common/services/imu/imu_raw_mqtt.c
+  common/services/imu/internal/imu_raw_packet.c
+  common/services/imu/internal/mqtt_min.c
+  common/services/imu/internal/mqtt_min_sock.c
   common/compat/net_offload/subsys/net/lib/sockets/sockets.c
   common/compat/net_offload/subsys/net/lib/sockets/socket_offload.c
   common/compat/net_offload/lib/os/zvfs/zvfs_fdtable.c

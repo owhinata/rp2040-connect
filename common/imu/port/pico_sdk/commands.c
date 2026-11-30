@@ -58,7 +58,7 @@ SHELL_CMD_REGISTER(ps, NULL, "List the tasks and show the CPU load", commands_os
  * common/shell/kernel/kernel_shell.c ("bootsel", "date", "devmem", "fault", "id",
  * "reboot", "sleep", "uptime"), common/shell/dmesg/dmesg_shell.c,
  * common/shell/i2c_dma/i2c_dma_shell.c, common/shell/net/ifconfig_shell.c,
- * common/imu/imu_stream.c, common/shell/kv/kv_shell.c ("kv", with "kv
+ * common/shell/imu/imu_shell.c, common/shell/kv/kv_shell.c ("kv", with "kv
  * wipe"), common/shell/nina/nina_shell.c ("nina"),
  * common/compat/zephyr_wifi_shell.c ("wifi", with "wifi cred" of the copy
  * of Zephyr's wifi_credentials_shell.c), common/shell/ntp/ntp_shell.c,

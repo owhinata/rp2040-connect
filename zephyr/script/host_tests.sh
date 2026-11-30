@@ -76,7 +76,7 @@ run nina_socket "${nina_socket[@]}"
 # The operations themselves are common/tests/nina_wifi.c's; the binding on the FreeRTOS build's
 # compatibility layer with the core, end to end, is freertos/tests/wifi.
 run nina_net -std=gnu17 -Wall -Wextra -Werror -I"$app/tests/net_fakes" -I../common/drivers/nina/include \
-    -I../common/drivers/nina/internal -I../common/drivers/nina/port -I../common/imu "$app/tests/nina_net.c"
+    -I../common/drivers/nina/internal -I../common/drivers/nina/port "$app/tests/nina_net.c"
 
 # The RAM log's Zephyr part (common/compat/port/zephyr: the log backend log_ram_backend.c on
 # log_ram_os_impl.h and app_log_os.h there) with the shared ring and front end

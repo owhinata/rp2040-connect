@@ -15,7 +15,8 @@ config APP_IMU
 	def_bool y
 	help
 	  The IMU acquisition service with its calibration
-	  (common/imu/imu_stream.c, imu_cal.c).
+	  (common/services/imu/imu_stream.c, imu_cal.c) and its "imu"
+	  command (common/shell/imu/imu_shell.c).
 
 config TIME_SYNC
 	def_bool y

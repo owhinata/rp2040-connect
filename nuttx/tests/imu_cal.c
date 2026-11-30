@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* Host test of the calibration (common/imu/imu_cal.c, shared with the
- * Zephyr build) on the ported LSM6DSO driver and its fake
+/* Host test of the calibration (common/services/imu/imu_cal.c, shared with
+ * the Zephyr build) and its "imu cal" command (cmd_cal() of
+ * common/shell/imu/imu_shell.c, included below) on the ported LSM6DSO
+ * driver and its fake
  * sensor (tests/lsm6dso_driver.c, included below; its own tests run first)
  * and a fake key-value store.  It checks the path from a stored value to
  * the driver's output and the "imu cal" text:
@@ -18,9 +20,10 @@
  *   accel and gyro lines with gain, unit and key, the bias with two
  *   decimals rounded half away from zero, "stored", "none", "tracked at
  *   rest"), the usage error, "zero" at rest, too far from the stored bias,
- *   while the FIFO is owned and on an I2C error, and "IMU not ready".  The
- *   messages go to stderr, the conversion to stdout, as shell_error() and
- *   shell_print() of the compatibility layer.
+ *   while the FIFO is owned and on an I2C error, "IMU not ready", and
+ *   "zero" refused while a measurement runs (imu_stream_is_running(), a
+ *   stand-in here).  The messages go to stderr, the conversion to stdout,
+ *   as shell_error() and shell_print() of the compatibility layer.
  */
 #define main lsm6dso_driver_tests
 #include "lsm6dso_driver.c"
@@ -30,6 +33,60 @@
 
 #include "imu_cal.h"
 #include "kv_store.h"
+
+/* The "imu" command, for its handler cmd_cal(); built with
+ * Z_SHELL_CMD_NAMED_MAIN (its entry z_shell_main_imu() is not called).
+ */
+#include "imu_shell.c"
+
+/* The IMU service's acquisition and transport, which "imu cal" reads only
+ * through imu_stream_is_running().
+ */
+static bool measuring;
+
+bool imu_stream_is_running(void)
+{
+	return measuring;
+}
+
+int imu_stream_start(struct imu_stream_config *config, enum imu_stream_start_step *step)
+{
+	(void)config;
+	(void)step;
+	assert(0);
+	return -ENOTSUP;
+}
+
+int imu_stream_stop(void)
+{
+	assert(0);
+	return -ENOTSUP;
+}
+
+void imu_stream_status_get(struct imu_stream_status *status)
+{
+	(void)status;
+	assert(0);
+}
+
+void imu_raw_mqtt_get_stats(struct imu_raw_mqtt_stats *stats)
+{
+	(void)stats;
+	assert(0);
+}
+
+bool time_sync_is_ready(void)
+{
+	assert(0);
+	return false;
+}
+
+int cpu_load_get(bool reset)
+{
+	(void)reset;
+	assert(0);
+	return -1;
+}
 
 /* Fake key-value store ------------------------------------------------------*/
 
@@ -134,7 +191,7 @@ static int cal(int argc, char **argv)
 	saved_err = dup(2);
 	dup2(fileno(out), 1);
 	dup2(fileno(err), 2);
-	ret = imu_cal_shell(NULL, (size_t)argc, argv);
+	ret = cmd_cal(NULL, (size_t)argc, argv);
 	fflush(stdout);
 	fflush(stderr);
 	dup2(saved_out, 1);
@@ -383,6 +440,13 @@ static void test_errors(void)
 	assert(cal1("zero") == -ENODEV && strcmp(err_text, "IMU not ready\n") == 0);
 	imu()->state->initialized = true;
 	assert(imu_cal_init() == 0);
+	/* "zero" while a measurement runs: refused before the sensor is read. */
+	measuring = true;
+	assert(cal1("zero") == -EBUSY);
+	assert(out_text[0] == '\0' &&
+	       strcmp(err_text, "A measurement is running; it tracks the gyro bias itself\n") == 0);
+	assert(cal0() == 0 && strncmp(out_text, "conversion:\n", 12) == 0);
+	measuring = false;
 }
 
 int main(void)

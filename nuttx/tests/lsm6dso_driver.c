@@ -935,7 +935,7 @@ static void test_cal_zero(void)
 
 /* The FIFO stream ---------------------------------------------------------*/
 
-/* imu_stream.c:62-64 */
+/* common/services/imu/imu_stream.c:60-62 */
 SENSOR_DT_STREAM_IODEV(test_stream_iodev, DT_NODELABEL(lsm6dsox),
 	{ SENSOR_TRIG_FIFO_WATERMARK, SENSOR_STREAM_DATA_INCLUDE });
 SENSOR_DT_STREAM_IODEV(test_full_iodev, DT_NODELABEL(lsm6dsox),

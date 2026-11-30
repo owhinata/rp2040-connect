@@ -42,10 +42,10 @@
  *   to RAM with the rest of it.  Their read-only data stays in flash.
  *   The patterns are archive:object names of NuttX's CMake build: the
  *   drivers' libdrivers_platform.a (nuttx/drivers), the board's
- *   libboard.a, the chip's libarch.a, the "imu" application's
- *   libapps_imu.a and the time synchronization's libtime_sync.a
- *   (common/services/time_sync/port/nuttx), whose objects are named
- *   <source>.o (nina_proto.c.o).
+ *   libboard.a, the chip's libarch.a, the IMU service's libimu.a
+ *   (common/services/imu/port/nuttx) and the time synchronization's
+ *   libtime_sync.a (common/services/time_sync/port/nuttx), whose objects
+ *   are named <source>.o (nina_proto.c.o).
  *   What must not be listed: code that runs before that copy
  *   (rp2040_start.c, rp2040_clockconfig(), rp2040_boardearlyinitialize()
  *   and what they call: rp2040_gpio.c.o, divider_hardware.S.o); code
@@ -150,11 +150,11 @@ SECTIONS
              * imu_cal.c (read at the start).
              */
 
-            *libapps_imu.a:imu_stream.c.o
-            *libapps_imu.a:imu_raw_batch.c.o
-            *libapps_imu.a:imu_raw_queue.c.o
-            *libapps_imu.a:imu_raw_time.c.o
-            *libapps_imu.a:imu_tick_clock.c.o
+            *libimu.a:imu_stream.c.o
+            *libimu.a:imu_raw_batch.c.o
+            *libimu.a:imu_raw_queue.c.o
+            *libimu.a:imu_raw_time.c.o
+            *libimu.a:imu_tick_clock.c.o
             *libtime_sync.a:time_offset.c.o
 
             /* The sending: the MQTT packets and their socket calls, the
@@ -163,10 +163,10 @@ SECTIONS
              * select).
              */
 
-            *libapps_imu.a:imu_raw_mqtt.c.o
-            *libapps_imu.a:imu_raw_packet.c.o
-            *libapps_imu.a:mqtt_min.c.o
-            *libapps_imu.a:mqtt_min_sock.c.o
+            *libimu.a:imu_raw_mqtt.c.o
+            *libimu.a:imu_raw_packet.c.o
+            *libimu.a:mqtt_min.c.o
+            *libimu.a:mqtt_min_sock.c.o
             *libdrivers_platform.a:nina_usrsock.c.o
             *libdrivers_platform.a:nina_poller.c.o
             *libdrivers_platform.a:nina_sock.c.o

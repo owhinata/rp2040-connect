@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#ifndef IMU_RAW_BATCH_H_
-#define IMU_RAW_BATCH_H_
+#ifndef COMMON_SERVICES_IMU_INTERNAL_IMU_RAW_BATCH_H
+#define COMMON_SERVICES_IMU_INTERNAL_IMU_RAW_BATCH_H
 
 #include "imu_raw_packet.h"
 #include "imu_raw_time.h"

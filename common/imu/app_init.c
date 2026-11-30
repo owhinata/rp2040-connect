@@ -56,13 +56,13 @@ void app_threads_start(void)
 #ifdef CONFIG_NINA_NET
 	thread_started(nina_net_start(), "nina_net_start");
 #endif
-	/* The IMU service's (common/imu/imu_stream.c): waits for "imu
-	 * start".
+	/* The IMU service's (common/services/imu/imu_stream.c): waits for
+	 * "imu start".
 	 */
 #ifdef CONFIG_APP_IMU
 	APP_THREAD_START(imu_stream_tid);
 #endif
-	/* Its MQTT transport's (common/imu/imu_raw_mqtt.c). */
+	/* Its MQTT transport's (common/services/imu/imu_raw_mqtt.c). */
 #ifdef CONFIG_IMU_RAW_MQTT
 	APP_THREAD_START(imu_raw_mqtt_tid);
 #endif

@@ -41,11 +41,12 @@ build's part) and [`threadx-port.md`](threadx-port.md) describe for those two.
 
 | Place | Contents |
 |---|---|
-| `common/imu/port/pico_sdk/` | The application's part: the build (`usb-console.cmake`: the application's shared sources, the drivers, the include directories, the SDK's options; `ram_code.cmake`: the code that runs from RAM; `imu.cmake`: the acquisition service and MQTT of `common/imu/`; `ld/`: the start-up thread's stack in SCRATCH_X), the shared steps of the start (`usb_console.[ch]`, called by the OS's `main()`), the commands `version` and `free` and the table of all commands (`commands.c`, on `commands_os.h`), the idle pass and the CPU load (`idle.c`; the LED's blink `idle_blink.h`), fatal errors (`fault.[ch]`, with the functions the OS's entries call and the ones the OS provides), the free interrupt stack (`irq_stack.c`), `app.h` |
+| `common/imu/port/pico_sdk/` | The application's part: the build (`usb-console.cmake`: the application's shared sources, the drivers, the include directories, the SDK's options; `ram_code.cmake`: the code that runs from RAM; `ld/`: the start-up thread's stack in SCRATCH_X), the shared steps of the start (`usb_console.[ch]`, called by the OS's `main()`), the commands `version` and `free` and the table of all commands (`commands.c`, on `commands_os.h`), the idle pass and the CPU load (`idle.c`; the LED's blink `idle_blink.h`), fatal errors (`fault.[ch]`, with the functions the OS's entries call and the ones the OS provides), the free interrupt stack (`irq_stack.c`), `app.h` |
 | `common/chip/rp2040/port/pico_sdk/` | The key-value store's flash operations on the Pico SDK (`rp2040_flash_kv_os.c`, on the boundary `common/chip/rp2040/port/rp2040_flash_kv_os.h` under the RP2040's shared part `common/chip/rp2040/rp2040_flash_kv.c`) and the linker script override (`ld/`: `pico_flash_region.ld`, `section_extra_post_end.incl`); its build is `common/compat/port/pico_sdk/kv.cmake` |
 | `common/compat/port/pico_sdk/` | The layer's part on the Pico SDK (the builds `compat.cmake`, `kv.cmake`, `wifi.cmake`, `telnet.cmake` and `zperf.cmake`, the linker script's part for the socket registrations, the wall clock, GPIO bank 0, the chip ID, the console transport, the stdio replacement, the RAM log's part); [`common/compat/README.md`](../common/compat/README.md) |
-| `common/shell/<command>/port/pico_sdk/` | Each shell command's build on the Pico SDK, called by `usb-console.cmake` right after the part it operates: `dmesg` (`dmesg_shell.cmake`), the generic commands (`kernel/`, `kernel_shell.cmake`), `nina` (`nina_shell.cmake`), `i2c_dma` (`i2c_dma_shell.cmake`), `ifconfig` (`net/`, `ifconfig_shell.cmake`), `sensor` (`sensor_shell.cmake`), `i2c` (`i2c_shell.cmake`), `kv` (`kv_shell.cmake`) and `ntp` (`ntp_shell.cmake`) |
+| `common/shell/<command>/port/pico_sdk/` | Each shell command's build on the Pico SDK, called by `usb-console.cmake` right after the part it operates: `dmesg` (`dmesg_shell.cmake`), the generic commands (`kernel/`, `kernel_shell.cmake`), `nina` (`nina_shell.cmake`), `i2c_dma` (`i2c_dma_shell.cmake`), `ifconfig` (`net/`, `ifconfig_shell.cmake`), `sensor` (`sensor_shell.cmake`), `i2c` (`i2c_shell.cmake`), `kv` (`kv_shell.cmake`), `imu` (`imu_shell.cmake`) and `ntp` (`ntp_shell.cmake`) |
 | `common/services/kv/port/pico_sdk/` | The build of the key-value store (`kv_store.cmake`: `common/services/kv/kv_store.c` and `kv_store_wipe()` of `port/generic/kv_store_wipe.c`, on the settings of `common/compat/port/pico_sdk/kv.cmake`) |
+| `common/services/imu/port/pico_sdk/` | The build of the IMU acquisition service (`imu.cmake`: `common/services/imu/imu_stream.c`, the batches, the calibration, the MQTT transport with the port's minimal MQTT client `internal/mqtt_min.c`) |
 | `common/services/time_sync/port/pico_sdk/` | The build of the time synchronization (`time_sync.cmake`: `common/services/time_sync/time_sync.c` and its estimate `internal/time_offset.c`) |
 | `common/services/wifi_profile/port/pico_sdk/` | The build of the Wi-Fi profile (`wifi_profile.cmake`: `common/services/wifi_profile/wifi_profile.c` with its `port/generic/wifi_profile_os.h`, after `wifi.cmake`'s credentials) |
 | `common/drivers/nina/port/pico_sdk/` | The Pico SDK's part of the NINA's SPI1, DMA, lines and passthrough mode, and its build (`nina.cmake`); [`common/drivers/nina/README.md`](../common/drivers/nina/README.md) |
@@ -251,9 +252,10 @@ interrupts disabled.
 ### Time, the wall clock, the chip ID
 
 The acquisition service (`imu_stream.c`), the transport (`imu_raw_mqtt.c`, `imu_raw_status.c`) and the
-calibration (`imu_cal.c`) are the Zephyr build's files in `common/imu/`, built in by
-`common/imu/port/pico_sdk/imu.cmake`; the time synchronization (`time_sync.c`, `internal/time_offset.c`) is the
-Zephyr build's service in `common/services/time_sync/`, built in by its `port/pico_sdk/time_sync.cmake`. The MQTT client is `common/imu/mqtt_min.c` and
+calibration (`imu_cal.c`) are the Zephyr build's service in `common/services/imu/`, built in by its
+`port/pico_sdk/imu.cmake`, and its `imu` command is `common/shell/imu/imu_shell.c`; the time synchronization
+(`time_sync.c`, `internal/time_offset.c`) is the Zephyr build's service in `common/services/time_sync/`, built in
+by its `port/pico_sdk/time_sync.cmake`. The MQTT client is `common/services/imu/internal/mqtt_min.c` and
 `mqtt_min_sock.c`, shared with the NuttX build too.
 
 - The wall clock (`common/compat/port/pico_sdk/zephyr_sys_clock.c`) is the TIMER plus a base (built as in the NuttX
@@ -380,7 +382,7 @@ Given as `freertos/script/build.sh -DNAME=VALUE` (kept until `--clean`).
 | `socket` | The NINA's sockets on the layer: descriptors, wait loops, options, poll, the descriptor's lock (released by the waits; a close ends a waiting call with `EINTR`), name resolution |
 | `wifi` | Interface, events, credentials, reconnection, `wifi` and `ifconfig`, the scans by the firmware's bits (link kept, asynchronous, failures, one that never ends, the link lost during it, 3.0.2) |
 | `telnet` | The Telnet protocol, one client, reconnections, `zperf` (with the host's python3 and iperf3; that part is skipped without iperf3) |
-| `sensor_shell` | The `sensor` command, two sessions, Tab completion of its dynamic sets, calibration (skipped without ST's `lsm6dso_reg.c`) |
+| `sensor_shell` | The `sensor` command, two sessions, Tab completion of its dynamic sets, calibration, the `imu` command on the IMU service (start, stop, status) (skipped without ST's `lsm6dso_reg.c`) |
 
 The OS-independent body of `compat` is `common/tests/zephyr_kernel/` (`zephyr_kernel_test.h` lists what an OS's
 part and a platform's part provide; `kernel_generic/zephyr_kernel_test_os.h`, its items on the primitives);

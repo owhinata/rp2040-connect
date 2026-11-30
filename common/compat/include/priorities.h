@@ -48,7 +48,7 @@
 #define APP_PRIO_TIME_SYNC          APP_PRIO_FROM_ZEPHYR(9)
 #define APP_STACK_TIME_SYNC         2048
 
-/* common/imu/imu_stream.c:579 imu_stream_tid (2048, 9) */
+/* common/services/imu/imu_stream.c:557 imu_stream_tid (2048, 9) */
 
 #define APP_PRIO_IMU_STREAM         APP_PRIO_FROM_ZEPHYR(9)
 #define APP_STACK_IMU_STREAM        2048
@@ -60,7 +60,7 @@
 #define APP_PRIO_IMU_FIFO_WORKER    APP_PRIO_FROM_ZEPHYR(10)
 #define APP_STACK_IMU_FIFO_WORKER   2048
 
-/* common/imu/imu_raw_mqtt.c:349 imu_raw_mqtt_tid (2048, 11) */
+/* common/services/imu/imu_raw_mqtt.c:369 imu_raw_mqtt_tid (2048, 11) */
 
 #define APP_PRIO_IMU_RAW_MQTT       APP_PRIO_FROM_ZEPHYR(11)
 #define APP_STACK_IMU_RAW_MQTT      2048

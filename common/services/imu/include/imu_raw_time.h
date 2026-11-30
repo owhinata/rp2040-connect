@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#ifndef IMU_RAW_TIME_H_
-#define IMU_RAW_TIME_H_
+#ifndef COMMON_SERVICES_IMU_INCLUDE_IMU_RAW_TIME_H
+#define COMMON_SERVICES_IMU_INCLUDE_IMU_RAW_TIME_H
 
 #include <stdbool.h>
 #include <stdint.h>

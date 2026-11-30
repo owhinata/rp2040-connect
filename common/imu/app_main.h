@@ -28,7 +28,7 @@
  * batches, and app_main() calls time_sync_init() under CONFIG_APP_IMU).  A
  * build with the IMU service but without CONFIG_IMU_RAW_MQTT or
  * CONFIG_TIME_SYNC compiles the module's null implementation in its place:
- * common/imu/imu_raw_mqtt_null.c (every batch dropped, as while
+ * common/services/imu/imu_raw_mqtt_null.c (every batch dropped, as while
  * disconnected), common/services/time_sync/time_sync_null.c (the clock
  * only, no server time).
  */

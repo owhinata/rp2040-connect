@@ -463,7 +463,7 @@ RAM ログの OS の部分（`log_ram_os_impl.h`: `__noinit`、`irq_lock()`、�
 シェルのコマンドを持つアプリは、シェルのヘッダーも足します（`apps/subcmd` は `common/shell/include`・`port`・`port/nuttx`、`sensor`
 （ビルドの定義は `common/shell/sensor/port/nuttx/`）は `common/shell/include` とそのディレクトリー、`nina`（`common/shell/nina/port/nuttx/`）と
 `apps/wifi` は `common/shell/include`）。共通の `.c` はカーネル側（`nuttx/drivers/compat`）と
-アプリ（`apps/imu`・`sensor`・`kv`・`apps/wifi`・KV のストア）がパスで指定し、前置きヘッダーを付けてコンパイルします（`sensor_shell_stream.c` は
+アプリ（`imu`・`sensor`・`kv`・`apps/wifi`・KV のストア・IMU のサービス）がパスで指定し、前置きヘッダーを付けてコンパイルします（`sensor_shell_stream.c` は
 `sensor` のコマンドのビルドの定義、資格情報は `apps/wifi`、NVS・settings・CRC-8・`zephyr_flash_kv.c` は KV のストアのビルドの定義
 （`common/services/kv/port/nuttx/`）、16 進の変換は `kv` コマンドのビルドの定義（`common/shell/kv/port/nuttx/`）がビルドする）。
 ホストテストは `common/tests/zephyr_fakes` に偽のカーネル（OS ごとのヘッダーとその関数）を置き、NuttX の実装より先にインクルードパスに
@@ -490,8 +490,8 @@ RAM ログの OS の部分（`log_ram_os_impl.h`: `__noinit`、`irq_lock()`、�
   （`atomic_t` は `zephyr_atomic_t`、NuttX のマクロは `#undef`）。両方を使うファイルは NuttX のヘッダーを先に読みます（`common/` のファイルは
   前置きヘッダーが読む）。ボードの起動処理は Zephyr のヘッダーを読まず、`zephyr_compat.h` だけを読みます。
 - **前置きヘッダー**（`common_prelude.h`）: Zephyr 版と共有するソースと互換層の共通の `.c`（リポジトリの `common/`）を NuttX 版で
-  コンパイルするとき、ビルド定義（`apps/imu`・`apps/wifi`・`apps/init`・KV のストアの `common/services/kv/port/nuttx`・
-  コマンドの `common/shell/{sensor,i2c,i2c_dma,kv}/port/nuttx`・
+  コンパイルするとき、ビルド定義（`apps/wifi`・`apps/init`・サービスの `common/services/{kv,imu}/port/nuttx`・
+  コマンドの `common/shell/{sensor,i2c,i2c_dma,imu,kv}/port/nuttx`・
   `nuttx/drivers/compat`・`nuttx/drivers/lsm6dso` の `CMakeLists.txt`）が各ファイルの前に `-include` で読ませます（Zephyr 版がすべてのファイルに
   `-imacros autoconf.h` で構成を読ませるのと同じ形）。中身は `<nuttx/config.h>`、互換層より先に要る NuttX のヘッダー（`<zephyr/kernel.h>` が
   先に読むもの: `<sys/types.h>`、`<nuttx/irq.h>`、`<nuttx/mutex.h>`、`<nuttx/semaphore.h>`、`<nuttx/wdog.h>`、`<stdio.h>`）と、共有する
@@ -531,7 +531,7 @@ RAM ログの OS の部分（`log_ram_os_impl.h`: `__noinit`、`irq_lock()`、�
     Telnet のバックエンドと同じ）。Telnet のセッションの装置を書く間しか開いていないので、セッションの終わり（最後の記述子が閉じたとき）と
     次の接続を妨げません。
   - `SHELL_CMD_REGISTER()` が組み込みコマンドの入口を作ります。入口は既定では `main()` で、アプリの main のソース（ソースの 1 つ目）がそのまま
-    組み込みコマンドになります（`sensor_shell.c`、`imu_stream.c`、`kv_shell.c`、`ntp_shell.c`）。`Z_SHELL_CMD_NAMED_MAIN` を付けて
+    組み込みコマンドになります（`sensor_shell.c`、`imu_shell.c`、`kv_shell.c`、`ntp_shell.c`）。`Z_SHELL_CMD_NAMED_MAIN` を付けて
     コンパイルしたファイルは、入口が `int z_shell_main_<名前>(int argc, char *argv[])` になり、呼ぶ側がそれを呼びます。これを使うのは
     ホストテストだけです（`nuttx/script/host_tests.sh`）。語を分けるのは nsh で、Tab 補完も nsh のものです。コマンドごとのタスクが、そのセッションの端末を標準出力・
     標準エラーに持ちます。
@@ -686,7 +686,7 @@ ThreadX の内部（`_tx_thread_preempt_disable` など）を使うところの�
 ホストテストは `common/tests/run.sh` にあり、各 OS の `script/host_tests.sh` が自分のテストの前に動かします。実機は要りません。
 
 - **偽のカーネルの上の互換層**（`common/tests/zephyr_fakes`: OS の部分 `zephyr_os*.h` とその関数）: RTIO（プール、完了、multishot、キャンセル、
-  ワークキュー）の `zephyr_rtio`、ワーク（submit、schedule、reschedule、cancel）の `zephyr_work`、最小の MQTT クライアント（`common/imu/mqtt_min.c`）の
+  ワークキュー）の `zephyr_rtio`、ワーク（submit、schedule、reschedule、cancel）の `zephyr_work`、最小の MQTT クライアント（`common/services/imu/internal/mqtt_min.c`）の
   `mqtt_min`。`nuttx/script/host_tests.sh` は、Zephyr のツリーがあれば MQTT のテストを Zephyr 自身のライブラリーでも動かします。
 - **tick の追いつき**（`tick_catchup`）: `include/tick_catchup.h` の 1 歩と、SysTick とその保留のビットと割り込みの禁止のモデルの上での動き。
 - **ヘッダーの帰属**: `include/`・`internal/`・`port/`・`port/generic/` の各ヘッダーが、互換層の全体か 1 つの部品に属すること（上の

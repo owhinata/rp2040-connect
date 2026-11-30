@@ -415,15 +415,15 @@ static inline void z_tx_mutex_timed_out(TX_MUTEX *m)
 }
 
 /* Zephyr's k_mutex holds no reference while it is unlocked, and the
- * application relies on that: mqtt_client_init() (common/imu/mqtt_min.c)
- * zeroes the client with the mutex in it at every connection, and
- * k_mutex_init()s it again.  ThreadX links every created mutex into its
- * list of created mutexes (_tx_mutex_created_ptr, for tx_mutex_info_get()
- * and the duplicate check of tx_mutex_create()), which zeroing a created
- * mutex would break.  So once created, a k_mutex's ThreadX mutex is taken
- * out of that list again: ThreadX then refers to it only while a thread
- * owns it (the owner's list of owned mutexes) or waits on it, as Zephyr
- * does, and an unlocked one left all zero is again a mutex to be created.
+ * application relies on that: mqtt_client_init()
+ * (common/services/imu/internal/mqtt_min.c) zeroes the client with the
+ * mutex in it at every connection, and k_mutex_init()s it again.  ThreadX
+ * links every created mutex into its list (_tx_mutex_created_ptr, for
+ * tx_mutex_info_get() and the duplicate check of tx_mutex_create()), which
+ * zeroing a created mutex would break.  So once created, a k_mutex's ThreadX
+ * mutex is taken out of that list again: ThreadX then refers to it only
+ * while a thread owns it (the owner's list of owned mutexes) or waits on it,
+ * as Zephyr does, and an unlocked one left all zero is again to be created.
  * It is never deleted (tx_mutex_delete() would unlink it from that list).
  * Inside the lock: two first users cannot both create it.
  */

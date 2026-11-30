@@ -27,8 +27,9 @@
 #
 # The list names the sources, of Zephyr's libraries and of the libraries of
 # the parts' modules (ZEPHYR_EXTRA_MODULES in CMakeLists.txt: the NINA
-# driver's wifi_nina_local, the LSM6DSO driver's lsm6dso_local, the
-# application's imu); the generator finds their objects in the build
+# driver's wifi_nina_local, the LSM6DSO driver's lsm6dso_local) and of the
+# application (the IMU service's, common/services/imu/port/zephyr/
+# imu.cmake); the generator finds their objects in the build
 # directory (patch 0008, manifest/zephyr/patches, for objects named after a
 # path relative to a module's directory).  A listed source that
 # does not exist stops the configuration; after the link, a check
@@ -84,19 +85,19 @@ set(RAM_CODE_SOURCES
   # and their queue, the time stamps (with the time synchronization's
   # estimate, time_offset.c).  Not time_sync.c (mostly the NTP exchange and
   # its thread) nor imu_cal.c (read at the start).
-  ${COMMON_DIR}/imu/imu_stream.c
-  ${COMMON_DIR}/imu/imu_raw_batch.c
-  ${COMMON_DIR}/imu/imu_raw_queue.c
-  ${COMMON_DIR}/imu/imu_raw_time.c
-  ${COMMON_DIR}/imu/imu_tick_clock.c
+  ${COMMON_DIR}/services/imu/imu_stream.c
+  ${COMMON_DIR}/services/imu/internal/imu_raw_batch.c
+  ${COMMON_DIR}/services/imu/internal/imu_raw_queue.c
+  ${COMMON_DIR}/services/imu/imu_raw_time.c
+  ${COMMON_DIR}/services/imu/internal/imu_tick_clock.c
   ${COMMON_DIR}/services/time_sync/internal/time_offset.c
 
   # The sending: the MQTT packets and Zephyr's MQTT library, the sockets
   # (the offload's dispatch, the file descriptors, poll()), the NINA's
   # sockets, protocol, waits and Zephyr binding (socket offload, kernel
   # services, SPI1 and its lines), the PL022 SPI driver.
-  ${COMMON_DIR}/imu/imu_raw_mqtt.c
-  ${COMMON_DIR}/imu/imu_raw_packet.c
+  ${COMMON_DIR}/services/imu/imu_raw_mqtt.c
+  ${COMMON_DIR}/services/imu/internal/imu_raw_packet.c
   ${ZEPHYR_BASE}/subsys/net/lib/mqtt/mqtt.c
   ${ZEPHYR_BASE}/subsys/net/lib/mqtt/mqtt_encoder.c
   ${ZEPHYR_BASE}/subsys/net/lib/mqtt/mqtt_decoder.c

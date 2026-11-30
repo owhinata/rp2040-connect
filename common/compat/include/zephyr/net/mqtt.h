@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Zephyr's MQTT client API (<zephyr/net/mqtt.h>, Zephyr v4.5.0) for the
- * port's minimal MQTT client (common/imu/mqtt_min.c), with Zephyr's
- * names, types, values and meanings, as the Zephyr build configures it:
- * CONFIG_MQTT_VERSION_3_1_1=y (no MQTT 5.0), no TLS, no WebSocket, no
- * custom transport, no SOCKS, CONFIG_MQTT_KEEPALIVE=60,
+ * port's minimal MQTT client (common/services/imu/internal/mqtt_min.c),
+ * with Zephyr's names, types, values and meanings, as the Zephyr build
+ * configures it: CONFIG_MQTT_VERSION_3_1_1=y (no MQTT 5.0), no TLS, no
+ * WebSocket, no custom transport, no SOCKS, CONFIG_MQTT_KEEPALIVE=60,
  * CONFIG_MQTT_CLEAN_SESSION off.  The types are Zephyr's with the parts
  * those options remove left out; the functions are the ones that
  * imu_raw_mqtt.c uses and their helpers:

@@ -16,7 +16,8 @@ if(CONFIG_APP_INIT)
                               PROPERTIES COMPILE_OPTIONS "${PRELUDE}")
   target_include_directories(
     init PRIVATE ${NUTTX_APPS_DIR}/nshlib ${COMPAT_INCLUDES} ${COMMON}/imu
-                 ${COMMON}/services/kv/include ${COMMON}/services/time_sync/include
+                 ${COMMON}/services/kv/include ${COMMON}/services/imu/include
+                 ${COMMON}/services/time_sync/include
                  ${COMMON}/services/wifi_profile/include
                  ${COMMON}/drivers/nina/port/nuttx ${COMMON}/drivers/nina/include)
 endif()

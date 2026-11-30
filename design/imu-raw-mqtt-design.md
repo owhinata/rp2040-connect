@@ -276,14 +276,15 @@ flowchart LR
 | Role | Implementation |
 |---|---|
 | Parsing FIFO words | `common/drivers/lsm6dso/lsm6dso_fifo.c` (declared in `include/lsm6dso_fifo.h`, read through `<zephyr/drivers/sensor/lsm6dso.h>`) |
-| Batching, numbering, epochs | `common/imu/imu_raw_batch.*` |
-| Building the payload | `common/imu/imu_raw_packet.*` |
-| FIFO timestamps to sample ticks | `common/imu/imu_raw_time.*` |
-| Ticks to the board clock | `common/imu/imu_tick_clock.*` |
+| Batching, numbering, epochs | `common/services/imu/internal/imu_raw_batch.*` |
+| Building the payload | `common/services/imu/internal/imu_raw_packet.*` |
+| FIFO timestamps to sample ticks | `common/services/imu/imu_raw_time.c`, `include/imu_raw_time.h` |
+| Ticks to the board clock | `common/services/imu/internal/imu_tick_clock.*` |
 | Board clock to PC time | `common/services/time_sync/` (`time_sync.c`, `include/time_sync.h`, `internal/time_offset.*`), the `ntp` command `common/shell/ntp/ntp_shell.c` |
-| Send queue | `common/imu/imu_raw_queue.*` |
-| MQTT sending, reconnecting, status / info | `common/imu/imu_raw_mqtt.*`, `common/imu/imu_raw_status.*` |
-| Acquisition thread, recovery, shell (`imu`) | `common/imu/imu_stream.c` |
+| Send queue | `common/services/imu/internal/imu_raw_queue.*` |
+| MQTT sending, reconnecting, status / info | `common/services/imu/imu_raw_mqtt.c`, `imu_raw_status.c` (`include/imu_raw_mqtt.h`, `include/imu_raw_status.h`) |
+| Acquisition thread, recovery, start, stop and status | `common/services/imu/imu_stream.c` (`include/imu_stream.h`) |
+| The shell's `imu` command | `common/shell/imu/imu_shell.c` |
 | NINA sockets | `common/drivers/nina/port/zephyr/nina_socket.c`, `common/drivers/nina/nina_sock.*` (see [the NINA-W102 driver](../common/drivers/nina/README.md#sockets)) |
 
 `src/` and `drivers/` are under `zephyr/app/usb-console`; `common/` is under the repository's root and
@@ -743,7 +744,7 @@ imu.cal.accel.<µg/LSB>      imu.cal.gyro.<µdps/LSB>
 ```
 
 - The value is 56 bytes: version, kind, sensitivity, nine coefficients, three biases
-  (`common/imu/imu_cal.h`).
+  (`common/services/imu/include/imu_cal.h`).
 - The driver does not read the KV store. The application registers a function that looks a
   calibration up by sensitivity, and the driver calls it at registration, on a reload request,
   and whenever a range is set.
@@ -848,7 +849,8 @@ host tests (`common/tests/run.sh`) run first in the `host_tests.sh` of each of t
 
 | Place | Contents | Builds |
 |---|---|---|
-| `common/imu/` | The acquisition service and `imu`, batches, payload, queue, status, time assignment, calibration and `imu cal`, the MQTT transport; the null implementation of the transport (`imu_raw_mqtt_null.c`) | All four (the MQTT client `mqtt_min*` NuttX, FreeRTOS and ThreadX; the Zephyr build uses Zephyr's MQTT library; the null implementation only a build without the module) |
+| `common/imu/` | The application's start (`app_main.c`, `app_init.c`, `app_main.h`) | All four (`app_init.c` NuttX, FreeRTOS and ThreadX) |
+| `common/services/imu/` | The IMU acquisition service (`imu_stream.c`; its API in `include/imu_stream.h`: `imu_stream_start()`, `imu_stream_stop()`, `imu_stream_is_running()` and the snapshot of its counters `imu_stream_status_get()`), the time assignment (`imu_raw_time.c`), the calibration (`imu_cal.c`, `imu_cal_codec.c`, `include/imu_cal.h`), the MQTT transport (`imu_raw_mqtt.c`, `imu_raw_status.c`, `include/imu_raw_mqtt.h`, `include/imu_raw_status.h`) and its null implementation (`imu_raw_mqtt_null.c`); in `internal/` the batches, payload, queue and tick clock and the port's minimal MQTT client (`mqtt_min.[ch]`, `mqtt_min_sock.c`), with its build rules (`port/nuttx/`, `port/pico_sdk/`, `port/zephyr/`) | All four (the MQTT client `mqtt_min*` NuttX, FreeRTOS and ThreadX; the Zephyr build uses Zephyr's MQTT library; the null implementation only a build without the module) |
 | `common/services/kv/` | The key-value store (`kv_store.c` on Zephyr's settings; its API in `include/kv_store.h`, with `kv_store_key_allowed()` and `kv_store_wipe()`, the latter in `port/generic/kv_store_wipe.c` for the builds on the layer's settings), with its build rules (`port/nuttx/`, `port/pico_sdk/`, `port/zephyr/`) | All four (`kv_store_wipe()` NuttX, FreeRTOS and ThreadX) |
 | `common/services/time_sync/` | The time synchronization (`time_sync.c`; its API in `include/time_sync.h`, with the snapshot of its state `time_sync_status_get()`; the estimate in `internal/time_offset.[ch]`; the null implementation `time_sync_null.c`), with its build rules (`port/nuttx/`, `port/pico_sdk/`, `port/zephyr/`) | All four (the null implementation only a build without the module) |
 | `common/services/wifi_profile/` | The Wi-Fi profile and automatic reconnection (`wifi_profile.c`, `include/wifi_profile.h`; each build's `wifi_profile_os.h` in `port/zephyr/`, `port/nuttx/`, `port/generic/`), with its build rules (`port/nuttx/`, `port/pico_sdk/`, `port/zephyr/`) | All four |
@@ -859,10 +861,10 @@ host tests (`common/tests/run.sh`) run first in the `host_tests.sh` of each of t
 | `common/drivers/i2c_dw/` | The I2C core (I2C0 and I2C1; file names as Zephyr's: `i2c_dw.c` at the top and, in `internal/`, `i2c_dw.h`, `i2c_dw_registers.h`, `i2c_dw_rp2040.h`, `i2c_dw_rp2040_dma_priv.h` with the DMA reads and their command words), the declarations of the `i2c_dma` functions in `include/i2c_dw_rp2040_dma.h`, the boundaries `i2c_dw_os.h` and `i2c_dw_dma_os.h` in `port/`, and the bindings in `port/nuttx/`, `port/pico_sdk/`, `port/freertos/` and `port/threadx/` | NuttX, FreeRTOS and ThreadX (the Zephyr build: the same driver in patch 0003, below) |
 | `common/drivers/stmemsc/` | The glue between ST's driver and Zephyr's I2C API | NuttX, FreeRTOS and ThreadX |
 | `common/compat/` | The OS-independent part of the compatibility layer and copies of Zephyr's libraries (the key-value store's NVS and settings, the Wi-Fi credentials, getopt and others) | NuttX, FreeRTOS and ThreadX |
-| `common/shell/`, `common/compat/log/` | Zephyr's shell command handling (`zshell.c`, `subcmd.c`), the `LOG_*` macros and the RAM log's ring; the shell commands, one directory each with the command's per-OS build rules in its `port/<os>/` (`dmesg`, `i2c`, `i2c_dma`, `kernel`: the generic commands and `ps_interval.h`, `kv`, `net`: `ifconfig`, `nina`, `ntp`, `sensor`) | NuttX, FreeRTOS and ThreadX (`i2c_dma`, `dmesg`, `kv`, `ntp` and the RAM log's ring all four, `nina` Zephyr, FreeRTOS and ThreadX, `kernel` and `net` FreeRTOS and ThreadX) |
+| `common/shell/`, `common/compat/log/` | Zephyr's shell command handling (`zshell.c`, `subcmd.c`), the `LOG_*` macros and the RAM log's ring; the shell commands, one directory each with the command's per-OS build rules in its `port/<os>/` (`dmesg`, `i2c`, `i2c_dma`, `imu`, `kernel`: the generic commands and `ps_interval.h`, `kv`, `net`: `ifconfig`, `nina`, `ntp`, `sensor`) | NuttX, FreeRTOS and ThreadX (`i2c_dma`, `dmesg`, `imu`, `kv`, `ntp` and the RAM log's ring all four, `nina` Zephyr, FreeRTOS and ThreadX, `kernel` and `net` FreeRTOS and ThreadX) |
 | `common/chip/rp2040/` | The RP2040's code that no OS owns (the TIMER's read, the watchdog's restart, the key-value area's flash boundary) | All four (the flash boundary NuttX, FreeRTOS and ThreadX) |
 | `common/imu/port/pico_sdk/` | The application's part on the Pico SDK (the shared steps of the start, `version`, `free`, the idle windows, fatal errors, the build) | FreeRTOS and ThreadX |
-| `common/imu/port/zephyr/`, `common/chip/rp2040/port/zephyr/`, `common/services/{kv,time_sync,wifi_profile}/port/zephyr/`, `common/shell/{dmesg,i2c_dma,kv,nina,ntp}/port/zephyr/` | The Zephyr build definitions of parts with no Zephyr binding of their own: the application's modules (a Zephyr module with their options and those of the services), the RP2040's divider (a Zephyr module), the services (`kv_store.cmake`, `time_sync.cmake`, `wifi_profile.cmake` with the Zephyr build's `wifi_profile_os.h`), the `dmesg`, `i2c_dma`, `kv`, `nina` and `ntp` commands (`dmesg_shell.cmake`, `i2c_dma_shell.cmake`, `kv_shell.cmake` with the Zephyr build's `kv_shell_os.h`, `nina_shell.cmake`, `ntp_shell.cmake`) | Zephyr |
+| `common/imu/port/zephyr/`, `common/chip/rp2040/port/zephyr/`, `common/services/{kv,imu,time_sync,wifi_profile}/port/zephyr/`, `common/shell/{dmesg,i2c_dma,imu,kv,nina,ntp}/port/zephyr/` | The Zephyr build definitions of parts with no Zephyr binding of their own: the application's modules (a Zephyr module with their options and those of the services), the RP2040's divider (a Zephyr module), the services (`kv_store.cmake`, `imu.cmake`, `time_sync.cmake`, `wifi_profile.cmake` with the Zephyr build's `wifi_profile_os.h`), the `dmesg`, `i2c_dma`, `imu`, `kv`, `nina` and `ntp` commands (`dmesg_shell.cmake`, `i2c_dma_shell.cmake`, `imu_shell.cmake`, `kv_shell.cmake` with the Zephyr build's `kv_shell_os.h`, `nina_shell.cmake`, `ntp_shell.cmake`) | Zephyr |
 
 Each module of `common/` has the same layout: the headers other modules read in `include/`, its own in
 `internal/`, the boundary headers an OS implements in `port/`, an OS's implementation in `port/<os>/`, the
@@ -892,7 +894,7 @@ In the NuttX, FreeRTOS and ThreadX builds the shared sources run on top of a com
 counters and output strings are those of the Zephyr sources. Of the sources that
 call the OS, `imu_stream.c`, `time_sync.c`, `imu_raw_mqtt.c`, `imu_cal.c`, `wifi_profile.c`,
 the LSM6DSO driver's Zephyr binding (`port/zephyr/`: `lsm6dso_sensor.[ch]`, `lsm6dso_rtio.c` and the stream's RTIO side) and the sensor shell's
-`sensor_shell.c`, with the key-value store (`common/services/kv`) and its command `kv_shell.c`, are also the single
+`sensor_shell.c`, with the key-value store (`common/services/kv`) and the commands `kv_shell.c` and `imu_shell.c`, are also the single
 files in `common/` that the builds use (their command registration is the Zephyr build's text too).
 
 #### The LSM6DSO driver and the sensor shell

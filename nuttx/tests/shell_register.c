@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Host test of the "imu", "ntp" and "kv" commands' registration: the
  * SHELL_STATIC_SUBCMD_SET_CREATE() ... SHELL_CMD_REGISTER() text of
- * common/imu/imu_stream.c, common/shell/ntp/ntp_shell.c and
+ * common/shell/imu/imu_shell.c, common/shell/ntp/ntp_shell.c and
  * common/shell/kv/kv_shell.c (cut out of the files by script/host_tests.sh,
  * IMU_SHELL_INC, NTP_SHELL_INC and KV_SHELL_INC; "kv" with the "wipe" entry
  * of common/shell/kv/port/generic/kv_shell_os.h), compiled with
