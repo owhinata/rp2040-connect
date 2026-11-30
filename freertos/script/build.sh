@@ -81,6 +81,7 @@ fi
 step "cmake ${app}"
 cmake -S "$src_dir" -B "$build_dir" -G "Unix Makefiles" \
   -DCMAKE_BUILD_TYPE=MinSizeRel \
+  -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
   -DPICOTOOL_FETCH_FROM_GIT_PATH="${root}/picotool" \
   "${cmake_defs[@]}"
 
