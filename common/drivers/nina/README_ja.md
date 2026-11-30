@@ -430,13 +430,13 @@ SPI の失敗 `EAI_AGAIN`、アドレスの長さが違う `EAI_FAIL`、ヒン�
 | `nina_wifi.c`・`include/nina_wifi.h` | コアの Wi-Fi の操作 |
 | `port/nuttx/nina_netdev.c` | NINA を NuttX のネットワークデバイス `wlan0` として登録し、wapi の無線の ioctl をコアの呼び出しにし、コアの結果を `wlan0`（アドレス、キャリア）に反映し、スレッドを始める |
 | `port/nuttx/nina_wifi_mgmt.[ch]` | アプリが使う Zephyr の Wi-Fi 管理（互換層の `net_mgmt()`）をコアの上で：`net_if_get_default()` のインターフェース、`NET_REQUEST_WIFI_CONNECT`（`NET_REQUEST_WIFI_CONNECT_STORED` が保存したネットワークごとに出す）、接続のイベント、Wi-Fi のプロファイルの再接続をコアのフックに（`CONFIG_WIFI_PROFILE` のとき `common/services/wifi_profile/wifi_profile.c`。無ければ接続はすべて許し、再接続しない） |
-| `port/nuttx/nina_net.h` | `nina_net_initialize()`（ボードの起動処理）と `nina_net_start()`（init が実行するアプリのスレッドの表、`common/imu/app_init.c`） |
+| `port/nuttx/nina_net.h` | `nina_net_initialize()`（ボードの起動処理）と `nina_net_start()`（init が実行するアプリのスレッドの表、`common/app/app_init.c`） |
 
 - 起動: ボードの起動処理が `nina_net_initialize()` を LSM6DSOX の後、KV の前に呼びます（Zephyr 版がインターフェースを `POST_KERNEL` で
   センサーの後に初期化し、NVS を `main()` で用意するのと同じ順）。`net_mgmt` のスレッドを始めて互換層のインターフェースを登録し、
   `wlan0` を `NET_LL_IEEE80211` で登録して `IFF_UP`・キャリアなしにし、NINA から MAC アドレスと追加機能を読みます（Zephyr と同じ順）。
   スレッド `nina_wifi_tid` は、Zephyr が静的なスレッドを始めるところで init が `nina_net_start()` で始めます（アプリのスレッドの表、
-  `common/imu/app_init.c` の `app_threads_start()` の最初の項目）。静的なスタックのカーネルスレッド（`kthread_create_with_stack()`）で、
+  `common/app/app_init.c` の `app_threads_start()` の最初の項目）。静的なスタックのカーネルスレッド（`kthread_create_with_stack()`）で、
   優先度とスタックは `priorities.h` の値（110。2048 バイト）、動き出してから `nina_net_start()` が戻ります。
 - インターフェースの値: IPv4 のアドレス・ネットマスク・ゲートウェイは `wlan0` の `d_ipaddr`・`d_netmask`・`d_draddr`、MAC アドレスは
   `d_mac` に書きます。NuttX の `ifconfig`（`/proc/net/wlan0`）と `SIOCGIFADDR` などはそこを読みます。Zephyr の「休止（dormant）」は

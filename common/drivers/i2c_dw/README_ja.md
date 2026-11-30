@@ -302,7 +302,7 @@ FreeRTOS 版と ThreadX 版は、コアのグルーコードのうち Pico SDK �
   `CONFIG_I2C_DW_I2C1` を定義します。インスタンスごとのデバイス、割り込みハンドラー、速さの区分、起動はそれぞれのシンボルの下にあり、
   API、ピンの設定、リセット、割り込みの接続は共有です。
 - **I2C1** は互換層のデバイス `i2c1`（`DEVICE_DT_GET(DT_NODELABEL(i2c1))`、名前は `i2c@40048000`）で、`i2c0` と同じ Zephyr の I2C の API を持ち、
-  ピンは `i2c_dw_instance.h` の `I2C1_SDA_GPIO`・`I2C1_SCL_GPIO` です。`usb_console_init()`（`common/imu/port/pico_sdk/usb_console.c`）で I2C0 のあとに
+  ピンは `i2c_dw_instance.h` の `I2C1_SDA_GPIO`・`I2C1_SCL_GPIO` です。`usb_console_init()`（`common/app/port/pico_sdk/usb_console.c`）で I2C0 のあとに
   起動し、失敗してもログに残して `i2c1` が準備できないだけです。互換層のデバイスの一覧（`device_get_binding()`）には入らないので、`i2c` コマンドからは
   使えません。
 - **断る要求**: Zephyr 版のドライバーと同じく `get_config` は無く、`i2c_get_config()` は `-ENOSYS` を返すので、`i2c speed` は

@@ -474,14 +474,14 @@ for bad hints, `EAI_SERVICE` for a bad service, `EAI_MEMORY`). The result comes 
 | `nina_wifi.c` and `include/nina_wifi.h` | The core's Wi-Fi operations |
 | `port/nuttx/nina_netdev.c` | Registers the NINA as the NuttX network device `wlan0`, turns wapi's wireless ioctls into the core's calls, puts the core's results on `wlan0` (addresses, carrier) and starts the thread |
 | `port/nuttx/nina_wifi_mgmt.[ch]` | The Zephyr Wi-Fi management that the applications use (the compatibility layer's `net_mgmt()`), on the core: the interface of `net_if_get_default()`, `NET_REQUEST_WIFI_CONNECT` (which `NET_REQUEST_WIFI_CONNECT_STORED` makes for each stored network), the connection's events, and the Wi-Fi profile's reconnection as the core's hooks (`common/services/wifi_profile/wifi_profile.c` with `CONFIG_WIFI_PROFILE`; without it every connection is allowed and nothing reconnects) |
-| `port/nuttx/nina_net.h` | `nina_net_initialize()` (the board's bring-up) and `nina_net_start()` (the application's table of threads, `common/imu/app_init.c`, which the init task runs) |
+| `port/nuttx/nina_net.h` | `nina_net_initialize()` (the board's bring-up) and `nina_net_start()` (the application's table of threads, `common/app/app_init.c`, which the init task runs) |
 
 - Start-up: the board's bring-up calls `nina_net_initialize()` after the LSM6DSOX and before the KV store (the Zephyr build
   initializes the interface at `POST_KERNEL` after the sensor and sets up NVS in `main()`). It starts the `net_mgmt` thread
   and registers the compatibility layer's interface, registers `wlan0` as `NET_LL_IEEE80211` with `IFF_UP` and no carrier,
   and reads the MAC address and the capabilities from the NINA, in Zephyr's order. The init task starts the thread
   `nina_wifi_tid` with `nina_net_start()` where Zephyr starts its static threads (the first entry of the application's
-  table of threads, `app_threads_start()` of `common/imu/app_init.c`): a kernel thread on a static stack
+  table of threads, `app_threads_start()` of `common/app/app_init.c`): a kernel thread on a static stack
   (`kthread_create_with_stack()`) at the priority and with the stack of `priorities.h` (110; 2048 bytes), running before
   `nina_net_start()` returns.
 - Interface values: the IPv4 address, netmask and gateway are `wlan0`'s `d_ipaddr`, `d_netmask` and `d_draddr`, the MAC

@@ -17,6 +17,16 @@
 #
 # after add_executable().  It adds to the target:
 #
+# - the OS's foundation on the Pico SDK (common/compat/port/pico_sdk): the
+#   fatal error exit with the record of the last one (fault.c, on the
+#   boundary common/compat/port/fault.h: the OS's fault_os.c names the
+#   running thread and adds its own entries; it defines panic(), so the
+#   Pico SDK's is left out, PICO_PANIC_FUNCTION empty), the idle pass with
+#   the CPU load and the LED's blink (idle.c, on the OS's idle_os.h, which
+#   names the hook or the two halves the OS calls; idle.h,
+#   internal/idle_blink.h) and the interrupt stack's high-water mark
+#   (irq_stack.c, irq_stack.h); the OS's parts are in its port, <OS>/port,
+#   which adds them with the kernel;
 # - the kernel part of the layer, the generic one for an OS that offers
 #   only basic primitives (common/compat/kernel_generic: zephyr_kernel.c,
 #   zephyr_mutex.c) on the OS's primitives (its zephyr_kernel_os_impl.h,
@@ -86,7 +96,8 @@
 #   SHELL_CMD_REGISTER() makes the root z_shell_root_<syntax> for the
 #   application's table, shell_engine.h), CONFIG_GETOPT_LONG=1 (Zephyr's
 #   option, which changes struct sys_getopt_state), PICO_STDOUT_MUTEX=0
-#   (each console has its own, shell_stdio.h);
+#   (each console has its own, shell_stdio.h), PICO_PANIC_FUNCTION empty
+#   (fault.c's panic());
 # - the prelude of the shared sources (common/compat/port/generic/common_prelude.h,
 #   PICO_SDK_PRELUDE: -include on each source under common/ only, as the
 #   NuttX build does; not on the network part, common/compat/net_offload
@@ -163,6 +174,9 @@ function(pico_sdk_zephyr_compat target)
   )
 
   target_sources(${target} PRIVATE
+    ${PICO_SDK_COMPAT_PORT_DIR}/fault.c
+    ${PICO_SDK_COMPAT_PORT_DIR}/idle.c
+    ${PICO_SDK_COMPAT_PORT_DIR}/irq_stack.c
     ${PICO_SDK_COMPAT_OS_SOURCES}
     ${PICO_SDK_COMMON_DIR}/compat/log/fault_record.c
     ${PICO_SDK_KERNEL_GENERIC_DIR}/zephyr_kernel.c
@@ -205,6 +219,13 @@ function(pico_sdk_zephyr_compat target)
     Z_SHELL_CMD_ROOT_GLOBAL
     CONFIG_GETOPT_LONG=1
     PICO_STDOUT_MUTEX=0
+  )
+
+  # Fatal errors end in fault.c, which defines panic() itself: an empty
+  # PICO_PANIC_FUNCTION leaves the SDK's panic() (pico_platform_panic/panic.c)
+  # out, and the weak stand-in of custom_panic_function.S gives way to ours.
+  target_compile_definitions(${target} PRIVATE
+    PICO_PANIC_FUNCTION=
   )
 
   # stdio_wrap.c

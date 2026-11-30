@@ -13,7 +13,7 @@
  * as load.  The arithmetic is common/compat/port/cpu_load.h's, the steps of
  * Zephyr's cpu_load_get_cpu().
  *
- * The OS's part, idle_os.h (in the OS's application directory), names the
+ * The OS's part, idle_os.h (in the OS's port, <OS>/port), names the
  * functions defined here that the OS calls, whenever no other thread is
  * ready, in one of two shapes:
  *
@@ -52,8 +52,8 @@
 #include "hardware/gpio.h"
 #include "hardware/sync.h"
 #include "idle_os.h"
-#include "app.h"
 #include "cpu_load.h"
+#include "idle.h"
 #include "idle_blink.h"
 #include "rp2040_timer_us.h"
 
@@ -77,7 +77,7 @@ static struct cpu_load_window ps_window;
 static uint64_t blink_next_us;
 #endif
 
-/* See app.h. */
+/* See idle.h. */
 void idle_led_init(void)
 {
 	gpio_init(PICO_DEFAULT_LED_PIN);

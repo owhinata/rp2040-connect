@@ -17,7 +17,7 @@
 /* 4096 bytes, as the Zephyr build's ring (the same header, log_ring.h): a
  * fatal error leaves a record of a few lines, which fault_boot() writes into
  * the log at the next start (the OS's fault exit, e.g.
- * common/imu/port/pico_sdk/fault.c).
+ * common/compat/port/pico_sdk/fault.c).
  */
 #define LOG_RAM_SIZE 4096
 

@@ -1,62 +1,16 @@
 /* SPDX-License-Identifier: MIT */
-/* The commands of the builds on the Pico SDK that only the OS and the
- * Pico SDK can answer ("version", "free", and "ps", whose handler and the
- * kernel's name and version are the OS's, commands_os.h), written as
- * Zephyr shell commands (common/compat/include/shell_engine.h), and
- * the table of all the commands of the shell (shell_engine_cmds[]).
+/* The table of all the commands of the shell of the builds on the Pico SDK
+ * (shell_engine_cmds[], common/compat/include/shell_engine.h).
  */
-#include <malloc.h>
-#include <stdint.h>
-#include "pico/version.h"
-#include <zephyr/kernel.h>
-#include <zephyr/shell/shell.h>
+#include <stddef.h>
 #include "shell_engine.h"
-#include "commands_os.h"
 
-static int cmd_version(const struct shell *sh, size_t argc, char **argv)
-{
-	(void)argc;
-	(void)argv;
-
-	shell_print(sh, "%s %s, Pico SDK %s, GCC %s", commands_os_kernel_name(),
-		    commands_os_kernel_version(), PICO_SDK_VERSION_STRING, __VERSION__);
-	return 0;
-}
-
-SHELL_CMD_REGISTER(version, NULL, "Show the versions of the kernel, SDK and compiler", cmd_version);
-
-/* newlib's malloc() (the shell's state of a command line, "zperf"'s
- * buffers, the NINA passthrough mode's): what it has taken from the system
- * (_sbrk(), the RAM from the end of .bss up), of that in use and free, and
- * what it can still take (up to __StackLimit, the bound the Pico SDK's
- * _sbrk() checks; the kernel has no heap of its own).
- */
-extern char __StackLimit;
-void *_sbrk(int incr);
-
-static int cmd_free(const struct shell *sh, size_t argc, char **argv)
-{
-	struct mallinfo m = mallinfo();
-	char *brk = _sbrk(0);
-
-	(void)argc;
-	(void)argv;
-
-	shell_print(sh, "malloc: %u bytes from the system, in use %u, free %u, more to take %u",
-		    (unsigned int)m.arena, (unsigned int)m.uordblks, (unsigned int)m.fordblks,
-		    (unsigned int)(&__StackLimit - brk));
-	return 0;
-}
-
-SHELL_CMD_REGISTER(free, NULL, "Show the use of malloc()", cmd_free);
-
-/* The OS's "ps" (commands_os.h). */
-SHELL_CMD_REGISTER(ps, NULL, "List the tasks and show the CPU load", commands_os_ps);
-
-/* The commands of other sources: "help" of the shell engine
+/* The commands, each from its source: "help" of the shell engine
  * (common/compat/shell_engine/shell_engine.c), the generic commands of
  * common/shell/kernel/kernel_shell.c ("bootsel", "date", "devmem", "fault", "id",
- * "reboot", "sleep", "uptime"), common/shell/dmesg/dmesg_shell.c,
+ * "reboot", "sleep", "uptime") and the kernel commands of
+ * common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c ("free", "ps",
+ * "version"), common/shell/dmesg/dmesg_shell.c,
  * common/shell/i2c_dma/i2c_dma_shell.c, common/shell/net/ifconfig_shell.c,
  * common/shell/imu/imu_shell.c, common/shell/kv/kv_shell.c ("kv", with "kv
  * wipe"), common/shell/nina/nina_shell.c ("nina"),
@@ -71,6 +25,7 @@ SHELL_ENGINE_CMD_DECLARE(date);
 SHELL_ENGINE_CMD_DECLARE(devmem);
 SHELL_ENGINE_CMD_DECLARE(dmesg);
 SHELL_ENGINE_CMD_DECLARE(fault);
+SHELL_ENGINE_CMD_DECLARE(free);
 SHELL_ENGINE_CMD_DECLARE(help);
 SHELL_ENGINE_CMD_DECLARE(i2c);
 SHELL_ENGINE_CMD_DECLARE(i2c_dma);
@@ -80,10 +35,12 @@ SHELL_ENGINE_CMD_DECLARE(imu);
 SHELL_ENGINE_CMD_DECLARE(kv);
 SHELL_ENGINE_CMD_DECLARE(nina);
 SHELL_ENGINE_CMD_DECLARE(ntp);
+SHELL_ENGINE_CMD_DECLARE(ps);
 SHELL_ENGINE_CMD_DECLARE(reboot);
 SHELL_ENGINE_CMD_DECLARE(sensor);
 SHELL_ENGINE_CMD_DECLARE(sleep);
 SHELL_ENGINE_CMD_DECLARE(uptime);
+SHELL_ENGINE_CMD_DECLARE(version);
 SHELL_ENGINE_CMD_DECLARE(wifi);
 SHELL_ENGINE_CMD_DECLARE(zperf);
 

@@ -108,8 +108,8 @@
 /* Checks ----------------------------------------------------------------------*/
 
 /* Both end in the common exit of fatal errors, which records the error and
- * restarts the board (src/fault.c of common/imu/port/pico_sdk; the
- * stack overflow hook is src/fault_os.c).
+ * restarts the board (fault.c of common/compat/port/pico_sdk; the stack
+ * overflow hook is fault_os.c of freertos/port).
  */
 #define configCHECK_FOR_STACK_OVERFLOW          2
 
@@ -126,7 +126,7 @@ void app_assert_failed(const char *file, int line);
 /* The "ps" command ------------------------------------------------------------*/
 
 /* Run time is counted in microseconds of the RP2040 TIMER
- * (app_run_time_us(), src/commands_os.c).
+ * (app_run_time_us(), common/shell/kernel/port/freertos/commands_os.c).
  */
 
 #define configUSE_TRACE_FACILITY                1

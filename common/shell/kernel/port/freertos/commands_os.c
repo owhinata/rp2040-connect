@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: MIT */
-/* The FreeRTOS part of the commands of the USB console (commands_os.h of
- * common/imu/port/pico_sdk, which describes each item;
- * commands.c registers the commands): the kernel's name and version for
- * "version", and "ps" on FreeRTOS's task list and run time counters, with
- * the counters' clock.
+/* The FreeRTOS part of the kernel commands of the builds on the Pico SDK
+ * (common/shell/kernel/port/commands_os.h, which describes each item;
+ * port/pico_sdk/kernel_shell_pico_sdk.c registers the commands): the
+ * kernel's name and version for "version", and "ps" on FreeRTOS's task list
+ * and run time counters, with the counters' clock.
  */
 
 #include <errno.h>
@@ -14,8 +14,9 @@
 #include "task.h"
 #include <zephyr/kernel.h>
 #include <zephyr/shell/shell.h>
-#include "app.h"
 #include "commands_os.h"
+#include "idle.h"
+#include "irq_stack.h"
 #include "ps_interval.h"
 
 const char *commands_os_kernel_name(void)
@@ -32,8 +33,8 @@ const char *commands_os_kernel_version(void)
 
 /* The run time of the tasks, in microseconds of the TIMER: the counter
  * FreeRTOSConfig.h names (portGET_RUN_TIME_COUNTER_VALUE()), which the
- * kernel reads at each switch.  The other hooks are in fault_os.c
- * (fatal errors), idle_os.h and tick.c.
+ * kernel reads at each switch.  The other hooks are in freertos/port:
+ * fault_os.c (fatal errors), idle_os.h and tick.c.
  */
 uint64_t app_run_time_us(void)
 {

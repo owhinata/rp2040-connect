@@ -17,7 +17,7 @@
 #   kv_store.h);
 # - CONFIG_KV_STORE=1 for every source of the target, the NuttX build's
 #   option of the store, which the application's start
-#   (common/imu/app_main.c) reads.
+#   (common/app/app_main.c) reads.
 
 function(pico_sdk_kv_store target)
   set(kv_store_dir ${PICO_SDK_COMMON_DIR}/services/kv)

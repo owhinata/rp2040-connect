@@ -11,7 +11,7 @@
  * _tx_thread_context_save()/_restore() would), as in FreeRTOS's run time
  * stats.  The time the scheduler waits with no thread ready, handlers in
  * it included, is the kit's idle time.  "cpu_active" is not this idle
- * time but the idle windows of common/imu/port/pico_sdk/idle.c
+ * time but the idle windows of common/compat/port/pico_sdk/idle.c
  * (idle_os.h), where handlers count as load, as in the other builds.
  *
  * The kit's clock is the TIMER's low word: a run of one thread longer than
@@ -20,8 +20,8 @@
  * 0 for "not running").  The totals are 64-bit.
  */
 
-#ifndef THREADX_APP_USB_CONSOLE_SRC_RUN_TIME_H
-#define THREADX_APP_USB_CONSOLE_SRC_RUN_TIME_H
+#ifndef THREADX_PORT_RUN_TIME_H
+#define THREADX_PORT_RUN_TIME_H
 
 #include <stdint.h>
 
@@ -48,4 +48,4 @@ uint64_t run_time_thread_us(TX_THREAD *thread);
  */
 uint64_t run_time_idle_us(void);
 
-#endif /* THREADX_APP_USB_CONSOLE_SRC_RUN_TIME_H */
+#endif /* THREADX_PORT_RUN_TIME_H */

@@ -18,13 +18,13 @@
  * (__assert_func()), _exit() and the OS's assertion, app_assert_failed(),
  * which the OS's assert macro calls (FreeRTOS's configASSERT(), the
  * compatibility layer's Z_TX_ASSERT() on ThreadX).  The OS's part,
- * src/fault_os.c of the OS's application directory, defines
+ * fault_os.c of the OS's port (<OS>/port), defines
  * fault_os_thread_name() and the OS's own entries, which use
  * fault_begin() and fault_finish().
  */
 
-#ifndef FAULT_H
-#define FAULT_H
+#ifndef COMMON_COMPAT_PORT_FAULT_H
+#define COMMON_COMPAT_PORT_FAULT_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -96,4 +96,4 @@ void __attribute__((noreturn)) fault_finish(struct fault_record *r);
  */
 void fault_os_thread_name(char *name, size_t size);
 
-#endif /* FAULT_H */
+#endif /* COMMON_COMPAT_PORT_FAULT_H */

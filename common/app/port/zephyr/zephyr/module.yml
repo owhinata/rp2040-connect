@@ -1,0 +1,8 @@
+# The Zephyr part of the application's start (common/app) as a Zephyr module
+# (common/app/port/zephyr), which the application lists in ZEPHYR_EXTRA_MODULES: its build
+# rules and its options.  The module's name (imu) names its Kconfig symbol
+# CONFIG_ZEPHYR_IMU_MODULE and its library.
+name: imu
+build:
+  cmake: .
+  kconfig: Kconfig

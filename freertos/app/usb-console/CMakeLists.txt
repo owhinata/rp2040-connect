@@ -3,7 +3,7 @@
 # the Arduino Nano RP2040 Connect.  Built by freertos/script/build.sh, which
 # sets PICO_SDK_PATH, FREERTOS_KERNEL_PATH and PICO_TOOLCHAIN_PATH
 # (freertos/script/setup.sh).  What the builds on the Pico SDK share is
-# common/imu/port/pico_sdk/usb-console.cmake; this file gives it the
+# common/app/port/pico_sdk/usb-console.cmake; this file gives it the
 # FreeRTOS parts.
 
 cmake_minimum_required(VERSION 3.13)
@@ -18,8 +18,9 @@ set(CMAKE_C_STANDARD 11)
 
 pico_sdk_init()
 
-# The FreeRTOS kernel with its RP2040 port and the board's part of it, the
-# tick hook (freertos/port/freertos_kernel.cmake).
+# The FreeRTOS kernel with its RP2040 port and the board's part of it: the
+# tick hook, the running task's name and the stack overflow hook of the
+# fatal error exit, and the idle hook (freertos/port/freertos_kernel.cmake).
 include(${CMAKE_CURRENT_LIST_DIR}/../../port/freertos_kernel.cmake)
 
 # The sources shared with the Zephyr and NuttX builds (common/ at the root of
@@ -33,9 +34,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../port/freertos_kernel.cmake)
 # (common/drivers/<driver>/port/freertos).
 get_filename_component(COMMON_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../common ABSOLUTE)
 set(PICO_SDK_OS freertos)
-# FreeRTOSConfig.h and the FreeRTOS parts of the application's boundaries
-# (src/).
-set(PICO_SDK_OS_APP_DIRS ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_CURRENT_LIST_DIR}/src)
+# FreeRTOSConfig.h.
+set(PICO_SDK_OS_APP_DIRS ${CMAKE_CURRENT_LIST_DIR})
 # The name under /dev/serial/by-id (freertos/script/flash.sh looks for it).
 set(PICO_SDK_USB_PRODUCT "FreeRTOS USB Console")
 # The NINA core's FreeRTOS binding (its locks, waits and READY's interrupt)
@@ -43,19 +43,16 @@ set(PICO_SDK_USB_PRODUCT "FreeRTOS USB Console")
 set(RAM_CODE_OS_SOURCES
   common/drivers/nina/port/freertos/nina_os.c
 )
-include(${COMMON_DIR}/imu/port/pico_sdk/usb-console.cmake)
+include(${COMMON_DIR}/app/port/pico_sdk/usb-console.cmake)
 
-# The FreeRTOS parts of the application: main() with the task "main" and
+# The FreeRTOS part of the application: main() with the task "main" and
 # the scheduler, which calls the shared steps of the start
-# (common/imu/port/pico_sdk/usb_console.h); "ps", the run time counters'
-# clock and the kernel's part of "version" (commands_os.c); the running
-# task's name and the stack overflow hook (fault_os.c).
-# freertos_kernel() adds the kernel and its tick hook,
-# pico_sdk_usb_console() the rest.
+# (common/app/port/pico_sdk/usb_console.h).  freertos_kernel() adds the
+# kernel with the board's part of it (freertos/port),
+# pico_sdk_usb_console() the rest ("ps" and the kernel's part of "version"
+# are common/shell/kernel/port/freertos/commands_os.c).
 add_executable(usb-console
   src/main.c
-  src/commands_os.c
-  src/fault_os.c
 )
 
 freertos_kernel(usb-console)

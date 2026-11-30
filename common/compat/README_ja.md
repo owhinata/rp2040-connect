@@ -21,9 +21,9 @@ FreeRTOS 版と ThreadX 版は、汎用の実装（`kernel_generic/`）が使う
 | 場所 | 内容 |
 |---|---|
 | 直下 | OS に依存しないソース: ワーク（`zephyr_work.c`）、ワークキューのスレッドと起動（`zephyr_init.c`）、RTIO（`zephyr_rtio.c`・`zephyr_rtio_workq.c`）、ブロックのプール（`zephyr_mem_blocks.c`）、`k_heap`（`zephyr_heap.c`）、デバイスの一覧（`zephyr_device.c`）、`gpio0`（`zephyr_gpio.c`）、センサーの時計（`zephyr_sensor_clock.c`）、sensor の既定の iodev（`sensor_default_rtio.c`）と sensor シェルの処理スレッド（`sensor_shell_stream.c`）、`net_mgmt`・Wi-Fi の要求（`zephyr_net_mgmt.c`・`zephyr_wifi_mgmt.c`・`zephyr_wifi_utils.c`）、Wi-Fi の資格情報（`wifi_credentials.c`・`wifi_credentials_backend_settings.c`）、KV の領域の flash のデバイス（`zephyr_flash_kv.c`）、Pico SDK の上の OS だけがビルドするもの（`zephyr_wifi_shell.c`・`zephyr_zperf_shell.c`・`zperf_iperf3.c`） |
-| `include/` | ほかの部品が読むヘッダー。Zephyr の API のヘッダー（`include/zephyr/...`）と、互換層のヘッダー（`zephyr_compat.h`、`priorities.h`、`app_log.h`、`flash_kv.h` など） |
-| `internal/` | 互換層の内側のヘッダー（`zephyr_os_internal.h`、`log_ring.h`、`cli.h`、`shell_argv.h`、`wifi_credentials_internal.h`、`zperf_iperf3.h`） |
-| `port/` | OS が実装する境界のヘッダー: 汎用のカーネルの部分の基本の操作（`zephyr_kernel_os.h`）、`cpu_load.h`、`gpio_os.h`、`flash_kv_os.h`、`log_ram_os.h`、`shell_serial_os.h` |
+| `include/` | ほかの部品が読むヘッダー。Zephyr の API のヘッダー（`include/zephyr/...`）と、互換層のヘッダー（`zephyr_compat.h`、`priorities.h`、`app_log.h`、`flash_kv.h`、Pico SDK の上の OS の `idle.h`・`irq_stack.h` など） |
+| `internal/` | 互換層の内側のヘッダー（`zephyr_os_internal.h`、`log_ring.h`、`cli.h`、`shell_argv.h`、`wifi_credentials_internal.h`、`zperf_iperf3.h`、`idle_blink.h`） |
+| `port/` | OS が実装する境界のヘッダー: 汎用のカーネルの部分の基本の操作（`zephyr_kernel_os.h`）、`cpu_load.h`、`gpio_os.h`、`flash_kv_os.h`、`log_ram_os.h`、`shell_serial_os.h`、Pico SDK の上の OS の異常停止の出口（`fault.h`） |
 | `port/nuttx/` | NuttX の実装（下の「NuttX」） |
 | `port/zephyr/` | Zephyr 版の RAM ログの部分（下の「Zephyr」） |
 | `port/freertos/`、`port/threadx/` | FreeRTOS と ThreadX の基本の操作（`zephyr_kernel_os_impl.h`）、優先度の対応（`priorities_os.h`）、ポートのヘッダー（`rp2040/zephyr_os_port.h`）。ThreadX はロックの変数（`zephyr_kernel_os.c`）も |
@@ -79,7 +79,7 @@ FreeRTOS 版と ThreadX 版は、汎用の実装（`kernel_generic/`）が使う
 | `zephyr_kv_config.h` | コピーした NVS と settings の前に読む Zephyr 版の Kconfig の値（`CONFIG_SETTINGS_NVS_SECTOR_COUNT` など。下の「KV」） |
 | `zephyr/logging/log.h` | `LOG_MODULE_REGISTER()`、`LOG_ERR()` などのログのマクロ。`app_log.h`（`dmesg` の RAM ログ）を読むだけ |
 | `zephyr/net/net_ip.h` | IPv4 のアドレスの型 `struct in_addr`（`imu_raw_mqtt.h`）。NuttX の `<netinet/in.h>` を読むだけ（同じメンバー `s_addr`、ネットワークバイト順）。FreeRTOS 版と ThreadX 版では `net_offload/include/` の同名のヘッダーがこれに代わる（下の「ソケット層（`net_offload`）」） |
-| `zephyr_compat.h` | `zephyr_compat_initialize()`（起動の処理が呼ぶ。下の「起動」）、`K_THREAD_DEFINE_START()`（アプリのスレッドの表、`common/imu/app_init.c` が呼ぶ） |
+| `zephyr_compat.h` | `zephyr_compat_initialize()`（起動の処理が呼ぶ。下の「起動」）、`K_THREAD_DEFINE_START()`（アプリのスレッドの表、`common/app/app_init.c` が呼ぶ） |
 | `sensor_shell.h` | Zephyr の `drivers/sensor/sensor_shell.h` のコピー（sensor シェルの共通の型。Zephyr 版は Zephyr のものを読む） |
 | `zephyr_os.h`、`zephyr_os_spinlock.h`、`zephyr_os_atomic.h`、`zephyr_os_shell.h`（NuttX と `port/generic/`） | OS ごとのヘッダー（下の「OS が実装する境界」） |
 | `common_prelude.h`（NuttX と `port/generic/`） | 前置きヘッダー（NuttX 版は下の「NuttX」） |
@@ -158,7 +158,7 @@ Zephyr 版の `k_cycle_get_*()` は 125 MHz の SysTick の数（負荷で遅れ
   `imu_fifo_worker` は LSM6DSOX の初期化（`lsm6dso_stream_init()`）が作ります。
 - **静的なスレッド**（`K_THREAD_DEFINE()`）: Zephyr と同じ引数で、静的なスタック、`K_PRIO_PREEMPT(prio)` の優先度、名前はトークンそのもの
   （`imu_stream_tid`）のスレッドを定義します。Zephyr はこれらを `main()` の前に自動で始めますが、互換層にはその一覧が無いので、
-  NuttX 版・FreeRTOS 版・ThreadX 版で共有のアプリの表（`common/imu/app_init.c` の `app_threads_start()`、`common/imu/app_main.h`）から
+  NuttX 版・FreeRTOS 版・ThreadX 版で共有のアプリの表（`common/app/app_init.c` の `app_threads_start()`、`common/app/app_main.h`）から
   `K_THREAD_DEFINE_START(name)`（`zephyr_compat.h`）で 1 本ずつ、`main()` 相当の処理（`app_main()`）の前に始めます。互換層のスレッド
   （ワークキューのもの、`RTIO WQ 0`、`net_mgmt`）も同じ `z_thread_static_start()` で始めます。入口の関数が戻ると終わります。
   `options` と `delay` は 0 だけ受け付けます（ほかはビルドエラー）。
@@ -414,6 +414,8 @@ lock し、`mqtt_client_init()` は接続のたびにクライアントごと 0 
 | `port/cpu_load.h` | `<zephyr/sys/cpu_load.h>` の `cpu_load_get()` とその計算 | ボード（アイドル） |
 | `port/flash_kv_os.h` | KV の領域の flash（上の「KV」） | RP2040 の共有の部分 `common/chip/rp2040/rp2040_flash_kv.c` |
 | `port/shell_serial_os.h` | シェルのエンジンのコンソールの経路 | `port/pico_sdk/shell_serial_os_impl.h` |
+| `port/fault.h` | Pico SDK の上の OS の異常停止の出口（`port/pico_sdk/fault.c`）: 動いているスレッドの名前と、OS 自身の入口 | OS のポートの `fault_os.c`（`freertos/port/`、`threadx/port/`） |
+| `idle_os.h`（互換層のヘッダーは無い。説明は `port/pico_sdk/idle.c`） | Pico SDK の上の OS のアイドル: OS のアイドルが呼ぶフック、または 2 つの半分 | OS のポートの `idle_os.h`（`freertos/port/`、`threadx/port/`） |
 | `sensor_shell_os.h` | `sensor_shell_stream.c` の OS の部分 | `common/shell/sensor/port/nuttx/`、`common/shell/sensor/port/generic/` |
 
 - 全体が OS ごとのヘッダー: `zephyr/sys/clock.h`、`zephyr/sys/__assert.h`、`zephyr/drivers/i2c.h`（NuttX 版は `port/nuttx/`、FreeRTOS 版・
@@ -585,18 +587,20 @@ FreeRTOS 版と ThreadX 版は、カーネルの部分に汎用の実装（`kern
 | 場所 | 内容 |
 |---|---|
 | `port/generic/` | その仕組みを自分で持たない OS のための部分: `zephyr/drivers/i2c.h`（ドライバーのデバイスの上の Zephyr の I2C の API）、`zephyr/sys/clock.h`、`zephyr/sys/__assert.h`、前置き（`common_prelude.h`）、`app_log_os.h`（RAM ログの大きさ `LOG_RAM_SIZE` も）、汎用のカーネルの部分の `zephyr_os.h`・`zephyr_os_spinlock.h`・既定の `zephyr_os_atomic.h`、シェルのエンジンの `struct shell`（`zephyr_os_shell.h`） |
-| `port/pico_sdk/` | Pico SDK の上の部分: 互換層・シェル・RAM ログのビルド（`compat.cmake`）、KV の領域の上の settings のビルド（`kv.cmake`。その上の KV のストアは `common/services/kv/port/pico_sdk/kv_store.cmake`、フラッシュの操作は `common/chip/rp2040/port/pico_sdk/`）、Wi-Fi の組み込み（`wifi.cmake`: NINA のコアの `common/drivers/nina/nina_wifi.c` と、その Zephyr 向けのグルーコード `common/drivers/nina/port/zephyr/nina_net.c`、資格情報、自動再接続。`ifconfig` は `common/shell/net/` のもの）、Telnet のシェルの組み込み（`telnet.cmake`）、`zperf` の組み込み（`zperf.cmake`）、ソケットの実装の登録のためのリンカースクリプトの部分（`ld/section_extra_post_text.incl`）、壁時計（`zephyr_sys_clock.c`）、OS で共通のポートのヘッダーの部分（`zephyr_os_port_rp2040.h`: `z_os_busy_wait_us()`、`z_os_tick_now_us32()`、`z_os_tick_pend()`）、GPIO バンク 0（`gpio_os_rp2040.c`）、チップ ID（`zephyr_hwinfo.c`）、シェルのエンジンに対するコンソールの経路（`shell_serial_os_impl.h`: Pico SDK の USB CDC ACM のドライバー）と Pico SDK の stdio の差し替え（`shell_stdio.c`・`shell_stdio.h`）、newlib の FILE 関数の差し替え（`stdio_wrap.c`）、RAM ログの部分（`log_ram_os_impl.h`: リングのセクション、割り込みの禁止、TIMER） |
+| `port/pico_sdk/` | Pico SDK の上の部分: 互換層・シェル・RAM ログのビルド（`compat.cmake`）、KV の領域の上の settings のビルド（`kv.cmake`。その上の KV のストアは `common/services/kv/port/pico_sdk/kv_store.cmake`、フラッシュの操作は `common/chip/rp2040/port/pico_sdk/`）、Wi-Fi の組み込み（`wifi.cmake`: NINA のコアの `common/drivers/nina/nina_wifi.c` と、その Zephyr 向けのグルーコード `common/drivers/nina/port/zephyr/nina_net.c`、資格情報、自動再接続。`ifconfig` は `common/shell/net/` のもの）、Telnet のシェルの組み込み（`telnet.cmake`）、`zperf` の組み込み（`zperf.cmake`）、ソケットの実装の登録のためのリンカースクリプトの部分（`ld/section_extra_post_text.incl`）、壁時計（`zephyr_sys_clock.c`）、OS で共通のポートのヘッダーの部分（`zephyr_os_port_rp2040.h`: `z_os_busy_wait_us()`、`z_os_tick_now_us32()`、`z_os_tick_pend()`）、GPIO バンク 0（`gpio_os_rp2040.c`）、チップ ID（`zephyr_hwinfo.c`）、シェルのエンジンに対するコンソールの経路（`shell_serial_os_impl.h`: Pico SDK の USB CDC ACM のドライバー）と Pico SDK の stdio の差し替え（`shell_stdio.c`・`shell_stdio.h`）、newlib の FILE 関数の差し替え（`stdio_wrap.c`）、RAM ログの部分（`log_ram_os_impl.h`: リングのセクション、割り込みの禁止、TIMER）。Pico SDK の上の OS の土台: 前回の記録を持つ異常停止の出口（`fault.c`。境界は `port/fault.h`）、CPU 負荷と LED の点滅を持つアイドル（`idle.c`、`include/idle.h`、`internal/idle_blink.h`。OS の `idle_os.h` の上）、割り込み用スタックの使用量（`irq_stack.c`、`include/irq_stack.h`）。OS の部分は OS のポート（`<OS>/port`）にあります |
 
 - **時計**: `k_uptime_*()`・`k_cycle_*()`・`time_sync_mono_us()` は RP2040 の TIMER（1 MHz、`rp2040_timer_us()`）から作り、tick から作りません。
 - **コンソール**: Pico SDK の stdio のドライバーの差し替え（`shell_stdio.c`）と newlib の FILE 関数の `--wrap`（`stdio_wrap.c`）で、出力の経路を
   すべてシェルのエンジンのコンソールに通します。USB は、エンジンのシリアルのセッション（`shell_serial.c`、タスク `console`）を、コンソールの
   経路（`shell_serial_os_impl.h`。宣言は `shell_serial_os.h`: stdio の行き先、入力の到着、回線が開いているか、読み、書き）の上で動かします。
-  端末がポートを開くと `common/imu/port/pico_sdk/usb_console.c` のバナーのあとにプロンプトを出します。端末が読まないときは Pico SDK の
+  端末がポートを開くと `common/app/port/pico_sdk/usb_console.c` のバナーのあとにプロンプトを出します。端末が読まないときは Pico SDK の
   ドライバーが 64 バイトのバッファーの空きを最長 500 ms 待ち、残りを捨てます。
 - **Pico SDK の上の OS だけがビルドする共有ファイル**: `zephyr_wifi_shell.c`（`wifi`）、`zephyr_zperf_shell.c`・`zperf_iperf3.c`・
   `internal/zperf_iperf3.h`（`zperf`）、`log/fault_record.c`・`include/fault_record.h`（異常停止の記録の形式）、
   `common/shell/kernel/kernel_shell.c`（`id`・`uptime`・`date`・`sleep`・`devmem`・`fault`・`reboot`・`bootsel`。境界は
-  `common/shell/kernel/port/kernel_shell_os.h`、実装は `common/shell/kernel/port/<OS>/kernel_shell_os_impl.h`）、`common/shell/net/ifconfig_shell.c`（`ifconfig`）。
+  `common/shell/kernel/port/kernel_shell_os.h`、実装は `common/shell/kernel/port/<OS>/kernel_shell_os_impl.h`）、
+  `common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c`（`version`・`free`・`ps`。境界は `common/shell/kernel/port/commands_os.h`、
+  実装は `common/shell/kernel/port/<OS>/commands_os.c`）、`common/shell/net/ifconfig_shell.c`（`ifconfig`）。
   コマンドはそれぞれ自分の `port/pico_sdk/*.cmake` でビルドします。RAM ログ `log/log_ram.c`（リングは `log_ring.c`）は NuttX 版・Zephyr 版と、
   `dmesg`（`common/shell/dmesg/dmesg_shell.c`。ビルドはそこの `port/pico_sdk/dmesg_shell.cmake`）は Zephyr 版と共有します。
 - RAM ログと異常停止、起動の段階、アイドル、RAM に置くコードは [`design/freertos-port-ja.md`](../../design/freertos-port-ja.md) にあります。

@@ -6,11 +6,20 @@
 # threadx/app/usb-console's) and include() this file after
 # pico_sdk_init(), then call
 #
-#   threadx_kernel(<target>)
+#   threadx_kernel(<target> [KERNEL_ONLY])
 #
 # after add_executable().  THREADX_PATH is ThreadX's tree
 # (threadx/script/setup.sh).  It adds to the target:
 #
+# - the ThreadX parts of the boundaries of the compatibility layer's Pico
+#   SDK part (common/compat/port/pico_sdk) and of "ps", of this directory:
+#   fault_os.c (the running thread's name and the stack check's handler,
+#   for the fatal error exit fault.c) and run_time.c (the threads' run
+#   time from the execution profile kit, run_time.h, for "ps"), left out
+#   with KERNEL_ONLY (the test firmware threadx/tests/board_kernel, which
+#   has no fatal error exit and adds run_time.c itself); idle_os.h (the
+#   halves of idle.c as the hooks of the scheduler's wait) and run_time.h
+#   are on the include path either way (this directory);
 # - ThreadX's kernel (common/src, with the API's error checking, txe_*.c),
 #   its Cortex-M0 port (ports/cortex_m0/gnu/src) and the execution profile
 #   kit (utility/execution_profile_kit), as they are (no warnings checked),
@@ -19,7 +28,7 @@
 #   TX_LOW_POWER, TX_ENABLE_WFI and TX_EXECUTION_PROFILE_ENABLE from it).
 #   They are the target's own sources, as the FreeRTOS kernel's are in the
 #   FreeRTOS build, so that their objects can be named in the list of code
-#   that runs from RAM (common/imu/port/pico_sdk/ram_code.cmake);
+#   that runs from RAM (common/app/port/pico_sdk/ram_code.cmake);
 #   the link drops the functions that are not called (each in a section
 #   of its own, -ffunction-sections, and --gc-sections, as the Pico SDK
 #   builds);
@@ -34,11 +43,6 @@
 #   addresses);
 # - the include directories of ThreadX and tx_user.h, and the Pico SDK's
 #   locks and sleeps on ThreadX (pico_sdk_interop.cmake of this directory).
-#
-# The idle wait's hooks (the halves of common/imu/port/pico_sdk/
-# idle.c named by threadx/app/usb-console/src/idle_os.h) and the threads'
-# run time (threadx/app/usb-console/src/run_time.c) are the firmware's to
-# add: the test firmware has its own LED.
 
 if(NOT DEFINED THREADX_USER_DIR)
   message(FATAL_ERROR "THREADX_USER_DIR (the directory of tx_user.h) is not set")
@@ -67,6 +71,13 @@ set(THREADX_KERNEL_SOURCES
 include(${THREADX_RP2040_DIR}/pico_sdk_interop.cmake)
 
 function(threadx_kernel target)
+  cmake_parse_arguments(PARSE_ARGV 1 arg "KERNEL_ONLY" "" "")
+  if(NOT arg_KERNEL_ONLY)
+    target_sources(${target} PRIVATE
+      ${THREADX_RP2040_DIR}/fault_os.c
+      ${THREADX_RP2040_DIR}/run_time.c
+    )
+  endif()
   target_sources(${target} PRIVATE
     ${THREADX_KERNEL_SOURCES}
     ${THREADX_RP2040_DIR}/tx_initialize_low_level.c
@@ -74,6 +85,7 @@ function(threadx_kernel target)
   )
   # tx_user.h reads rp2040_timer_us.h (the kit's clock).
   target_include_directories(${target} PRIVATE
+    ${THREADX_RP2040_DIR}
     ${THREADX_USER_DIR}
     ${THREADX_KERNEL_DIR}/common/inc
     ${THREADX_PORT_DIR}/inc

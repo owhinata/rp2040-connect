@@ -46,7 +46,7 @@ for test in fifo_words imu_raw_packet imu_raw_batch imu_raw_queue imu_raw_status
             imu_tick_clock time_offset; do
     run "$test" "${flags[@]}" "${inc[@]}" "tests/$test.c" "${lib[@]}"
 done
-# The table of the threads that the builds other than Zephyr's start (imu/app_init.c) names each
+# The table of the threads that the builds other than Zephyr's start (app/app_init.c) names each
 # K_THREAD_DEFINE() of the sources once, under the option of its module that each build sets
 # exactly when it compiles the source (tests/app_threads.py).
 python3 tests/app_threads.py > "$out/app_threads.log" || { cat "$out/app_threads.log"; exit 1; }
@@ -132,9 +132,9 @@ run mqtt_min "${flags[@]}" -Wno-sign-compare "${zinc[@]}" -I"$imu/internal" test
 # The kernel tick's catch-up for an OS with a periodic tick (compat/include/tick_catchup.h,
 # of the generic kernel part; the tick hooks of the builds on the Pico SDK): the step alone and on a model
 # of SysTick, its pending bit and masked interrupts.  The LED's blink from the idle pass of the
-# builds on the Pico SDK (imu/port/pico_sdk/idle_blink.h): its schedule.  No kernel.
+# builds on the Pico SDK (compat/internal/idle_blink.h): its schedule.  No kernel.
 run tick_catchup "${flags[@]}" -Icompat/include tests/tick_catchup.c
-run idle_blink "${flags[@]}" -Iimu/port/pico_sdk tests/idle_blink.c
+run idle_blink "${flags[@]}" -Icompat/internal tests/idle_blink.c
 
 # The layer's headers are in one set (compat/include, compat/internal, compat/port and, for an
 # OS without its own, compat/port/generic), but its parts are chosen independently: the
@@ -159,9 +159,10 @@ part_shell_engine=(compat/include/shell_console.h compat/include/shell_engine.h
                    compat/port/generic/zephyr_os_shell.h)
 part_layer=(compat/include/zephyr_compat.h compat/include/zephyr_heap.h compat/include/priorities.h
             compat/include/flash_kv.h compat/include/zephyr_kv_config.h
-            compat/include/sensor_shell.h compat/port/gpio_os.h compat/port/flash_kv_os.h
-            compat/port/cpu_load.h compat/internal/wifi_credentials_internal.h
-            compat/internal/zperf_iperf3.h)
+            compat/include/sensor_shell.h compat/include/idle.h compat/include/irq_stack.h
+            compat/port/gpio_os.h compat/port/flash_kv_os.h compat/port/cpu_load.h
+            compat/port/fault.h compat/internal/idle_blink.h
+            compat/internal/wifi_credentials_internal.h compat/internal/zperf_iperf3.h)
 listed=$(printf '%s\n' "${part_kernel_generic[@]}" "${part_generic[@]}" "${part_log[@]}" \
              "${part_shell_engine[@]}" "${part_layer[@]}" | sort)
 # existing: the lines of stdin that name a file (a tracked file deleted from the working tree is
@@ -179,41 +180,37 @@ if [[ $listed != "$(sort -u <<<"$listed")" || $listed != "$present" ]]; then
     diff <(printf '%s\n' "$listed") <(printf '%s\n' "$present") || true
     exit 1
 fi
-# The OS parts of the application's boundary (imu/port/<OS>: the boundary of the Pico SDK's part)
-# are common/imu's: they are listed here, and no file of the layer includes one of their names
-# unless the layer has a header of that name itself.
-part_imu_os=(imu/port/pico_sdk/commands_os.h)
-imu_os_present=$(git ls-files --cached --others --exclude-standard 'imu/port/*_os.h' | existing |
-                 sort -u)
-if [[ $(printf '%s\n' "${part_imu_os[@]}" | sort -u) != "$imu_os_present" ]]; then
-    printf 'imu: the OS headers of imu/port and the list of run.sh differ:\n'
-    diff <(printf '%s\n' "${part_imu_os[@]}" | sort -u) <(printf '%s\n' "$imu_os_present") || true
-    exit 1
-fi
-compat_names=$(git ls-files --cached --others --exclude-standard 'compat/*.h' | existing |
-               sed 's,.*/,,' | sort -u)
-for h in "${part_imu_os[@]}"; do
+# The application (common/app: its start and the USB console's steps on the Pico SDK) is built on
+# the parts and not the other way round: no file of the drivers, of chip/, of the layer, of the
+# services or of the shell includes a header of common/app (by name; a header of the same name
+# elsewhere is not one of them).
+app_headers=$(git ls-files --cached --others --exclude-standard 'app/*.h' | existing)
+other_names=$(git ls-files --cached --others --exclude-standard '*.h' | existing | grep -v '^app/' |
+              sed 's,.*/,,' | sort -u)
+for h in $app_headers; do
     name=${h##*/}
-    grep -qx "$name" <<<"$compat_names" && continue
-    if git grep -n -E "#[[:space:]]*include[[:space:]]*[\"<]([^\">]*/)?$name[\">]" -- compat; then
-        printf 'compat: includes %s, a header of common/imu (%s)\n' "$name" "$h"
+    grep -qx "$name" <<<"$other_names" && continue
+    if git grep -n -E "#[[:space:]]*include[[:space:]]*[\"<]([^\">]*/)?$name[\">]" -- \
+           drivers chip compat services shell; then
+        printf 'app: a part includes %s, a header of common/app\n' "$h"
         exit 1
     fi
 done
-printf 'ok  imu_os_headers (%d files, none read by the layer)\n' "${#part_imu_os[@]}"
+printf 'ok  app_headers (%d files, none read by the parts)\n' "$(wc -w <<<"$app_headers")"
 # The shell's headers (common/shell) belong to its command handling (shell/include, shell/port
 # and the OS parts there: part_shell) or to one command, in the command's directory
 # (shell/<command>: its include/ for the other parts, its boundary in port/ and the OS parts in
 # port/<OS>); a header in none of the lists, or in two, fails.  The commands are built on the
 # features' public headers and not the other way round: no file of the drivers, of the services
 # or of chip/ includes a header of the shell (any name with "shell" in it), and no file of the
-# drivers, of chip/, of the layer, of the services or of common/imu includes a header of a
+# drivers, of chip/, of the layer, of the services or of common/app includes a header of a
 # command, except the sensor command's OS boundary in the copy of Zephyr's sensor_shell_stream.c,
 # which is the command's processing thread (compat/sensor_shell_stream.c, built with the
 # command).
 part_shell=(shell/include/subcmd.h shell/port/zshell_os.h shell/port/generic/zshell_os_impl.h
             shell/port/nuttx/zshell_os_impl.h)
 part_shell_kernel=(shell/kernel/include/ps_interval.h shell/kernel/port/kernel_shell_os.h
+                   shell/kernel/port/commands_os.h
                    shell/kernel/port/freertos/kernel_shell_os_impl.h
                    shell/kernel/port/threadx/kernel_shell_os_impl.h)
 part_shell_sensor=(shell/sensor/port/generic/sensor_shell_os.h
@@ -245,7 +242,7 @@ fi
 for h in "${part_shell_commands[@]}"; do
     name=${h##*/}
     users=$(git grep -l -E "#[[:space:]]*include[[:space:]]*[\"<]([^\">]*/)?$name[\">]" -- \
-                drivers chip compat services imu | grep -v -x 'compat/sensor_shell_stream.c' || true)
+                drivers chip compat services app | grep -v -x 'compat/sensor_shell_stream.c' || true)
     if [[ -n $users ]]; then
         printf 'shell: %s includes %s, a header of the command %s\n' "$users" "$name" \
             "$(cut -d/ -f2 <<<"$h")"

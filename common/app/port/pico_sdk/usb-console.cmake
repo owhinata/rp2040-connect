@@ -9,8 +9,7 @@
 #                              bindings (common/compat/port/pico_sdk/compat.cmake)
 #   PICO_SDK_OS_APP_DIRS       the OS's application directories, put first on
 #                              the include path (FreeRTOSConfig.h on
-#                              FreeRTOS, the OS's parts of the
-#                              application's boundaries: idle_os.h)
+#                              FreeRTOS); may be empty
 #   PICO_SDK_USB_PRODUCT       the USB product string, the name under
 #                              /dev/serial/by-id ("FreeRTOS USB Console",
 #                              "ThreadX USB Console"),
@@ -20,19 +19,19 @@
 #
 # then include()s this file, adds the executable with its own sources
 # (add_executable(): main(), which calls the shared start of
-# usb_console.h, and the OS's parts of the application's boundaries:
-# commands_os.c, fault_os.c, ...), adds the kernel to it (the OS port's
-# cmake file: <os>/port) and calls
+# usb_console.h), adds the kernel to it with the OS's parts of the
+# boundaries of the layer's Pico SDK part (the OS port's cmake file,
+# <os>/port: fault_os.c, idle_os.h, ...) and calls
 #
 #   pico_sdk_usb_console(<target>)
 #
 # which adds the application's part shared by the builds on the Pico SDK
 # (this directory, PICO_SDK_APP_DIR: the start's shared steps
-# usb_console.c, the commands' table commands.c, the fatal errors fault.c,
-# the idle pass idle.c, the interrupt stack irq_stack.c) with the
-# application's start shared by the four builds (common/imu/app_main.h:
-# app_main.c, app_init.c), the layer and its shell, the settings on the
-# key-value area, Wi-Fi, Telnet and zperf
+# usb_console.c, the commands' table commands.c) with the application's
+# start shared by the four builds (common/app/app_main.h: app_main.c,
+# app_init.c), the layer with the OS's foundation on the Pico SDK (the
+# fatal errors, the idle pass, the interrupt stack) and its shell, the
+# settings on the key-value area, Wi-Fi, Telnet and zperf
 # (common/compat/port/pico_sdk/*.cmake), the services (common/services/
 # <service>/port/pico_sdk/*.cmake: the key-value store, the IMU acquisition
 # service, the time synchronization, the Wi-Fi profile), the drivers
@@ -80,8 +79,8 @@ include(${COMMON_DIR}/compat/port/pico_sdk/telnet.cmake)
 include(${COMMON_DIR}/compat/port/pico_sdk/zperf.cmake)
 # The shell commands, each in its directory of common/shell with its build
 # rules in port/pico_sdk: "dmesg", the RAM log; the generic commands "id",
-# "uptime", "date", "sleep", "devmem", "fault", "reboot" and "bootsel"
-# (kernel); "nina"; "i2c_dma"; "ifconfig" (net); "sensor", the Zephyr
+# "uptime", "date", "sleep", "devmem", "fault", "reboot" and "bootsel" and
+# the kernel commands "version", "free" and "ps" (kernel); "nina"; "i2c_dma"; "ifconfig" (net); "sensor", the Zephyr
 # build's sensor shell with its processing thread; "i2c", the Zephyr
 # build's I2C shell; "kv", the key-value store's; "imu", the IMU service's;
 # "ntp", the time synchronization's.
@@ -114,16 +113,13 @@ function(pico_sdk_usb_console target)
   # The application's part shared by the builds on the Pico SDK and its
   # start shared by the four builds, after the OS's own sources.
   set(app_common_sources
-    ${COMMON_DIR}/imu/app_main.c
-    ${COMMON_DIR}/imu/app_init.c
+    ${COMMON_DIR}/app/app_main.c
+    ${COMMON_DIR}/app/app_init.c
   )
   target_sources(${target} PRIVATE
     ${PICO_SDK_APP_DIR}/usb_console.c
     ${app_common_sources}
     ${PICO_SDK_APP_DIR}/commands.c
-    ${PICO_SDK_APP_DIR}/fault.c
-    ${PICO_SDK_APP_DIR}/idle.c
-    ${PICO_SDK_APP_DIR}/irq_stack.c
   )
 
   # Each command right after the part it operates.
@@ -157,10 +153,10 @@ function(pico_sdk_usb_console target)
     FILES section_extra_post_scratch.incl
   )
 
-  # The OS's directories (PICO_SDK_OS_APP_DIRS); this directory (app.h,
-  # fault.h, usb_console.h, commands_os.h, which the OS's sources include
-  # too); the application's start (common/imu: app_main.h);
-  # priorities.h and fault_record.h (common/compat/include), cpu_load.h
+  # The OS's directories (PICO_SDK_OS_APP_DIRS); this directory
+  # (usb_console.h, which the OS's main.c includes too); the application's
+  # start (common/app: app_main.h); priorities.h, fault_record.h, idle.h and
+  # irq_stack.h (common/compat/include), fault.h and cpu_load.h
   # (common/compat/port); the RP2040's code that no OS owns
   # (common/chip/rp2040/include: rp2040_timer_us.h; rp2040_flash_kv.h of
   # the key-value area's flash, common/compat/port/pico_sdk/kv.cmake, which
@@ -168,7 +164,7 @@ function(pico_sdk_usb_console target)
   target_include_directories(${target} PRIVATE
     ${PICO_SDK_OS_APP_DIRS}
     ${PICO_SDK_APP_DIR}
-    ${COMMON_DIR}/imu
+    ${COMMON_DIR}/app
     ${COMMON_DIR}/compat/include
     ${COMMON_DIR}/compat/port
     ${COMMON_DIR}/chip/rp2040/include
@@ -185,13 +181,6 @@ function(pico_sdk_usb_console target)
   target_compile_definitions(${target} PRIVATE
     USBD_PRODUCT="${PICO_SDK_USB_PRODUCT}"
     USBD_DESC_STR_MAX=32
-  )
-
-  # Fatal errors end in fault.c, which defines panic() itself: an empty
-  # PICO_PANIC_FUNCTION leaves the SDK's panic() (pico_platform_panic/panic.c)
-  # out, and the weak stand-in of custom_panic_function.S gives way to ours.
-  target_compile_definitions(${target} PRIVATE
-    PICO_PANIC_FUNCTION=
   )
 
   # malloc() returns NULL when it finds no room, as in the Zephyr and NuttX

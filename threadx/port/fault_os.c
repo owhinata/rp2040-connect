@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 /* The ThreadX part of the fatal error exit (fault.h of
- * common/imu/port/pico_sdk): the running thread's name from its
- * control block, and ThreadX's stack check as an entry.
+ * common/compat/port, fault.c of common/compat/port/pico_sdk): the running
+ * thread's name from its control block, and ThreadX's stack check as an
+ * entry.
  *
  * ThreadX's other fatal paths end in fault.c's own entries: the layer's
  * Z_TX_ASSERT() (common/compat/port/threadx/rp2040/zephyr_os_port.h) calls

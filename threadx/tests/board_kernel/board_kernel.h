@@ -33,8 +33,8 @@ void board_lock_test(int *passed, int *failed);
  * priority 14, the lowest; the threads they start are all above it):
  *
  *   idle_test.c  the idle wait's CPU load and the threads' run time
- *                (common/imu/port/pico_sdk/idle.c and
- *                threadx/app/usb-console/src/run_time.c)
+ *                (common/compat/port/pico_sdk/idle.c and
+ *                threadx/port/run_time.c)
  *   sdk_test.c   the Pico SDK's mutexes, sleeps and stdio on ThreadX
  *                (threadx/port/pico_sdk_interop.c)
  *

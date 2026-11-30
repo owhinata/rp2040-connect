@@ -27,9 +27,9 @@ subdirectories that separate the sources; they do not have three layers each.
 | Place | Contents |
 |---|---|
 | Top | The OS-independent sources: work items (`zephyr_work.c`), the work queues' threads and the start (`zephyr_init.c`), RTIO (`zephyr_rtio.c`, `zephyr_rtio_workq.c`), the block pool (`zephyr_mem_blocks.c`), `k_heap` (`zephyr_heap.c`), the device list (`zephyr_device.c`), `gpio0` (`zephyr_gpio.c`), the sensor clock (`zephyr_sensor_clock.c`), the sensors' default iodev (`sensor_default_rtio.c`) and the sensor shell's processing thread (`sensor_shell_stream.c`), `net_mgmt` and the Wi-Fi requests (`zephyr_net_mgmt.c`, `zephyr_wifi_mgmt.c`, `zephyr_wifi_utils.c`), the Wi-Fi credentials (`wifi_credentials.c`, `wifi_credentials_backend_settings.c`), the key-value area's flash device (`zephyr_flash_kv.c`), and what only the builds on the Pico SDK compile (`zephyr_wifi_shell.c`, `zephyr_zperf_shell.c`, `zperf_iperf3.c`) |
-| `include/` | Headers other parts read: the headers of Zephyr's API (`include/zephyr/...`) and the layer's own (`zephyr_compat.h`, `priorities.h`, `app_log.h`, `flash_kv.h` and others) |
-| `internal/` | The layer's inner headers (`zephyr_os_internal.h`, `log_ring.h`, `cli.h`, `shell_argv.h`, `wifi_credentials_internal.h`, `zperf_iperf3.h`) |
-| `port/` | The boundary headers an OS implements: the primitives of the generic kernel part (`zephyr_kernel_os.h`), `cpu_load.h`, `gpio_os.h`, `flash_kv_os.h`, `log_ram_os.h`, `shell_serial_os.h` |
+| `include/` | Headers other parts read: the headers of Zephyr's API (`include/zephyr/...`) and the layer's own (`zephyr_compat.h`, `priorities.h`, `app_log.h`, `flash_kv.h`, the Pico SDK builds' `idle.h` and `irq_stack.h`, and others) |
+| `internal/` | The layer's inner headers (`zephyr_os_internal.h`, `log_ring.h`, `cli.h`, `shell_argv.h`, `wifi_credentials_internal.h`, `zperf_iperf3.h`, `idle_blink.h`) |
+| `port/` | The boundary headers an OS implements: the primitives of the generic kernel part (`zephyr_kernel_os.h`), `cpu_load.h`, `gpio_os.h`, `flash_kv_os.h`, `log_ram_os.h`, `shell_serial_os.h`, the Pico SDK builds' fatal error exit (`fault.h`) |
 | `port/nuttx/` | The NuttX implementation ("NuttX" below) |
 | `port/zephyr/` | The Zephyr build's part of the RAM log ("Zephyr" below) |
 | `port/freertos/`, `port/threadx/` | The primitives of FreeRTOS and ThreadX (`zephyr_kernel_os_impl.h`), the priority mapping (`priorities_os.h`), the port header (`rp2040/zephyr_os_port.h`); for ThreadX also the lock's variables (`zephyr_kernel_os.c`) |
@@ -85,7 +85,7 @@ The same place checks that a part's sources read no header of the parts they mus
 | `zephyr_kv_config.h` | The Zephyr build's Kconfig values read before the copied NVS and settings (`CONFIG_SETTINGS_NVS_SECTOR_COUNT` and others; "Key-value store" below) |
 | `zephyr/logging/log.h` | `LOG_MODULE_REGISTER()`, `LOG_ERR()` and the other logging macros. It only includes `app_log.h` (the RAM log of `dmesg`) |
 | `zephyr/net/net_ip.h` | The IPv4 address type `struct in_addr` (`imu_raw_mqtt.h`). It only includes NuttX's `<netinet/in.h>` (the same member `s_addr`, network byte order). In the FreeRTOS and ThreadX builds the header of the same name in `net_offload/include/` takes its place ("Socket layer (`net_offload`)" below) |
-| `zephyr_compat.h` | `zephyr_compat_initialize()` (called by the start-up, "Start-up" below), `K_THREAD_DEFINE_START()` (called by the application's table of threads, `common/imu/app_init.c`) |
+| `zephyr_compat.h` | `zephyr_compat_initialize()` (called by the start-up, "Start-up" below), `K_THREAD_DEFINE_START()` (called by the application's table of threads, `common/app/app_init.c`) |
 | `sensor_shell.h` | A copy of Zephyr's `drivers/sensor/sensor_shell.h` (the sensor shell's shared types; the Zephyr build reads Zephyr's) |
 | `zephyr_os.h`, `zephyr_os_spinlock.h`, `zephyr_os_atomic.h`, `zephyr_os_shell.h` (NuttX and `port/generic/`) | The OS headers ("Boundaries an OS implements" below) |
 | `common_prelude.h` (NuttX and `port/generic/`) | The prelude (the NuttX build's in "NuttX" below) |
@@ -177,7 +177,7 @@ its FIFO reads.
   `K_PRIO_PREEMPT(prio)` and the token itself as its name (`imu_stream_tid`). Zephyr starts such threads by
   itself before `main()`; the layer has no list of them, so each one is started with
   `K_THREAD_DEFINE_START(name)` (`zephyr_compat.h`) from the application's table shared by the NuttX, FreeRTOS
-  and ThreadX builds (`app_threads_start()`, `common/imu/app_init.c`, `common/imu/app_main.h`), before the part
+  and ThreadX builds (`app_threads_start()`, `common/app/app_init.c`, `common/app/app_main.h`), before the part
   that does what `main()` does (`app_main()`). Every thread of the layer (the work queues', `RTIO WQ 0`,
   `net_mgmt`) starts the same way, with `z_thread_static_start()`. A thread ends when its entry function
   returns. Only `options` 0 and `delay` 0 are accepted (anything else fails to build).
@@ -476,6 +476,8 @@ Boundary headers that the shared `.c` files and headers read:
 | `port/cpu_load.h` | `cpu_load_get()` of `<zephyr/sys/cpu_load.h>` and its arithmetic | the board (idle) |
 | `port/flash_kv_os.h` | The key-value area's flash ("Key-value store" above) | the RP2040's shared part `common/chip/rp2040/rp2040_flash_kv.c` |
 | `port/shell_serial_os.h` | The shell engine's console transport | `port/pico_sdk/shell_serial_os_impl.h` |
+| `port/fault.h` | The fatal error exit of the builds on the Pico SDK (`port/pico_sdk/fault.c`): the running thread's name and the OS's own entries | the OS's `fault_os.c` in its port (`freertos/port/`, `threadx/port/`) |
+| `idle_os.h` (no header of the layer; `port/pico_sdk/idle.c` describes it) | The idle pass of the builds on the Pico SDK: the hook, or the two halves, the OS's idle calls | the OS's `idle_os.h` in its port (`freertos/port/`, `threadx/port/`) |
 | `sensor_shell_os.h` | The OS part of `sensor_shell_stream.c` | `common/shell/sensor/port/nuttx/`, `common/shell/sensor/port/generic/` |
 
 - Headers that are the OS's as a whole: `zephyr/sys/clock.h`, `zephyr/sys/__assert.h`, `zephyr/drivers/i2c.h`
@@ -695,7 +697,7 @@ on these shared parts.
 | Place | Contents |
 |---|---|
 | `port/generic/` | The parts for an OS without the model of its own: `zephyr/drivers/i2c.h` (Zephyr's I2C API on the driver's device), `zephyr/sys/clock.h`, `zephyr/sys/__assert.h`, the prelude (`common_prelude.h`), `app_log_os.h` (with the RAM log's size `LOG_RAM_SIZE`), the generic kernel part's `zephyr_os.h`, `zephyr_os_spinlock.h` and default `zephyr_os_atomic.h`, the shell engine's `struct shell` (`zephyr_os_shell.h`) |
-| `port/pico_sdk/` | The part on the Pico SDK: the build of the layer, the shell and the RAM log (`compat.cmake`), of the settings on the key-value area (`kv.cmake`; the store on them is `common/services/kv/port/pico_sdk/kv_store.cmake`, the flash operations are `common/chip/rp2040/port/pico_sdk/`), of Wi-Fi (`wifi.cmake`: the NINA core's `common/drivers/nina/nina_wifi.c` with its Zephyr binding `common/drivers/nina/port/zephyr/nina_net.c`, credentials, reconnection; `ifconfig` is `common/shell/net/`'s), of the Telnet shell (`telnet.cmake`) and of `zperf` (`zperf.cmake`); the linker script's part for the socket implementations (`ld/section_extra_post_text.incl`), the wall clock (`zephyr_sys_clock.c`), the port header's part shared by the OSes (`zephyr_os_port_rp2040.h`: `z_os_busy_wait_us()`, `z_os_tick_now_us32()`, `z_os_tick_pend()`), GPIO bank 0 (`gpio_os_rp2040.c`), the chip ID (`zephyr_hwinfo.c`), the console transport for the shell engine (`shell_serial_os_impl.h`: the Pico SDK's USB CDC ACM driver) and the replacement of the Pico SDK's stdio driver (`shell_stdio.c`, `shell_stdio.h`), wrappers of newlib's FILE functions (`stdio_wrap.c`), the RAM log's part (`log_ram_os_impl.h`: the ring's section, the interrupt mask, the TIMER) |
+| `port/pico_sdk/` | The part on the Pico SDK: the build of the layer, the shell and the RAM log (`compat.cmake`), of the settings on the key-value area (`kv.cmake`; the store on them is `common/services/kv/port/pico_sdk/kv_store.cmake`, the flash operations are `common/chip/rp2040/port/pico_sdk/`), of Wi-Fi (`wifi.cmake`: the NINA core's `common/drivers/nina/nina_wifi.c` with its Zephyr binding `common/drivers/nina/port/zephyr/nina_net.c`, credentials, reconnection; `ifconfig` is `common/shell/net/`'s), of the Telnet shell (`telnet.cmake`) and of `zperf` (`zperf.cmake`); the linker script's part for the socket implementations (`ld/section_extra_post_text.incl`), the wall clock (`zephyr_sys_clock.c`), the port header's part shared by the OSes (`zephyr_os_port_rp2040.h`: `z_os_busy_wait_us()`, `z_os_tick_now_us32()`, `z_os_tick_pend()`), GPIO bank 0 (`gpio_os_rp2040.c`), the chip ID (`zephyr_hwinfo.c`), the console transport for the shell engine (`shell_serial_os_impl.h`: the Pico SDK's USB CDC ACM driver) and the replacement of the Pico SDK's stdio driver (`shell_stdio.c`, `shell_stdio.h`), wrappers of newlib's FILE functions (`stdio_wrap.c`), the RAM log's part (`log_ram_os_impl.h`: the ring's section, the interrupt mask, the TIMER); the OS's foundation on the Pico SDK: the fatal error exit with the record of the last run (`fault.c`, on `port/fault.h`), the idle pass with the CPU load and the LED's blink (`idle.c`, `include/idle.h`, `internal/idle_blink.h`, on the OS's `idle_os.h`) and the interrupt stack's high-water mark (`irq_stack.c`, `include/irq_stack.h`), whose OS parts are in the OS's port (`<OS>/port`) |
 
 - **Time**: `k_uptime_*()`, `k_cycle_*()` and `time_sync_mono_us()` come from the RP2040's TIMER (1 MHz,
   `rp2040_timer_us()`), not from the tick.
@@ -703,7 +705,7 @@ on these shared parts.
   functions (`stdio_wrap.c`) route every output path through the shell engine's consoles. USB: the engine's
   serial session (`shell_serial.c`, the task `console`) on the console transport (`shell_serial_os_impl.h`,
   declared in `shell_serial_os.h`: the stdio redirection, input arrived, the line open, read, write). The prompt
-  appears when the terminal opens the port, after the banner of `common/imu/port/pico_sdk/usb_console.c`. When
+  appears when the terminal opens the port, after the banner of `common/app/port/pico_sdk/usb_console.c`. When
   the terminal stops reading, the Pico SDK's driver waits up to 500 ms for room in its 64-byte buffer and drops
   the rest.
 - **Shared files only the builds on the Pico SDK compile**: `zephyr_wifi_shell.c` (`wifi`),
@@ -711,6 +713,8 @@ on these shared parts.
   `include/fault_record.h` (the format of the fatal error record),
   `common/shell/kernel/kernel_shell.c` (`id`, `uptime`, `date`, `sleep`, `devmem`, `fault`, `reboot`, `bootsel`, on the
   boundary `common/shell/kernel/port/kernel_shell_os.h`, implemented by `common/shell/kernel/port/<os>/kernel_shell_os_impl.h`),
+  `common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c` (`version`, `free`, `ps`, on the boundary
+  `common/shell/kernel/port/commands_os.h`, implemented by `common/shell/kernel/port/<os>/commands_os.c`),
   `common/shell/net/ifconfig_shell.c` (`ifconfig`), each command built by its own `port/pico_sdk/*.cmake`. The RAM
   log `log/log_ram.c` (on its ring `log_ring.c`) is shared with the NuttX and Zephyr builds, and `dmesg`
   (`common/shell/dmesg/dmesg_shell.c`, `port/pico_sdk/dmesg_shell.cmake` there) with the Zephyr build.

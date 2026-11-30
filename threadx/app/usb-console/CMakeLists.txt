@@ -3,7 +3,7 @@
 # kernel, for the Arduino Nano RP2040 Connect.  Built by
 # threadx/script/build.sh, which sets PICO_SDK_PATH, THREADX_PATH and
 # PICO_TOOLCHAIN_PATH (threadx/script/setup.sh).  What the builds on the
-# Pico SDK share is common/imu/port/pico_sdk/usb-console.cmake; this
+# Pico SDK share is common/app/port/pico_sdk/usb-console.cmake; this
 # file gives it the ThreadX parts.
 
 cmake_minimum_required(VERSION 3.13)
@@ -19,9 +19,10 @@ set(CMAKE_C_STANDARD 11)
 pico_sdk_init()
 
 # ThreadX's kernel and the board's part of it: the low-level
-# initialization, the tick, the vectors and the Pico SDK's locks and sleeps
-# on ThreadX (threadx/port/threadx_kernel.cmake), with tx_user.h of this
-# directory.
+# initialization, the tick, the vectors, the Pico SDK's locks and sleeps on
+# ThreadX, the running thread's name and the stack check's handler of the
+# fatal error exit, the idle wait's hooks and the threads' run time
+# (threadx/port/threadx_kernel.cmake), with tx_user.h of this directory.
 set(THREADX_USER_DIR ${CMAKE_CURRENT_LIST_DIR})
 include(${CMAKE_CURRENT_LIST_DIR}/../../port/threadx_kernel.cmake)
 
@@ -36,9 +37,9 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../port/threadx_kernel.cmake)
 # OS part) and the drivers' bindings (common/drivers/<driver>/port/threadx).
 get_filename_component(COMMON_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../common ABSOLUTE)
 set(PICO_SDK_OS threadx)
-# The ThreadX parts of the application's boundaries (src/); tx_user.h comes
+# No directory of the application's for the include path: tx_user.h comes
 # with the kernel (threadx_kernel()).
-set(PICO_SDK_OS_APP_DIRS ${CMAKE_CURRENT_LIST_DIR}/src)
+set(PICO_SDK_OS_APP_DIRS)
 # The name under /dev/serial/by-id (threadx/script/flash.sh looks for it).
 set(PICO_SDK_USB_PRODUCT "ThreadX USB Console")
 # The NINA core's binding (its locks, waits and READY's interrupt) runs from
@@ -47,20 +48,16 @@ set(PICO_SDK_USB_PRODUCT "ThreadX USB Console")
 set(RAM_CODE_OS_SOURCES
   common/drivers/nina/port/threadx/nina_os.c
 )
-include(${COMMON_DIR}/imu/port/pico_sdk/usb-console.cmake)
+include(${COMMON_DIR}/app/port/pico_sdk/usb-console.cmake)
 
-# The ThreadX parts of the application: main() with ThreadX's set-up, the
+# The ThreadX part of the application: main() with ThreadX's set-up, the
 # thread "main" and the scheduler, which calls the shared steps of the
-# start (common/imu/port/pico_sdk/usb_console.h); "ps" and the kernel's
-# part of "version" (commands_os.c); the running thread's name and the
-# stack check's handler (fault_os.c); the run times of "ps" (run_time.c).
-# threadx_kernel() adds ThreadX and its tick, pico_sdk_usb_console() the
-# rest.
+# start (common/app/port/pico_sdk/usb_console.h).  threadx_kernel() adds
+# ThreadX with the board's part of it (threadx/port),
+# pico_sdk_usb_console() the rest ("ps" and the kernel's part of "version"
+# are common/shell/kernel/port/threadx/commands_os.c).
 add_executable(usb-console
   src/main.c
-  src/commands_os.c
-  src/fault_os.c
-  src/run_time.c
 )
 
 threadx_kernel(usb-console)

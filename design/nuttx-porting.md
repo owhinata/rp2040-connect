@@ -986,14 +986,14 @@ Subcommands:
 - Acquisition runs in the thread `imu_stream_tid` (Zephyr priority 9 → 109, a static 2048-byte
   stack). Zephyr starts `K_THREAD_DEFINE()` threads before `main()`; here init starts it from the
   application's table of threads shared with the FreeRTOS and ThreadX builds (`app_threads_start()` of
-  `common/imu/app_init.c`, `K_THREAD_DEFINE_START()`), before the part that does what `main()` does. The `imu`
+  `common/app/app_init.c`, `K_THREAD_DEFINE_START()`), before the part that does what `main()` does. The `imu`
   command itself is a builtin at the shell's priority (104).
 - The session ID is the chip ID in its first 8 bytes (the USB serial number; the bytes of Zephyr's
   `hwinfo_get_device_id()`), then the KV value `imu.session` (4 bytes, big-endian, incremented and
   stored by every `imu start`), then zeros. The Zephyr build's counter is not carried over; the
   NuttX build starts at 1.
 - init calls the Zephyr build's `main()` itself, shared by the four builds (`app_main()`,
-  `common/imu/app_main.c`): `kv_store_init()` → `imu_cal_init()` (on failure
+  `common/app/app_main.c`): `kv_store_init()` → `imu_cal_init()` (on failure
   `Could not set up the IMU calibration: <value>`) → `time_sync_init()` → `wifi_profile_init()`.
 
 ### Calibration (`imu cal`)
@@ -1433,7 +1433,7 @@ with the layer's NuttX implementation (`common/compat/port/nuttx/`; the Zephyr b
 
 | Location | Contents |
 |---|---|
-| `common/imu/` | The application's start: `app_main.c`, `app_init.c`, `app_main.h` (built by `nuttx/apps/init`) |
+| `common/app/` | The application's start: `app_main.c`, `app_init.c`, `app_main.h` (built by `nuttx/apps/init`) |
 | `common/services/imu/` | The IMU acquisition service: `imu_stream.c` with `include/imu_stream.h`, `imu_raw_{status,time}`, `imu_cal_codec.c`, `imu_cal.c` with `include/imu_cal.h`, `imu_raw_mqtt.c` with `include/imu_raw_mqtt.h`; in `internal/` `imu_raw_{batch,packet,queue}`, `imu_tick_clock`, `mqtt_min.[ch]` and `mqtt_min_sock.c` (the MQTT client of the builds on the compatibility layer and its socket layer; the Zephyr build does not use them); `imu_raw_mqtt_null.c` (the null implementation for a build without `CONFIG_IMU_RAW_MQTT`), and the NuttX build rules in `port/nuttx/` (the library `imu`, the option `IMU_RAW_MQTT`; `APP_IMU` is the `imu` command's, `common/shell/imu/port/nuttx/`) |
 | `common/services/time_sync/` | The time synchronization: `time_sync.c` with `include/time_sync.h` (with `time_sync_status_get()`), the estimate `internal/time_offset.[ch]`, `time_sync_null.c` (the null implementation for a build without `CONFIG_TIME_SYNC`), and the NuttX build rules in `port/nuttx/` (the library `time_sync`, the options `TIME_SYNC` and `NINA_NTP_*`) |
 | `common/services/wifi_profile/` | The Wi-Fi profile: `wifi_profile.c` with `include/wifi_profile.h`, the NuttX part `port/nuttx/wifi_profile_os.h`, and the NuttX build rules in `port/nuttx/` (the library `wifi_profile`, the option `WIFI_PROFILE`) |

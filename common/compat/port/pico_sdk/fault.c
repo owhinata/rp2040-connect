@@ -12,7 +12,6 @@
 #include "hardware/structs/watchdog.h"
 #include "hardware/sync.h"
 #include "hardware/watchdog.h"
-#include "app.h"
 #include "app_log.h"
 #include "fault.h"
 #include "rp2040_timer_us.h"
@@ -112,12 +111,13 @@ void fault_finish(struct fault_record *r)
 /* Its own entries --------------------------------------------------------*/
 
 /* The Pico SDK's panic() (pico/platform/panic.h).  PICO_PANIC_FUNCTION is
- * defined empty (usb-console.cmake), which leaves the SDK's own panic() out
+ * defined empty (compat.cmake), which leaves the SDK's own panic() out
  * (pico_platform_panic/panic.c) and its weak stand-in
  * (custom_panic_function.S) for this one.  panic_unsupported(),
  * hard_assertion_failure() and, on FreeRTOS, a task function that returns
  * (the port's prvTaskExitError()) call it; the SDK's malloc() does not when
- * out of memory (PICO_MALLOC_PANIC=0, usb-console.cmake).
+ * out of memory (PICO_MALLOC_PANIC=0, the application's
+ * usb-console.cmake).
  */
 void __attribute__((noreturn)) panic(const char *fmt, ...)
 {

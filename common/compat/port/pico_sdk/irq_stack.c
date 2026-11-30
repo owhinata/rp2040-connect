@@ -23,7 +23,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
-#include "app.h"
+#include "irq_stack.h"
 
 /* Zephyr fills unused stacks with 0xaa bytes (CONFIG_INIT_STACKS). */
 #define PAINT 0xaaaaaaaau

@@ -40,21 +40,21 @@
  * library's initialization (CONFIG_WIFI_CREDENTIALS), which initializes the
  * settings (mounts NVS on the key-value area; data that is not Zephyr's
  * NVS is left alone, and the call fails with -EILSEQ) and reads the stored
- * SSIDs.  common/imu/app_init.c.
+ * SSIDs.  common/app/app_init.c.
  */
 void app_init_post_kernel(void);
 
 /* The threads of K_THREAD_DEFINE() that Zephyr starts before main()
  * (z_init_static_threads()), in one table, each started after the one
  * before it; a failure is logged and the next is started.  Each waits for
- * its work at once.  common/imu/app_init.c.
+ * its work at once.  common/app/app_init.c.
  */
 void app_threads_start(void);
 
 /* The Zephyr build's main() after the NINA passthrough mode's branch: logs
  * "USB console started", then the key-value store, the IMU calibration,
  * the time synchronization's Wi-Fi events and the Wi-Fi profile (the
- * automatic connection).  Returns when done.  common/imu/app_main.c.
+ * automatic connection).  Returns when done.  common/app/app_main.c.
  */
 void app_main(void);
 

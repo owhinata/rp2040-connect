@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: MIT */
 /* The FreeRTOS part of the fatal error exit (fault.h of
- * common/imu/port/pico_sdk): the running task's name from its
- * control block, and the kernel's stack overflow check as an entry.
- * configASSERT() (FreeRTOSConfig.h) calls fault.c's app_assert_failed(), and
- * a task function that returns ends in the port's prvTaskExitError(), which
- * calls panic().
+ * common/compat/port, fault.c of common/compat/port/pico_sdk): the running
+ * task's name from its control block, and the kernel's stack overflow
+ * check as an entry.  configASSERT() (FreeRTOSConfig.h) calls fault.c's
+ * app_assert_failed(), and a task function that returns ends in the port's
+ * prvTaskExitError(), which calls panic().
  */
 
 #include <stddef.h>

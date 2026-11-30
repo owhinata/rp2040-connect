@@ -39,7 +39,7 @@ OS-independent RAM log (see "The RAM log" below).
 | `prj.conf` | The configuration (only one). The patches' symbols (`CONFIG_RP2040_ROM_MEM_OPS`, `CONFIG_I2C_DW_RP2040_DMA`, `CONFIG_SPI_PL022_DMA_MIN_LEN`), `CONFIG_CODE_DATA_RELOCATION`, `CONFIG_LSM6DSO=n` with `CONFIG_LSM6DSO_LOCAL=y`, `CONFIG_USBD_CDC_ACM_WORKQUEUE` (see "The CDC ACM work queue" below), `CONFIG_LOG_OUTPUT_FORMAT_CUSTOM_TIMESTAMP` (see "The RAM log" below) |
 | `app.overlay` | Additions to the devicetree (see "Devicetree" below) |
 | `ram_code.cmake`, `ram_code_check.py` | The list of the code in RAM and the check after the link (see "Code in RAM" below) |
-| `src/main.c` | The entry `main()` (calls `app_main()` of the shared start, `common/imu/app_main.c`), `kernel ps`, `bootsel` |
+| `src/main.c` | The entry `main()` (calls `app_main()` of the shared start, `common/app/app_main.c`), `kernel ps`, `bootsel` |
 | `tests/` | The fakes and tests of the host tests of the Zephyr build only (see "Tests" below) |
 
 The application has no `Kconfig` of its own: the options are those of the parts' modules.
@@ -56,7 +56,7 @@ as a library of its own, linked whole like Zephyr's libraries; the application o
 | `rp2040` (`rp2040_divider`) | `common/chip/rp2040/port/zephyr/` | hal_rpi_pico's `divider_hardware.S` and the `--wrap` link options (see "The divider" below) | `CONFIG_RP2040_PICO_DIVIDER` |
 | `wifi_nina_local` (`wifi_nina_local`) | `common/drivers/nina/port/zephyr/` | The NINA core and its Zephyr binding and the passthrough mode; the devicetree binding `arduino,nina-spi` (`dts/bindings/`, `dts_root` of `module.yml`) | `CONFIG_WIFI_NINA_LOCAL`, `CONFIG_NINA_TCP_MAX_IO`, `CONFIG_NINA_SEND_RETRY_MS`, `CONFIG_NINA_PASSTHROUGH` |
 | `lsm6dso_local` (`lsm6dso_local`) | `common/drivers/lsm6dso/port/zephyr/` | The LSM6DSO core and its Zephyr binding ([The LSM6DSO driver](../common/drivers/lsm6dso/README.md)) | `CONFIG_LSM6DSO_LOCAL` |
-| `imu` (`imu`) | `common/imu/port/zephyr/` | The application's start of `common/imu/` (`app_main.c`) and the options of the services the application has (the key-value store, the IMU acquisition service, the time synchronization, the Wi-Fi profile, and their commands, are the cmake files below, under these options) | `CONFIG_KV_STORE`, `CONFIG_APP_IMU`, `CONFIG_TIME_SYNC`, `CONFIG_WIFI_PROFILE`, `CONFIG_NINA_NTP_SERVER`, `CONFIG_NINA_NTP_PORT`, `CONFIG_NINA_NTP_INTERVAL_MS` |
+| `imu` (`imu`) | `common/app/port/zephyr/` | The application's start of `common/app/` (`app_main.c`) and the options of the services the application has (the key-value store, the IMU acquisition service, the time synchronization, the Wi-Fi profile, and their commands, are the cmake files below, under these options) | `CONFIG_KV_STORE`, `CONFIG_APP_IMU`, `CONFIG_TIME_SYNC`, `CONFIG_WIFI_PROFILE`, `CONFIG_NINA_NTP_SERVER`, `CONFIG_NINA_NTP_PORT`, `CONFIG_NINA_NTP_INTERVAL_MS` |
 
 The parts that only add sources to the application are cmake files the application includes:
 `common/compat/port/zephyr/log_ram.cmake`, the key-value store's `common/services/kv/port/zephyr/kv_store.cmake`
@@ -75,7 +75,7 @@ Zephyr build's `wifi_profile_os.h` is in that directory) and the shell commands'
 with `CONFIG_APP_IMU` and `CONFIG_SHELL`, on the service's `include/`) and `ntp/port/zephyr/ntp_shell.cmake` (`ntp status`, with `CONFIG_TIME_SYNC`
 and `CONFIG_SHELL`, on the time synchronization's `include/`). Each library has the include paths of what its
 sources read; the NINA's socket sources and `nina_net.c` also have `port/zephyr/posix/`, and its socket sources
-`NINA_OS_DNS_OFFLOAD`. `main.c` reads `common/imu/app_main.h` and `nina_passthrough.h` of the NINA driver's
+`NINA_OS_DNS_OFFLOAD`. `main.c` reads `common/app/app_main.h` and `nina_passthrough.h` of the NINA driver's
 `include/`, which the application puts on its own include path.
 
 The `SYS_INIT()` functions of a module run, within the same level and priority, in the order of the link, which puts
@@ -164,7 +164,7 @@ flash) of the sources listed in `app/usb-console/ram_code.cmake` runs from RAM:
 
 The scheduler (`kernel/sched.c`), the thread switch (`swap_helper.S`), the interrupt entry and exit, the
 SysTick driver and the idle loop stay in the flash. The other builds' lists have the same roles
-(`common/imu/port/pico_sdk/ram_code.cmake`, which moves the compatibility layer's kernel part where this
+(`common/app/port/pico_sdk/ram_code.cmake`, which moves the compatibility layer's kernel part where this
 list moves Zephyr's kernel objects; "Code in RAM" in [The FreeRTOS port](freertos-port.md)). To check a placement,
 clear the cache's counters while sending (`devmem 0x1400000c 32 0`, `devmem 0x14000010 32 0`; they
 saturate) and read them about 15 s later (the hits and the accesses).

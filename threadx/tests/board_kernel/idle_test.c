@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
-/* The checks of the idle wait's CPU load (threadx/app/usb-console/src/
+/* The checks of the idle wait's CPU load (common/compat/port/pico_sdk/
  * idle.c, built here with IDLE_BLINK=0: the LED is this firmware's) and of
- * the threads' run time (run_time.c, ThreadX's execution profile kit):
+ * the threads' run time (threadx/port/run_time.c, ThreadX's execution profile kit):
  *
  *   idle     the runner sleeps 1 s with nothing else ready: cpu_load_get()
  *            below 5%, and tx_low_power_enter() runs about once per tick

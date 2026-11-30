@@ -12,7 +12,9 @@
 # common/compat/shell_engine/ (the shell for an OS without one) and
 # common/compat/kernel_generic/ (the kernel part for an OS that offers only
 # basic primitives) with their headers in common/compat/include, internal
-# and port, common/*/port/generic/, common/services/*/port/generic/ and
+# and port (with those of the OS's foundation on the Pico SDK: fault.h,
+# idle.h, irq_stack.h, idle_blink.h), the boundary of the kernel commands
+# of the Pico SDK (common/shell/kernel/port/commands_os.h), common/*/port/generic/, common/services/*/port/generic/ and
 # common/shell/*/port/generic/ (the parts for an OS without its own),
 # which only the FreeRTOS build compiles,
 # with k_heap (common/compat/zephyr_heap.c, include/zephyr_heap.h) and the
@@ -40,7 +42,7 @@ check=0
 case "${1:-}" in
   "") ;;
   --check) check=1 ;;
-  -h|--help) sed -n '2,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,36p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
@@ -62,10 +64,11 @@ mapfile -t files < <(find "${root}/app" "${root}/port" "${root}/tests" \
   "${net_offload}" \
   "${root}/../common/compat/libc_net" "${root}/../common/tests/zephyr_kernel" \
   "${root}/../common/compat/shell_engine" "${root}/../common/compat/kernel_generic" \
-  "${compat}"/include/{zephyr_compat_os,tick_catchup,zephyr_heap}.h \
+  "${compat}"/include/{zephyr_compat_os,tick_catchup,zephyr_heap,idle,irq_stack}.h \
   "${compat}"/include/shell_{console,engine,serial,telnet}.h \
-  "${compat}"/internal/{zephyr_os_internal,cli,shell_argv}.h \
-  "${compat}"/port/{zephyr_kernel_os,shell_serial_os}.h \
+  "${compat}"/internal/{zephyr_os_internal,cli,shell_argv,idle_blink}.h \
+  "${compat}"/port/{zephyr_kernel_os,shell_serial_os,fault}.h \
+  "${root}/../common/shell/kernel/port/commands_os.h" \
   "${compat}/zephyr_heap.c" \
   "${root}/../common/tests/kernel_generic_host" "${root}/../common/chip" -type f \
   \( -name '*.c' -o -name '*.h' \) ! -name FreeRTOSConfig.h ! -path '*/port/nuttx/*' \

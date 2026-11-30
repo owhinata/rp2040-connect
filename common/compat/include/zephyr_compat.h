@@ -22,7 +22,7 @@ int zephyr_compat_initialize(void);
  * of <zephyr/kernel.h>; 0 or a negative errno.  Zephyr starts every such
  * thread before main(); the application's table of threads starts each one
  * with this, before the part that does what main() does
- * (app_threads_start(), common/imu/app_init.c).
+ * (app_threads_start(), common/app/app_init.c).
  */
 
 #define K_THREAD_DEFINE_START(name) \

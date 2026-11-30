@@ -8,8 +8,8 @@
  * apart for the host test (common/tests/idle_blink.c).
  */
 
-#ifndef IDLE_BLINK_H
-#define IDLE_BLINK_H
+#ifndef COMMON_COMPAT_INTERNAL_IDLE_BLINK_H
+#define COMMON_COMPAT_INTERNAL_IDLE_BLINK_H
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -31,4 +31,4 @@ static inline bool idle_blink_due(uint64_t *next_us, uint64_t now_us)
 	return true;
 }
 
-#endif /* IDLE_BLINK_H */
+#endif /* COMMON_COMPAT_INTERNAL_IDLE_BLINK_H */

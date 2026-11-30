@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: MIT */
-/* The ThreadX part of the commands of the USB console (commands_os.h of
- * common/imu/port/pico_sdk, which describes each item;
- * commands.c registers the commands): the kernel's name and version for
- * "version", and "ps" on ThreadX's list of created threads and the
- * execution profile kit's run times (run_time.h).
+/* The ThreadX part of the kernel commands of the builds on the Pico SDK
+ * (common/shell/kernel/port/commands_os.h, which describes each item;
+ * port/pico_sdk/kernel_shell_pico_sdk.c registers the commands): the
+ * kernel's name and version for "version", and "ps" on ThreadX's list of
+ * created threads and the execution profile kit's run times (run_time.h of
+ * threadx/port).
  */
 
 #include <errno.h>
@@ -18,8 +19,9 @@
 #include <zephyr/kernel.h>
 #include <zephyr/shell/shell.h>
 
-#include "app.h"
 #include "commands_os.h"
+#include "idle.h"
+#include "irq_stack.h"
 #include "ps_interval.h"
 #include "run_time.h"
 

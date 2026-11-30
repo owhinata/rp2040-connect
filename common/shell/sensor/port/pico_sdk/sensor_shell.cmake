@@ -59,7 +59,7 @@ function(pico_sdk_sensor_shell target)
   )
 
   # The NuttX build's option of the "sensor" command, which the
-  # application's start (common/imu/app_init.c) reads.
+  # application's start (common/app/app_init.c) reads.
   target_compile_definitions(${target} PRIVATE
     CONFIG_APP_SENSOR=1
   )

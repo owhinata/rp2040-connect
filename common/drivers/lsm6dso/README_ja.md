@@ -251,7 +251,7 @@ Zephyr 互換層を持つ新しい OS は、このドライバーのために何
 |---|---|
 | `port/pico_sdk/lsm6dso.cmake` | ビルドの規則（`pico_sdk_lsm6dso()`）。NuttX 版の `CONFIG_LSM6DSO_LOCAL`・`CONFIG_LSM6DSO_STREAM` と同じソース（コア、`port/zephyr/` のグルーコード、`common/drivers/stmemsc/`、ST の `lsm6dso_reg.c`）と、互換層のデバイスとセンサーの API を入れる。`CONFIG_I2C_DW_I2C0` が無いと構成を止める |
 | `port/pico_sdk/lsm6dso_instance.h` | デバイス。Zephyr 版のデバイスツリーのノード `lsm6dsox@6a` の値で 1 つだけ作る（NuttX 版のボードの `BOARD_LSM6DSOX_*` と同じ値）。インクルードパスで `port/zephyr/` より前 |
-| `port/pico_sdk/lsm6dso_board.c`、`lsm6dso_board.h` | その開始 `lsm6dso_board_initialize()`。I2C コアのデバイス `i2c0`（`i2c_dw_i2c0_initialize()` のあと）の上で、Zephyr が `main()` の前に行うのと同じ所でアプリ（`common/imu/port/pico_sdk/usb_console.c`）が呼ぶ。`i2c0` が準備できていなければセンサーに触れず `-ENODEV` |
+| `port/pico_sdk/lsm6dso_board.c`、`lsm6dso_board.h` | その開始 `lsm6dso_board_initialize()`。I2C コアのデバイス `i2c0`（`i2c_dw_i2c0_initialize()` のあと）の上で、Zephyr が `main()` の前に行うのと同じ所でアプリ（`common/app/port/pico_sdk/usb_console.c`）が呼ぶ。`i2c0` が準備できていなければセンサーに触れず `-ENODEV` |
 | `common/compat/port/pico_sdk/gpio_os_rp2040.c` | 互換層の `gpio0` の下の GPIO バンク 0 |
 
 - GPIO（`gpio_os_rp2040.c`）: 互換層の `gpio0` の下の GPIO バンク 0 を、Zephyr の `gpio_rpi_pico.c` と同じ Pico SDK の呼び出しで操作します。割り込みは

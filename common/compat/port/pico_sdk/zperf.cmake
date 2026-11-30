@@ -26,7 +26,7 @@ function(pico_sdk_zperf target)
   )
 
   # Zephyr's option of zperf, which the application's start
-  # (common/imu/app_init.c) reads.
+  # (common/app/app_init.c) reads.
   target_compile_definitions(${target} PRIVATE
     CONFIG_NET_ZPERF=1
   )

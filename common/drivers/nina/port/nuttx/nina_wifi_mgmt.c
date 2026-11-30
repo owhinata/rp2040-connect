@@ -13,7 +13,7 @@
  *   time_sync.c (services)       NET_EVENT_WIFI_CONNECT_RESULT and
  *                                _DISCONNECT_RESULT, net_if_get_default(),
  *                                net_if_ipv4_get_gw()
- *   imu_raw_mqtt.c (common/imu)  net_if_get_default(), net_if_ipv4_get_gw()
+ *   imu_raw_mqtt.c (services/imu) net_if_get_default(), net_if_ipv4_get_gw()
  *
  * The layer's NET_REQUEST_WIFI_CONNECT_STORED becomes one
  * NET_REQUEST_WIFI_CONNECT for each stored network

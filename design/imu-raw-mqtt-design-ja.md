@@ -729,7 +729,7 @@ Zephyr の名前のまま提供する互換層の上でビルドする。ホス�
 
 | 場所 | 中身 | 使うファームウェア |
 |---|---|---|
-| `common/imu/` | アプリの起動（`app_main.c`、`app_init.c`、`app_main.h`） | 4 つとも（`app_init.c` は NuttX 版・FreeRTOS 版・ThreadX 版） |
+| `common/app/` | アプリの起動（`app_main.c`、`app_init.c`、`app_main.h`） | 4 つとも（`app_init.c` は NuttX 版・FreeRTOS 版・ThreadX 版） |
 | `common/services/imu/` | IMU の取得サービス（`imu_stream.c`。API は `include/imu_stream.h` で、`imu_stream_start()`・`imu_stream_stop()`・`imu_stream_is_running()` と、カウンターのコピーを取る `imu_stream_status_get()`）、時刻の対応付け（`imu_raw_time.c`）、校正（`imu_cal.c`・`imu_cal_codec.c`・`include/imu_cal.h`）、MQTT の送信（`imu_raw_mqtt.c`・`imu_raw_status.c`・`include/imu_raw_mqtt.h`・`include/imu_raw_status.h`）と送信の代わりの `imu_raw_mqtt_null.c`。`internal/` にバッチ・ペイロード・キュー・tick の時計と、このポートの最小の MQTT クライアント（`mqtt_min.[ch]`・`mqtt_min_sock.c`）。それとビルドの定義（`port/nuttx/`・`port/pico_sdk/`・`port/zephyr/`） | 4 つとも（MQTT のクライアント `mqtt_min*` は NuttX 版・FreeRTOS 版・ThreadX 版。Zephyr 版は Zephyr の MQTT ライブラリー。代わりのファイルはそのモジュールを持たないビルドだけ） |
 | `common/services/kv/` | KV のストア（Zephyr の settings の上の `kv_store.c`。API は `include/kv_store.h` で、`kv_store_key_allowed()`・`kv_store_wipe()` も。`kv_store_wipe()` は互換層の settings の上のビルドのための `port/generic/kv_store_wipe.c`）と、そのビルドの定義（`port/nuttx/`・`port/pico_sdk/`・`port/zephyr/`） | 4 つとも（`kv_store_wipe()` は NuttX 版・FreeRTOS 版・ThreadX 版） |
 | `common/services/time_sync/` | 時刻同期（`time_sync.c`。API は `include/time_sync.h` で、状態のコピーを取る `time_sync_status_get()` も。推定は `internal/time_offset.[ch]`、代わりの `time_sync_null.c`）と、そのビルドの定義（`port/nuttx/`・`port/pico_sdk/`・`port/zephyr/`） | 4 つとも（代わりのファイルはそのモジュールを持たないビルドだけ） |
@@ -741,10 +741,11 @@ Zephyr の名前のまま提供する互換層の上でビルドする。ホス�
 | `common/drivers/i2c_dw/` | I2C のコア（I2C0 と I2C1。ファイル名は Zephyr のものに合わせる: 直下に `i2c_dw.c`、`internal/` に `i2c_dw.h`・`i2c_dw_registers.h`・`i2c_dw_rp2040.h`・`i2c_dw_rp2040_dma_priv.h`（DMA 読み出しとそのコマンド語））、`i2c_dma` の関数の宣言 `include/i2c_dw_rp2040_dma.h`、`port/` に境界 `i2c_dw_os.h`・`i2c_dw_dma_os.h`、`port/nuttx/`・`port/pico_sdk/`・`port/freertos/`・`port/threadx/` にコアのグルーコード | NuttX 版・FreeRTOS 版・ThreadX 版（Zephyr 版はパッチ 0003 の同じドライバー。下） |
 | `common/drivers/stmemsc/` | ST のドライバーと Zephyr の I2C の API をつなぐグルーコード | NuttX 版・FreeRTOS 版・ThreadX 版 |
 | `common/compat/` | 互換層の OS に依存しない部分と、Zephyr のライブラリーのコピー（KV の NVS と settings、Wi-Fi の資格情報、getopt など） | NuttX 版・FreeRTOS 版・ThreadX 版 |
-| `common/shell/`、`common/compat/log/` | Zephyr のシェルのコマンド処理の再現（`zshell.c`・`subcmd.c`）、`LOG_*` と RAM ログのリング。シェルのコマンドはコマンドごとのディレクトリーで、OS ごとのビルドの定義はその `port/<OS>/`（`dmesg`、`i2c`、`i2c_dma`、`imu`、`kernel`: 汎用のコマンドと `ps_interval.h`、`kv`、`net`: `ifconfig`、`nina`、`ntp`、`sensor`） | NuttX 版・FreeRTOS 版・ThreadX 版（`i2c_dma`・`dmesg`・`imu`・`kv`・`ntp`・RAM ログのリングは 4 つとも、`nina` は Zephyr 版・FreeRTOS 版・ThreadX 版、`kernel`・`net` は FreeRTOS 版・ThreadX 版） |
+| `common/shell/`、`common/compat/log/` | Zephyr のシェルのコマンド処理の再現（`zshell.c`・`subcmd.c`）、`LOG_*` と RAM ログのリング。シェルのコマンドはコマンドごとのディレクトリーで、OS ごとのビルドの定義はその `port/<OS>/`（`dmesg`、`i2c`、`i2c_dma`、`imu`、`kernel`: 汎用のコマンド、`version`・`free`・`ps` と `ps_interval.h`、`kv`、`net`: `ifconfig`、`nina`、`ntp`、`sensor`） | NuttX 版・FreeRTOS 版・ThreadX 版（`i2c_dma`・`dmesg`・`imu`・`kv`・`ntp`・RAM ログのリングは 4 つとも、`nina` は Zephyr 版・FreeRTOS 版・ThreadX 版、`kernel`・`net` は FreeRTOS 版・ThreadX 版） |
 | `common/chip/rp2040/` | どの OS も持たない RP2040 のコード（TIMER の読み出し、watchdog での再起動、KV の領域の flash の境界） | 4 つとも（flash の境界は NuttX 版・FreeRTOS 版・ThreadX 版） |
-| `common/imu/port/pico_sdk/` | Pico SDK の上のアプリの部分（起動の共有の段階、`version`・`free`、アイドルの区間、異常停止、ビルド） | FreeRTOS 版・ThreadX 版 |
-| `common/imu/port/zephyr/`、`common/chip/rp2040/port/zephyr/`、`common/services/{kv,imu,time_sync,wifi_profile}/port/zephyr/`、`common/shell/{dmesg,i2c_dma,imu,kv,nina,ntp}/port/zephyr/` | 自分の Zephyr 向けのグルーコードを持たない部品の、Zephyr 版のビルドの定義: アプリのモジュール（自分とサービスのオプションを持つ Zephyr のモジュール）、RP2040 の除算器（Zephyr のモジュール）、サービス（`kv_store.cmake`・`imu.cmake`・`time_sync.cmake`・Zephyr 版の `wifi_profile_os.h` を持つ `wifi_profile.cmake`）、`dmesg`・`i2c_dma`・`imu`・`kv`・`nina`・`ntp` コマンド（`dmesg_shell.cmake`・`i2c_dma_shell.cmake`・`imu_shell.cmake`・Zephyr 版の `kv_shell_os.h` を持つ `kv_shell.cmake`・`nina_shell.cmake`・`ntp_shell.cmake`） | Zephyr 版 |
+| `common/app/port/pico_sdk/` | Pico SDK の上のアプリの部分（起動の共有の段階、コマンドの表、ビルド） | FreeRTOS 版・ThreadX 版 |
+| `common/compat/port/pico_sdk/` | 互換層の Pico SDK の上の部分と、そこにある OS の土台（アイドルの区間、異常停止、割り込み用スタック） | FreeRTOS 版・ThreadX 版 |
+| `common/app/port/zephyr/`、`common/chip/rp2040/port/zephyr/`、`common/services/{kv,imu,time_sync,wifi_profile}/port/zephyr/`、`common/shell/{dmesg,i2c_dma,imu,kv,nina,ntp}/port/zephyr/` | 自分の Zephyr 向けのグルーコードを持たない部品の、Zephyr 版のビルドの定義: アプリのモジュール（自分とサービスのオプションを持つ Zephyr のモジュール）、RP2040 の除算器（Zephyr のモジュール）、サービス（`kv_store.cmake`・`imu.cmake`・`time_sync.cmake`・Zephyr 版の `wifi_profile_os.h` を持つ `wifi_profile.cmake`）、`dmesg`・`i2c_dma`・`imu`・`kv`・`nina`・`ntp` コマンド（`dmesg_shell.cmake`・`i2c_dma_shell.cmake`・`imu_shell.cmake`・Zephyr 版の `kv_shell_os.h` を持つ `kv_shell.cmake`・`nina_shell.cmake`・`ntp_shell.cmake`） | Zephyr 版 |
 
 `common/` の各モジュールは同じ形に並べる: ほかのモジュールが読むヘッダーは `include/`、自分だけが読むヘッダーは `internal/`、
 OS が実装する境界のヘッダーは `port/`、ある OS の実装は `port/<OS>/`、Pico SDK の上の OS のファームウェアで共有する実装は
@@ -866,7 +867,7 @@ RP2040 の低い層の 3 つは `common/` に置かず、各 OS への変更と�
 センサーの 6667 Hz の経路と送信の経路のコードは RP2040 の 16 KiB の XIP キャッシュに収まらないので、各 OS のファームウェアは
 それを RAM で動かす（定数はフラッシュに残す）。Zephyr 版は `zephyr/app/usb-console/ram_code.cmake` にソースを並べる（Zephyr の
 コードの再配置。RAM 約 56 KiB、残り 約 64.7 kB）。NuttX 版はボードのリンカースクリプトにオブジェクトを並べ、`.data` のコピーが
-運ぶ（約 44 KiB。ヒープは約 112 KiB 残る）。FreeRTOS 版と ThreadX 版は `common/imu/port/pico_sdk/ram_code.cmake` で、OS の分として足すのは
+運ぶ（約 44 KiB。ヒープは約 112 KiB 残る）。FreeRTOS 版と ThreadX 版は `common/app/port/pico_sdk/ram_code.cmake` で、OS の分として足すのは
 NINA のコアのグルーコード（`nina_os.c`）だけ。FreeRTOS 版の RAM は newlib の `malloc()`（使うのはシェル、`zperf`、NINA の
 中継モード）の領域から約 49 KiB を取り、約 89 kB が残る（[FreeRTOS 版のポート](freertos-port-ja.md#ram-に置くコード)）。どれも、並べた
 オブジェクトのコードが RAM に無いときと RAM の残りが足りないときに、リンクのあとの検査がビルドを止める（[Zephyr 版](zephyr-port-ja.md#ram-に置くコード)・[NuttX 版](nuttx-porting-ja.md#ram-に置くコード)・[FreeRTOS 版](freertos-port-ja.md#ram-に置くコード)のポートの説明）。
@@ -1138,8 +1139,8 @@ FreeRTOS 版と同じ互換層のソケット層で、§9.4.3 と同じく、呼
 
 #### 9.5.5 異常停止とログ
 
-- `panic()`、HardFault、アサート（互換層の `Z_TX_ASSERT()`）、`_exit()` は FreeRTOS 版と共有の出口（`common/imu/port/pico_sdk/fault.c`）に入る。
-  ThreadX のスタックの検査（`TX_ENABLE_STACK_CHECKING`）は `fault_os_stack_error()`（`threadx/app/usb-console/src/fault_os.c`）から同じ出口に入る。
+- `panic()`、HardFault、アサート（互換層の `Z_TX_ASSERT()`）、`_exit()` は FreeRTOS 版と共有の出口（`common/compat/port/pico_sdk/fault.c`）に入る。
+  ThreadX のスタックの検査（`TX_ENABLE_STACK_CHECKING`）は `fault_os_stack_error()`（`threadx/port/fault_os.c`）から同じ出口に入る。
   ThreadX は、スレッドが自分で待ちに入るときと再開されるときに確かめ、PendSV による横取りのときは確かめない。
 - ThreadX の API のエラー検査は有効のままで、間違った呼び出しはエラーの値を返すだけで、異常停止にはならない。
 - RAM ログは FreeRTOS 版と同じ 4 KiB。
@@ -1147,7 +1148,7 @@ FreeRTOS 版と同じ互換層のソケット層で、§9.4.3 と同じく、呼
 #### 9.5.6 CPU 負荷の測り方
 
 ThreadX にはアイドルスレッドが無い。実行できるスレッドが無いと、スケジューラーは PendSV の中で `tx_low_power_enter()`、`WFI`、`tx_low_power_exit()` を
-くり返す（`tx_user.h` の `TX_LOW_POWER`、`TX_ENABLE_WFI`）。この 2 つのフックが共有の `common/imu/port/pico_sdk/idle.c` のアイドルの区間を開いて閉じ、
+くり返す（`tx_user.h` の `TX_LOW_POWER`、`TX_ENABLE_WFI`）。この 2 つのフックが共有の `common/compat/port/pico_sdk/idle.c` のアイドルの区間を開いて閉じ、
 `cpu_active` は §9.3.6 と同じ方式で測る。1 ms ごとの tick の割り込みは負荷に入る。`ps` の CPU 列は ThreadX 付属の実行時間のキット
 （`TX_EXECUTION_PROFILE_ENABLE`。時計は TIMER）で、割り込みの時間は割り込まれたスレッドに入り、スケジューラーが待っていた時間は `(idle)` の行に出る。
 

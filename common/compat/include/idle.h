@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: MIT */
-/* What the sources of the USB console on the Pico SDK share
- * (common/imu/port/pico_sdk and the OS's application). */
+/* The idle pass of the builds on the Pico SDK (common/compat/port/pico_sdk/
+ * idle.c): the LED it blinks and the CPU load of "ps".
+ */
 
-#ifndef APP_H
-#define APP_H
+#ifndef COMMON_COMPAT_INCLUDE_IDLE_H
+#define COMMON_COMPAT_INCLUDE_IDLE_H
 
-#include <stddef.h>
 #include <stdint.h>
 
 /* The CPU load since the previous call (since the start for the first), in
@@ -19,13 +19,4 @@ int idle_ps_window(uint64_t *total_us);
  */
 void idle_led_init(void);
 
-/* The interrupt stack (the main stack, irq_stack.c): paint it first in
- * usb_console_early_init(), then read its lowest address, size and
- * high-water mark in bytes.
- */
-void irq_stack_paint(void);
-uintptr_t irq_stack_base(void);
-size_t irq_stack_size(void);
-size_t irq_stack_used(void);
-
-#endif /* APP_H */
+#endif /* COMMON_COMPAT_INCLUDE_IDLE_H */

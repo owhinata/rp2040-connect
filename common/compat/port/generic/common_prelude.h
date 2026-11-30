@@ -30,7 +30,7 @@
 /* The time synchronization (common/services/time_sync): the NTP server (empty:
  * the default gateway), its UDP port and the interval between queries, the
  * Zephyr build's CONFIG_NINA_NTP_SERVER, CONFIG_NINA_NTP_PORT and
- * CONFIG_NINA_NTP_INTERVAL_MS (common/imu/port/zephyr/Kconfig; the NuttX
+ * CONFIG_NINA_NTP_INTERVAL_MS (common/app/port/zephyr/Kconfig; the NuttX
  * build has options of the same names).  The same values in the three
  * builds.
  */

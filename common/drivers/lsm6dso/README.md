@@ -279,7 +279,7 @@ What the driver's calls into the system are on NuttX (those of the core through 
 |---|---|
 | `port/pico_sdk/lsm6dso.cmake` | The build rules (`pico_sdk_lsm6dso()`): the same sources as the NuttX build's `CONFIG_LSM6DSO_LOCAL` and `CONFIG_LSM6DSO_STREAM` (the core, the `port/zephyr/` binding, `common/drivers/stmemsc/`, ST's `lsm6dso_reg.c`) and the layer's devices and sensor API. The configuration stops without `CONFIG_I2C_DW_I2C0` |
 | `port/pico_sdk/lsm6dso_instance.h` | The device: one, with the values of the Zephyr build's devicetree node `lsm6dsox@6a` (the same values as the NuttX board's `BOARD_LSM6DSOX_*`); before `port/zephyr/` on the include path |
-| `port/pico_sdk/lsm6dso_board.c`, `lsm6dso_board.h` | Its start, `lsm6dso_board_initialize()`, on the I2C core's device `i2c0` (after `i2c_dw_i2c0_initialize()`), called by the application (`common/imu/port/pico_sdk/usb_console.c`) where Zephyr does it before `main()`. Without a ready `i2c0` it returns `-ENODEV` without touching the sensor |
+| `port/pico_sdk/lsm6dso_board.c`, `lsm6dso_board.h` | Its start, `lsm6dso_board_initialize()`, on the I2C core's device `i2c0` (after `i2c_dw_i2c0_initialize()`), called by the application (`common/app/port/pico_sdk/usb_console.c`) where Zephyr does it before `main()`. Without a ready `i2c0` it returns `-ENODEV` without touching the sensor |
 | `common/compat/port/pico_sdk/gpio_os_rp2040.c` | GPIO bank 0 under the layer's `gpio0` |
 
 - GPIO (`gpio_os_rp2040.c`): GPIO bank 0 under the layer's `gpio0`, driven with the same Pico SDK calls as Zephyr's

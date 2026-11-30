@@ -1,8 +1,8 @@
-# The Zephyr part of the measurement application (common/imu/port/zephyr), the options of its
+# The Zephyr part of the application's start (common/app/port/zephyr), the options of its
 # Zephyr module (zephyr/module.yml).  Built by CMakeLists.txt of this directory.
 #
 # The application's modules, which this build always has.  The NuttX build has the same
-# symbols as options; the application's start (common/imu/app_main.c, common/imu/app_main.h)
+# symbols as options; the application's start (common/app/app_main.c, common/app/app_main.h)
 # starts only the modules whose symbol is set.
 
 config KV_STORE

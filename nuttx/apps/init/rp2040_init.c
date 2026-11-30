@@ -195,7 +195,7 @@ static void console_setup(int fd)
  *   Starts at CONFIG_INIT_PRIORITY, the priority of the Zephyr build's
  *   main() (APP_PRIO_MAIN, 118), does what the Zephyr build's kernel and
  *   main() do for the application (the shared start, app_main.h of
- *   common/imu), then drops to the shell's priority (APP_PRIO_SHELL, 104)
+ *   common/app), then drops to the shell's priority (APP_PRIO_SHELL, 104)
  *   for the console loop, which the Zephyr build runs in its shell thread.
  *
  ****************************************************************************/
@@ -219,7 +219,7 @@ int rp2040_init_main(int argc, FAR char *argv[])
 
   nsh_initialize();
 
-  /* The application's start (common/imu/app_main.h): the Wi-Fi
+  /* The application's start (common/app/app_main.h): the Wi-Fi
    * credentials, which initialize the settings (mount NVS on the key-value
    * area) and read the stored SSIDs, then the threads that Zephyr starts
    * before main() (z_init_static_threads()), the NINA binding's first

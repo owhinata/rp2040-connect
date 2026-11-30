@@ -22,7 +22,7 @@
 #   wifi_profile.h);
 # - CONFIG_WIFI_PROFILE=1 for every source of the target, the NuttX build's
 #   option of the service, which the application's start
-#   (common/imu/app_main.c, app_init.c) reads.
+#   (common/app/app_main.c, app_init.c) reads.
 #
 # The application calls wifi_profile_init() after kv_store_init(), in the
 # order of the Zephyr build's boot (see usb_console.c).

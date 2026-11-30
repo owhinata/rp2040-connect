@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Checks the table of the application's threads (common/imu/app_init.c,
+"""Checks the table of the application's threads (common/app/app_init.c,
 app_threads_start()) against the sources.
 
 Every K_THREAD_DEFINE(name, ...) of the sources of the builds that start
@@ -32,7 +32,7 @@ import subprocess
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-TABLE = "common/imu/app_init.c"
+TABLE = "common/app/app_init.c"
 
 
 def tracked():

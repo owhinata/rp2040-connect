@@ -21,13 +21,13 @@
  *
  * The board's own:
  *
- * - The idle wait (src/idle_os.h): with no thread ready, the scheduler
- *   waits inside PendSV, interrupts masked, calling tx_low_power_enter(),
- *   then WFI, then tx_low_power_exit(), then unmasking them, in a loop
+ * - The idle wait (idle_os.h of threadx/port): with no thread ready, the
+ *   scheduler waits inside PendSV, interrupts masked, calling
+ *   tx_low_power_enter(), WFI, tx_low_power_exit(), unmasking them, in a loop
  *   (TX_LOW_POWER, TX_ENABLE_WFI; tx_thread_schedule.S).  The two hooks
  *   open and close the CPU load's window around the WFI (the halves of
- *   common/imu/port/pico_sdk/idle.c).
- * - The run time of each thread for "ps" (src/run_time.h): ThreadX's
+ *   common/compat/port/pico_sdk/idle.c).
+ * - The run time of each thread for "ps" (threadx/port/run_time.h): the
  *   execution profile kit (utility/execution_profile_kit,
  *   TX_EXECUTION_PROFILE_ENABLE), which the scheduler calls at every switch
  *   out of a thread and into one.  Its clock is the low word of the RP2040
@@ -42,7 +42,7 @@
  *   and of the word above its top, and its saved stack pointer against the
  *   lowest address; a failure calls the handler that the USB console
  *   registers with tx_thread_stack_error_notify() (its fatal error exit,
- *   src/fault_os.c).  FreeRTOS checks at every switch out of a task
+ *   threadx/port/fault_os.c).  FreeRTOS checks at every switch out of a task
  *   (PendSV), ThreadX at those calls (the preemption by PendSV is not one
  *   of them).  The check needs the stack filling, which stays on; ThreadX
  *   leaves one word at the top of each stack for the pattern.

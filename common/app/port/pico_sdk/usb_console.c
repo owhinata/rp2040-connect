@@ -5,18 +5,19 @@
  * acquisition service with its MQTT transport, Wi-Fi with the stored
  * credentials, the time synchronization with the NTP server, the shell over
  * Telnet, the "zperf" speed test, the "sensor" command and the LED's blink
- * from the idle pass (idle.c).  These are the steps of its start; the OS's
- * main() calls them in order (usb_console.h).
+ * from the idle pass (common/compat/port/pico_sdk/idle.c).  These are the
+ * steps of its start; the OS's main() calls them in order (usb_console.h).
  */
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include "pico/stdlib.h"
-#include "app.h"
 #include "app_log.h"
 #include "app_main.h"
 #include "fault.h"
 #include "i2c_dw_controllers_rp2040.h"
+#include "idle.h"
+#include "irq_stack.h"
 #include "log_ram.h"
 #include "flash_kv_os.h"
 #include "lsm6dso_board.h"
@@ -136,7 +137,7 @@ void usb_console_init(void)
  * console) and stack.  It runs before the console's thread, which has a
  * lower priority, as the Zephyr build's main() runs before its shell
  * thread.  The devices that need a thread come first, then the
- * application's start in its shared order (common/imu/app_main.h) with this
+ * application's start in its shared order (common/app/app_main.h) with this
  * build's SYS_INIT(APPLICATION) parts.  First the LSM6DSOX (lsm6dsox@6a),
  * which Zephyr initializes in its main thread before main() (POST_KERNEL,
  * CONFIG_SENSOR_INIT_PRIORITY 90) and the NuttX build in its bringup, after

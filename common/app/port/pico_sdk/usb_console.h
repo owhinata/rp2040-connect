@@ -40,7 +40,7 @@ void usb_console_init(void);
 /* The body of the thread "main", once the scheduler runs: the LSM6DSOX,
  * the NINA's network interface, the Wi-Fi credentials, the "wifi"
  * command's part, Telnet with this prompt, the application's threads and
- * app_main() (common/imu/app_main.h).  Returns when done; the OS then ends
+ * app_main() (common/app/app_main.h).  Returns when done; the OS then ends
  * the thread.
  */
 void usb_console_main_thread(const char *prompt);

@@ -15,7 +15,14 @@
 # - the board's part, tick.c of this directory (the tick hook: the time
 #   slices, the catch-up of lost ticks with tick_catchup.h of
 #   common/compat/include, on the target's include path, and
-#   zephyr_compat_tick()).
+#   zephyr_compat_tick());
+# - the FreeRTOS parts of the boundaries of the layer's Pico SDK part
+#   (common/compat/port/pico_sdk): fault_os.c of this directory (the
+#   running task's name and the stack overflow hook, for the fatal error
+#   exit fault.c) and idle_os.h (the idle task's hook as the pass of
+#   idle.c), with this directory on the include path.  The run time
+#   counters' clock of "ps" is the command's (common/shell/kernel/port/
+#   freertos/commands_os.c).
 
 if(NOT DEFINED ENV{FREERTOS_KERNEL_PATH})
   message(FATAL_ERROR "FREERTOS_KERNEL_PATH is not set (source freertos/script/setup.sh)")
@@ -26,7 +33,9 @@ include($ENV{FREERTOS_KERNEL_PATH}/portable/ThirdParty/GCC/RP2040/FreeRTOS_Kerne
 
 function(freertos_kernel target)
   target_sources(${target} PRIVATE
+    ${FREERTOS_RP2040_DIR}/fault_os.c
     ${FREERTOS_RP2040_DIR}/tick.c
   )
+  target_include_directories(${target} PRIVATE ${FREERTOS_RP2040_DIR})
   target_link_libraries(${target} FreeRTOS-Kernel)
 endfunction()

@@ -23,7 +23,7 @@
 # - the include directory of the service's users (include/: time_sync.h);
 # - CONFIG_TIME_SYNC=1 for every source of the target, the NuttX build's
 #   option of the service, which the application's start
-#   (common/imu/app_init.c) reads.
+#   (common/app/app_init.c) reads.
 
 function(pico_sdk_time_sync target)
   set(time_sync_dir ${PICO_SDK_COMMON_DIR}/services/time_sync)

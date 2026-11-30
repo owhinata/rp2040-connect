@@ -37,7 +37,7 @@ Zephyr の API で書いたもの（シェル、ソケット、カーネル）�
 | `prj.conf` | 構成（1 つだけ）。パッチの記号（`CONFIG_RP2040_ROM_MEM_OPS`・`CONFIG_I2C_DW_RP2040_DMA`・`CONFIG_SPI_PL022_DMA_MIN_LEN`）、`CONFIG_CODE_DATA_RELOCATION`、`CONFIG_LSM6DSO=n` と `CONFIG_LSM6DSO_LOCAL=y`、`CONFIG_USBD_CDC_ACM_WORKQUEUE`（下の「CDC ACM の専用のワークキュー」）、`CONFIG_LOG_OUTPUT_FORMAT_CUSTOM_TIMESTAMP`（下の「RAM ログ」） |
 | `app.overlay` | devicetree の追加（下の「devicetree」） |
 | `ram_code.cmake`・`ram_code_check.py` | RAM に置くコードの一覧と、リンクのあとの検査（下の「RAM に置くコード」） |
-| `src/main.c` | 入口の `main()`（共有の起動 `common/imu/app_main.c` の `app_main()` を呼ぶ）、`kernel ps`、`bootsel` |
+| `src/main.c` | 入口の `main()`（共有の起動 `common/app/app_main.c` の `app_main()` を呼ぶ）、`kernel ps`、`bootsel` |
 | `tests/` | Zephyr 版だけのホストテストの偽物とテスト（下の「テスト」） |
 
 アプリは自分の `Kconfig` を持ちません。オプションはどれも部品のモジュールのものです。
@@ -54,7 +54,7 @@ Zephyr 版がリンクする `common/` の部品のうち、自分のオプシ�
 | `rp2040`（`rp2040_divider`） | `common/chip/rp2040/port/zephyr/` | hal_rpi_pico の `divider_hardware.S` とリンクの `--wrap`（下の「除算器」） | `CONFIG_RP2040_PICO_DIVIDER` |
 | `wifi_nina_local`（`wifi_nina_local`） | `common/drivers/nina/port/zephyr/` | NINA のコアと Zephyr 向けのグルーコード（コアを Zephyr の API につなぐ部分）、中継モード。devicetree binding の `arduino,nina-spi`（`dts/bindings/`。`module.yml` の `dts_root`） | `CONFIG_WIFI_NINA_LOCAL`・`CONFIG_NINA_TCP_MAX_IO`・`CONFIG_NINA_SEND_RETRY_MS`・`CONFIG_NINA_PASSTHROUGH` |
 | `lsm6dso_local`（`lsm6dso_local`） | `common/drivers/lsm6dso/port/zephyr/` | LSM6DSO のコアと Zephyr 向けのグルーコード（[LSM6DSO のドライバー](../common/drivers/lsm6dso/README_ja.md)） | `CONFIG_LSM6DSO_LOCAL` |
-| `imu`（`imu`） | `common/imu/port/zephyr/` | `common/imu/` のアプリの起動（`app_main.c`）と、アプリが持つサービスのオプション（KV のストア、IMU の取得サービス、時刻同期、Wi-Fi のプロファイルとそのコマンドは下の cmake のファイルで、オプションはここ） | `CONFIG_KV_STORE`・`CONFIG_APP_IMU`・`CONFIG_TIME_SYNC`・`CONFIG_WIFI_PROFILE`・`CONFIG_NINA_NTP_SERVER`・`CONFIG_NINA_NTP_PORT`・`CONFIG_NINA_NTP_INTERVAL_MS` |
+| `imu`（`imu`） | `common/app/port/zephyr/` | `common/app/` のアプリの起動（`app_main.c`）と、アプリが持つサービスのオプション（KV のストア、IMU の取得サービス、時刻同期、Wi-Fi のプロファイルとそのコマンドは下の cmake のファイルで、オプションはここ） | `CONFIG_KV_STORE`・`CONFIG_APP_IMU`・`CONFIG_TIME_SYNC`・`CONFIG_WIFI_PROFILE`・`CONFIG_NINA_NTP_SERVER`・`CONFIG_NINA_NTP_PORT`・`CONFIG_NINA_NTP_INTERVAL_MS` |
 
 アプリにソースを足すだけの部品は、アプリが読む cmake のファイルです: `common/compat/port/zephyr/log_ram.cmake`、KV のストアの
 `common/services/kv/port/zephyr/kv_store.cmake`（Zephyr の settings の上の `common/services/kv/kv_store.c`。`CONFIG_KV_STORE` のとき。
@@ -69,7 +69,7 @@ Zephyr の MQTT ライブラリーの上の MQTT の送信。`CONFIG_APP_IMU` �
 `CONFIG_APP_IMU` と `CONFIG_SHELL` のとき。サービスの `include/` の上）、`ntp/port/zephyr/ntp_shell.cmake`（`ntp status`。`CONFIG_TIME_SYNC` と
 `CONFIG_SHELL` のとき。時刻同期の `include/` の上）。各ライブラリーの include パスは、そのソースが
 読むものだけです。NINA のソケットのソースと `nina_net.c` には `port/zephyr/posix/` も、ソケットのソースには `NINA_OS_DNS_OFFLOAD` も付きます。
-`main.c` は `common/imu/app_main.h` と NINA のドライバーの `include/` の `nina_passthrough.h` を読むので、アプリが自分の include パスに足します。
+`main.c` は `common/app/app_main.h` と NINA のドライバーの `include/` の `nina_passthrough.h` を読むので、アプリが自分の include パスに足します。
 
 モジュールの `SYS_INIT()` の関数は、同じレベル・同じ優先度の中ではリンクの順に走り、リンクはモジュールのライブラリーを Zephyr のものの後ろに
 置きます。中継モードの `pt_check()`（`POST_KERNEL` の 0）はログと RTIO の同じ優先度の関数のあと、`pt_start()`（`POST_KERNEL` の 99）は
@@ -148,7 +148,7 @@ RAM ログのバックエンドが唯一なので（`CONFIG_SHELL_LOG_BACKEND=n`
 
 スケジューラー（`kernel/sched.c`）、スレッドの切り替え（`swap_helper.S`）、割り込みの入口と出口、SysTick のドライバー、
 アイドルのループはフラッシュに残ります。ほかの OS のファームウェアの一覧も同じ役割を並べています
-（`common/imu/port/pico_sdk/ram_code.cmake`。この一覧が Zephyr のカーネルのオブジェクトを移すところで、互換層のカーネルの
+（`common/app/port/pico_sdk/ram_code.cmake`。この一覧が Zephyr のカーネルのオブジェクトを移すところで、互換層のカーネルの
 部分を移します。[FreeRTOS 版のポート](freertos-port-ja.md)の「RAM に置くコード」）。配置を確かめるときは、送信中にキャッシュのカウンターをクリアし
 （`devmem 0x1400000c 32 0`、`devmem 0x14000010 32 0`。飽和するので必ずクリアする）、15 秒ほどあとに読みます（当たりとアクセスの数）。
 

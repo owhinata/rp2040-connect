@@ -325,7 +325,7 @@ used with: the layer's devices and `<zephyr/drivers/i2c.h>`.
   are shared.
 - **I2C1** is the device `i2c1` (`DEVICE_DT_GET(DT_NODELABEL(i2c1))`, name `i2c@40048000`), with the same Zephyr I2C API
   as `i2c0`; its pins are `I2C1_SDA_GPIO` and `I2C1_SCL_GPIO` in `i2c_dw_instance.h`. It starts after I2C0 in
-  `usb_console_init()` (`common/imu/port/pico_sdk/usb_console.c`); a failure is logged and leaves `i2c1` not ready. It is
+  `usb_console_init()` (`common/app/port/pico_sdk/usb_console.c`); a failure is logged and leaves `i2c1` not ready. It is
   not in the layer's device list (`device_get_binding()`), so the `i2c` command does not reach it.
 - **Refused requests**: as in the Zephyr build's driver there is no `get_config`: `i2c_get_config()` returns `-ENOSYS`,
   so `i2c speed` calls `i2c_configure()` with `I2C_MODE_CONTROLLER` and the new speed class (the later transfers run at

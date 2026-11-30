@@ -110,7 +110,7 @@ def _body_lines(output, line):
 
 
 # ファームウェアのバージョンを表示するコマンドと、その出力からバージョンを取り出す正規表現。
-# 並びは試す順。FreeRTOS 版・ThreadX 版の version（common/imu/port/pico_sdk/commands.c。
+# 並びは試す順。FreeRTOS 版・ThreadX 版の version（common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c。
 # kernel version は無い）は "FreeRTOS kernel V11.3.3, Pico SDK 2.3.1, GCC 15.2.1 ..."、
 # "ThreadX kernel 6.5.2.202603b, Pico SDK 2.3.1, GCC 15.2.1 ..." を出す。同じコマンドの項目は
 # 1 回の応答で見分ける。

@@ -21,8 +21,9 @@ set(COMMON_DIR ${REPO_DIR}/common)
 set(THREADX_DIR ${REPO_DIR}/threadx)
 
 # ThreadX's kernel and the board's part of it: the low-level
-# initialization, the tick and the vectors (threadx/port), with the USB
-# console's tx_user.h (threadx/app/usb-console).
+# initialization, the tick and the vectors (threadx/port, without the fatal
+# error exit's part and the run time: KERNEL_ONLY), with the USB console's
+# tx_user.h (threadx/app/usb-console).
 set(THREADX_USER_DIR ${THREADX_DIR}/app/usb-console)
 include(${THREADX_DIR}/port/threadx_kernel.cmake)
 
@@ -30,17 +31,16 @@ include(${THREADX_DIR}/port/threadx_kernel.cmake)
 # the ThreadX primitives, common/compat/port/threadx), the OS-independent part
 # the test uses (common/compat: zephyr_init.c, zephyr_work.c,
 # zephyr_rtio_workq.c), the product's idle wait (the halves of
-# common/imu/port/pico_sdk/idle.c named by
-# threadx/app/usb-console/src/idle_os.h) and run time
-# (threadx/app/usb-console/src/run_time.c), and the test.
+# common/compat/port/pico_sdk/idle.c named by threadx/port/idle_os.h) and
+# run time (threadx/port/run_time.c), and the test.
 add_executable(board_kernel
   main.c
   lock_test.c
   idle_test.c
   sdk_test.c
   test_port.c
-  ${COMMON_DIR}/imu/port/pico_sdk/idle.c
-  ${THREADX_DIR}/app/usb-console/src/run_time.c
+  ${COMMON_DIR}/compat/port/pico_sdk/idle.c
+  ${THREADX_DIR}/port/run_time.c
   ${COMMON_DIR}/tests/zephyr_kernel/zephyr_kernel_test.c
   ${COMMON_DIR}/compat/kernel_generic/zephyr_kernel.c
   ${COMMON_DIR}/compat/zephyr_init.c
@@ -50,10 +50,9 @@ add_executable(board_kernel
   ${COMMON_DIR}/compat/port/threadx/zephyr_kernel_os.c
 )
 
-threadx_kernel(board_kernel)
+threadx_kernel(board_kernel KERNEL_ONLY)
 
-# This directory (zephyr_kernel_test_os_impl.h), the board's idle_os.h and
-# run_time.h (threadx/app/usb-console/src), the board's port header first
+# This directory (zephyr_kernel_test_os_impl.h), the board's port header first
 # (common/compat/port/threadx/rp2040) with the part shared by the OSes on the
 # Pico SDK (common/compat/port/pico_sdk), then the ThreadX part of the layer
 # (common/compat/port/threadx, with the board's priorities_os.h), the
@@ -61,12 +60,12 @@ threadx_kernel(board_kernel)
 # (common/compat/port/generic: <zephyr/sys/clock.h>, <zephyr/sys/__assert.h>,
 # the generic kernel part's zephyr_os.h with the default zephyr_os_atomic.h),
 # the layer's headers (common/compat/include, port and internal), the
-# RP2040's TIMER (common/chip/rp2040/include), the shared application
-# headers idle.c reads (common/imu/port/pico_sdk: app.h,
-# idle_blink.h) and the test.
+# RP2040's TIMER (common/chip/rp2040/include) and the test; the layer's
+# idle.h (compat/include) and idle_blink.h (compat/internal) are idle.c's.
+# idle_os.h and run_time.h are in threadx/port, which threadx_kernel()
+# puts on the include path.
 target_include_directories(board_kernel PRIVATE
   ${CMAKE_CURRENT_LIST_DIR}
-  ${THREADX_DIR}/app/usb-console/src
   ${COMMON_DIR}/compat/port/threadx/rp2040
   ${COMMON_DIR}/compat/port/pico_sdk
   ${COMMON_DIR}/compat/port/threadx
@@ -75,7 +74,6 @@ target_include_directories(board_kernel PRIVATE
   ${COMMON_DIR}/compat/port
   ${COMMON_DIR}/compat/internal
   ${COMMON_DIR}/chip/rp2040/include
-  ${COMMON_DIR}/imu/port/pico_sdk
   ${COMMON_DIR}/tests/zephyr_kernel
   ${COMMON_DIR}/tests/zephyr_kernel/kernel_generic
 )
@@ -91,7 +89,7 @@ target_compile_definitions(board_kernel PRIVATE
 
 # The LED shows this firmware's states (main.c): no blink from the idle
 # wait.
-set_source_files_properties(${COMMON_DIR}/imu/port/pico_sdk/idle.c
+set_source_files_properties(${COMMON_DIR}/compat/port/pico_sdk/idle.c
   PROPERTIES COMPILE_DEFINITIONS IDLE_BLINK=0
 )
 

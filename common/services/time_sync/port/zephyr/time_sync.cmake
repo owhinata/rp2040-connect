@@ -3,12 +3,12 @@
 # common/services/time_sync/time_sync.c with its estimate
 # (internal/time_offset.c).  include() this file from the application's
 # CMakeLists.txt with COMMON_DIR set to the repository's common/; with
-# CONFIG_TIME_SYNC (the application's option, common/imu/port/zephyr/Kconfig,
+# CONFIG_TIME_SYNC (the application's option, common/app/port/zephyr/Kconfig,
 # with the server's CONFIG_NINA_NTP_*) it adds the sources to the application
 # and the service's public headers (include/: time_sync.h) to the
 # application's include path.  time_sync.c also reads internal/
 # (time_offset.h) and common/chip/rp2040/include (rp2040_timer_us.h).  The
-# application's modules that use the service (common/imu/port/zephyr) add
+# application's modules that use the service (common/app/port/zephyr) add
 # include/ to their own library.
 if(CONFIG_TIME_SYNC)
   set(time_sync_dir ${COMMON_DIR}/services/time_sync)

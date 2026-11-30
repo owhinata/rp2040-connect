@@ -150,7 +150,7 @@ static int cmd_bootsel(const struct shell *sh, size_t argc, char **argv)
 SHELL_CMD_REGISTER(bootsel, NULL, "Restart into the USB bootloader (BOOTSEL)", cmd_bootsel);
 
 /* The kernel has run the application's SYS_INIT() parts and started its
- * K_THREAD_DEFINE() threads before this (common/imu/app_main.h).
+ * K_THREAD_DEFINE() threads before this (common/app/app_main.h).
  */
 int main(void)
 {

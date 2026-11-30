@@ -161,10 +161,10 @@ USB の CDC ACM ポートがコンソールです（UART0 は使いません）�
 
 | 場所 | 内容 |
 |---|---|
-| `app/usb-console/` | アプリの FreeRTOS の部分: 入口の `main()`（`src/main.c`）、カーネルの設定（`FreeRTOSConfig.h`）、異常停止・`ps` の FreeRTOS の部分（`main()` が呼ぶ起動の各段階、コマンド、アイドル、異常停止の本体は `../common/imu/port/pico_sdk/`） |
-| `port/` | カーネルのビルド（`freertos_kernel.cmake`）と tick のフック（`tick.c`） |
-| `../common/compat/port/freertos/`、`../common/shell/kernel/port/freertos/` | Zephyr 互換層（カーネルの基本の操作、優先度）と汎用のコマンドの FreeRTOS の部分 |
-| `../common/` の各部品の `port/pico_sdk/` | Pico SDK の上の OS で共有する部分: コンソールの USB シリアルと標準出力、KV のフラッシュ、GPIO、ドライバーの SPI・DMA・ピン、ビルドに入れる cmake。アプリの起動・コマンド・異常停止は `../common/imu/port/pico_sdk/` |
+| `app/usb-console/` | アプリの FreeRTOS の部分: 入口の `main()`（`src/main.c`）、カーネルの設定（`FreeRTOSConfig.h`） |
+| `port/` | カーネルのビルド（`freertos_kernel.cmake`）、tick のフック（`tick.c`）、アイドルと異常停止の FreeRTOS の部分（`idle_os.h`・`fault_os.c`） |
+| `../common/compat/port/freertos/`、`../common/shell/kernel/port/freertos/` | Zephyr 互換層（カーネルの基本の操作、優先度）とカーネルのコマンド（`ps` は `commands_os.c`）の FreeRTOS の部分 |
+| `../common/` の各部品の `port/pico_sdk/` | Pico SDK の上の OS で共有する部分: コンソールの USB シリアルと標準出力、KV のフラッシュ、GPIO、ドライバーの SPI・DMA・ピン、ビルドに入れる cmake。`main()` が呼ぶ起動の各段階とコマンドの表は `../common/app/port/pico_sdk/`、アイドル・異常停止・割り込みスタックは `../common/compat/port/pico_sdk/` |
 | `../common/drivers/<ドライバー>/port/freertos/` | ドライバーの待ちとロック |
 | `tests/` | ホストテスト |
 | `script/` | `setup.sh`、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |

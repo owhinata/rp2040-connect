@@ -842,11 +842,11 @@ Subcommands:
   Zephyr 版と同じ KV のキー（`imu.host`、`imu.port`、`imu.device`、`imu.odr`、`imu.watermark`）から読みます。
 - 取得はスレッド `imu_stream_tid`（Zephyr の優先度 9 → 109、スタック 2048 の静的な配列）で動きます。Zephyr が
   `K_THREAD_DEFINE()` のスレッドを `main()` の前に始めるのと同じく、init が FreeRTOS 版・ThreadX 版と共有のアプリのスレッドの表
-  （`common/imu/app_init.c` の `app_threads_start()`、`K_THREAD_DEFINE_START()`）から、`main()` 相当の処理の前に始めます。コマンド `imu` 自体はシェルの優先度（104）の組み込みコマンドです。
+  （`common/app/app_init.c` の `app_threads_start()`、`K_THREAD_DEFINE_START()`）から、`main()` 相当の処理の前に始めます。コマンド `imu` 自体はシェルの優先度（104）の組み込みコマンドです。
 - セッション ID は、前半 8 バイトがチップ ID（USB のシリアル番号と同じ。Zephyr の `hwinfo_get_device_id()` と
   同じバイト列）、続く 4 バイトが KV の `imu.session`（4 バイトのビッグエンディアン。`imu start` のたびに +1 して
   保存）、残りが 0 です。Zephyr 版の通し番号は引き継がず、NuttX 版では 1 から始まります。
-- init は 4 つの OS のファームウェアで共有の Zephyr 版の `main()` の本体（`common/imu/app_main.c` の `app_main()`）を呼び、
+- init は 4 つの OS のファームウェアで共有の Zephyr 版の `main()` の本体（`common/app/app_main.c` の `app_main()`）を呼び、
   `kv_store_init()` → `imu_cal_init()`（失敗すると `Could not set up the IMU calibration: <値>`）→
   `time_sync_init()` → `wifi_profile_init()` の順になります。
 
@@ -1226,7 +1226,7 @@ OS ごとのヘッダー（`sensor_shell_os.h`、`wifi_profile_os.h`、`lsm6dso_
 
 | 置き場所 | 内容 |
 |---|---|
-| `common/imu/` | アプリの起動: `app_main.c`、`app_init.c`、`app_main.h`（`nuttx/apps/init` がビルドする） |
+| `common/app/` | アプリの起動: `app_main.c`、`app_init.c`、`app_main.h`（`nuttx/apps/init` がビルドする） |
 | `common/services/imu/` | IMU の取得サービス: `imu_stream.c` と `include/imu_stream.h`、`imu_raw_{status,time}`、`imu_cal_codec.c`、`imu_cal.c` と `include/imu_cal.h`、`imu_raw_mqtt.c` と `include/imu_raw_mqtt.h`。`internal/` に `imu_raw_{batch,packet,queue}`、`imu_tick_clock`、`mqtt_min.[ch]`・`mqtt_min_sock.c`（互換層の上でビルドする NuttX 版・FreeRTOS 版・ThreadX 版の MQTT クライアントとそのソケットの層。Zephyr 版は使わない）。`imu_raw_mqtt_null.c`（`CONFIG_IMU_RAW_MQTT` が無いときの代わり）、`port/nuttx/` の NuttX 版のビルドの定義（ライブラリー `imu`、オプション `IMU_RAW_MQTT`。`APP_IMU` は `imu` コマンドの `common/shell/imu/port/nuttx/` にある） |
 | `common/services/time_sync/` | 時刻同期: `time_sync.c` と `include/time_sync.h`（`time_sync_status_get()` を含む）、推定 `internal/time_offset.[ch]`、`time_sync_null.c`（`CONFIG_TIME_SYNC` が無いときの代わり）、`port/nuttx/` の NuttX 版のビルドの定義（ライブラリー `time_sync`、オプション `TIME_SYNC`・`NINA_NTP_*`） |
 | `common/services/wifi_profile/` | Wi-Fi のプロファイル: `wifi_profile.c` と `include/wifi_profile.h`、NuttX の部分 `port/nuttx/wifi_profile_os.h`、`port/nuttx/` の NuttX 版のビルドの定義（ライブラリー `wifi_profile`、オプション `WIFI_PROFILE`） |

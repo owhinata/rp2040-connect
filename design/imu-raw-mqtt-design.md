@@ -849,7 +849,7 @@ host tests (`common/tests/run.sh`) run first in the `host_tests.sh` of each of t
 
 | Place | Contents | Builds |
 |---|---|---|
-| `common/imu/` | The application's start (`app_main.c`, `app_init.c`, `app_main.h`) | All four (`app_init.c` NuttX, FreeRTOS and ThreadX) |
+| `common/app/` | The application's start (`app_main.c`, `app_init.c`, `app_main.h`) | All four (`app_init.c` NuttX, FreeRTOS and ThreadX) |
 | `common/services/imu/` | The IMU acquisition service (`imu_stream.c`; its API in `include/imu_stream.h`: `imu_stream_start()`, `imu_stream_stop()`, `imu_stream_is_running()` and the snapshot of its counters `imu_stream_status_get()`), the time assignment (`imu_raw_time.c`), the calibration (`imu_cal.c`, `imu_cal_codec.c`, `include/imu_cal.h`), the MQTT transport (`imu_raw_mqtt.c`, `imu_raw_status.c`, `include/imu_raw_mqtt.h`, `include/imu_raw_status.h`) and its null implementation (`imu_raw_mqtt_null.c`); in `internal/` the batches, payload, queue and tick clock and the port's minimal MQTT client (`mqtt_min.[ch]`, `mqtt_min_sock.c`), with its build rules (`port/nuttx/`, `port/pico_sdk/`, `port/zephyr/`) | All four (the MQTT client `mqtt_min*` NuttX, FreeRTOS and ThreadX; the Zephyr build uses Zephyr's MQTT library; the null implementation only a build without the module) |
 | `common/services/kv/` | The key-value store (`kv_store.c` on Zephyr's settings; its API in `include/kv_store.h`, with `kv_store_key_allowed()` and `kv_store_wipe()`, the latter in `port/generic/kv_store_wipe.c` for the builds on the layer's settings), with its build rules (`port/nuttx/`, `port/pico_sdk/`, `port/zephyr/`) | All four (`kv_store_wipe()` NuttX, FreeRTOS and ThreadX) |
 | `common/services/time_sync/` | The time synchronization (`time_sync.c`; its API in `include/time_sync.h`, with the snapshot of its state `time_sync_status_get()`; the estimate in `internal/time_offset.[ch]`; the null implementation `time_sync_null.c`), with its build rules (`port/nuttx/`, `port/pico_sdk/`, `port/zephyr/`) | All four (the null implementation only a build without the module) |
@@ -861,10 +861,11 @@ host tests (`common/tests/run.sh`) run first in the `host_tests.sh` of each of t
 | `common/drivers/i2c_dw/` | The I2C core (I2C0 and I2C1; file names as Zephyr's: `i2c_dw.c` at the top and, in `internal/`, `i2c_dw.h`, `i2c_dw_registers.h`, `i2c_dw_rp2040.h`, `i2c_dw_rp2040_dma_priv.h` with the DMA reads and their command words), the declarations of the `i2c_dma` functions in `include/i2c_dw_rp2040_dma.h`, the boundaries `i2c_dw_os.h` and `i2c_dw_dma_os.h` in `port/`, and the bindings in `port/nuttx/`, `port/pico_sdk/`, `port/freertos/` and `port/threadx/` | NuttX, FreeRTOS and ThreadX (the Zephyr build: the same driver in patch 0003, below) |
 | `common/drivers/stmemsc/` | The glue between ST's driver and Zephyr's I2C API | NuttX, FreeRTOS and ThreadX |
 | `common/compat/` | The OS-independent part of the compatibility layer and copies of Zephyr's libraries (the key-value store's NVS and settings, the Wi-Fi credentials, getopt and others) | NuttX, FreeRTOS and ThreadX |
-| `common/shell/`, `common/compat/log/` | Zephyr's shell command handling (`zshell.c`, `subcmd.c`), the `LOG_*` macros and the RAM log's ring; the shell commands, one directory each with the command's per-OS build rules in its `port/<os>/` (`dmesg`, `i2c`, `i2c_dma`, `imu`, `kernel`: the generic commands and `ps_interval.h`, `kv`, `net`: `ifconfig`, `nina`, `ntp`, `sensor`) | NuttX, FreeRTOS and ThreadX (`i2c_dma`, `dmesg`, `imu`, `kv`, `ntp` and the RAM log's ring all four, `nina` Zephyr, FreeRTOS and ThreadX, `kernel` and `net` FreeRTOS and ThreadX) |
+| `common/shell/`, `common/compat/log/` | Zephyr's shell command handling (`zshell.c`, `subcmd.c`), the `LOG_*` macros and the RAM log's ring; the shell commands, one directory each with the command's per-OS build rules in its `port/<os>/` (`dmesg`, `i2c`, `i2c_dma`, `imu`, `kernel`: the generic commands, `version`, `free`, `ps` and `ps_interval.h`, `kv`, `net`: `ifconfig`, `nina`, `ntp`, `sensor`) | NuttX, FreeRTOS and ThreadX (`i2c_dma`, `dmesg`, `imu`, `kv`, `ntp` and the RAM log's ring all four, `nina` Zephyr, FreeRTOS and ThreadX, `kernel` and `net` FreeRTOS and ThreadX) |
 | `common/chip/rp2040/` | The RP2040's code that no OS owns (the TIMER's read, the watchdog's restart, the key-value area's flash boundary) | All four (the flash boundary NuttX, FreeRTOS and ThreadX) |
-| `common/imu/port/pico_sdk/` | The application's part on the Pico SDK (the shared steps of the start, `version`, `free`, the idle windows, fatal errors, the build) | FreeRTOS and ThreadX |
-| `common/imu/port/zephyr/`, `common/chip/rp2040/port/zephyr/`, `common/services/{kv,imu,time_sync,wifi_profile}/port/zephyr/`, `common/shell/{dmesg,i2c_dma,imu,kv,nina,ntp}/port/zephyr/` | The Zephyr build definitions of parts with no Zephyr binding of their own: the application's modules (a Zephyr module with their options and those of the services), the RP2040's divider (a Zephyr module), the services (`kv_store.cmake`, `imu.cmake`, `time_sync.cmake`, `wifi_profile.cmake` with the Zephyr build's `wifi_profile_os.h`), the `dmesg`, `i2c_dma`, `imu`, `kv`, `nina` and `ntp` commands (`dmesg_shell.cmake`, `i2c_dma_shell.cmake`, `imu_shell.cmake`, `kv_shell.cmake` with the Zephyr build's `kv_shell_os.h`, `nina_shell.cmake`, `ntp_shell.cmake`) | Zephyr |
+| `common/app/port/pico_sdk/` | The application's part on the Pico SDK (the shared steps of the start, the table of the commands, the build) | FreeRTOS and ThreadX |
+| `common/compat/port/pico_sdk/` | The layer's part on the Pico SDK, with the OS's foundation there (the idle windows, fatal errors, the interrupt stack) | FreeRTOS and ThreadX |
+| `common/app/port/zephyr/`, `common/chip/rp2040/port/zephyr/`, `common/services/{kv,imu,time_sync,wifi_profile}/port/zephyr/`, `common/shell/{dmesg,i2c_dma,imu,kv,nina,ntp}/port/zephyr/` | The Zephyr build definitions of parts with no Zephyr binding of their own: the application's modules (a Zephyr module with their options and those of the services), the RP2040's divider (a Zephyr module), the services (`kv_store.cmake`, `imu.cmake`, `time_sync.cmake`, `wifi_profile.cmake` with the Zephyr build's `wifi_profile_os.h`), the `dmesg`, `i2c_dma`, `imu`, `kv`, `nina` and `ntp` commands (`dmesg_shell.cmake`, `i2c_dma_shell.cmake`, `imu_shell.cmake`, `kv_shell.cmake` with the Zephyr build's `kv_shell_os.h`, `nina_shell.cmake`, `ntp_shell.cmake`) | Zephyr |
 
 Each module of `common/` has the same layout: the headers other modules read in `include/`, its own in
 `internal/`, the boundary headers an OS implements in `port/`, an OS's implementation in `port/<os>/`, the
@@ -1020,7 +1021,7 @@ The code of the sensor's 6667 Hz path and of the send path does not fit in the R
 OS's firmware runs it from RAM; the read-only data stays in the flash. The Zephyr build lists the sources in
 `zephyr/app/usb-console/ram_code.cmake` (Zephyr's code relocation, about 56 KiB of RAM, about 64.7 kB left). The NuttX
 build lists the objects in the board's linker script, and `.data`'s copy takes them (about 44 KiB, the heap keeps
-about 112 KiB). The FreeRTOS and ThreadX builds use `common/imu/port/pico_sdk/ram_code.cmake`, and add for the OS only
+about 112 KiB). The FreeRTOS and ThreadX builds use `common/app/port/pico_sdk/ram_code.cmake`, and add for the OS only
 the NINA core's binding (`nina_os.c`). In the FreeRTOS build it takes about 49 KiB of RAM from newlib's
 `malloc()` (used by the shell, `zperf` and the NINA passthrough mode); about 89 kB is left ([the FreeRTOS port](freertos-port.md#code-in-ram)). A check after the
 link stops each build when a listed object's code is not in RAM or too little RAM is left (the ports of [Zephyr](zephyr-port.md#code-in-ram),
@@ -1359,8 +1360,8 @@ The same place and format as in "KV" in section 9.1. The flash operations are th
 #### 9.5.5 Fatal errors and the log
 
 - `panic()`, HardFault, failed assertions (the layer's `Z_TX_ASSERT()`) and `_exit()` end in the exit shared with the
-  FreeRTOS build (`common/imu/port/pico_sdk/fault.c`). ThreadX's stack check (`TX_ENABLE_STACK_CHECKING`) enters the
-  same exit through `fault_os_stack_error()` (`threadx/app/usb-console/src/fault_os.c`). ThreadX checks when a
+  FreeRTOS build (`common/compat/port/pico_sdk/fault.c`). ThreadX's stack check (`TX_ENABLE_STACK_CHECKING`) enters the
+  same exit through `fault_os_stack_error()` (`threadx/port/fault_os.c`). ThreadX checks when a
   thread itself starts to wait and when it is resumed, not when PendSV preempts it.
 - ThreadX's error checking of its API stays on; a wrong call returns an error value and is not a fatal error.
 - The RAM log is 4 KiB, as in the FreeRTOS build.
@@ -1369,7 +1370,7 @@ The same place and format as in "KV" in section 9.1. The flash operations are th
 
 ThreadX has no idle thread. While no thread can run, the scheduler repeats `tx_low_power_enter()`, `WFI` and
 `tx_low_power_exit()` inside PendSV (`TX_LOW_POWER` and `TX_ENABLE_WFI` in `tx_user.h`). These two hooks open and
-close the idle window of the shared `common/imu/port/pico_sdk/idle.c`, and `cpu_active` is measured as in
+close the idle window of the shared `common/compat/port/pico_sdk/idle.c`, and `cpu_active` is measured as in
 section 9.3.6. The tick interrupt every 1 ms counts as load. The CPU column of `ps` comes from ThreadX's execution
 profile kit (`TX_EXECUTION_PROFILE_ENABLE`, timed by the TIMER): interrupt time goes to the interrupted thread, and
 the time the scheduler waited is shown in the `(idle)` row.
