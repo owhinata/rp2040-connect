@@ -13,9 +13,9 @@
 
 /* Zephyr's <zephyr/shell/shell.h> includes <zephyr/sys/sys_getopt.h> with
  * CONFIG_SHELL_GETOPT (the Zephyr build has it): the commands copied from
- * Zephyr unchanged (common/compat/subsys/net/lib/wifi_credentials/
- * wifi_credentials_shell.c) use sys_getopt_long() through it.  The build's
- * getopt state is per session (getopt_state.c).
+ * Zephyr unchanged (common/shell/wifi/wifi_credentials_shell.c) use
+ * sys_getopt_long() through it.  The build's getopt state is per session
+ * (getopt_state.c).
  */
 #include <zephyr/sys/sys_getopt.h>
 

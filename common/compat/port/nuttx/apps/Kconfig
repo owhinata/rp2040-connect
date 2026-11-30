@@ -3,6 +3,22 @@
 # see the file kconfig-language.txt in the NuttX tools repository.
 #
 
+config SUBCMD
+	bool "Subcommand dispatch with the Zephyr shell's output"
+	default y
+	---help---
+		common/compat/shell_cmd/subcmd.c: subcmd_main(), the subcommand
+		sets, help, "wrong parameter count" and wildcard rules of the
+		Zephyr shell (SHELL_CMD(), SHELL_CMD_ARG(),
+		SHELL_CMD_REGISTER()), shared by the port's commands (kv, nina,
+		...); and common/compat/shell_cmd/zshell.c: z_shell_cmd_main(),
+		the same for the commands written with the Zephyr shell macros
+		of the compatibility layer's <zephyr/shell/shell.h> (static and
+		dynamic sets, SHELL_HELP()), with the NuttX shell backends
+		(common/compat/port/nuttx/zshell_os_impl.h) that keep a
+		session's terminal for output after the command has returned
+		(sensor).  Built into the application library.
+
 config WIFI_CREDENTIALS
 	bool "Stored Wi-Fi credentials (wifi_credentials.c)"
 	default y
@@ -45,36 +61,5 @@ config WIFI_CREDENTIALS_CONNECT_STORED_CONNECTION_TIMEOUT
 		timeout passed with the connection request of a stored network
 		that has none of its own.  The NINA driver does not use it (it
 		waits 30 s itself).
-
-endif
-
-config APP_WIFI
-	tristate "wifi command (wifi cred)"
-	default y
-	depends on WIFI_CREDENTIALS && SUBCMD
-	---help---
-		"wifi cred add|delete|list|auto_connect": the Zephyr build's
-		wifi credentials shell (subsys/net/lib/wifi_credentials/
-		wifi_credentials_shell.c) with the same syntax and output.  The
-		other subcommands of the Zephyr build's wifi command are NuttX's
-		wapi and ifconfig.
-
-if APP_WIFI
-
-config APP_WIFI_PRIORITY
-	int "wifi task priority"
-	default 104
-	---help---
-		The shell's priority (APP_PRIO_SHELL in
-		common/compat/include/priorities.h): the Zephyr build runs shell
-		commands in its shell thread.
-
-config APP_WIFI_STACKSIZE
-	int "wifi stack size"
-	default 3072
-	---help---
-		The Zephyr build runs the command on the shell thread's stack
-		(CONFIG_SHELL_STACK_SIZE 3072).  The settings and NVS calls,
-		with garbage collection, run on this stack too.
 
 endif

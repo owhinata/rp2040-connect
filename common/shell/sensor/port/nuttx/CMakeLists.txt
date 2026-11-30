@@ -15,8 +15,7 @@ if(CONFIG_APP_SENSOR)
          ${COMMON}/compat/sensor_shell_stream.c sensor_shell_nuttx.c
     STACKSIZE ${CONFIG_APP_SENSOR_STACKSIZE}
     PRIORITY ${CONFIG_APP_SENSOR_PRIORITY}
-    INCLUDE_DIRECTORIES ${COMPAT_INCLUDES} ${COMMON}/shell/include
-                        ${CMAKE_CURRENT_LIST_DIR})
+    INCLUDE_DIRECTORIES ${COMPAT_INCLUDES} ${CMAKE_CURRENT_LIST_DIR})
   set_source_files_properties(
     ${COMMON}/shell/sensor/sensor_shell.c ${COMMON}/compat/sensor_shell_stream.c
     PROPERTIES COMPILE_OPTIONS "${PRELUDE}")

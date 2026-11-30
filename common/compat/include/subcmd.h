@@ -43,8 +43,8 @@
  * seen only with the "retval" command).
  */
 
-#ifndef COMMON_SHELL_INCLUDE_SUBCMD_H
-#define COMMON_SHELL_INCLUDE_SUBCMD_H
+#ifndef COMMON_COMPAT_INCLUDE_SUBCMD_H
+#define COMMON_COMPAT_INCLUDE_SUBCMD_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -95,4 +95,4 @@ void subcmd_help(const struct subcmd *entry);
 
 void subcmd_text_print(const char *str, size_t offset_col);
 
-#endif /* COMMON_SHELL_INCLUDE_SUBCMD_H */
+#endif /* COMMON_COMPAT_INCLUDE_SUBCMD_H */

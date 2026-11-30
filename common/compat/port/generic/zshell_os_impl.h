@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 /* The shell engine's part of the Zephyr shell's command handling
- * (common/shell/zshell.c, which includes this file first through
- * common/shell/port/zshell_os.h): the shell backends.  NuttX's is
- * common/shell/port/nuttx/zshell_os_impl.h.
+ * (common/compat/shell_cmd/zshell.c, which includes this file first
+ * through common/compat/port/zshell_os.h): the shell backends.  NuttX's is
+ * common/compat/port/nuttx/zshell_os_impl.h.
  *
  * The backend of a command is the console its thread is bound to
  * (shell_console.h): the serial session's thread, later the Telnet
@@ -19,8 +19,8 @@
  * (the NuttX build neither).
  */
 
-#ifndef COMMON_SHELL_PORT_GENERIC_ZSHELL_OS_IMPL_H
-#define COMMON_SHELL_PORT_GENERIC_ZSHELL_OS_IMPL_H
+#ifndef COMMON_COMPAT_PORT_GENERIC_ZSHELL_OS_IMPL_H
+#define COMMON_COMPAT_PORT_GENERIC_ZSHELL_OS_IMPL_H
 
 #include <stdarg.h>
 #include <stddef.h>
@@ -57,7 +57,7 @@ static inline void zshell_os_cmd_exit(struct shell *sh)
 	(void)sh;
 }
 
-/* The running command, for shell_help() (common/shell/port/zshell_os.h): kept in
+/* The running command, for shell_help() (common/compat/port/zshell_os.h): kept in
  * the session's backend, which only the session's task runs commands on.
  */
 #define ZSHELL_OS_ACTIVE_CMD 1
@@ -72,4 +72,4 @@ static inline const struct shell_static_entry *zshell_os_active_cmd_get(const st
 	return sh->active_cmd;
 }
 
-#endif /* COMMON_SHELL_PORT_GENERIC_ZSHELL_OS_IMPL_H */
+#endif /* COMMON_COMPAT_PORT_GENERIC_ZSHELL_OS_IMPL_H */

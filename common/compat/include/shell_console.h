@@ -8,7 +8,7 @@
  * custom data, k_thread_custom_data_set()); everything the thread writes to
  * stdout or stderr goes to that console, the rest of the threads write to
  * the default console.  So a command prints with printf() and
- * fprintf(stderr), as the shared sources do (common/shell/zshell.c,
+ * fprintf(stderr), as the shared sources do (common/compat/shell_cmd/zshell.c,
  * subcmd.c: help and errors), and its text reaches the session that runs
  * it.  The OS routes its stdout and stderr to shell_console_write() of
  * shell_console_current() (the console transport, shell_serial_os.h; the

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* newlib's functions of stdout and stderr that the shared sources call
- * (common/shell/zshell.c and subcmd.c: fputs(), fwrite(), fprintf(),
+ * (common/compat/shell_cmd: zshell.c, subcmd.c: fputs(), fwrite(), fprintf(),
  * vfprintf(), fflush(); others may use fputc() and putc()), linked with
  * -Wl,--wrap=<name> (common/compat/port/pico_sdk/compat.cmake).  On stdout and
  * stderr they go the way of the Pico SDK's printf() (pico_stdio's

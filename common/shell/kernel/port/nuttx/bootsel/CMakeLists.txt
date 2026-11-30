@@ -1,7 +1,9 @@
 # ##############################################################################
-# nuttx/apps/bootsel/CMakeLists.txt
+# common/shell/kernel/port/nuttx/bootsel/CMakeLists.txt
 #
-# The "bootsel" command: restart into BOOTSEL.
+# The "bootsel" command (restart into BOOTSEL), one of the kernel commands
+# that the NuttX build adds to nsh's: a builtin application, added by
+# nuttx/apps/CMakeLists.txt.
 # ##############################################################################
 
 if(CONFIG_APP_BOOTSEL)

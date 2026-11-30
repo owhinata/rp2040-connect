@@ -33,7 +33,7 @@
  *   after an exchange.
  * - "ntp status" and "ntp" alone (z_shell_main_ntp(), the
  *   SHELL_CMD_REGISTER() of common/shell/ntp/ntp_shell.c with the
- *   compatibility layer's shell, on common/shell/zshell.c): the Zephyr
+ *   compatibility layer's shell, on common/compat/shell_cmd/zshell.c): the Zephyr
  *   build's lines.
  */
 #include <assert.h>

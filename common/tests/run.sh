@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Build and run the host tests of the sources shared by the four builds (common/)
 # and of the OS-independent parts that the builds other than Zephyr's share: the Zephyr
-# compatibility layer (common/compat), the shell's subcommand dispatch (common/shell), the
-# interval arithmetic of "ps" (common/shell/kernel) and the
+# compatibility layer (common/compat) with the shell's subcommand dispatch
+# (common/compat/shell_cmd), the interval arithmetic of "ps" (common/shell/kernel) and the
 # RAM log (common/compat/log).  They use the fake headers of tests/fakes, the fake kernel of
 # tests/zephyr_fakes or (the NINA core) fakes of its boundary defined by the tests, and need no
 # board and no Zephyr tree (the checks that the copies of Zephyr's files are unchanged, that
@@ -139,8 +139,10 @@ run idle_blink "${flags[@]}" -Icompat/internal tests/idle_blink.c
 # The layer's headers are in one set (compat/include, compat/internal, compat/port and, for an
 # OS without its own, compat/port/generic), but its parts are chosen independently: the
 # generic kernel part (compat/kernel_generic), the network part (compat/net_offload), the POSIX
-# network headers (compat/libc_net), the shell engine (compat/shell_engine) and the RAM log
-# (compat/log).  Each header of the set belongs to the layer as a whole or to one part (the
+# network headers (compat/libc_net), the shell's command handling (compat/shell_cmd, which every
+# build but Zephyr's has), the shell engine (compat/shell_engine, for an OS without a shell of
+# its own; its backends of the command handling are compat/port/generic/zshell_os_impl.h) and
+# the RAM log (compat/log).  Each header of the set belongs to the layer as a whole or to one part (the
 # lists below; a header that is in none, or in two, fails), and a part's sources are checked to
 # resolve no header of the parts they must not need (cc -M), as when each part had its own
 # include directory.
@@ -153,10 +155,11 @@ part_generic=(compat/port/generic/zephyr/drivers/i2c.h compat/port/generic/zephy
               compat/port/generic/common_prelude.h)
 part_log=(compat/include/app_log.h compat/include/log_ram.h compat/include/fault_record.h
           compat/internal/log_ring.h compat/port/log_ram_os.h)
+part_shell_cmd=(compat/include/subcmd.h compat/port/zshell_os.h)
 part_shell_engine=(compat/include/shell_console.h compat/include/shell_engine.h
                    compat/include/shell_serial.h compat/include/shell_telnet.h
                    compat/internal/cli.h compat/internal/shell_argv.h compat/port/shell_serial_os.h
-                   compat/port/generic/zephyr_os_shell.h)
+                   compat/port/generic/zephyr_os_shell.h compat/port/generic/zshell_os_impl.h)
 part_layer=(compat/include/zephyr_compat.h compat/include/zephyr_heap.h compat/include/priorities.h
             compat/include/flash_kv.h compat/include/zephyr_kv_config.h
             compat/include/sensor_shell.h compat/include/idle.h compat/include/irq_stack.h
@@ -164,7 +167,7 @@ part_layer=(compat/include/zephyr_compat.h compat/include/zephyr_heap.h compat/i
             compat/port/fault.h compat/internal/idle_blink.h
             compat/internal/wifi_credentials_internal.h compat/internal/zperf_iperf3.h)
 listed=$(printf '%s\n' "${part_kernel_generic[@]}" "${part_generic[@]}" "${part_log[@]}" \
-             "${part_shell_engine[@]}" "${part_layer[@]}" | sort)
+             "${part_shell_cmd[@]}" "${part_shell_engine[@]}" "${part_layer[@]}" | sort)
 # existing: the lines of stdin that name a file (a tracked file deleted from the working tree is
 # no longer one).
 existing() {
@@ -197,8 +200,32 @@ for h in $app_headers; do
     fi
 done
 printf 'ok  app_headers (%d files, none read by the parts)\n' "$(wc -w <<<"$app_headers")"
-# The shell's headers (common/shell) belong to its command handling (shell/include, shell/port
-# and the OS parts there: part_shell) or to one command, in the command's directory
+# common/shell holds only the commands, one directory each (common/shell/<command>); the
+# shell's mechanism (the command handling and the shell engine) is the layer's, which registers
+# no command but the engine's "help": no .c file of compat/ starts a line with a registration of
+# Zephyr's shell (SHELL_*_REGISTER(), SHELL_SUBCMD_ADD()) but that one, and no NuttX build rule
+# there adds an application.
+shell_files=$(git ls-files --cached --others --exclude-standard 'shell/*' | existing |
+              grep -v '^shell/[^/]*/' || true)
+if [[ -n $shell_files ]]; then
+    printf 'shell: files directly under common/shell, which holds only command directories:\n%s\n' \
+        "$shell_files"
+    exit 1
+fi
+compat_cmds=$(git grep -n -E '^[[:space:]]*(SHELL_[A-Z_]*REGISTER|SHELL_SUBCMD_ADD)[[:space:]]*\(' \
+                  -- 'compat/*.c' |
+              grep -v -x 'compat/shell_engine/shell_engine.c:[0-9]*:SHELL_CMD_ARG_REGISTER(help, .*' ||
+              true)
+compat_apps=$(git grep -n 'nuttx_add_application' -- 'compat/*CMakeLists.txt' 'compat/*.cmake' ||
+              true)
+if [[ -n $compat_cmds || -n $compat_apps ]]; then
+    printf 'compat: the layer registers a command (commands belong in common/shell/<command>):\n'
+    printf '%s\n' "$compat_cmds" "$compat_apps"
+    exit 1
+fi
+printf 'ok  shell_commands_only (%d command directories; the layer registers only "help")\n' \
+    "$(git ls-files 'shell/*' | cut -d/ -f2 | sort -u | wc -l)"
+# The shell's headers (common/shell) belong to one command each, in the command's directory
 # (shell/<command>: its include/ for the other parts, its boundary in port/ and the OS parts in
 # port/<OS>); a header in none of the lists, or in two, fails.  The commands are built on the
 # features' public headers and not the other way round: no file of the drivers, of the services
@@ -207,8 +234,6 @@ printf 'ok  app_headers (%d files, none read by the parts)\n' "$(wc -w <<<"$app_
 # command, except the sensor command's OS boundary in the copy of Zephyr's sensor_shell_stream.c,
 # which is the command's processing thread (compat/sensor_shell_stream.c, built with the
 # command).
-part_shell=(shell/include/subcmd.h shell/port/zshell_os.h shell/port/generic/zshell_os_impl.h
-            shell/port/nuttx/zshell_os_impl.h)
 part_shell_kernel=(shell/kernel/include/ps_interval.h shell/kernel/port/kernel_shell_os.h
                    shell/kernel/port/commands_os.h
                    shell/kernel/port/freertos/kernel_shell_os_impl.h
@@ -217,7 +242,7 @@ part_shell_sensor=(shell/sensor/port/generic/sensor_shell_os.h
                    shell/sensor/port/nuttx/sensor_shell_os.h
                    shell/sensor/port/nuttx/sensor_shell_nuttx.h)
 part_shell_commands=("${part_shell_kernel[@]}" "${part_shell_sensor[@]}")
-shell_listed=$(printf '%s\n' "${part_shell[@]}" "${part_shell_commands[@]}" | sort)
+shell_listed=$(printf '%s\n' "${part_shell_commands[@]}" | sort)
 shell_present=$(git ls-files --cached --others --exclude-standard 'shell/*.h' | existing | sort -u)
 if [[ $shell_listed != "$(sort -u <<<"$shell_listed")" || $shell_listed != "$shell_present" ]]; then
     printf 'shell: the headers of shell/ and the lists of run.sh differ:\n'
@@ -343,7 +368,8 @@ resolves_none() {
 # for an OS without its own, compat/port/generic) and nothing of the network part
 # (compat/net_offload/include) or of the POSIX network headers (compat/libc_net/include) on the
 # include path: <zephyr/kernel.h> (k_heap included), its sources, and the OS-independent
-# sources on it; they resolve no header of the RAM log or of the shell engine.
+# sources on it; they resolve no header of the RAM log or of the shell (its command handling
+# and its engine).
 kgen_inc=(-D_DEFAULT_SOURCE -Itests/kernel_generic_host -Icompat/port/generic -Icompat/include
           -Icompat/port -Icompat/internal)
 kgen_files=("<zephyr/kernel.h>" "<zephyr/spinlock.h>" '"zephyr_compat_os.h"'
@@ -352,7 +378,8 @@ kgen_files=("<zephyr/kernel.h>" "<zephyr/spinlock.h>" '"zephyr_compat_os.h"'
 for f in "${kgen_files[@]}"; do
     printf '#include %s\n' "$f" | cc "${flags[@]}" -I. "${kgen_inc[@]}" -fsyntax-only -x c -
     resolves_none kernel_generic_independent "$f" "${flags[@]}" -I. "${kgen_inc[@]}" -- \
-        "${part_log[@]}" "${part_shell_engine[@]}" compat/net_offload/ compat/libc_net/
+        "${part_log[@]}" "${part_shell_cmd[@]}" "${part_shell_engine[@]}" compat/net_offload/ \
+        compat/libc_net/
 done
 printf 'ok  kernel_generic_independent (%d files; %d headers in the parts)\n' "${#kgen_files[@]}" \
     "$(wc -l <<<"$listed")"
@@ -361,7 +388,8 @@ printf 'ok  kernel_generic_independent (%d files; %d headers in the parts)\n' "$
 # compat/kernel_generic, with the C library's POSIX network headers (the host's) in place of
 # compat/libc_net: each of its headers and sources (its reduced copies of Zephyr's files compare
 # signed with unsigned, as Zephyr's, -Wno-sign-compare).  They resolve no header of the generic
-# kernel part, of compat/port/generic, of the RAM log or of the shell engine.
+# kernel part, of compat/port/generic, of the RAM log or of the shell (its command handling and
+# its engine).
 noff_inc=(-D_DEFAULT_SOURCE -Itests/zephyr_fakes -Icompat/net_offload/include -Icompat/include
           -Icompat/port -Icompat/internal)
 noff_files=($(git ls-files --cached --others --exclude-standard 'compat/net_offload/*.[ch]' | existing))
@@ -370,7 +398,7 @@ for f in "${noff_files[@]}"; do
         -fsyntax-only -x c -
     resolves_none net_offload_independent "\"$f\"" "${flags[@]}" -Wno-sign-compare -I. \
         "${noff_inc[@]}" -- "${part_kernel_generic[@]}" "${part_generic[@]}" "${part_log[@]}" \
-        "${part_shell_engine[@]}" compat/libc_net/
+        "${part_shell_cmd[@]}" "${part_shell_engine[@]}" compat/libc_net/
 done
 printf 'ok  net_offload_independent (%d files)\n' "${#noff_files[@]}"
 # The RAM log (compat/log) compiles on its OS part alone (the host's, tests/log_ram_os_host, as
@@ -382,8 +410,8 @@ log_files=(compat/log/log_ram.c compat/log/log_ring.c compat/log/fault_record.c)
 for f in "${log_files[@]}"; do
     resolves_none log_independent "\"$f\"" "${flags[@]}" -DLOG_RAM_TEST_SIZE=4096 -I. \
         "${log_inc[@]}" -- "${part_kernel_generic[@]}" "${part_generic[@]}" \
-        "${part_shell_engine[@]}" "${part_layer[@]}" compat/include/zephyr/ compat/net_offload/ \
-        compat/libc_net/
+        "${part_shell_cmd[@]}" "${part_shell_engine[@]}" "${part_layer[@]}" compat/include/zephyr/ \
+        compat/net_offload/ compat/libc_net/
 done
 printf 'ok  log_independent (%d files)\n' "${#log_files[@]}"
 
@@ -440,12 +468,12 @@ run nina_dns_offload "${flags[@]}" -D_DEFAULT_SOURCE -DNINA_OS_DNS_OFFLOAD "${ni
 run nina_passthrough "${flags[@]}" "${nina_inc[@]}" -Icompat/include tests/nina_passthrough.c \
     compat/log/fault_record.c
 
-# The shell's subcommand dispatch with the Zephyr shell's output (shell/subcmd.c: the kv, nina,
-# ... tables of the NuttX build).
-run subcmd "${flags[@]}" -Ishell/include tests/subcmd.c shell/subcmd.c
+# The shell's subcommand dispatch with the Zephyr shell's output (compat/shell_cmd/subcmd.c: the
+# kv, nina, ... tables of the NuttX build).
+run subcmd "${flags[@]}" -Icompat/include tests/subcmd.c compat/shell_cmd/subcmd.c
 # The same with the copy of Zephyr's fnmatch() (compat/subsys/portability, which the FreeRTOS
 # build links: newlib has none) instead of the host's.
-run subcmd_fnmatch "${flags[@]}" -Ishell/include -Icompat/include tests/subcmd.c shell/subcmd.c \
+run subcmd_fnmatch "${flags[@]}" -Icompat/include tests/subcmd.c compat/shell_cmd/subcmd.c \
     compat/subsys/portability/posix/c_lib_ext/fnmatch.c
 # The copies of Zephyr's getopt (compat/lib/utils/getopt, for the FreeRTOS build): short and long
 # options, permutation, errors, and two states parsing two command lines interleaved, as two
@@ -559,7 +587,7 @@ if [[ -f $ztree/VERSION ]]; then
         compat/lib/utils/getopt/getopt_common.h:lib/utils/getopt/getopt_common.h \
         compat/lib/utils/getopt/README:lib/utils/getopt/README \
         compat/include/zephyr/sys/sys_getopt.h:include/zephyr/sys/sys_getopt.h \
-        compat/subsys/net/lib/wifi_credentials/wifi_credentials_shell.c:subsys/net/lib/wifi_credentials/wifi_credentials_shell.c; do
+        shell/wifi/wifi_credentials_shell.c:subsys/net/lib/wifi_credentials/wifi_credentials_shell.c; do
         cmp "${pair%%:*}" "$ztree/${pair#*:}"
     done
     # The reduced copies of the socket layer and descriptor table (compat/net_offload) against

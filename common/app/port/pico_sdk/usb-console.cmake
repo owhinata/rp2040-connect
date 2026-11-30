@@ -66,16 +66,14 @@ include(${COMMON_DIR}/services/imu/port/pico_sdk/imu.cmake)
 # The time synchronization with an NTP server
 # (common/services/time_sync/port/pico_sdk/time_sync.cmake).
 include(${COMMON_DIR}/services/time_sync/port/pico_sdk/time_sync.cmake)
-# Wi-Fi: the NINA's network interface, the net_mgmt events, the stored
-# credentials and the "wifi" command (common/compat/port/pico_sdk/wifi.cmake),
-# and the Wi-Fi profile with the automatic reconnection
+# Wi-Fi: the NINA's network interface, the net_mgmt events and the stored
+# credentials (common/compat/port/pico_sdk/wifi.cmake), and the Wi-Fi profile with the automatic reconnection
 # (common/services/wifi_profile/port/pico_sdk/wifi_profile.cmake).
 include(${COMMON_DIR}/compat/port/pico_sdk/wifi.cmake)
 include(${COMMON_DIR}/services/wifi_profile/port/pico_sdk/wifi_profile.cmake)
 # The Telnet shell on TCP port 23 (common/compat/port/pico_sdk/telnet.cmake).
 include(${COMMON_DIR}/compat/port/pico_sdk/telnet.cmake)
-# The "zperf" command: TCP tests against iperf3
-# (common/compat/port/pico_sdk/zperf.cmake).
+# zperf: TCP tests against iperf3 (common/compat/port/pico_sdk/zperf.cmake).
 include(${COMMON_DIR}/compat/port/pico_sdk/zperf.cmake)
 # The shell commands, each in its directory of common/shell with its build
 # rules in port/pico_sdk: "dmesg", the RAM log; the generic commands "id",
@@ -83,7 +81,8 @@ include(${COMMON_DIR}/compat/port/pico_sdk/zperf.cmake)
 # the kernel commands "version", "free" and "ps" (kernel); "nina"; "i2c_dma"; "ifconfig" (net); "sensor", the Zephyr
 # build's sensor shell with its processing thread; "i2c", the Zephyr
 # build's I2C shell; "kv", the key-value store's; "imu", the IMU service's;
-# "ntp", the time synchronization's.
+# "ntp", the time synchronization's; "wifi" with "wifi cred", on the layer's
+# Wi-Fi requests and stored credentials; "zperf", on the layer's zperf.
 include(${COMMON_DIR}/shell/dmesg/port/pico_sdk/dmesg_shell.cmake)
 include(${COMMON_DIR}/shell/imu/port/pico_sdk/imu_shell.cmake)
 include(${COMMON_DIR}/shell/kernel/port/pico_sdk/kernel_shell.cmake)
@@ -94,6 +93,8 @@ include(${COMMON_DIR}/shell/i2c_dma/port/pico_sdk/i2c_dma_shell.cmake)
 include(${COMMON_DIR}/shell/net/port/pico_sdk/ifconfig_shell.cmake)
 include(${COMMON_DIR}/shell/sensor/port/pico_sdk/sensor_shell.cmake)
 include(${COMMON_DIR}/shell/i2c/port/pico_sdk/i2c_shell.cmake)
+include(${COMMON_DIR}/shell/wifi/port/pico_sdk/wifi_shell.cmake)
+include(${COMMON_DIR}/shell/zperf/port/pico_sdk/zperf_shell.cmake)
 
 # The code of the sensor's and the send's paths, which runs from RAM: the
 # flash's XIP cache is too small for it (ram_code.cmake).
@@ -139,10 +140,12 @@ function(pico_sdk_usb_console target)
   pico_sdk_time_sync(${target})
   pico_sdk_ntp_shell(${target})
   pico_sdk_wifi(${target})
+  pico_sdk_wifi_shell(${target})
   pico_sdk_wifi_profile(${target})
   pico_sdk_ifconfig_shell(${target})
   pico_sdk_telnet(${target})
   pico_sdk_zperf(${target})
+  pico_sdk_zperf_shell(${target})
   pico_sdk_sensor_shell(${target})
   pico_sdk_i2c_shell(${target})
   pico_sdk_ram_code(${target})

@@ -45,7 +45,7 @@ static const struct shell_engine_cmd *find(const char *name)
 }
 
 /* z_shell_help_subcmd_print() for the root commands, with
- * help_item_print()'s layout (common/shell/zshell.c).
+ * help_item_print()'s layout (common/compat/shell_cmd/zshell.c).
  */
 void shell_engine_help(void)
 {

@@ -15,7 +15,7 @@
  * session that ran the command, the USB port or the Telnet client
  * (common/compat/port/generic/zephyr_os_shell.h).  The processing thread
  * (sensor_shell_tid) prints with shell_print(ctx.sh, ...), which
- * writes straight to that console (common/shell/port/generic/zshell_os_impl.h),
+ * writes straight to that console (common/compat/port/generic/zshell_os_impl.h),
  * as Zephyr's processing thread prints on the shell instance that started
  * the read or the stream.  A console lives as long as the system: while
  * its session has no terminal (the USB port closed, the Telnet client

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* Zephyr's <zephyr/net/net_l2.h> (the L2 layers), which the copy of Zephyr's
- * wifi_credentials_shell.c (common/compat/subsys/net/lib/wifi_credentials)
+ * wifi_credentials_shell.c (common/shell/wifi, the "wifi cred" command)
  * includes but uses nothing of.  As in Zephyr, where the network headers
  * bring it through <zephyr/net/net_core.h>, it gives that file the
  * logging macros (LOG_MODULE_REGISTER()).  Part of the small Zephyr

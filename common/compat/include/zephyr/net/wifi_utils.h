@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* The part of Zephyr's <zephyr/net/wifi_utils.h> (Zephyr v4.5.0) that the
- * "wifi cred add" command (nuttx/apps/wifi) uses: the channel checks of
+ * "wifi cred add" command (common/shell/wifi) uses: the channel checks of
  * subsys/net/l2/wifi/wifi_utils.c, and net_bytes_from_str() of
  * subsys/net/ip/utils.c (declared in Zephyr's <zephyr/net/net_ip.h>), with
  * Zephyr's code, in zephyr_wifi_utils.c.

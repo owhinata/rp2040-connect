@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* The NuttX part of <zephyr/shell/shell.h> of the Zephyr compatibility
  * layer (common/compat/include/zephyr/shell/shell.h, which includes this file):
- * struct shell, a shell backend of common/shell/port/nuttx/zshell_os_impl.h.  A
+ * struct shell, a shell backend of common/compat/port/nuttx/zshell_os_impl.h.  A
  * backend is the terminal of an nsh session, known by the path of the
  * command's stdout (/dev/ttyACM0 for USB, /dev/telnet0 for Telnet), and
  * the task of the command that runs on it.  Part of the NuttX

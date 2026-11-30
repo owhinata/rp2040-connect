@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Host test of the stored Wi-Fi credentials and the "wifi cred" command
- * (nuttx/apps/wifi): the copies of Zephyr's wifi_credentials.c, its
- * settings backend (common/compat) and wifi_credentials_shell.c, on
- * ../subcmd and the layer's Wi-Fi helpers (zephyr_wifi_utils.c), with the
+ * (common/shell/wifi/port/nuttx): the copies of Zephyr's
+ * wifi_credentials.c, its settings backend (common/compat) and
+ * wifi_credentials_shell.c, on subcmd.c and the layer's Wi-Fi helpers (zephyr_wifi_utils.c), with the
  * key-value store of the build: the copies of Zephyr's settings and NVS
  * (common/compat/subsys) on the flash device of the key-value area
  * (common/compat/zephyr_flash_kv.c) over a fake flash

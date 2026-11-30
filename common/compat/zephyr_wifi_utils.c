@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Text and parsing helpers of Zephyr's Wi-Fi management (Zephyr v4.5.0)
- * that the "wifi cred" command (nuttx/apps/wifi) uses, with Zephyr's code:
+ * that the "wifi cred" command (common/shell/wifi) uses, with Zephyr's code:
  *
  *   wifi_security_txt(), wifi_band_txt()   subsys/net/l2/wifi/wifi_mgmt.c
  *   wifi_utils_validate_chan*()            subsys/net/l2/wifi/wifi_utils.c

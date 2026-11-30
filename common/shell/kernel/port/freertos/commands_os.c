@@ -3,13 +3,12 @@
  * (common/shell/kernel/port/commands_os.h, which describes each item;
  * port/pico_sdk/kernel_shell_pico_sdk.c registers the commands): the
  * kernel's name and version for "version", and "ps" on FreeRTOS's task list
- * and run time counters, with the counters' clock.
+ * and run time counters (their clock is freertos/port/run_time.c).
  */
 
 #include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "hardware/timer.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include <zephyr/kernel.h>
@@ -30,16 +29,6 @@ const char *commands_os_kernel_version(void)
 }
 
 #define PS_TASKS_MAX 24
-
-/* The run time of the tasks, in microseconds of the TIMER: the counter
- * FreeRTOSConfig.h names (portGET_RUN_TIME_COUNTER_VALUE()), which the
- * kernel reads at each switch.  The other hooks are in freertos/port:
- * fault_os.c (fatal errors), idle_os.h and tick.c.
- */
-uint64_t app_run_time_us(void)
-{
-	return time_us_64();
-}
 
 _Static_assert(PS_TASKS_MAX <= PS_INTERVAL_TASKS_MAX, "ps keeps every task");
 

@@ -100,19 +100,24 @@ config_inputs() {
     printf '%s %s\n' "${f#"${root}/"}" "$(sha256sum < "$f" | cut -d' ' -f1)"
   done
   # Kconfig files of the out-of-tree code (with the NuttX build rules of the
-  # services and of the shell commands, common/services/<service>/port/nuttx
-  # and common/shell/<command>/port/nuttx), the list of the apps
+  # services, of the shell commands and of the compatibility layer's part in
+  # the applications, common/services/<service>/port/nuttx,
+  # common/shell/<command>/port/nuttx[/<application>] and
+  # common/compat/port/nuttx/apps), the list of the apps
   # (nuttx/apps/CMakeLists.txt), and which app directories exist.
   while IFS= read -r f; do
     printf '%s %s\n' "${f#"${root}/"}" "$(sha256sum < "$f" | cut -d' ' -f1)"
   done < <({ find "${root}/drivers" "${root}/apps" -name Kconfig -type f
              find "${root}/../common/services" "${root}/../common/shell" \
-               -path '*/port/nuttx/Kconfig' -type f; } | LC_ALL=C sort)
+               "${root}/../common/compat" \
+               \( -path '*/port/nuttx/Kconfig' -o -path '*/port/nuttx/*/Kconfig' \) \
+               -type f; } | LC_ALL=C sort)
   printf 'apps/CMakeLists.txt %s\n' "$(sha256sum < "${root}/apps/CMakeLists.txt" | cut -d' ' -f1)"
   while IFS= read -r f; do
     printf 'appdir %s\n' "${f#"${root}/"}"
-  done < <(find "${root}/apps" "${root}/../common/shell" -mindepth 2 -maxdepth 4 \
-             \( -path "${root}/apps/*/CMakeLists.txt" -o -path '*/port/nuttx/CMakeLists.txt' \) \
+  done < <(find "${root}/apps" "${root}/../common/shell" -mindepth 2 -maxdepth 5 \
+             \( -path "${root}/apps/*/CMakeLists.txt" -o -path '*/port/nuttx/CMakeLists.txt' \
+                -o -path '*/port/nuttx/*/CMakeLists.txt' \) \
              -type f | LC_ALL=C sort)
   if [[ -d "${root}/patches" ]]; then
     while IFS= read -r f; do

@@ -24,8 +24,8 @@
  *   from the server's thread, as in Zephyr;
  * - integer format specifiers that match newlib's types, and a cast in
  *   parse_number() for -Wsign-compare.
- * Part of the small Zephyr compatibility layer of the port, its
- * OS-independent part (common/compat); built by the FreeRTOS build only.
+ * The command of the builds on the Pico SDK (FreeRTOS, ThreadX), on the
+ * zperf of the compatibility layer (common/compat).
  */
 
 /*

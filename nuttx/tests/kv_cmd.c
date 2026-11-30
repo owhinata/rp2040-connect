@@ -3,8 +3,8 @@
  * (the Zephyr build's command, with "kv wipe"), whose
  * SHELL_CMD_REGISTER() is the application's main() in the build
  * (common/shell/kv/port/nuttx) and z_shell_main_kv() here
- * (Z_SHELL_CMD_NAMED_MAIN), on common/shell/zshell.c with the NuttX
- * backends (common/shell/port/nuttx/zshell_os_impl.h) and the key-value
+ * (Z_SHELL_CMD_NAMED_MAIN), on common/compat/shell_cmd/zshell.c with the NuttX
+ * backends (common/compat/port/nuttx/zshell_os_impl.h) and the key-value
  * store (common/services/kv: kv_store.c, port/generic/kv_store_wipe.c) on a
  * fake flash (the copies of Zephyr's settings and NVS,
  * common/compat/zephyr_flash_kv.c, common/tests/kv_flash_fake.c).

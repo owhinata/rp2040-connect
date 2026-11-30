@@ -7,8 +7,8 @@
 # (common/services/time_sync/port/nuttx): a builtin application of the NuttX
 # build, added by nuttx/apps/CMakeLists.txt.  imu_shell.c is its main source:
 # its SHELL_CMD_REGISTER() makes main() (<zephyr/shell/shell.h>), which runs
-# the command on common/shell/zshell.c, with the Zephyr shell's help and
-# argument errors.
+# the command on common/compat/shell_cmd/zshell.c, with the Zephyr shell's
+# help and argument errors.
 # ##############################################################################
 
 if(CONFIG_APP_IMU)

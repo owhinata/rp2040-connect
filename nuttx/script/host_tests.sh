@@ -29,15 +29,17 @@ cstm=../common/drivers/stmemsc
 ccompat=../common/compat
 cnuttx=../common/compat/port/nuttx
 zfakes=../common/tests/zephyr_fakes
-# The Zephyr shell's command handling and the subcommand dispatch (common/shell; its headers in
-# include/ and the boundary in port/: shinc; the NuttX part in port/nuttx, the backends of
-# the former zshell_os_impl.h: shnuttx), the commands' directories (common/shell/<command>,
-# with their NuttX parts and build rules in port/nuttx) and the logging macros
+# The Zephyr shell's command handling and the subcommand dispatch of the compatibility layer
+# (common/compat/shell_cmd; their headers, subcmd.h and the boundary zshell_os.h, in the layer's
+# include/ and port/: shinc; the NuttX part, the backends of zshell_os_impl.h, in
+# common/compat/port/nuttx: shnuttx), the commands' directories (common/shell/<command>, with
+# their NuttX parts and build rules in port/nuttx) and the logging macros
 # (common/compat/include/app_log.h; their NuttX part app_log_os.h is in
 # common/compat/port/nuttx).
 cshell=../common/shell
-shinc=(-I"$cshell/include" -I"$cshell/port")
-shnuttx=$cshell/port/nuttx
+cshcmd=$ccompat/shell_cmd
+shinc=(-I"$ccompat/include" -I"$ccompat/port")
+shnuttx=$cnuttx
 # The RP2040's code that no OS owns (common/chip/rp2040: the TIMER's read).
 cchip=../common/chip/rp2040/include
 flags=(-std=c17 -Wall -Wextra -Werror -ffunction-sections -fdata-sections)
@@ -106,8 +108,9 @@ if cmake -P "$clsm/lsm6dso_STdC.cmake"; then
     printf 'ok  lsm6dso_driver\n'
     # The calibration (common/services/imu/imu_cal.c, shared with the Zephyr build) and the
     # "imu cal" command (common/shell/imu/imu_shell.c, which the test includes, built with
-    # Z_SHELL_CMD_NAMED_MAIN on common/shell/zshell.c) on the same driver and fake sensor (the
-    # test includes tests/lsm6dso_driver.c and runs it first) with a fake key-value store: the
+    # Z_SHELL_CMD_NAMED_MAIN on common/compat/shell_cmd/zshell.c) on the same driver and fake
+    # sensor (the test includes tests/lsm6dso_driver.c and runs it first) with a fake key-value
+    # store: the
     # lookup of the stored values, the driver's output with them, range changes, reload, zero
     # and the "imu cal" lines.
     cc "${flags[@]}" -Wno-unused-parameter -Wno-cast-function-type -Wno-sign-compare \
@@ -118,7 +121,7 @@ if cmake -P "$clsm/lsm6dso_STdC.cmake"; then
         -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" -I"$ccompat/include" -I"$stdc" -I"$lsm" "${lsmdirs[@]}" -I"$cstm" -I"$cimu/include" -I"$ckv/include" \
         -I"$cts/include" -I../common/drivers/nina/include -I"$cshell/imu" "${shinc[@]}" -I"$shnuttx" \
         -Iboards/arduino-nano-rp2040-connect/src \
-        tests/imu_cal.c "$cimu/imu_cal.c" "$cimu/imu_cal_codec.c" "$cshell/zshell.c" "$cshell/subcmd.c" \
+        tests/imu_cal.c "$cimu/imu_cal.c" "$cimu/imu_cal_codec.c" "$cshcmd/zshell.c" "$cshcmd/subcmd.c" \
         "$cstm/stmemsc_i2c.c" "$cstm/stmemsc_mdelay.c" \
         "$clsm/lsm6dso_cal.c" "$clsm/lsm6dso_fifo.c" "$clsm/lsm6dso_stream.c" \
         "$clsm/port/zephyr/lsm6dso_sensor.c" "$clsm/port/zephyr/lsm6dso_rtio.c" \
@@ -132,10 +135,11 @@ if cmake -P "$clsm/lsm6dso_STdC.cmake"; then
     printf 'ok  imu_cal\n'
     # The "sensor" command (common/shell/sensor/sensor_shell.c, shared with the Zephyr
     # build, the copy of Zephyr's sensor_shell_stream.c in common/compat, and the NuttX part in
-    # common/shell/sensor/port/nuttx) on the Zephyr shell's command handling (common/shell/zshell.c) and
-    # the driver with its fake sensor (lsm6dso_driver.c, included): the help, argument checks,
-    # wildcards, device names, the output of get / attr_get / attr_set / stream / trig, printed
-    # by the processing callback on the command's terminal.  Its main() is sensor_main().
+    # common/shell/sensor/port/nuttx) on the Zephyr shell's command handling
+    # (common/compat/shell_cmd/zshell.c) and the driver with its fake sensor (lsm6dso_driver.c,
+    # included): the help, argument checks, wildcards, device names, the output of get /
+    # attr_get / attr_set / stream / trig, printed by the processing callback on the command's
+    # terminal.  Its main() is sensor_main().
     sinc=(-D_GNU_SOURCE -D'DEBUGASSERT(x)=assert(x)' -DSENSOR_SHELL_GET_WAIT_MS=1
           -include tests/lsm6dso_fakes/nuttx/config.h -include "$prelude"
           -Itests/lsm6dso_fakes -I"$zfakes" -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" -I"$ccompat/include" -I"$stdc"
@@ -145,8 +149,8 @@ if cmake -P "$clsm/lsm6dso_STdC.cmake"; then
     cc "${sflags[@]}" "${sinc[@]}" -Dmain=sensor_main -c "$cshell/sensor/sensor_shell.c" \
         -o "$out/sensor_shell.o"
     cc "${sflags[@]}" "${sinc[@]}" tests/sensor_shell.c "$out/sensor_shell.o" \
-        "$ccompat/sensor_shell_stream.c" "$cshell/sensor/port/nuttx/sensor_shell_nuttx.c" "$cshell/zshell.c" \
-        "$cshell/subcmd.c" "$cstm/stmemsc_i2c.c" "$cstm/stmemsc_mdelay.c" \
+        "$ccompat/sensor_shell_stream.c" "$cshell/sensor/port/nuttx/sensor_shell_nuttx.c" "$cshcmd/zshell.c" \
+        "$cshcmd/subcmd.c" "$cstm/stmemsc_i2c.c" "$cstm/stmemsc_mdelay.c" \
         "$clsm/lsm6dso_cal.c" "$clsm/lsm6dso_fifo.c" "$clsm/lsm6dso_stream.c" \
         "$clsm/port/zephyr/lsm6dso_sensor.c" "$clsm/port/zephyr/lsm6dso_rtio.c" \
         "$clsm/port/zephyr/lsm6dso_rtio_stream.c" "$clsm/port/zephyr/lsm6dso_os.c" \
@@ -290,8 +294,8 @@ fi
 run rp2040_timeconv -Iboards/arduino-nano-rp2040-connect/src
 # The registration of "imu", "ntp" and "kv" (the SHELL_*() text cut out of
 # common/shell/imu/imu_shell.c, ntp/ntp_shell.c and kv/kv_shell.c, built with
-# Z_SHELL_CMD_NAMED_MAIN on common/shell/zshell.c): the same exit status, handler calls and
-# output as the same sets on subcmd_main() (for "kv": the NuttX build's table before, with
+# Z_SHELL_CMD_NAMED_MAIN on common/compat/shell_cmd/zshell.c): the same exit status, handler
+# calls and output as the same sets on subcmd_main() (for "kv": the NuttX build's table before, with
 # "wipe"), and where they differ.
 sed -n '/^SHELL_STATIC_SUBCMD_SET_CREATE(imu_commands,/,/^SHELL_CMD_REGISTER(imu,/p' \
     "$cshell/imu/imu_shell.c" >"$out/imu_shell.inc"
@@ -306,20 +310,20 @@ grep -q 'SHELL_CMD_ARG(wipe,' "$out/kv_shell.inc"
 run shell_register -D_DEFAULT_SOURCE -DZ_SHELL_CMD_NAMED_MAIN -DIMU_SHELL_INC="\"$out/imu_shell.inc\"" \
     -DNTP_SHELL_INC="\"$out/ntp_shell.inc\"" -DKV_SHELL_INC="\"$out/kv_shell.inc\"" \
     -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" "${shinc[@]}" -I"$shnuttx" \
-    "$cshell/zshell.c" "$cshell/subcmd.c"
+    "$cshcmd/zshell.c" "$cshcmd/subcmd.c"
 # The "i2c_dma" command (common/shell/i2c_dma/i2c_dma_shell.c, shared with the Zephyr and
 # FreeRTOS builds, with the prelude as its port/nuttx/CMakeLists.txt builds it and
-# Z_SHELL_CMD_NAMED_MAIN) on common/shell/zshell.c, with a fake driver side (the I2C0 core's
-# functions of <zephyr/drivers/i2c/i2c_dw_rp2040_dma.h>, common/compat): the same exit status,
-# calls and output as the NuttX build's earlier command on subcmd_main(), the text itself, and
-# where the two differ.
+# Z_SHELL_CMD_NAMED_MAIN) on common/compat/shell_cmd/zshell.c, with a fake driver side (the
+# I2C0 core's functions of <zephyr/drivers/i2c/i2c_dw_rp2040_dma.h>, common/compat): the same
+# exit status, calls and output as the NuttX build's earlier command on subcmd_main(), the text
+# itself, and where the two differ.
 run i2c_dma_app -D_DEFAULT_SOURCE -DZ_SHELL_CMD_NAMED_MAIN -include "$prelude" \
     -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" -I"$cshell/i2c_dma" "${shinc[@]}" \
     -I"$shnuttx" \
-    "$cshell/zshell.c" "$cshell/subcmd.c"
+    "$cshcmd/zshell.c" "$cshcmd/subcmd.c"
 # The "i2c" command (common/shell/i2c/i2c_shell.c, the copy of the Zephyr build's I2C
 # shell, with the prelude and the options as its port/nuttx builds it; Zephyr's text compares signed
-# with unsigned and leaves the handlers' argc unused) on common/shell/zshell.c and the
+# with unsigned and leaves the handlers' argc unused) on common/compat/shell_cmd/zshell.c and the
 # compatibility layer's I2C bus device (common/compat/port/nuttx/zephyr_i2c.c,
 # common/compat/zephyr_device.c) with a fake NuttX I2C master (I2C_RESET() with
 # CONFIG_I2C_RESET, as in the imu configuration).  Its main() is i2c_main().
@@ -329,8 +333,8 @@ i2cinc=(-D_DEFAULT_SOURCE -DCONFIG_I2C_RESET=1 -DCONFIG_I2C_SHELL_BUFFER_SIZE=64
         -I"$shnuttx" -Itests/lsm6dso_fakes)
 cc "${flags[@]}" -Wno-sign-compare -Wno-unused-parameter "${i2cinc[@]}" -Dmain=i2c_main \
     -c "$cshell/i2c/i2c_shell.c" -o "$out/i2c_shell.o"
-cc "${flags[@]}" "${i2cinc[@]}" tests/i2c_shell.c "$out/i2c_shell.o" "$cshell/zshell.c" \
-    "$cshell/subcmd.c" "$cnuttx/zephyr_i2c.c" "$ccompat/zephyr_device.c" "$link" \
+cc "${flags[@]}" "${i2cinc[@]}" tests/i2c_shell.c "$out/i2c_shell.o" "$cshcmd/zshell.c" \
+    "$cshcmd/subcmd.c" "$cnuttx/zephyr_i2c.c" "$ccompat/zephyr_device.c" "$link" \
     -o "$out/i2c_shell"
 "$out/i2c_shell" >/dev/null
 printf 'ok  i2c_shell\n'
@@ -339,7 +343,7 @@ printf 'ok  i2c_shell\n'
 # fakes of the NINA requests and of the driver's nina_passthrough_request()
 # (common/drivers/nina/include/nina_passthrough.h).  The mode itself is common/tests/nina_passthrough.c's.
 run nina_passthrough -DCONFIG_NINA_PASSTHROUGH=1 -I../common/drivers/nina/include -I"$cshell/nina/port/nuttx" "${shinc[@]}" \
-    "$cshell/subcmd.c"
+    "$cshcmd/subcmd.c"
 # The time synchronization (common/services/time_sync/time_sync.c, shared with the Zephyr
 # build, with the "ntp" command of common/shell/ntp/ntp_shell.c) on the
 # compatibility layer with a fake NINA socket (NuttX's socket calls on usrsock), clock (the
@@ -349,13 +353,14 @@ run nina_passthrough -DCONFIG_NINA_PASSTHROUGH=1 -I../common/drivers/nina/includ
 # that waits in NuttX's recv(), the 60 s age, the forward-only realtime clock,
 # the Wi-Fi events, time_sync_status_get() and the "ntp status" lines, through
 # z_shell_main_ntp() (ntp_shell.c is built with Z_SHELL_CMD_NAMED_MAIN; in the NuttX build it is
-# the application's main source) on the Zephyr shell's command handling (common/shell/zshell.c).
+# the application's main source) on the Zephyr shell's command handling
+# (common/compat/shell_cmd/zshell.c).
 # The prelude follows the fake <nuttx/config.h>, as on NuttX.
 cc "${flags[@]}" -D_DEFAULT_SOURCE -DZ_SHELL_CMD_NAMED_MAIN -include tests/time_sync_fakes/nuttx/config.h \
     -include "$prelude" -Itests/time_sync_fakes -I"$zfakes" -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" \
     -I"$ccompat/include" -I"$cnina/include" -I"$cts/include" -I"$cts/internal" "${shinc[@]}" \
     -I"$shnuttx" tests/time_sync.c "$cts/internal/time_offset.c" "$cshell/ntp/ntp_shell.c" \
-    "$cshell/zshell.c" "$cshell/subcmd.c" "${compat[@]}" "$link" -o "$out/time_sync"
+    "$cshcmd/zshell.c" "$cshcmd/subcmd.c" "${compat[@]}" "$link" -o "$out/time_sync"
 "$out/time_sync" >/dev/null
 printf 'ok  time_sync\n'
 # The MQTT transport (common/services/imu/imu_raw_mqtt.c, shared with the Zephyr build) with the
@@ -395,29 +400,31 @@ done
 kvobjs+=("$ctests/kv_flash_fake.c" "$ccompat/zephyr_flash_kv.c")
 # The "kv" command (common/shell/kv/kv_shell.c with "kv wipe", the main()
 # of common/shell/kv/port/nuttx, here z_shell_main_kv() with Z_SHELL_CMD_NAMED_MAIN, on
-# common/shell/zshell.c with the NuttX backends) on the key-value store (common/services/kv:
-# kv_store.c, port/generic/kv_store_wipe.c) on that store: the output of every subcommand (the
-# NuttX build's before it was shared: Saved, Deleted, Reserved key, hex, the errors, the help)
-# on stdout and stderr, the stored bytes, "kv wipe" on foreign data.
+# common/compat/shell_cmd/zshell.c with the NuttX backends) on the key-value store
+# (common/services/kv: kv_store.c, port/generic/kv_store_wipe.c) on that store: the output of
+# every subcommand (the NuttX build's before it was shared: Saved, Deleted, Reserved key, hex,
+# the errors, the help) on stdout and stderr, the stored bytes, "kv wipe" on foreign data.
 cc "${flags[@]}" -D_GNU_SOURCE -DZ_SHELL_CMD_NAMED_MAIN -Itests/lsm6dso_fakes "${zinc[@]}" \
     "${kvset[@]}" -I"$ckv/include" "${shinc[@]}" -I"$shnuttx" \
     tests/kv_cmd.c "$cshell/kv/kv_shell.c" "$ckv/kv_store.c" "$ckv/port/generic/kv_store_wipe.c" \
-    "$cshell/zshell.c" "$cshell/subcmd.c" "${kvobjs[@]}" "${compat[@]}" "$link" -o "$out/kv_cmd"
+    "$cshcmd/zshell.c" "$cshcmd/subcmd.c" "${kvobjs[@]}" "${compat[@]}" "$link" -o "$out/kv_cmd"
 "$out/kv_cmd" >/dev/null
 printf 'ok  kv_cmd\n'
 # The stored Wi-Fi credentials (common/compat: the copies of Zephyr's wifi_credentials.c and its
-# settings backend) and the "wifi cred" command (apps/wifi: the copy of wifi_credentials_shell.c
-# on subcmd), on the store above: the stored entries and names, the cache, the lengths and
-# options, the messages and the log.  The copied text leaves parameters unused and compares
-# signed with unsigned, as in the Zephyr build; the command's main() is wifi_main().
+# settings backend) and the "wifi cred" command (common/shell/wifi/port/nuttx: the copy of
+# wifi_credentials_shell.c on subcmd), on the store above: the stored entries and names, the
+# cache, the lengths and options, the messages and the log.  The copied text leaves parameters
+# unused and compares signed with unsigned, as in the Zephyr build; the command's main() is
+# wifi_main().
 winc=(-D_GNU_SOURCE -DCONFIG_WIFI_CREDENTIALS=1 -Itests/lsm6dso_fakes "${zinc[@]}"
-      "${shinc[@]}" -Iapps/wifi -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" -I"$ctests")
+      "${shinc[@]}" -I"$cshell/wifi/port/nuttx" -I"$ccompat/include" -I"$ccompat/port"
+      -I"$ccompat/internal" -I"$ctests")
 wflags=("${flags[@]}" -Wno-unused-parameter -Wno-sign-compare)
-cc "${wflags[@]}" "${winc[@]}" -Dmain=wifi_main -c apps/wifi/wifi_credentials_shell.c \
-    -o "$out/wifi_credentials_shell.o"
+cc "${wflags[@]}" "${winc[@]}" -Dmain=wifi_main \
+    -c "$cshell/wifi/port/nuttx/wifi_credentials_shell.c" -o "$out/wifi_credentials_shell.o"
 cc "${wflags[@]}" "${winc[@]}" tests/wifi_cred.c "$ccompat/wifi_credentials.c" \
     "$ccompat/wifi_credentials_backend_settings.c" "$ccompat/zephyr_wifi_utils.c" \
-    "$cshell/subcmd.c" "$out/wifi_credentials_shell.o" "${kvobjs[@]}" "${compat[@]}" "$link" \
+    "$cshcmd/subcmd.c" "$out/wifi_credentials_shell.o" "${kvobjs[@]}" "${compat[@]}" "$link" \
     -o "$out/wifi_cred"
 "$out/wifi_cred" >/dev/null
 printf 'ok  wifi_cred\n'

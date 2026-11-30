@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* The host test of the Telnet shell (common/compat/shell_engine/shell_telnet.c)
- * and of "zperf" (common/compat/zperf_iperf3.c, zephyr_zperf_shell.c) on the
+ * and of "zperf" (common/compat/zperf_iperf3.c, common/shell/zperf/zperf_shell.c) on the
  * FreeRTOS POSIX port, with the build's shell (common/compat/shell_engine, the
  * shared zshell.c) and the zsock_*() calls on the host's sockets with the
  * NINA's behaviour (host_sock.c).  This program is the board; the client

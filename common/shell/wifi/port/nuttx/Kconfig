@@ -1,0 +1,35 @@
+#
+# For a description of the syntax of this configuration file,
+# see the file kconfig-language.txt in the NuttX tools repository.
+#
+
+config APP_WIFI
+	tristate "wifi command (wifi cred)"
+	default y
+	depends on WIFI_CREDENTIALS && SUBCMD
+	---help---
+		"wifi cred add|delete|list|auto_connect": the Zephyr build's
+		wifi credentials shell (subsys/net/lib/wifi_credentials/
+		wifi_credentials_shell.c) with the same syntax and output.  The
+		other subcommands of the Zephyr build's wifi command are NuttX's
+		wapi and ifconfig.
+
+if APP_WIFI
+
+config APP_WIFI_PRIORITY
+	int "wifi task priority"
+	default 104
+	---help---
+		The shell's priority (APP_PRIO_SHELL in
+		common/compat/include/priorities.h): the Zephyr build runs shell
+		commands in its shell thread.
+
+config APP_WIFI_STACKSIZE
+	int "wifi stack size"
+	default 3072
+	---help---
+		The Zephyr build runs the command on the shell thread's stack
+		(CONFIG_SHELL_STACK_SIZE 3072).  The settings and NVS calls,
+		with garbage collection, run on this stack too.
+
+endif

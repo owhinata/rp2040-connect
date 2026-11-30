@@ -371,7 +371,7 @@ index 0000000..f90f193
 +#endif /* ZEPHYR_DRIVERS_I2C_I2C_DW_RP2040_H_ */
 diff --git a/drivers/i2c/i2c_dw_rp2040_dma_priv.h b/drivers/i2c/i2c_dw_rp2040_dma_priv.h
 new file mode 100644
-index 0000000..c30ca23
+index 0000000..eae1784
 --- /dev/null
 +++ b/drivers/i2c/i2c_dw_rp2040_dma_priv.h
 @@ -0,0 +1,293 @@
@@ -441,7 +441,7 @@ index 0000000..c30ca23
 +
 +/* The IC_DATA_CMD words of a read (one read command per byte, RESTART on the
 + * first when asked, STOP on the last). The I2C0 core of the workspace's other
-+ * builds has the same function in common/drivers/i2c_dw/i2c_dw_rp2040_dma_priv.h;
++ * builds has the same function in common/drivers/i2c_dw/internal/i2c_dw_rp2040_dma_priv.h;
 + * common/tests/i2c_dw_sync.py checks that the two stay the same.
 + */
 +#define RP2040_I2C_CMD_READ    (1U << 8)
@@ -670,7 +670,7 @@ index 0000000..c30ca23
 +#endif /* ZEPHYR_DRIVERS_I2C_I2C_DW_RP2040_DMA_PRIV_H_ */
 diff --git a/include/zephyr/drivers/i2c/i2c_dw_rp2040_dma.h b/include/zephyr/drivers/i2c/i2c_dw_rp2040_dma.h
 new file mode 100644
-index 0000000..24e331f
+index 0000000..8c7063f
 --- /dev/null
 +++ b/include/zephyr/drivers/i2c/i2c_dw_rp2040_dma.h
 @@ -0,0 +1,76 @@
@@ -685,12 +685,12 @@ index 0000000..24e331f
 + * @brief DMA reads of the RP2040's i2c0 in the DesignWare I2C driver
 + *
 + * The state of the DMA reads that an application's shell command reads and
-+ * sets ("i2c_dma" of this workspace: common/shell/i2c_dma_shell.c).
++ * sets ("i2c_dma" of this workspace: common/shell/i2c_dma/i2c_dma_shell.c).
 + * Zephyr's driver defines these functions with CONFIG_I2C_DW_RP2040_DMA
 + * (drivers/i2c/i2c_dw_rp2040_dma_priv.h; a local patch of this workspace,
 + * not meant for upstream: zephyr/manifest/zephyr/patches.yml). The
 + * workspace's other builds have the same declarations in their I2C0 core
-+ * (common/drivers/i2c_dw/i2c_dw_rp2040_dma.h), which defines the same
++ * (common/drivers/i2c_dw/include/i2c_dw_rp2040_dma.h), which defines the same
 + * functions; common/tests/i2c_dw_sync.py checks that the declarations
 + * stay the same. No OS header.
 + */

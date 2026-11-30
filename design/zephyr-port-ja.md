@@ -54,7 +54,7 @@ Zephyr 版がリンクする `common/` の部品のうち、自分のオプシ�
 | `rp2040`（`rp2040_divider`） | `common/chip/rp2040/port/zephyr/` | hal_rpi_pico の `divider_hardware.S` とリンクの `--wrap`（下の「除算器」） | `CONFIG_RP2040_PICO_DIVIDER` |
 | `wifi_nina_local`（`wifi_nina_local`） | `common/drivers/nina/port/zephyr/` | NINA のコアと Zephyr 向けのグルーコード（コアを Zephyr の API につなぐ部分）、中継モード。devicetree binding の `arduino,nina-spi`（`dts/bindings/`。`module.yml` の `dts_root`） | `CONFIG_WIFI_NINA_LOCAL`・`CONFIG_NINA_TCP_MAX_IO`・`CONFIG_NINA_SEND_RETRY_MS`・`CONFIG_NINA_PASSTHROUGH` |
 | `lsm6dso_local`（`lsm6dso_local`） | `common/drivers/lsm6dso/port/zephyr/` | LSM6DSO のコアと Zephyr 向けのグルーコード（[LSM6DSO のドライバー](../common/drivers/lsm6dso/README_ja.md)） | `CONFIG_LSM6DSO_LOCAL` |
-| `imu`（`imu`） | `common/app/port/zephyr/` | `common/app/` のアプリの起動（`app_main.c`）と、アプリが持つサービスのオプション（KV のストア、IMU の取得サービス、時刻同期、Wi-Fi のプロファイルとそのコマンドは下の cmake のファイルで、オプションはここ） | `CONFIG_KV_STORE`・`CONFIG_APP_IMU`・`CONFIG_TIME_SYNC`・`CONFIG_WIFI_PROFILE`・`CONFIG_NINA_NTP_SERVER`・`CONFIG_NINA_NTP_PORT`・`CONFIG_NINA_NTP_INTERVAL_MS` |
+| `usb_console_app`（`usb_console_app`。アプリ `usb-console` から取った名前。Zephyr 自身のアプリのライブラリーが `app`） | `common/app/port/zephyr/` | `common/app/` のアプリの起動（`app_main.c`）と、アプリが持つサービスのオプション（KV のストア、IMU の取得サービス、時刻同期、Wi-Fi のプロファイルとそのコマンドは下の cmake のファイルで、オプションはここ） | `CONFIG_KV_STORE`・`CONFIG_APP_IMU`・`CONFIG_TIME_SYNC`・`CONFIG_WIFI_PROFILE`・`CONFIG_NINA_NTP_SERVER`・`CONFIG_NINA_NTP_PORT`・`CONFIG_NINA_NTP_INTERVAL_MS` |
 
 アプリにソースを足すだけの部品は、アプリが読む cmake のファイルです: `common/compat/port/zephyr/log_ram.cmake`、KV のストアの
 `common/services/kv/port/zephyr/kv_store.cmake`（Zephyr の settings の上の `common/services/kv/kv_store.c` と、`kv_store_wipe()` の
@@ -70,7 +70,8 @@ Zephyr の MQTT ライブラリーの上の MQTT の送信。`CONFIG_APP_IMU` �
 `include/` の上）、`kv/port/zephyr/kv_shell.cmake`（`kv set`・`sethex`・`get`・`delete`・`wipe`。`CONFIG_KV_STORE` と `CONFIG_SHELL` のとき。KV のストアの
 `include/` の上）、`imu/port/zephyr/imu_shell.cmake`（`imu start`・`stop`・`status`・`cal`。
 `CONFIG_APP_IMU` と `CONFIG_SHELL` のとき。サービスの `include/` の上）、`ntp/port/zephyr/ntp_shell.cmake`（`ntp status`。`CONFIG_TIME_SYNC` と
-`CONFIG_SHELL` のとき。時刻同期の `include/` の上）。各ライブラリーの include パスは、そのソースが
+`CONFIG_SHELL` のとき。時刻同期の `include/` の上）。`common/shell` のほかのコマンド（`wifi`・`zperf`・カーネルのコマンド・`ifconfig`・`sensor`・`i2c`）は
+ほかの OS のファームウェアだけがビルドし、Zephyr 版は Zephyr 自身のもの（パッチを当てたツリーの `sensor_shell.c`・`i2c_shell.c` は同じファイル）を使います。各ライブラリーの include パスは、そのソースが
 読むものだけです。NINA のソケットのソースと `nina_net.c` には `port/zephyr/posix/` も、ソケットのソースには `NINA_OS_DNS_OFFLOAD` も付きます。
 `main.c` は `common/app/app_main.h` と NINA のドライバーの `include/` の `nina_passthrough.h` を読むので、アプリが自分の include パスに足します。
 

@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: MIT */
-/* What the Zephyr shell's command handling (zshell.c here) needs from the
- * OS: the shell backends.  zshell.c includes this header before anything
- * else; it includes the OS's part, "zshell_os_impl.h", then declares the
- * functions that part must define, so a different one does not compile.
- * The OS's part defines them as static (inline) functions, so that they are
- * compiled into zshell.c as if it called the OS directly.
+/* What the Zephyr shell's command handling (common/compat/shell_cmd/zshell.c)
+ * needs from the OS: the shell backends.  zshell.c includes this header
+ * before anything else; it includes the OS's part, "zshell_os_impl.h",
+ * then declares the functions that part must define, so a different one
+ * does not compile.  The OS's part defines them as static (inline)
+ * functions, so that they are compiled into zshell.c as if it called the
+ * OS directly.
  *
  * zshell.c itself is OS-independent: it splits nothing (it gets the words
  * of a command line), matches them against the command's subcommand sets,
@@ -17,7 +18,7 @@
  * 1.2 KB) with calloc() and frees it before it returns.
  *
  * Each OS's build puts these files on the include path of zshell.c (the
- * NuttX build's are common/shell/port/nuttx/zshell_os_impl.h and
+ * NuttX build's are common/compat/port/nuttx/zshell_os_impl.h and
  * common/compat/port/nuttx/zephyr_os_shell.h):
  *
  *   zephyr_os_shell.h   struct shell (read by <zephyr/shell/shell.h>):
@@ -43,8 +44,8 @@
  * The functions declared below.
  */
 
-#ifndef COMMON_SHELL_PORT_ZSHELL_OS_H
-#define COMMON_SHELL_PORT_ZSHELL_OS_H
+#ifndef COMMON_COMPAT_PORT_ZSHELL_OS_H
+#define COMMON_COMPAT_PORT_ZSHELL_OS_H
 
 #include "zshell_os_impl.h"
 
@@ -83,4 +84,4 @@ static inline const struct shell_static_entry *
 zshell_os_active_cmd_get(const struct shell *sh);
 #endif
 
-#endif /* COMMON_SHELL_PORT_ZSHELL_OS_H */
+#endif /* COMMON_COMPAT_PORT_ZSHELL_OS_H */

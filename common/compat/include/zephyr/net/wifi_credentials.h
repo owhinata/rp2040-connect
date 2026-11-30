@@ -13,8 +13,8 @@
  *
  * The configuration (CONFIG_WIFI_CREDENTIALS_*, the Zephyr build's names)
  * is the OS's where it sets one (NuttX: the options of
- * nuttx/apps/wifi/Kconfig), defined before this header, else the Zephyr
- * build's value below.
+ * common/compat/port/nuttx/apps/Kconfig), defined before this header, else
+ * the Zephyr build's value below.
  *
  * Not in Zephyr: wifi_credentials_init(), which the port's init task calls
  * where Zephyr runs the library's SYS_INIT() (before the threads and

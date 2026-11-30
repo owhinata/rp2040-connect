@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Wi-Fi on the Pico SDK: the NINA-W102's network interface, the
-# net_mgmt requests and events, the stored credentials, and the "wifi"
-# command (the "ifconfig" command is
-# common/shell/net/port/pico_sdk/ifconfig_shell.cmake's).  include() this
-# file from the application's CMakeLists.txt, then call
+# net_mgmt requests and events and the stored credentials (the "wifi"
+# command is common/shell/wifi/port/pico_sdk/wifi_shell.cmake's, the
+# "ifconfig" command common/shell/net/port/pico_sdk/ifconfig_shell.cmake's).
+# include() this file from the application's CMakeLists.txt, then call
 #
 #   pico_sdk_wifi(<target>)
 #
@@ -15,8 +15,9 @@
 # link).  It adds to the target what the
 # NuttX build has with CONFIG_NINA_NET and CONFIG_WIFI_CREDENTIALS (the
 # CMakeLists.txt of nuttx/drivers/nina, nuttx/drivers/compat and
-# nuttx/apps/wifi); the Wi-Fi profile, with the automatic (re)connection,
-# is common/services/wifi_profile/port/pico_sdk/wifi_profile.cmake's:
+# common/compat/port/nuttx/apps); the Wi-Fi profile, with the automatic
+# (re)connection, is
+# common/services/wifi_profile/port/pico_sdk/wifi_profile.cmake's:
 #
 # - the start of the layer's network part, which registers the NINA
 #   driver's interface as Zephyr's net_init() does
@@ -35,27 +36,14 @@
 #   (it adds NET_REQUEST_WIFI_CONNECT_STORED to <zephyr/net/wifi_mgmt.h>);
 #   the configuration is the Zephyr build's (2 entries, 128-byte password
 #   room, 30 s connection timeout: the defaults of
-#   <zephyr/net/wifi_credentials.h>);
-# - the "wifi" command: connect, disconnect, scan and status
-#   (common/compat/zephyr_wifi_shell.c, the part of Zephyr's wifi_shell.c the
-#   driver serves; wifi_shell_init() at boot) and "wifi cred" (the unchanged
-#   copy of Zephyr's wifi_credentials_shell.c in
-#   common/compat/subsys/net/lib/wifi_credentials).
+#   <zephyr/net/wifi_credentials.h>).
 #
-# The application calls zephyr_net_initialize(), wifi_credentials_init() and
-# wifi_shell_init() in its task "main" and starts the threads with
-# K_THREAD_DEFINE_START(), in the order of the Zephyr build's boot (see
-# usb_console.c).
+# The application calls zephyr_net_initialize() and wifi_credentials_init()
+# in its task "main" and starts the threads with K_THREAD_DEFINE_START(),
+# in the order of the Zephyr build's boot (see usb_console.c).
 #
 # Each shared source is compiled with the prelude of the shared sources
-# (common_prelude.h), as in compat.cmake.  The copy of Zephyr's
-# wifi_credentials_shell.c is compiled unchanged, so the warnings of the
-# application's -Wall -Wextra that its code gives are turned off for that
-# file only: it prints size_t and uint32_t values with %d (-Wno-format;
-# the values are small, and size_t, uint32_t and int are all 32 bits and
-# passed alike on this target) and its list handler ignores its arguments
-# (-Wno-unused-parameter).  Zephyr's build does not enable -Wextra.
-
+# (common_prelude.h), as in compat.cmake.
 
 function(pico_sdk_wifi target)
   set(wifi_common_sources
@@ -64,20 +52,12 @@ function(pico_sdk_wifi target)
     ${PICO_SDK_COMMON_DIR}/compat/zephyr_wifi_utils.c
     ${PICO_SDK_COMMON_DIR}/compat/wifi_credentials.c
     ${PICO_SDK_COMMON_DIR}/compat/wifi_credentials_backend_settings.c
-    ${PICO_SDK_COMMON_DIR}/compat/zephyr_wifi_shell.c
-  )
-
-  # Copy of Zephyr's file (v4.5.0, unchanged; common/tests/run.sh compares
-  # it with the Zephyr tree).
-  set(wifi_zephyr_copies
-    ${PICO_SDK_COMMON_DIR}/compat/subsys/net/lib/wifi_credentials/wifi_credentials_shell.c
   )
 
   target_sources(${target} PRIVATE
     ${PICO_SDK_NET_OFFLOAD_DIR}/zephyr_net_if.c
     ${PICO_SDK_NET_OFFLOAD_DIR}/zephyr_net_init.c
     ${wifi_common_sources}
-    ${wifi_zephyr_copies}
   )
 
   target_compile_definitions(${target} PRIVATE
@@ -94,8 +74,5 @@ function(pico_sdk_wifi target)
   set_source_files_properties(
     ${PICO_SDK_COMMON_DIR}/compat/wifi_credentials_backend_settings.c PROPERTIES
     COMPILE_OPTIONS "${prelude};-Wno-sign-compare"
-  )
-  set_source_files_properties(${wifi_zephyr_copies} PROPERTIES
-    COMPILE_OPTIONS "${prelude};-Wno-format;-Wno-unused-parameter"
   )
 endfunction()

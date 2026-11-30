@@ -12,11 +12,12 @@
  * the model of its own (common/compat/port/generic).
  *
  * The OS-independent part of the layer, the RAM log's ring, the shell's
- * zshell.c and subcmd.c and the copies of Zephyr's fnmatch() and getopt need
- * none (CONFIG_GETOPT_LONG, which changes a structure, is defined for every
- * source of the build, compat.cmake); the LSM6DSO driver's and the time
- * synchronization's are below (the same values as the NuttX build's
- * prelude and Kconfig); the options of the others are added with them.
+ * command handling (shell_cmd/) and the copies of Zephyr's fnmatch() and
+ * getopt need none (CONFIG_GETOPT_LONG, which changes a structure, is
+ * defined for every source of the build, compat.cmake); the LSM6DSO
+ * driver's and the time synchronization's are below (the same values as
+ * the NuttX build's prelude and Kconfig); the options of the others are
+ * added with them.
  */
 
 #ifndef COMMON_COMPAT_PORT_GENERIC_COMMON_PRELUDE_H

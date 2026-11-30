@@ -126,7 +126,7 @@ void app_assert_failed(const char *file, int line);
 /* The "ps" command ------------------------------------------------------------*/
 
 /* Run time is counted in microseconds of the RP2040 TIMER
- * (app_run_time_us(), common/shell/kernel/port/freertos/commands_os.c).
+ * (app_run_time_us(), freertos/port/run_time.h).
  */
 
 #define configUSE_TRACE_FACILITY                1
@@ -135,8 +135,7 @@ void app_assert_failed(const char *file, int line);
 #define configRUN_TIME_COUNTER_TYPE             uint64_t
 
 #ifndef __ASSEMBLER__
-#include <stdint.h>
-uint64_t app_run_time_us(void);
+#include "run_time.h"
 #define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS()
 #define portGET_RUN_TIME_COUNTER_VALUE() app_run_time_us()
 #endif

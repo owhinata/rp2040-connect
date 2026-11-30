@@ -45,7 +45,7 @@ Zephyr 版・NuttX 版・FreeRTOS 版・ThreadX 版と呼びます。この文�
 スクリプトは次のことを行います。
 
 1. ビルドのディレクトリーがまだ configure されていないとき、`--clean` のとき、または前回の configure から defconfig、
-   ボードの `Kconfig`、`nuttx/drivers/`・`nuttx/apps/`・サービスの `common/services/<サービス>/port/nuttx/`・シェルのコマンドの `common/shell/<コマンド>/port/nuttx/` の下の `Kconfig`、
+   ボードの `Kconfig`、`nuttx/drivers/`・`nuttx/apps/`・サービスの `common/services/<サービス>/port/nuttx/`・シェルのコマンドの `common/shell/<コマンド>/port/nuttx/`（とその下のディレクトリー）・互換層の `common/compat/port/nuttx/apps/` の下の `Kconfig`、
    `nuttx/apps/CMakeLists.txt`、アプリのディレクトリ（`CMakeLists.txt` のあるもの）の構成、パッチ、NuttX と apps の commit のどれかが変わったとき（`nuttx/build/.configure-stamp` に記録）は、
    空のビルドのディレクトリーから configure します（`cmake -S nuttx/nuttx -B nuttx/build/cmake -DBOARD_CONFIG=…/configs/imu`）。
    `CMakeLists.txt` やビルドの `.config` が変わったときは CMake が自分で configure し直しますが、defconfig は空のビルドの
@@ -87,19 +87,22 @@ ELF が `nuttx/build/cmake/nuttx`、生のイメージが `nuttx/build/cmake/nut
 `lsm6dso/`（ST の `lsm6dso_reg.c` も）、`compat/`（互換層）、`log/`（RAM ログ）。各部分は `common/` のソースをパスで
 並べ、インクルードのディレクトリーを足します。Zephyr 版と共有のソースは互換層の前置きヘッダーを付けてコンパイルします
 （`nuttx/drivers/CMakeLists.txt` の `drivers_sources_with_prelude()`）。コードそのものはリポジトリの `common/` にあります
-（ドライバーは `common/drivers/`、互換層は `common/compat/`、その NuttX の実装は `common/compat/port/nuttx/`、シェルの
-NuttX の部分は `common/shell/port/nuttx/`、シェルの各コマンドの NuttX の部分はそのディレクトリーの `common/shell/<コマンド>/port/nuttx/`、
+（ドライバーは `common/drivers/`、互換層は `common/compat/`、その NuttX の実装は `common/compat/port/nuttx/`（シェルの
+バックエンド `zshell_os_impl.h` も）、シェルの各コマンドの NuttX の部分はそのディレクトリーの `common/shell/<コマンド>/port/nuttx/`、
 KV のフラッシュの操作は `common/chip/rp2040/port/nuttx/`）。
 ボード側は `nuttx/boards/arduino-nano-rp2040-connect/` にあります: `src/CMakeLists.txt`（ボードのソース。NuttX の
 RP2040 のボードで共通のコードと一緒に `libboard.a` になり、共通のコードは自分で加えます）、`cmake/Toolchain.cmake`
 （ビルド全体のフラグ: boot2 のフラッシュのクロック、除算器の `--wrap`、`common/chip/rp2040/include`）、`scripts/` の
 リンカースクリプト。アプリは 1 つずつ、`CMakeLists.txt`（コマンドは `nuttx_add_application()`、コマンドでないコードは
-`nuttx_add_library()`）と `Kconfig` を持つディレクトリーです。この移植のものは `nuttx/apps/`（`init`・`bootsel`・`irqstack`・
-`wifi`・`subcmd`）、共有のサービスのものは `common/services/` のそのサービスの `port/nuttx/`（ライブラリー `kv`: KV のストア、
+`nuttx_add_library()`）と `Kconfig` を持つディレクトリーです。この移植の init タスクは `nuttx/apps/init/`、共有のサービスのものは `common/services/` のそのサービスの `port/nuttx/`（ライブラリー `kv`: KV のストア、
 `imu`: IMU の取得サービス、`time_sync`: 時刻同期、`wifi_profile`: Wi-Fi のプロファイル）、
-共有のシェルのコマンドのものは `common/shell/` のそのコマンドの `port/nuttx/`（`dmesg`・`i2c`・`i2c_dma`・`imu`・`kv`・
-`nina`・`ntp`・`sensor`。NuttX 版が自分の入口を持つものは、その `dmesg_main.c`・`nina_main.c` も）にあります。`nuttx/apps/CMakeLists.txt` が
-サービスを先に、ほかを名前の順に加え（リンクの行のアーカイブ `libapps_<名前>.a` の順になる）、その順にそれぞれの `Kconfig` を読むメニューを書きます
+シェルのコマンドのものは `common/shell/` のそのコマンドの `port/nuttx/`（`dmesg`・`i2c`・`i2c_dma`・`imu`・`kv`・
+`nina`・`ntp`・`sensor`・`wifi`。NuttX 版が自分の入口を持つものは、その `dmesg_main.c`・`nina_main.c`・`wifi_credentials_shell.c` のコピーも。
+NuttX 版だけがアプリとして持つカーネルのコマンド `bootsel`・`irqstack` は `common/shell/kernel/port/nuttx/` の下にそれぞれのディレクトリー）、
+アプリのライブラリーに入る互換層の部分は `common/compat/port/nuttx/apps/`（ライブラリー `subcmd`: シェルのコマンドの処理、
+`wifi_credentials`: 保存した Wi-Fi の資格情報）にあります。`nuttx/apps/CMakeLists.txt` が
+サービスを先に、ほかを名前の順に（アプリを複数持つコマンドのディレクトリーは `<コマンド>/<アプリ>` と書き、アプリの名前で並べる）加え
+（リンクの行のアーカイブ `libapps_<名前>.a` の順になる）、最後に互換層の部分を加え、その順にそれぞれの `Kconfig` を読むメニューを書きます
 （NuttX の `nuttx_generate_kconfig()` がディレクトリーの下のディレクトリーについて書くのと同じ形）。
 
 ## シェル
@@ -139,7 +142,7 @@ picocom /dev/serial/by-id/usb-NuttX_NuttX_USB_Console_*-if00
 - `reboot` でボードを再起動します（Zephyr 版の `kernel reboot`）。引数を付けても（`reboot --help` でも）
   再起動します。
 - `bootsel` で BOOTSEL（USB マスストレージの `RPI-RP2`）に再起動します（FreeRTOS 版・ThreadX 版と同じ）。
-  コマンドは `nuttx/apps/bootsel` で、ボードの `rp2040_reset_usb_boot()`（`include/rp2040_restart.h`）でブート ROM の
+  コマンドは `common/shell/kernel/port/nuttx/bootsel` で、ボードの `rp2040_reset_usb_boot()`（`include/rp2040_restart.h`）でブート ROM の
   `reset_usb_boot(0, 0)`（活動 LED なし、マスストレージと PICOBOOT の両方を有効）を呼びます。確認の語はなく、引数は無視します。
   書き込みのときに RESET ボタンを 2 回押す代わりに使えます。
 - `irqstack` は割り込み用のスタックの起動からの最大使用量を 1 行で出します（Zephyr 版の
@@ -255,7 +258,7 @@ KV のストア（`common/services/kv/kv_store.c`）とその `kv` コマンド�
   消し、空の KV で始めます。以前の NuttX 版の形式は、書き込み中のブロックの末尾が消去済みなので、ふつう
   後者です（偽の flash の上で確かめた。実機では確かめていない）。
 - コマンド（優先度 104、スタック 3072。Zephyr 版の `common/shell/kv/kv_shell.c` の `SHELL_CMD_REGISTER(kv, ...)` を
-  `common/shell/zshell.c` で動かす。`common/shell/kv/port/nuttx/` で、このファイルがアプリの main のソース）:
+  `common/compat/shell_cmd/zshell.c` で動かす。`common/shell/kv/port/nuttx/` で、このファイルがアプリの main のソース）:
 
   ```
   kv set <キー> <文字列>       文字列をそのまま保存
@@ -309,8 +312,8 @@ KV のストア（`common/services/kv/kv_store.c`）とその `kv` コマンド�
 
 ### コマンドのサブコマンド
 
-`nina` など、この移植のサブコマンドを持つコマンドは、共通の部品 `common/shell/subcmd.c`
-（`subcmd_main()`。ビルドは `nuttx/apps/subcmd`）で、Zephyr のシェルと同じ出力にしています。Zephyr の `SHELL_CMD()`（引数の数を検査しない）は
+`nina` など、この移植のサブコマンドを持つコマンドは、互換層の共通の部品 `common/compat/shell_cmd/subcmd.c`
+（`subcmd_main()`。ビルドは `common/compat/port/nuttx/apps`）で、Zephyr のシェルと同じ出力にしています。Zephyr の `SHELL_CMD()`（引数の数を検査しない）は
 `SUBCMD()`、`SHELL_CMD_ARG()`（必須と省略可の数）は `SUBCMD_ARG()` で表します。
 
 - コマンドだけ、または知らない語: 一番深く一致したコマンドのヘルプ（`<名前> - <説明>`、`Subcommands:`、
@@ -451,7 +454,7 @@ NINA は NuttX のネットワークデバイス `wlan0` です。Zephyr 版の 
 
 接続先の資格情報を保存し、起動時と接続が切れたときに自動で繋ぎ直します。資格情報の扱いは Zephyr の
 ライブラリ（`subsys/net/lib/wifi_credentials/` と settings のバックエンド）のコピー、コマンドは
-`wifi_credentials_shell.c` のコピー（`nuttx/apps/wifi/`）、自動再接続は Zephyr 版と同じファイル
+`wifi_credentials_shell.c` のコピー（`common/shell/wifi/port/nuttx/`。ライブラリーのビルドは `common/compat/port/nuttx/apps/`）、自動再接続は Zephyr 版と同じファイル
 `common/services/wifi_profile/wifi_profile.c` です（ライブラリーとオプション `WIFI_PROFILE` はそこの `port/nuttx/`）。構文・出力・エラーの文・戻り値は Zephyr 版と同じです。
 
 ```
@@ -755,8 +758,8 @@ Zephyr のものを使う）、NuttX 版の部分とビルドの定義は `commo
 - `sensor_shell.h` は無変更のコピーです。
 
 コマンドの表（`SHELL_STATIC_SUBCMD_SET_CREATE()`、`SHELL_DYNAMIC_CMD_CREATE()`、`SHELL_CMD_REGISTER()`）も
-Zephyr 版の文のままで、互換層の `<zephyr/shell/shell.h>` と `common/shell/zshell.c`（端末のバックエンドは NuttX の部分
-`common/shell/port/nuttx/zshell_os_impl.h`）が、Zephyr のシェルと同じ規則
+Zephyr 版の文のままで、互換層の `<zephyr/shell/shell.h>` と `common/compat/shell_cmd/zshell.c`（端末のバックエンドは NuttX の部分
+`common/compat/port/nuttx/zshell_os_impl.h`）が、Zephyr のシェルと同じ規則
 （語の照合、動的なサブコマンド、ワイルドカードの展開、引数の数の検査、`SHELL_HELP()` の説明と `Usage:` の行と
 その折り返し）で組み込みコマンド `sensor` にします。
 
@@ -1213,7 +1216,7 @@ NuttX 版のコードはシグナルハンドラーを登録しません（`siga
 
 次のファイルは Zephyr 版と NuttX 版（と FreeRTOS 版・ThreadX 版）が同じものを使い、リポジトリの `common/` に 1 本ずつ置いています（I2C のコアは
 NuttX 版・FreeRTOS 版・ThreadX 版が使います。下の表。`common/` の全体の構成は設計書の §9.1）。
-Zephyr 版の `CMakeLists.txt` と NuttX 版のもの（`apps/wifi`、`apps/subcmd`、サービスの `common/services/<サービス>/port/nuttx`、
+Zephyr 版の `CMakeLists.txt` と NuttX 版のもの（互換層の `common/compat/port/nuttx/apps`、サービスの `common/services/<サービス>/port/nuttx`、
 シェルのコマンドの `common/shell/<コマンド>/port/nuttx`、
 `drivers/compat`、`drivers/log`、`drivers/lsm6dso`、`drivers/nina`、ボードの `src` の `CMakeLists.txt`）がそこをパスで参照します。Zephyr の API を
 使うもの（`common/drivers/` の FIFO の設定とストリーム、単発取得の RTIO の経路、NINA の Wi-Fi、sensor シェルと、
@@ -1235,8 +1238,8 @@ OS ごとのヘッダー（`sensor_shell_os.h`、`wifi_profile_os.h`、`lsm6dso_
 | `common/drivers/stmemsc/` | `stmemsc.h`、`stmemsc_i2c.c`、`stmemsc_mdelay.c`（Zephyr の stmemsc の I2C の部分のコピー。NuttX 版・FreeRTOS 版・ThreadX 版が使い、前置きヘッダーなしでコンパイルする。Zephyr 版は Zephyr のものを使う） |
 | `common/drivers/i2c_dw/` | I2C のコア: 直下に `i2c_dw.c`（I2C0 と、`CONFIG_I2C_DW_I2C1`（既定で無効）のとき I2C1）、`internal/` にその定義 `i2c_dw.h`・`i2c_dw_registers.h`・`i2c_dw_rp2040.h` と DMA での読み出し `i2c_dw_rp2040_dma_priv.h`（DMA のコマンド語を含む。Zephyr 版はパッチ 0003 に同じ関数を持つ）（ファイル名はパッチ後の Zephyr のドライバーに合わせる）、`include/` に `i2c_dma` の関数の宣言 `i2c_dw_rp2040_dma.h`、`port/` に境界のヘッダー `i2c_dw_os.h` と DMA 読み出しの `i2c_dw_dma_os.h`（NuttX 版・FreeRTOS 版・ThreadX 版が使う。前置きヘッダーなしでコンパイルする。境界は `common/drivers/i2c_dw/README_ja.md`）。コアのグルーコードは `port/nuttx/`（NuttX 版: `i2c_dw_os_impl.h`・`i2c_dw_instance.h`、起動の `i2c_dw_controllers_rp2040.h`、DMA の部分 `i2c_dw_dma_os_rp2040.c`。`nuttx/drivers/i2c_dw` がビルドする）と `port/freertos/`（FreeRTOS 版） |
 | `common/chip/rp2040/` | どの OS も持たない RP2040 のコード: `include/rp2040_timer_us.h`（TIMER の読み出し）、`include/rp2040_watchdog_reboot.h`、KV の領域の flash の境界 `rp2040_flash_kv.c`（`include/rp2040_flash_kv.h`。OS の側の flash の操作は `port/rp2040_flash_kv_os.h` で宣言し、NuttX 版のものは `port/nuttx/rp2040_flash_kv_os.c`）。FreeRTOS 版・ThreadX 版と共有し、ボードの `src/CMakeLists.txt` が前置きヘッダーなしでコンパイルする |
-| `common/compat/` | 互換層の OS に依存しない部分（Zephyr の API のヘッダー `zephyr/...`。`i2c_dma` の状態 `zephyr/drivers/i2c/i2c_dw_rp2040_dma.h` は I2C のコアの `common/drivers/i2c_dw/include/i2c_dw_rp2040_dma.h` を読む。`zephyr_compat.h`、ワーク、RTIO、ブロックのプール、デバイスの一覧、`gpio0`、`net_mgmt`、Wi-Fi の要求、sensor の既定の iodev）と、互換層の上でビルドする NuttX 版・FreeRTOS 版・ThreadX 版が使う Zephyr のライブラリーのコピー（`sensor_shell_stream.c`・`sensor_shell.h`、`wifi_credentials.c`・`wifi_credentials_backend_settings.c`・`wifi_credentials_internal.h`）、境界のヘッダー（`priorities.h`、`cpu_load.h`、`gpio_os.h`）。Zephyr 版は使わない |
-| `common/shell/` | `subcmd.c` と `include/subcmd.h`（サブコマンドの表の処理）、`zshell.c`（`<zephyr/shell/shell.h>` で書いたコマンドの処理: 語の照合、ワイルドカード、引数の数の検査、ヘルプ）とその OS との境界 `port/zshell_os.h`（NuttX 版の部分は `port/nuttx/zshell_os_impl.h`）。前置きヘッダーなしでコンパイルする。それと、コマンドごとのディレクトリー（NuttX 版のビルドの定義はその `port/nuttx/`）: `sensor/sensor_shell.c`（Zephyr 版のツリーにパッチ 0006 を当てたファイル。NuttX 版の部分は `port/nuttx/sensor_shell_os.h`・`sensor_shell_nuttx.[ch]`）、`i2c/i2c_shell.c`（Zephyr 版のツリーにパッチ 0004 を当てたファイル）、`i2c_dma/i2c_dma_shell.c`（4 つの OS のファームウェアの `i2c_dma` コマンド。Zephyr のシェルの API で書いてあり、前置きヘッダー付きでビルドする）、`kv/kv_shell.c`（4 つの OS の `kv` コマンド。KV のストアの公開のヘッダーの上。前置きヘッダー付きでビルド）、`ntp/ntp_shell.c`（4 つの OS の `ntp` コマンド。時刻同期の公開のヘッダーの上。前置きヘッダー付きでビルド）、`dmesg/` と `nina/`（ほかの OS のコマンドの `dmesg_shell.c`・`nina_shell.c`。NuttX 版は自分の入口 `port/nuttx/dmesg_main.c`・`nina_main.c`）。Zephyr 版が使うのは `i2c_dma_shell.c`・`kv_shell.c`・`ntp_shell.c`・`dmesg_shell.c`・`nina_shell.c` だけ |
+| `common/compat/` | 互換層の OS に依存しない部分（Zephyr の API のヘッダー `zephyr/...`。`i2c_dma` の状態 `zephyr/drivers/i2c/i2c_dw_rp2040_dma.h` は I2C のコアの `common/drivers/i2c_dw/include/i2c_dw_rp2040_dma.h` を読む。`zephyr_compat.h`、ワーク、RTIO、ブロックのプール、デバイスの一覧、`gpio0`、`net_mgmt`、Wi-Fi の要求、sensor の既定の iodev）と、互換層の上でビルドする NuttX 版・FreeRTOS 版・ThreadX 版が使う Zephyr のライブラリーのコピー（`sensor_shell_stream.c`・`sensor_shell.h`、`wifi_credentials.c`・`wifi_credentials_backend_settings.c`・`wifi_credentials_internal.h`）、境界のヘッダー（`priorities.h`、`cpu_load.h`、`gpio_os.h`）。シェルのコマンドの処理: `shell_cmd/subcmd.c` と `include/subcmd.h`（サブコマンドの表の処理）、`shell_cmd/zshell.c`（`<zephyr/shell/shell.h>` で書いたコマンドの処理: 語の照合、ワイルドカード、引数の数の検査、ヘルプ）とその OS との境界 `port/zshell_os.h`（NuttX 版の部分は `port/nuttx/zshell_os_impl.h`）。前置きヘッダーなしでコンパイルする。アプリの側の互換層の部分の NuttX 版のビルドの定義（`port/nuttx/apps/`）。Zephyr 版は使わない |
+| `common/shell/` | コマンドごとのディレクトリー（NuttX 版のビルドの定義はその `port/nuttx/`）: `sensor/sensor_shell.c`（Zephyr 版のツリーにパッチ 0006 を当てたファイル。NuttX 版の部分は `port/nuttx/sensor_shell_os.h`・`sensor_shell_nuttx.[ch]`）、`i2c/i2c_shell.c`（Zephyr 版のツリーにパッチ 0004 を当てたファイル）、`i2c_dma/i2c_dma_shell.c`（4 つの OS のファームウェアの `i2c_dma` コマンド。Zephyr のシェルの API で書いてあり、前置きヘッダー付きでビルドする）、`kv/kv_shell.c`（4 つの OS の `kv` コマンド。KV のストアの公開のヘッダーの上。前置きヘッダー付きでビルド）、`ntp/ntp_shell.c`（4 つの OS の `ntp` コマンド。時刻同期の公開のヘッダーの上。前置きヘッダー付きでビルド）、`dmesg/` と `nina/`（ほかの OS のコマンドの `dmesg_shell.c`・`nina_shell.c`。NuttX 版は自分の入口 `port/nuttx/dmesg_main.c`・`nina_main.c`）、`wifi/`（NuttX 版の `wifi cred` の `port/nuttx/wifi_credentials_shell.c`）、`kernel/`（NuttX 版の `bootsel`・`irqstack` の `port/nuttx/bootsel/`・`port/nuttx/irqstack/`）。Zephyr 版が使うのは `i2c_dma_shell.c`・`kv_shell.c`・`ntp_shell.c`・`dmesg_shell.c`・`nina_shell.c` だけ |
 | `common/compat/log/`（ヘッダーは `common/compat/include/`・`internal/`・`port/`） | `log_ring.c` と `internal/log_ring.h`（RAM ログのリング、行の前置き、頻度制限）、`app_log.h`（`LOG_*` マクロ。NuttX の部分は `common/compat/port/nuttx/app_log_os.h`）、`log_ram.c`・`log_ram.h`・`port/log_ram_os.h`（RAM ログと `LOG_*` マクロの関数。FreeRTOS 版・ThreadX 版と共有。NuttX の部分は `common/compat/port/nuttx/log_ram_os_impl.h`、syslog のチャネルは `common/compat/port/nuttx/log_ram_syslog.c`）、`fault_record.c`・`fault_record.h`（異常停止の記録の形式、CRC-32、watchdog の scratch へのコピー、表示の行。FreeRTOS 版だけが使う）。Zephyr 版は使わない |
 | `common/tests/` | 上のファイルを対象にするテスト 37 本と、Zephyr のツリーとの照合 `zephyr_copies`・`zephyr_sensor_shell_patched`（`common/tests/run.sh` が実行し、4 つの OS のファームウェアの `host_tests.sh` が最初に呼ぶ。互換層の `zephyr_rtio`・`zephyr_work`・`mqtt_min` は偽のカーネルの上、NINA のコアの `nina_proto`・`nina_sock`・`nina_wifi`・`nina_dns`・`nina_passthrough` はテストが定義する境界の偽物の上。`nina_core_independent` はコアの各ファイルを C ライブラリーと自分のヘッダーだけでコンパイルし、`i2c_dw_public_headers` は I2C のコアの `include/` をそのディレクトリーだけでコンパイルし、LSM6DSO の `lsm6dso_core_independent`・`lsm6dso_public_headers` はそのコアと `include/` に同じことをする）。`lsm6dso_stream` はコアのストリーム `lsm6dso_stream.c` を、境界のホストでの実装（`common/tests/lsm6dso_os_host/`）とコアの FIFO の呼び出しの偽物の上で動かす |
 | `common/tests/fakes/` | テスト用の Zephyr のヘッダーと ST のヘッダーの代わり（`zephyr/drivers/sensor.h`、`zephyr/drivers/sensor_clock.h`、`zephyr/drivers/i2c.h`、`zephyr/rtio/rtio.h`、`lsm6dso_reg.h`） |
@@ -1300,14 +1303,14 @@ NuttX の NVS の索引をそれぞれ受け付け、相手の形式の索引の
 すべてのサブコマンドの出力（以前の NuttX 版と同じ文）、`sys.` の拒否、上限、`kv wipe`、別のデータがあるときの
 `-EILSEQ` を確かめます。`nuttx/tests/wifi_cred.c` は資格情報を同じ KV の上で確かめます。
 
-`common/tests/subcmd.c` は `common/shell/subcmd.c` を、`kv` と `nina` の表（Zephyr 版の記録した出力と同じ
+`common/tests/subcmd.c` は `common/compat/shell_cmd/subcmd.c` を、`kv` と `nina` の表（Zephyr 版の記録した出力と同じ
 ヘルプ）、入れ子の表、省略可の引数、ヘルプの文の並べ方（改行、80 桁での折り返し、末尾の改行）で確かめます。
 
 `nuttx/tests/shell_register.c` は `imu`・`ntp`・`kv` のコマンドの登録を確かめます（`kv` は以前の NuttX 版の
 `subcmd` の表に `wipe` を足したものと比べる）。`common/shell/imu/imu_shell.c`・
 `common/shell/ntp/ntp_shell.c`・`common/shell/kv/kv_shell.c` の `SHELL_STATIC_SUBCMD_SET_CREATE()` から `SHELL_CMD_REGISTER()` までの文を `host_tests.sh` が切り出し、
-互換層の `<zephyr/shell/shell.h>` と `Z_SHELL_CMD_NAMED_MAIN` でビルドして `common/shell/zshell.c`（NuttX のバックエンド
-`common/shell/port/nuttx/zshell_os_impl.h` と）で動かし、同じ表を
+互換層の `<zephyr/shell/shell.h>` と `Z_SHELL_CMD_NAMED_MAIN` でビルドして `common/compat/shell_cmd/zshell.c`（NuttX のバックエンド
+`common/compat/port/nuttx/zshell_os_impl.h` と）で動かし、同じ表を
 `subcmd` の表に書いたもの（`subcmd_main()`。ハンドラーには `sh` として NULL が渡る）と比べます。ヘルプ（コマンドだけ、
 `-h`・`--help`、知らない語、ワイルドカード）、引数の数の誤り、各ハンドラーへの引数について、終了状態、ハンドラーの
 呼び出しと `argc`・`argv`、標準出力、標準エラー、両方を 1 つのファイルにしたときの順序が同じこと（ハンドラーは
@@ -1367,7 +1370,7 @@ Zephyr のフラグへの変換、`IC_DATA_CMD` に書く語の列（`i2c` ツ�
 丸めを含む）と出力先（stdout と stderr）。
 
 `nuttx/tests/sensor_shell.c` も NuttX 版だけのテストです。`lsm6dso_driver.c` を読み込んで同じ偽のセンサーを使い、
-`common/shell/sensor/sensor_shell.c` と NuttX 版の部分 `common/shell/sensor/port/nuttx/` を `common/shell/zshell.c` と一緒にビルドし、コマンドの標準出力と標準エラーを 1 つの
+`common/shell/sensor/sensor_shell.c` と NuttX 版の部分 `common/shell/sensor/port/nuttx/` を `common/compat/shell_cmd/zshell.c` と一緒にビルドし、コマンドの標準出力と標準エラーを 1 つの
 ファイル（端末の代わり）に向けて確かめます: `sensor` のヘルプ（`info` が無いこと、`SHELL_HELP()` の説明と
 `Usage:` の行の 80 桁での折り返し）、引数の数の誤りとヘルプと動的なデバイスの一覧、ワイルドカード（サブコマンド
 やチャネル名への展開、一致しないときに語の読み取りが止まること、ハンドラーが 2 つになるときのエラー）、

@@ -444,7 +444,7 @@ SPI の失敗 `EAI_AGAIN`、アドレスの長さが違う `EAI_FAIL`、ヒン�
   何もしません（Zephyr 版のインターフェースも常に有効）。NuttX 自身の TCP/IP は使わないので、ARP と ICMP は切ってあります
   （`CONFIG_NET_ARP`・`CONFIG_NET_ICMP`）。`CONFIG_NET_ETHERNET` は、`NET_LL_IEEE80211` の登録（`netdev_register()` が
   `CONFIG_NET_ETH_PKTSIZE` を使う）と MAC アドレスの欄（`d_mac.ether`）に要るので残します。
-- 資格情報の保存と自動再接続（`nuttx/apps/wifi/` と `common/services/wifi_profile/port/nuttx/`。Zephyr 版と同じファイル
+- 資格情報の保存と自動再接続（`common/compat/port/nuttx/apps/`・`common/services/wifi_profile/port/nuttx/`・`common/shell/wifi/port/nuttx/`。Zephyr 版と同じファイル
   `common/services/wifi_profile/wifi_profile.c` と、Zephyr の
   `subsys/net/lib/wifi_credentials/` のコピー、`wifi cred`。[`design/nuttx-porting-ja.md`](../../../design/nuttx-porting-ja.md) の
   「Wi-Fi の資格情報と自動再接続（`wifi cred`）」）は、互換層の `net_mgmt()`（`NET_REQUEST_WIFI_CONNECT_STORED`）、

@@ -12,16 +12,16 @@
  * global root entry z_shell_root_<syntax>; the application lists the roots
  * in its table, shell_engine_cmds[] (sorted by name, as Zephyr sorts its
  * root commands), with SHELL_ENGINE_CMD(syntax).  A command written for
- * NuttX's builtin applications on common/shell/include/subcmd.h (an
+ * NuttX's builtin applications on common/compat/include/subcmd.h (an
  * int main(int argc, char **argv) that calls subcmd_main()) is listed with
  * SHELL_ENGINE_MAIN(name, help, function).
  *
  * shell_engine_execute() runs one line in the calling task (a session's
  * task, bound to its console): the words are split as Zephyr's shell splits
  * them (shell_argv.h), the first one names the command, and the root's
- * words are matched, checked and run by common/shell/zshell.c with Zephyr's
- * help, wildcards and argument count check.  Its output goes to the
- * session (shell_console.h).
+ * words are matched, checked and run by common/compat/shell_cmd/zshell.c
+ * with Zephyr's help, wildcards and argument count check.  Its output goes
+ * to the session (shell_console.h).
  */
 
 #ifndef COMMON_COMPAT_INCLUDE_SHELL_ENGINE_H

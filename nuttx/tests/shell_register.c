@@ -5,9 +5,9 @@
  * common/shell/kv/kv_shell.c (cut out of the files by script/host_tests.sh,
  * IMU_SHELL_INC, NTP_SHELL_INC and KV_SHELL_INC; "kv" with the "wipe"
  * entry), compiled with the compatibility layer's <zephyr/shell/shell.h> and
- * Z_SHELL_CMD_NAMED_MAIN and run on common/shell/zshell.c (with the NuttX
- * backends, common/shell/port/nuttx/zshell_os_impl.h), against the same sets written
- * as common/shell/include/subcmd.h tables (subcmd_main(), as the NuttX
+ * Z_SHELL_CMD_NAMED_MAIN and run on common/compat/shell_cmd/zshell.c (with the NuttX
+ * backends, common/compat/port/nuttx/zshell_os_impl.h), against the same sets written
+ * as common/compat/include/subcmd.h tables (subcmd_main(), as the NuttX
  * build ran these commands before they were shared with the Zephyr
  * build: the handlers then got sh == NULL; "kv" with "wipe").
  *

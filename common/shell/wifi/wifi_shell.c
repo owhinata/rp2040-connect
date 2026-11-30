@@ -6,8 +6,8 @@
  * "wifi connect", "wifi disconnect", "wifi scan" and "wifi status", with
  * their messages, return values and net_mgmt event output, and the root
  * command "wifi" with those and "wifi cred" (the copy of Zephyr's
- * wifi_credentials_shell.c, common/compat/subsys/net/lib/
- * wifi_credentials, registered there with SHELL_SUBCMD_ADD()).  Zephyr's
+ * wifi_credentials_shell.c of this directory, registered there with
+ * SHELL_SUBCMD_ADD()).  Zephyr's
  * other subcommands (ap, twt, ps, reg_domain, statistics, ...) are not
  * here: the driver has none of their operations, so in the Zephyr build
  * they only fail.
@@ -45,8 +45,8 @@
  * - integer format specifiers that match newlib's types.
  * The output goes to the session that ran the command (context.sh), also
  * from the "net_mgmt" thread when the result events arrive, as in Zephyr.
- * Part of the small Zephyr compatibility layer of the port, its
- * OS-independent part (common/compat).
+ * The command of the builds on the Pico SDK, on the Wi-Fi requests and
+ * the stored credentials of the compatibility layer (common/compat).
  */
 
 /*

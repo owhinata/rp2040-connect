@@ -7,7 +7,7 @@
  *
  * Part of the small Zephyr compatibility layer of the port: its
  * OS-independent part (common/compat; see common/compat/README.md), with
- * the command handling in common/shell/zshell.c.
+ * the command handling in common/compat/shell_cmd/zshell.c.
  *
  * Output: shell_fprintf() and shell_print(), shell_info(), shell_warn(),
  * shell_error() (each of the last four adds "\n", as Zephyr's).
@@ -15,7 +15,7 @@
  *     other commands write (NuttX's nina_main.c): stdout for shell_print() and
  *     shell_info(), stderr for shell_warn() and shell_error() (Zephyr
  *     prints the last ones in yellow and red).  The commands whose sets are
- *     written with common/shell/include/subcmd.h pass NULL.
+ *     written with common/compat/include/subcmd.h pass NULL.
  *   - sh != NULL: a shell backend, the terminal of a shell session (on
  *     NuttX the nsh session's /dev/ttyACM0 or /dev/telnet0), which the
  *     commands registered with SHELL_CMD_REGISTER() below get as sh.  As in
@@ -32,9 +32,10 @@
  * z_shell_main_<syntax>() when the source is compiled with
  * Z_SHELL_CMD_NAMED_MAIN (below).  The entry runs the command with the
  * Zephyr shell's word matching, wildcards, argument count check and help
- * (common/shell/zshell.c).  Differences from Zephyr: the subcommand set of
- * an entry is a struct shell_cmd_entry that says whether it is dynamic
- * (Zephyr: union shell_cmd_entry in a linker section of its own); no
+ * (common/compat/shell_cmd/zshell.c).  Differences from Zephyr: the
+ * subcommand set of an entry is a struct shell_cmd_entry that says whether
+ * it is dynamic (Zephyr: union shell_cmd_entry in a linker section of its
+ * own); no
  * select mode, aliases, remote commands or raw arguments; Tab completion is
  * the OS's shell's (nsh's on NuttX, shell_engine.h's on the others).
  *
@@ -48,7 +49,7 @@
  * backend needs to find the terminal of a session and to tell output from
  * the session's running command from output of other threads.  The OS
  * implements z_shell_backend_vfprintf() (below) and the boundary of
- * common/shell/port/zshell_os.h.
+ * common/compat/port/zshell_os.h.
  */
 
 #ifndef COMMON_COMPAT_INCLUDE_ZEPHYR_SHELL_SHELL_H
@@ -91,7 +92,7 @@ enum shell_vt100_color
 #define SHELL_ERROR    SHELL_VT100_COLOR_RED
 
 /* The output to a backend (the OS's part of zshell.c, see
- * common/shell/port/zshell_os.h): COLOR is SHELL_NORMAL, SHELL_INFO,
+ * common/compat/port/zshell_os.h): COLOR is SHELL_NORMAL, SHELL_INFO,
  * SHELL_WARNING or SHELL_ERROR as the macros below pass it.  Weak, so that
  * the sources that only pass NULL link without zshell.c.
  */
@@ -117,7 +118,7 @@ static inline void shell_vfprintf(const struct shell *sh,
 
 /* shell_fprintf() under a second name, which the macros below use: a
  * source may define shell_fprintf() as a macro of its own after this
- * header (nuttx/apps/wifi/wifi_credentials_shell.c).
+ * header (common/shell/wifi/port/nuttx/wifi_credentials_shell.c).
  */
 
 static inline __attribute__((format(printf, 3, 4)))
@@ -278,7 +279,8 @@ static inline bool shell_help_is_structured(const char *help)
 /* Runs the root command ROOT with the words of main() (ARGV[0] is the
  * command's name) as the Zephyr shell runs a command line, on the backend
  * of the calling task's terminal.  Returns the exit status: EXIT_SUCCESS
- * when the handler returned 0, else EXIT_FAILURE.  common/shell/zshell.c.
+ * when the handler returned 0, else EXIT_FAILURE.
+ * common/compat/shell_cmd/zshell.c.
  */
 
 int z_shell_cmd_main(const struct shell_static_entry *root, int argc,
@@ -337,7 +339,7 @@ int z_shell_cmd_main(const struct shell_static_entry *root, int argc,
  *   const struct shell_static_entry z_shell_subcmd_<parent>_<syntax>
  *
  * and the source that makes the parent's set lists the entries itself, in
- * Zephyr's order (one parent level only; common/compat/zephyr_wifi_shell.c
+ * Zephyr's order (one parent level only; common/shell/wifi/wifi_shell.c
  * for "wifi").
  */
 
@@ -355,9 +357,9 @@ int z_shell_cmd_main(const struct shell_static_entry *root, int argc,
 
 /* Zephyr's shell_help(sh): prints the help of the command that runs (the
  * deepest one with a handler), as a wrong argument count does.  From the
- * handler only, in its task.  common/shell/zshell.c, where the OS's part
- * keeps the running command (ZSHELL_OS_ACTIVE_CMD, common/shell/port/zshell_os.h;
- * the FreeRTOS build).
+ * handler only, in its task.  common/compat/shell_cmd/zshell.c, where the
+ * OS's part keeps the running command (ZSHELL_OS_ACTIVE_CMD,
+ * common/compat/port/zshell_os.h; the builds on the Pico SDK).
  */
 
 void shell_help(const struct shell *sh);
@@ -365,7 +367,7 @@ void shell_help(const struct shell *sh);
 /* shell_hexdump(): DATA as lines of SHELL_HEXDUMP_BYTES_IN_LINE bytes, each
  * the offset, the bytes in hex and as text, in Zephyr's format
  * (subsys/shell/shell_utils.c); shell_hexdump_line() prints one line.
- * common/shell/zshell.c.
+ * common/compat/shell_cmd/zshell.c.
  */
 
 #define SHELL_HEXDUMP_BYTES_IN_LINE 16
@@ -374,7 +376,9 @@ void shell_hexdump_line(const struct shell *sh, unsigned int offset,
                         const uint8_t *data, size_t len);
 void shell_hexdump(const struct shell *sh, const uint8_t *data, size_t len);
 
-/* Devices (common/shell/zshell.c, on the devices of <zephyr/device.h>). */
+/* Devices (common/compat/shell_cmd/zshell.c, on the devices of
+ * <zephyr/device.h>).
+ */
 
 struct device;
 typedef bool (*shell_device_filter_t)(const struct device *dev);

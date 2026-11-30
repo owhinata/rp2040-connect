@@ -16,8 +16,8 @@ config APP_I2C
 		I2C bus device i2c0 ("i2c@40044000", the one the LSM6DSO
 		driver uses: "i2c speed" changes the speed of its transfers)
 		and the Zephyr shell's command handling of
-		common/shell/zshell.c.  CONFIG_I2C_TARGET is not set in the
-		Zephyr build, so there is no "i2c target".
+		common/compat/shell_cmd/zshell.c.  CONFIG_I2C_TARGET is not set
+		in the Zephyr build, so there is no "i2c target".
 
 if APP_I2C
 

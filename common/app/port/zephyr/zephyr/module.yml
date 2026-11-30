@@ -1,8 +1,9 @@
 # The Zephyr part of the application's start (common/app) as a Zephyr module
 # (common/app/port/zephyr), which the application lists in ZEPHYR_EXTRA_MODULES: its build
-# rules and its options.  The module's name (imu) names its Kconfig symbol
-# CONFIG_ZEPHYR_IMU_MODULE and its library.
-name: imu
+# rules and its options.  The module's name (usb_console_app, after the Zephyr application
+# usb-console; Zephyr's own application library is already "app") names its Kconfig symbol
+# CONFIG_ZEPHYR_USB_CONSOLE_APP_MODULE and its library.
+name: usb_console_app
 build:
   cmake: .
   kconfig: Kconfig

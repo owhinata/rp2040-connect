@@ -7,9 +7,9 @@
  * its i2c_dw_rp2040_dma.h, through a header of that name in common/compat).  The Zephyr build
  * (port/zephyr/i2c_dma_shell.cmake here) uses it on Zephyr's shell, the
  * builds on the Pico SDK (port/pico_sdk/i2c_dma_shell.cmake) on the shared shell
- * (common/shell/zshell.c).  The text is that of the command the Zephyr
- * build had in its driver until 2026-11-18, with the same syntax, help and
- * output.
+ * (common/compat/shell_cmd/zshell.c).  The text is that of the command the
+ * Zephyr build had in its driver until 2026-11-18, with the same syntax, help
+ * and output.
  *
  * "mode" takes 0 or 1 argument, "stats" none; more is the shell's "wrong
  * parameter count".  "i2c_dma" alone prints the help.  "mode on|off" only

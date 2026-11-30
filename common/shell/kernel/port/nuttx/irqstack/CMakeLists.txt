@@ -1,7 +1,9 @@
 # ##############################################################################
-# nuttx/apps/irqstack/CMakeLists.txt
+# common/shell/kernel/port/nuttx/irqstack/CMakeLists.txt
 #
-# The "irqstack" command: interrupt stack use.
+# The "irqstack" command (interrupt stack use), one of the kernel commands
+# that the NuttX build adds to nsh's: a builtin application, added by
+# nuttx/apps/CMakeLists.txt.
 # ##############################################################################
 
 if(CONFIG_APP_IRQSTACK)

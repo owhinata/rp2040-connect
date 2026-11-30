@@ -31,7 +31,7 @@
 LOG_MODULE_DECLARE(usb_console, LOG_LEVEL_INF);
 
 /* The "wifi" command's SYS_INIT(APPLICATION) in the Zephyr build
- * (common/compat/zephyr_wifi_shell.c).
+ * (common/shell/wifi/wifi_shell.c).
  */
 int wifi_shell_init(void);
 

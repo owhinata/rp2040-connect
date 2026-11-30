@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* The host test of the FreeRTOS build's shell (the shell engine
  * common/compat/shell_engine, with common/compat/port/pico_sdk/stdio_wrap.c and
- * the shared common/shell/zshell.c, subcmd.c, kernel_shell.c, the copies of
+ * the shared common/compat/shell_cmd/zshell.c, subcmd.c, kernel_shell.c, the copies of
  * Zephyr's fnmatch() and getopt, common/compat/log/fault_record.c) on the
  * FreeRTOS POSIX port:
  *

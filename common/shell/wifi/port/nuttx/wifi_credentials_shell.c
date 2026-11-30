@@ -8,15 +8,14 @@
  * Zephyr's subsys/net/lib/wifi_credentials/wifi_credentials_shell.c
  * (Zephyr v4.5.0) with the same syntax, messages and return values, on the
  * Zephyr compatibility layer (common/compat, common/compat/port/nuttx) and
- * ../subcmd, with
- * these changes:
+ * its subcommand dispatch (subcmd.h), with these changes:
  * - sys_getopt_long() is the C library's getopt_long() (NuttX's: it does not
  *   move the words that are not options to the end, and it logs nothing for
  *   an unknown option; Zephyr's does both, the log at <wrn>), through the
  *   names below; each run of the command is a new task with a fresh getopt()
  *   state, as Zephyr's shell resets it before each command,
  * - shell_help() is subcmd_help() of the command's entry, and the
- *   registration at the end makes the builtin "wifi" command on ../subcmd
+ *   registration at the end makes the builtin "wifi" command on subcmd.h
  *   ("wifi" has only "cred": the Zephyr build's other wifi subcommands are
  *   NuttX's wapi and ifconfig, see nuttx/README.md),
  * - %zu / PRIu32 for size_t and uint32_t values that Zephyr prints with %d
@@ -471,8 +470,8 @@ static int cmd_auto_connect(const struct shell *sh, size_t argc, char *argv[])
 /* NuttX: SHELL_STATIC_SUBCMD_SET_CREATE(), SHELL_SUBCMD_ADD((wifi), cred, ...)
  * and the Zephyr build's SHELL_CMD_REGISTER(wifi, ..., "Wi-Fi commands", NULL)
  * (subsys/net/l2/wifi/wifi_shell.c) as the builtin "wifi" command on
- * ../subcmd, which prints the Zephyr shell's help and argument count errors.
- * Its handlers take (argc, argv).
+ * subcmd_main(), which prints the Zephyr shell's help and argument count
+ * errors.  Its handlers take (argc, argv).
  */
 static int wifi_cred_add(int argc, char **argv)
 {

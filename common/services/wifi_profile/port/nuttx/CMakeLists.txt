@@ -6,8 +6,8 @@
 # common/services/wifi_profile/wifi_profile.c with its NuttX part
 # (port/nuttx/wifi_profile_os.h: the reconnection thread's ID), with the
 # prelude, in one library on the stored Wi-Fi credentials
-# (WIFI_CREDENTIALS, nuttx/apps/wifi) and the key-value store (KV_STORE,
-# common/services/kv/port/nuttx), which the init task uses.  Its include
+# (WIFI_CREDENTIALS, common/compat/port/nuttx/apps) and the key-value store
+# (KV_STORE, common/services/kv/port/nuttx), which the init task uses.  Its include
 # path has the service's public headers (include/: wifi_profile.h).
 # ##############################################################################
 

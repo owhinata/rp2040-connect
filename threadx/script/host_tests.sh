@@ -122,7 +122,7 @@ done
 i2cdir=../common/drivers/i2c_dw
 frtest=../freertos/tests/i2c_dw
 seng=../common/compat/shell_engine
-shinc_dirs=(-I../common/shell/include -I../common/shell/port -I../common/shell/port/generic)
+scmd=../common/compat/shell_cmd
 i2cinc=(-I"$frtest/pico_fake" -I"$i2cdir" -I"$i2cdir/include" -I"$i2cdir/internal" -I"$i2cdir/port"
         -I"$i2cdir/port/threadx" -I"$i2cdir/port/pico_sdk")
 for variant in i2c0 i2c1; do
@@ -131,7 +131,7 @@ for variant in i2c0 i2c1; do
     i2cobjs=()
     for src in "$i2cdir/port/pico_sdk/i2c_dw_dma_os_rp2040.c" "$frtest/main.c" \
                tests/i2c_dw/i2c_dw_test_os.c tests/i2c_dw/tx_test_isr.c "$frtest/i2c_dw_core.c" \
-               ../common/shell/i2c/i2c_shell.c ../common/shell/zshell.c ../common/shell/subcmd.c \
+               ../common/shell/i2c/i2c_shell.c $scmd/zshell.c $scmd/subcmd.c \
                ../common/compat/zephyr_device.c \
                ../common/compat/subsys/portability/posix/c_lib_ext/fnmatch.c; do
         obj="$out/i2c_${variant}_$(basename "$src" .c).o"
@@ -143,7 +143,7 @@ for variant in i2c0 i2c1; do
                                   -DCONFIG_LOG_DEFAULT_LEVEL=3) ;;
             */zshell.c) extra=(-Dcalloc=test_calloc -Dfree=test_free) ;;
         esac
-        cc "${flags[@]}" "${strict[@]}" "${i2cdefs[@]}" -I"$frtest" -I../common/compat/port/generic "${shinc_dirs[@]}" \
+        cc "${flags[@]}" "${strict[@]}" "${i2cdefs[@]}" -I"$frtest" -I../common/compat/port/generic \
             -I../common/compat/include -DZ_SHELL_CMD_ROOT_GLOBAL "${i2cinc[@]}" "${inc[@]}" "${extra[@]}" \
             -c "$src" -o "$obj"
         i2cobjs+=("$obj")

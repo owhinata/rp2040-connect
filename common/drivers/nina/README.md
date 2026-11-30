@@ -490,8 +490,8 @@ for bad hints, `EAI_SERVICE` for a bad service, `EAI_MEMORY`). The result comes 
   do nothing (the Zephyr build's interface is always up as well). NuttX's own TCP/IP is not used, so ARP and ICMP are off
   (`CONFIG_NET_ARP`, `CONFIG_NET_ICMP`). `CONFIG_NET_ETHERNET` stays: registering a `NET_LL_IEEE80211` device needs it
   (`netdev_register()` uses `CONFIG_NET_ETH_PKTSIZE`), and so does the MAC address field (`d_mac.ether`).
-- The stored credentials and automatic reconnection (`nuttx/apps/wifi/` and
-  `common/services/wifi_profile/port/nuttx/`: the Zephyr build's own file
+- The stored credentials and automatic reconnection (`common/compat/port/nuttx/apps/`,
+  `common/services/wifi_profile/port/nuttx/` and `common/shell/wifi/port/nuttx/`: the Zephyr build's own file
   `common/services/wifi_profile/wifi_profile.c`, copies of Zephyr's `subsys/net/lib/wifi_credentials/`, `wifi cred`; "Stored Wi-Fi
   credentials and automatic reconnection (`wifi cred`)" in [`design/nuttx-porting.md`](../../../design/nuttx-porting.md)) use
   the layer's `net_mgmt()` (`NET_REQUEST_WIFI_CONNECT_STORED`), `net_mgmt_add_event_callback()`

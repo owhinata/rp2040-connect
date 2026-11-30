@@ -2,7 +2,7 @@
 /* The part of Zephyr's <zephyr/net/zperf.h> (Zephyr v4.5.0) that the port's
  * "zperf" command uses: TCP uploads and the TCP server of the iperf3
  * protocol (common/compat/zperf_iperf3.c, the port's own minimal iperf3;
- * the command is common/compat/zephyr_zperf_shell.c).  IPv4 only, as the
+ * the command is common/shell/zperf/zperf_shell.c).  IPv4 only, as the
  * Zephyr build (CONFIG_NET_IPV4 without CONFIG_NET_IPV6); no UDP, no
  * asynchronous uploads, no data loader.  The Zephyr build uses Zephyr's
  * own zperf, not this file.

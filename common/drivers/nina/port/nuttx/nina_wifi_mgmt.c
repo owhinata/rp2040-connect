@@ -9,7 +9,7 @@
  *                                net_if_get_wifi_sta(),
  *                                net_if_ipv4_get_global_addr()
  *   "wifi cred auto_connect"     NET_REQUEST_WIFI_CONNECT_STORED
- *   (nuttx/apps/wifi)
+ *   (common/shell/wifi)
  *   time_sync.c (services)       NET_EVENT_WIFI_CONNECT_RESULT and
  *                                _DISCONNECT_RESULT, net_if_get_default(),
  *                                net_if_ipv4_get_gw()

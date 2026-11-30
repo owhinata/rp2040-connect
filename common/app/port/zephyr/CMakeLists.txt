@@ -24,7 +24,7 @@ cmake_path(NORMAL_PATH app_dir)
 set(app_common_dir ${app_dir}/..)
 cmake_path(NORMAL_PATH app_common_dir)
 
-zephyr_library_named(imu)
+zephyr_library_named(usb_console_app)
 zephyr_library_sources(${app_dir}/app_main.c)
 zephyr_library_include_directories(${app_dir} ${app_common_dir}/services/kv/include
   ${app_common_dir}/services/imu/include ${app_common_dir}/services/time_sync/include

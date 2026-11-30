@@ -12,7 +12,7 @@ config I2C_DW_RP2040_DMA_SHELL
 		Zephyr and FreeRTOS builds
 		(common/shell/i2c_dma/i2c_dma_shell.c), with the same syntax,
 		help and output, on the Zephyr shell's command handling of
-		common/shell/zshell.c and the board's I2C driver
+		common/compat/shell_cmd/zshell.c and the board's I2C driver
 		(I2C_DW_RP2040_DMA).
 
 if I2C_DW_RP2040_DMA_SHELL

@@ -14,9 +14,9 @@
  * common/shell/i2c_dma/i2c_dma_shell.c, common/shell/net/ifconfig_shell.c,
  * common/shell/imu/imu_shell.c, common/shell/kv/kv_shell.c ("kv", with "kv
  * wipe"), common/shell/nina/nina_shell.c ("nina"),
- * common/compat/zephyr_wifi_shell.c ("wifi", with "wifi cred" of the copy
+ * common/shell/wifi/wifi_shell.c ("wifi", with "wifi cred" of the copy
  * of Zephyr's wifi_credentials_shell.c), common/shell/ntp/ntp_shell.c,
- * common/compat/zephyr_zperf_shell.c,
+ * common/shell/zperf/zperf_shell.c,
  * common/shell/sensor/sensor_shell.c ("sensor") and
  * common/shell/i2c/i2c_shell.c ("i2c").
  */

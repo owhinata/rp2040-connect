@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Host test of the NuttX build's "nina passthrough" (common/shell/nina/port/nuttx/
  * nina_main.c with CONFIG_NINA_PASSTHROUGH, its main() renamed) on the
- * subcommand dispatch (common/shell/subcmd.c), with fakes of the NINA
+ * subcommand dispatch (common/compat/shell_cmd/subcmd.c), with fakes of the NINA
  * requests and of the driver's nina_passthrough_request()
  * (common/drivers/nina/include/nina_passthrough.h): the help with "passthrough"
  * before "version", the confirmation word, the argument counts, the

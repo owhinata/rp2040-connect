@@ -10,7 +10,7 @@
  *
  * "version" is SHELL_CMD() (no argument count check: extra words are
  * ignored).  "nina" alone or with an unknown word prints the help, as the
- * Zephyr shell does (../subcmd).  The error line goes to stderr, which is
+ * Zephyr shell does (subcmd.h).  The error line goes to stderr, which is
  * the same console (Zephyr: shell_error()).  The exit status is 0 on
  * success and 1 otherwise.
  */

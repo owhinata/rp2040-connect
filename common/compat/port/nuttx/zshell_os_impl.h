@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* The NuttX part of the Zephyr shell's command handling
- * (common/shell/zshell.c, which includes this file first through
- * common/shell/port/zshell_os.h): the shell backends.
+ * (common/compat/shell_cmd/zshell.c, which includes this file first
+ * through common/compat/port/zshell_os.h): the shell backends.
  *
  * Backends: a struct shell per terminal (<zephyr/shell/shell.h>, NuttX
  * part common/compat/port/nuttx/zephyr_os_shell.h: the path of the
@@ -21,8 +21,8 @@
  * tests) the path of stdout comes from /proc/self/fd/1.
  */
 
-#ifndef __COMMON_SHELL_PORT_NUTTX_ZSHELL_OS_IMPL_H
-#define __COMMON_SHELL_PORT_NUTTX_ZSHELL_OS_IMPL_H
+#ifndef __COMMON_COMPAT_PORT_NUTTX_ZSHELL_OS_IMPL_H
+#define __COMMON_COMPAT_PORT_NUTTX_ZSHELL_OS_IMPL_H
 
 #ifdef __NuttX__
 #  include <nuttx/config.h>
@@ -259,4 +259,4 @@ static inline void zshell_os_cmd_exit(struct shell *sh)
   sh->cmd_pid = 0;
 }
 
-#endif /* __COMMON_SHELL_PORT_NUTTX_ZSHELL_OS_IMPL_H */
+#endif /* __COMMON_COMPAT_PORT_NUTTX_ZSHELL_OS_IMPL_H */

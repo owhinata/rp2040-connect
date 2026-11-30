@@ -49,10 +49,11 @@
 # - the shell: the shell engine for an OS without a shell of its own
 #   (common/compat/shell_engine, on the layer: the line editor, the command
 #   table and its execution with "help", the copy of Zephyr's word split,
-#   the consoles, the getopt state of each session, the backend of
-#   common/shell/zshell.c and the serial session; the Telnet shell is
-#   telnet.cmake's), common/shell/subcmd.c, the copies of Zephyr's
-#   fnmatch() and getopt in common/compat, and the console transport on the
+#   the consoles, the getopt state of each session, the backend of zshell.c
+#   and the serial session; the Telnet shell is telnet.cmake's), the
+#   command handling of the shell (common/compat/shell_cmd: zshell.c, the
+#   Zephyr shell's, and subcmd.c), the copies of Zephyr's fnmatch() and
+#   getopt in common/compat, and the console transport on the
 #   Pico SDK (common/compat/port/pico_sdk: shell_serial_os_impl.h on the
 #   SDK's stdio_usb, the SDK's stdio on the consoles, shell_stdio.c;
 #   newlib's glue, stdio_wrap.c: the console streams,
@@ -82,16 +83,16 @@
 #   the model of its own (common/compat/port/generic: <zephyr/drivers/i2c.h>,
 #   <zephyr/sys/clock.h>, <zephyr/sys/__assert.h>, app_log_os.h, the generic
 #   kernel part's zephyr_os.h and default zephyr_os_atomic.h, the shell
-#   engine's zephyr_os_shell.h, ...), common/compat/net_offload/include (the
+#   engine's zephyr_os_shell.h and its backends of zshell.c,
+#   zshell_os_impl.h, ...), common/compat/net_offload/include (the
 #   network part's Zephyr headers, before common/compat/include: its
 #   <zephyr/net/net_ip.h> takes the place of the layer's),
 #   common/compat/libc_net/include (headers newlib does not have, so none
 #   hides one of newlib's), the layer's headers (common/compat/include: the
-#   Zephyr headers and the others; internal; port: the boundaries) and the
-#   shell's (common/shell/include: subcmd.h; port: its boundary
-#   zshell_os.h; port/generic: zshell_os_impl.h, the shell engine's
-#   backends of zshell.c; the commands' directories under common/shell are
-#   added by their own cmake files, common/shell/<command>/port/pico_sdk);
+#   Zephyr headers and the others, subcmd.h among them; internal; port: the
+#   boundaries, zshell_os.h among them; the commands' directories under
+#   common/shell are added by their own cmake files,
+#   common/shell/<command>/port/pico_sdk);
 # - the definitions every source sees: Z_SHELL_CMD_ROOT_GLOBAL (a
 #   SHELL_CMD_REGISTER() makes the root z_shell_root_<syntax> for the
 #   application's table, shell_engine.h), CONFIG_GETOPT_LONG=1 (Zephyr's
@@ -122,6 +123,7 @@ set(PICO_SDK_COMPAT_OS_DIR ${PICO_SDK_COMMON_DIR}/compat/port/${PICO_SDK_OS})
 set(PICO_SDK_NET_OFFLOAD_DIR ${PICO_SDK_COMMON_DIR}/compat/net_offload)
 set(PICO_SDK_LIBC_NET_DIR ${PICO_SDK_COMMON_DIR}/compat/libc_net)
 set(PICO_SDK_SHELL_ENGINE_DIR ${PICO_SDK_COMMON_DIR}/compat/shell_engine)
+set(PICO_SDK_SHELL_CMD_DIR ${PICO_SDK_COMMON_DIR}/compat/shell_cmd)
 set(PICO_SDK_KERNEL_GENERIC_DIR ${PICO_SDK_COMMON_DIR}/compat/kernel_generic)
 set(PICO_SDK_COMPAT_GENERIC_DIR ${PICO_SDK_COMMON_DIR}/compat/port/generic)
 set(PICO_SDK_PRELUDE ${PICO_SDK_COMPAT_GENERIC_DIR}/common_prelude.h)
@@ -151,8 +153,8 @@ function(pico_sdk_zephyr_compat target)
     ${PICO_SDK_COMMON_DIR}/compat/zephyr_rtio_workq.c
     ${PICO_SDK_COMMON_DIR}/compat/zephyr_mem_blocks.c
     ${PICO_SDK_COMMON_DIR}/compat/log/log_ring.c
-    ${PICO_SDK_COMMON_DIR}/shell/zshell.c
-    ${PICO_SDK_COMMON_DIR}/shell/subcmd.c
+    ${PICO_SDK_SHELL_CMD_DIR}/zshell.c
+    ${PICO_SDK_SHELL_CMD_DIR}/subcmd.c
   )
 
   # Copies of Zephyr's files (v4.5.0, unchanged; common/tests/run.sh
@@ -209,9 +211,6 @@ function(pico_sdk_zephyr_compat target)
     ${PICO_SDK_COMMON_DIR}/compat/include
     ${PICO_SDK_COMMON_DIR}/compat/port
     ${PICO_SDK_COMMON_DIR}/compat/internal
-    ${PICO_SDK_COMMON_DIR}/shell/include
-    ${PICO_SDK_COMMON_DIR}/shell/port
-    ${PICO_SDK_COMMON_DIR}/shell/port/generic
     ${PICO_SDK_COMMON_DIR}/compat/lib/utils/getopt
   )
 

@@ -2,7 +2,7 @@
 /* Host test of the "sensor" command (common/shell/sensor/
  * sensor_shell.c, shared with the Zephyr build, the copy of Zephyr's
  * sensor_shell_stream.c and the NuttX part in common/shell/sensor/port/nuttx) on the
- * Zephyr shell's command handling of common/shell/zshell.c, the ported
+ * Zephyr shell's command handling of common/compat/shell_cmd/zshell.c, the ported
  * LSM6DSO driver and its fake sensor (tests/lsm6dso_driver.c, included
  * below; its own tests run first).  The expected text is the Zephyr
  * build's, derived from the copied code and zephyr/subsys/shell
