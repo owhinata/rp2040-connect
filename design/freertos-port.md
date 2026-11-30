@@ -44,7 +44,7 @@ build's part) and [`threadx-port.md`](threadx-port.md) describe for those two.
 | `common/imu/port/pico_sdk/` | The application's part: the build (`usb-console.cmake`: the application's shared sources, the drivers, the include directories, the SDK's options; `ram_code.cmake`: the code that runs from RAM; `imu.cmake`: the acquisition service, MQTT and time synchronization of `common/imu/`; `ld/`: the start-up thread's stack in SCRATCH_X), the shared steps of the start (`usb_console.[ch]`, called by the OS's `main()`), the commands `version` and `free` and the table of all commands (`commands.c`, on `commands_os.h`), the idle pass and the CPU load (`idle.c`; the LED's blink `idle_blink.h`), fatal errors (`fault.[ch]`, with the functions the OS's entries call and the ones the OS provides), the free interrupt stack (`irq_stack.c`), `app.h` |
 | `common/chip/rp2040/port/pico_sdk/` | The key-value store's flash operations on the Pico SDK (`rp2040_flash_kv_os.c`, on the boundary `common/chip/rp2040/port/rp2040_flash_kv_os.h` under the RP2040's shared part `common/chip/rp2040/rp2040_flash_kv.c`) and the linker script override (`ld/`: `pico_flash_region.ld`, `section_extra_post_end.incl`); its build is `common/compat/port/pico_sdk/kv.cmake` |
 | `common/compat/port/pico_sdk/` | The layer's part on the Pico SDK (the builds `compat.cmake`, `kv.cmake`, `wifi.cmake`, `telnet.cmake` and `zperf.cmake`, the linker script's part for the socket registrations, the wall clock, GPIO bank 0, the chip ID, the console transport, the stdio replacement, the RAM log's part); [`common/compat/README.md`](../common/compat/README.md) |
-| `common/shell/port/pico_sdk/` | Builds in the generic commands (`kernel_shell.cmake`), the `sensor` command (`sensor_shell.cmake`) and the `i2c` command (`i2c_shell.cmake`) |
+| `common/shell/<command>/port/pico_sdk/` | Each shell command's build on the Pico SDK, called by `usb-console.cmake` right after the part it operates: `dmesg` (`dmesg_shell.cmake`), the generic commands (`kernel/`, `kernel_shell.cmake`), `nina` (`nina_shell.cmake`), `i2c_dma` (`i2c_dma_shell.cmake`), `ifconfig` (`net/`, `ifconfig_shell.cmake`), `sensor` (`sensor_shell.cmake`) and `i2c` (`i2c_shell.cmake`) |
 | `common/drivers/nina/port/pico_sdk/` | The Pico SDK's part of the NINA's SPI1, DMA, lines and passthrough mode, and its build (`nina.cmake`); [`common/drivers/nina/README.md`](../common/drivers/nina/README.md) |
 | `common/drivers/i2c_dw/port/pico_sdk/` | The I2C devices and their start, the Pico SDK's part of I2C0's DMA reads, and the build (`i2c_dw.cmake`); [`common/drivers/i2c_dw/README.md`](../common/drivers/i2c_dw/README.md) |
 | `common/drivers/lsm6dso/port/pico_sdk/` | The LSM6DSOX's device and its start, the build (`lsm6dso.cmake`); [`common/drivers/lsm6dso/README.md`](../common/drivers/lsm6dso/README.md) |
@@ -52,12 +52,12 @@ build's part) and [`threadx-port.md`](threadx-port.md) describe for those two.
 Shared files only the FreeRTOS and ThreadX builds on the Pico SDK compile: `common/compat/zephyr_wifi_shell.c` (`connect`,
 `disconnect`, `scan` and `status` taken from Zephyr's `wifi_shell.c`), `common/compat/zephyr_zperf_shell.c` and
 `zperf_iperf3.c` with `internal/zperf_iperf3.h` (`zperf`), `common/compat/log/fault_record.c` and `common/compat/include/fault_record.h` (the format of the fatal error record),
-`common/shell/kernel_shell.c` (`id`, `uptime`, `date`, `sleep`, `devmem`,
-`fault`, `reboot`, `bootsel`, on the boundary `common/shell/port/kernel_shell_os.h`), `common/shell/ifconfig_shell.c`
+`common/shell/kernel/kernel_shell.c` (`id`, `uptime`, `date`, `sleep`, `devmem`,
+`fault`, `reboot`, `bootsel`, on the boundary `common/shell/kernel/port/kernel_shell_os.h`), `common/shell/net/ifconfig_shell.c`
 (`ifconfig`). The RAM log `common/compat/log/log_ram.c` (on its ring `log_ring.c`) is shared with
-the NuttX and Zephyr builds too, and `dmesg` (`common/shell/dmesg_shell.c`) with the Zephyr build.
-`i2c_dma`'s `common/shell/i2c_dma_shell.c` and `nina`'s `common/shell/nina_shell.c` (`nina version`,
-`nina passthrough`) are built by the Zephyr build too. `i2c`'s `common/shell/i2c_shell.c` is a
+the NuttX and Zephyr builds too, and `dmesg` (`common/shell/dmesg/dmesg_shell.c`) with the Zephyr build.
+`i2c_dma`'s `common/shell/i2c_dma/i2c_dma_shell.c` and `nina`'s `common/shell/nina/nina_shell.c` (`nina version`,
+`nina passthrough`) are built by the Zephyr build too. `i2c`'s `common/shell/i2c/i2c_shell.c` is a
 byte-for-byte copy of Zephyr's `drivers/i2c/i2c_shell.c` with the local patch 0004 (`zephyr_i2c_shell_patched`
 of `common/tests/run.sh` compares them), built by the NuttX build too (the Zephyr build builds the file in its tree).
 
@@ -79,7 +79,7 @@ declares each, is in [`os-boundary.md`](os-boundary.md)):
   the exception priorities, the interop of the SDK's locks with its threads);
 - `common/compat/port/<os>/`: the primitives of the layer's kernel part, the priorities, the port header
   ([`common/compat/README.md`](../common/compat/README.md));
-- `common/shell/port/<os>/`: the OS part of the generic commands (`kernel_shell_os_impl.h`);
+- `common/shell/kernel/port/<os>/`: the OS part of the generic commands (`kernel_shell_os_impl.h`);
 - `common/drivers/i2c_dw/port/<os>/` and `common/drivers/nina/port/<os>/`: the drivers' waits and locks;
 - `<os>/script/` and `<os>/tests/`.
 
@@ -132,9 +132,9 @@ The OS's part, `idle_os.h`, names how the OS's idle calls the functions of `idle
 The commands only the OS and the Pico SDK answer are `common/imu/port/pico_sdk/commands.c` (`version`, `free`,
 with the table of all commands, on `commands_os.h`: the kernel's name and version, `ps`) and the OS's
 `app/usb-console/src/commands_os.c`, called by `commands.c`, which registers the commands. The generic
-commands are `common/shell/kernel_shell.c`; what they need from the OS (the tick count, the two restarts, the
-last fatal error's record) is declared in `common/shell/port/kernel_shell_os.h` and implemented in
-`common/shell/port/<os>/kernel_shell_os_impl.h`. The shell engine, the consoles and Telnet are in
+commands are `common/shell/kernel/kernel_shell.c`; what they need from the OS (the tick count, the two restarts, the
+last fatal error's record) is declared in `common/shell/kernel/port/kernel_shell_os.h` and implemented in
+`common/shell/kernel/port/<os>/kernel_shell_os_impl.h`. The shell engine, the consoles and Telnet are in
 [`common/compat/README.md`](../common/compat/README.md).
 
 The `(interrupts)` row of `ps` is the use of the interrupt stack (MSP, 2048 bytes; `irq_stack.c`, painted
@@ -147,7 +147,7 @@ first at the start).
   4 KiB, as in the Zephyr build (a fatal error leaves a record of a few lines, written into the log at the
   next start), in RAM that the start-up code does not initialize (`__uninitialized_ram`). It survives the watchdog's restart, `reboot` and the RESET button, not a power
   cycle. `LOG_*` lines are formatted in the caller's context (interrupt handlers included), timed by the
-  TIMER (`[HH:MM:SS.uuuuuu]`). `dmesg` (`common/shell/dmesg_shell.c`) prints it.
+  TIMER (`[HH:MM:SS.uuuuuu]`). `dmesg` (`common/shell/dmesg/dmesg_shell.c`) prints it.
 - Fatal errors (`common/imu/port/pico_sdk/fault.[ch]`): `panic()`, HardFault, the OS's assertion and `assert()`,
   the OS's own entries (the OS's `fault_os.c`: the FreeRTOS build's stack overflow hook, the ThreadX build's
   stack check handler) and `_exit()` end in one exit,
@@ -262,7 +262,7 @@ files in `common/imu/`, built in by `common/imu/port/pico_sdk/imu.cmake`. The MQ
 ### Directories
 
 The FreeRTOS build's own files are in `freertos/`; its FreeRTOS implementations are in
-`common/compat/port/freertos/`, `common/shell/port/freertos/` and the drivers' `port/freertos/`. Below, `src/`
+`common/compat/port/freertos/`, `common/shell/kernel/port/freertos/` and the drivers' `port/freertos/`. Below, `src/`
 is `freertos/app/usb-console/src/`.
 
 | Place | Contents |
@@ -270,7 +270,7 @@ is `freertos/app/usb-console/src/`.
 | `freertos/app/usb-console/` | The build (`CMakeLists.txt`: the FreeRTOS settings of `common/imu/port/pico_sdk/usb-console.cmake`, the sources of `src/`, `RAM_CODE_OS_SOURCES`), the kernel configuration (`FreeRTOSConfig.h`, which also checks the one core), and `src/`: the entry of the start (`main.c`: `main()`, the task "main", the scheduler), and the FreeRTOS parts of the shared application's boundaries: the idle pass (`idle_os.h`: the idle hook), the fatal errors (`fault_os.c`: the running task's name, the stack overflow hook), the commands (`commands_os.c`: `ps` with the clock of its run times, the kernel's version) |
 | `freertos/port/` | FreeRTOS's port to the RP2040 on the Pico SDK beyond the kernel's own RP2040 port: the kernel's build (`freertos_kernel.cmake`: the kernel's library `FreeRTOS-Kernel` of `FreeRTOS_Kernel_import.cmake`, and `tick.c`), the tick hook (`tick.c`: time slices, the catch-up of lost ticks, whose decision is `common/compat/include/tick_catchup.h`, and the layer's timeouts) |
 | `common/compat/port/freertos/` | The FreeRTOS part of the layer: the primitives of the generic kernel part (`zephyr_kernel_os_impl.h`), the priority mapping (`priorities_os.h`) and the port header (`rp2040/zephyr_os_port.h`) |
-| `common/shell/port/freertos/` | The OS part of the generic commands (`kernel_shell_os_impl.h`, with the tick count of `uptime`) |
+| `common/shell/kernel/port/freertos/` | The OS part of the generic commands (`kernel_shell_os_impl.h`, with the tick count of `uptime`) |
 | `common/drivers/i2c_dw/port/freertos/` | The I2C core's waits, clock, sleeps and interrupt masking (`i2c_dw_os_impl.h`) |
 | `common/drivers/nina/port/freertos/` | The NINA core's binding to FreeRTOS (`nina_os.c`) and the SPI DMA's wait (`nina_bus_dma_os_impl.h`) |
 | `freertos/tests/` | Host tests ("Host tests" below) |

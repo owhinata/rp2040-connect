@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* The run time of the threads, for the CPU column of "ps"
- * (common/shell/include/ps_interval.h): counters that only grow, in microseconds
+ * (common/shell/kernel/include/ps_interval.h): counters that only grow, in microseconds
  * of the RP2040 TIMER, as the FreeRTOS build's run time counters are.
  *
  * ThreadX's execution profile kit (tx_user.h: TX_EXECUTION_PROFILE_ENABLE)

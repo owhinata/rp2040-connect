@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Host test of the NINA passthrough mode's Zephyr binding
  * (common/drivers/nina/port/zephyr/nina_passthrough_os.c, which the test
- * includes) and of "nina passthrough" (common/shell/nina_shell.c, included
+ * includes) and of "nina passthrough" (common/shell/nina/nina_shell.c, included
  * too), on fakes of the Zephyr calls (tests/passthrough_fakes) and of the
  * module's side (nina_passthrough_bus.h, defined here: the scratch
  * registers, the module's lines, UART1's FIFOs and interrupt mask), with
@@ -185,7 +185,7 @@ void nina_passthrough_bus_led(bool on)
 }
 
 #include "../../../../common/drivers/nina/port/zephyr/nina_passthrough_os.c"
-#include "../../../../common/shell/nina_shell.c"
+#include "../../../../common/shell/nina/nina_shell.c"
 
 /* The fakes of the Zephyr calls -------------------------------------------*/
 

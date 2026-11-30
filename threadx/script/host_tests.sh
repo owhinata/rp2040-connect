@@ -131,7 +131,7 @@ for variant in i2c0 i2c1; do
     i2cobjs=()
     for src in "$i2cdir/port/pico_sdk/i2c_dw_dma_os_rp2040.c" "$frtest/main.c" \
                tests/i2c_dw/i2c_dw_test_os.c tests/i2c_dw/tx_test_isr.c "$frtest/i2c_dw_core.c" \
-               ../common/shell/i2c_shell.c ../common/shell/zshell.c ../common/shell/subcmd.c \
+               ../common/shell/i2c/i2c_shell.c ../common/shell/zshell.c ../common/shell/subcmd.c \
                ../common/compat/zephyr_device.c \
                ../common/compat/subsys/portability/posix/c_lib_ext/fnmatch.c; do
         obj="$out/i2c_${variant}_$(basename "$src" .c).o"

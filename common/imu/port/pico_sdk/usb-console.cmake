@@ -35,8 +35,7 @@
 # Wi-Fi, Telnet and zperf (common/compat/port/pico_sdk/*.cmake), the drivers
 # (common/drivers/<driver>/port/pico_sdk/<driver>.cmake: the NINA, I2C0 and
 # the option I2C1, the LSM6DSOX), the IMU service (imu.cmake here), the
-# generic commands, the "sensor" and "i2c" commands
-# (common/shell/port/pico_sdk/*.cmake), the code
+# shell commands (common/shell/<command>/port/pico_sdk/*.cmake), the code
 # that runs from RAM (ram_code.cmake), the start-up thread's stack
 # in SCRATCH_X (ld/section_extra_post_scratch.incl), the include
 # directories, the options of the SDK and the outputs (.uf2, .bin, .hex,
@@ -48,11 +47,11 @@ include(${COMMON_DIR}/compat/port/pico_sdk/compat.cmake)
 # The key-value store and the "kv" command, on the last 8 KiB of the flash,
 # which the linker script keeps the image out of (kv.cmake there).
 include(${COMMON_DIR}/compat/port/pico_sdk/kv.cmake)
-# The SPI link to the NINA-W102 module and the "nina" command
+# The SPI link to the NINA-W102 module
 # (common/drivers/nina/port/pico_sdk/nina.cmake).
 include(${COMMON_DIR}/drivers/nina/port/pico_sdk/nina.cmake)
-# I2C0 with its DMA reads (the device i2c0 of the compatibility layer), I2C1
-# as an option (the device i2c1) and the "i2c_dma" command
+# I2C0 with its DMA reads (the device i2c0 of the compatibility layer) and
+# I2C1 as an option (the device i2c1)
 # (common/drivers/i2c_dw/port/pico_sdk/i2c_dw.cmake).
 include(${COMMON_DIR}/drivers/i2c_dw/port/pico_sdk/i2c_dw.cmake)
 # The LSM6DSOX with its FIFO stream, on i2c0 and the layer's gpio0 and RTIO
@@ -71,15 +70,19 @@ include(${COMMON_DIR}/compat/port/pico_sdk/telnet.cmake)
 # The "zperf" command: TCP tests against iperf3
 # (common/compat/port/pico_sdk/zperf.cmake).
 include(${COMMON_DIR}/compat/port/pico_sdk/zperf.cmake)
-# The generic commands "id", "uptime", "date", "sleep", "devmem", "fault",
-# "reboot" and "bootsel" (common/shell/port/pico_sdk/kernel_shell.cmake).
-include(${COMMON_DIR}/shell/port/pico_sdk/kernel_shell.cmake)
-# The "sensor" command: the Zephyr build's sensor shell with its processing
-# thread (common/shell/port/pico_sdk/sensor_shell.cmake).
-include(${COMMON_DIR}/shell/port/pico_sdk/sensor_shell.cmake)
-# The "i2c" command: the Zephyr build's I2C shell
-# (common/shell/port/pico_sdk/i2c_shell.cmake).
-include(${COMMON_DIR}/shell/port/pico_sdk/i2c_shell.cmake)
+# The shell commands, each in its directory of common/shell with its build
+# rules in port/pico_sdk: "dmesg", the RAM log; the generic commands "id",
+# "uptime", "date", "sleep", "devmem", "fault", "reboot" and "bootsel"
+# (kernel); "nina"; "i2c_dma"; "ifconfig" (net); "sensor", the Zephyr
+# build's sensor shell with its processing thread; "i2c", the Zephyr
+# build's I2C shell.
+include(${COMMON_DIR}/shell/dmesg/port/pico_sdk/dmesg_shell.cmake)
+include(${COMMON_DIR}/shell/kernel/port/pico_sdk/kernel_shell.cmake)
+include(${COMMON_DIR}/shell/nina/port/pico_sdk/nina_shell.cmake)
+include(${COMMON_DIR}/shell/i2c_dma/port/pico_sdk/i2c_dma_shell.cmake)
+include(${COMMON_DIR}/shell/net/port/pico_sdk/ifconfig_shell.cmake)
+include(${COMMON_DIR}/shell/sensor/port/pico_sdk/sensor_shell.cmake)
+include(${COMMON_DIR}/shell/i2c/port/pico_sdk/i2c_shell.cmake)
 
 # The code of the sensor's and the send's paths, which runs from RAM: the
 # flash's XIP cache is too small for it (ram_code.cmake).
@@ -111,14 +114,19 @@ function(pico_sdk_usb_console target)
     ${PICO_SDK_APP_DIR}/irq_stack.c
   )
 
+  # Each command right after the part it operates.
   pico_sdk_zephyr_compat(${target})
+  pico_sdk_dmesg_shell(${target})
   pico_sdk_kernel_shell(${target})
   pico_sdk_kv(${target})
   pico_sdk_nina(${target})
+  pico_sdk_nina_shell(${target})
   pico_sdk_i2c_dw(${target} ${i2c_dw_options})
+  pico_sdk_i2c_dma_shell(${target})
   pico_sdk_lsm6dso(${target})
   pico_sdk_imu(${target})
   pico_sdk_wifi(${target})
+  pico_sdk_ifconfig_shell(${target})
   pico_sdk_telnet(${target})
   pico_sdk_zperf(${target})
   pico_sdk_sensor_shell(${target})

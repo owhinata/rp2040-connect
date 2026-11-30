@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: MIT
-# I2C0 with its DMA reads and, as an option, I2C1 on the Pico SDK, and
-# the "i2c_dma" command.  include() this file from the application's
-# CMakeLists.txt, then call
+# I2C0 with its DMA reads and, as an option, I2C1 on the Pico SDK (the
+# "i2c_dma" command is common/shell/i2c_dma/port/pico_sdk/i2c_dma_shell.cmake's).
+# include() this file from the application's CMakeLists.txt, then call
 #
 #   pico_sdk_i2c_dw(<target> [I2C1])
 #
 # after pico_sdk_zephyr_compat(<target>) (common/compat/port/pico_sdk/compat.cmake,
-# whose layer and shell it needs).  It adds to the target:
+# whose layer it needs).  It adds to the target:
 #
 # - the shared core of the controller (common/drivers/i2c_dw: i2c_dw.c, the
-#   Zephyr build's i2c_dw.c with its RP2040 DMA reads) and the "i2c_dma"
-#   command (common/shell/i2c_dma_shell.c, the Zephyr build's lines);
+#   Zephyr build's i2c_dw.c with its RP2040 DMA reads);
 # - the core's binding: the OS's part (common/drivers/i2c_dw/port/<OS>,
 #   PICO_SDK_OS: i2c_dw_os_impl.h, read first by the core) and the Pico SDK
 #   part (common/drivers/i2c_dw/port/pico_sdk: i2c_dw_instance.h, read at its
@@ -45,7 +44,6 @@ function(pico_sdk_i2c_dw target)
 
   set(i2c_dw_common_sources
     ${PICO_SDK_COMMON_DIR}/drivers/i2c_dw/i2c_dw.c
-    ${PICO_SDK_COMMON_DIR}/shell/i2c_dma_shell.c
   )
 
   target_sources(${target} PRIVATE

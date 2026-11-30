@@ -17,7 +17,7 @@
  *
  * The print formats of the decoded data (PRIsensor_*_data, with the Q
  * value format of <zephyr/dsp/print_format.h>) are Zephyr's, for the
- * sensor shell (nuttx/apps/sensor).
+ * sensor shell (common/shell/sensor/port/nuttx).
  *
  * Not here: the other decoded data types (game rotation vector,
  * occurrence), and the device definition macros (the NuttX build's

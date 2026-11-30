@@ -65,7 +65,7 @@ void log_ring_validate(struct retained_log *log);
 void log_ring_store(struct retained_log *log, uint64_t *dropped,
                     const char *data, size_t length);
 
-/* One piece for "dmesg" (common/shell/dmesg_shell.c, nuttx/apps/dmesg):
+/* One piece for "dmesg" (common/shell/dmesg/dmesg_shell.c, common/shell/dmesg/port/nuttx):
  * *position numbers bytes from boot like dropped.  On the first call
  * (*first) or when the bytes at *position have been pushed out, start from
  * the oldest byte.  Copies up to max bytes from *position into piece and

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Fakes of the Zephyr calls of the RAM log's Zephyr part
  * (common/compat/port/zephyr: log_ram_backend.c and log_ram_os_impl.h) and of
- * common/shell/dmesg_shell.c, for the host test tests/log_ram_backend.c,
+ * common/shell/dmesg/dmesg_shell.c, for the host test tests/log_ram_backend.c,
  * which defines the functions.  log_output_msg_process() writes a line as
  * Zephyr's log_output.c does with the backend's flags: the time stamp
  * through the custom formatter (the only one with

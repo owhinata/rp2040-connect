@@ -22,7 +22,7 @@
  * - output to a session's backend from another task (a struct shell kept by
  *   a command), and the default console of a task bound to none;
  * - the engine's "help" and the generic commands of
- *   common/shell/kernel_shell.c ("id", "uptime", "date", "sleep", "devmem",
+ *   common/shell/kernel/kernel_shell.c ("id", "uptime", "date", "sleep", "devmem",
  *   "fault", "reboot", "bootsel"), with their output, on this directory's
  *   kernel_shell_os_impl.h, a fake hwinfo_get_device_id() and the layer's
  *   realtime clock (common/compat/port/pico_sdk/zephyr_sys_clock.c);
@@ -320,7 +320,7 @@ static int mcmd_main(int argc, char **argv)
 	return 0;
 }
 
-/* The engine's "help" and the generic commands (common/shell/kernel_shell.c,
+/* The engine's "help" and the generic commands (common/shell/kernel/kernel_shell.c,
  * on this test's kernel_shell_os_impl.h).
  */
 SHELL_ENGINE_CMD_DECLARE(bootsel);

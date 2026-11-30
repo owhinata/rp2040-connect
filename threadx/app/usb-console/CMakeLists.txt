@@ -32,7 +32,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../port/threadx_kernel.cmake)
 # (common/compat/port/threadx: zephyr_kernel_os_impl.h, the primitives of
 # the generic kernel part, with its variables in zephyr_kernel_os.c,
 # priorities_os.h, and rp2040/zephyr_os_port.h), the shell's
-# (common/shell/port/threadx: kernel_shell_os_impl.h, the generic commands'
+# (common/shell/kernel/port/threadx: kernel_shell_os_impl.h, the generic commands'
 # OS part) and the drivers' bindings (common/drivers/<driver>/port/threadx).
 get_filename_component(COMMON_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../common ABSOLUTE)
 set(PICO_SDK_OS threadx)

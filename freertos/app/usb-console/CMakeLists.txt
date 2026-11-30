@@ -28,7 +28,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../port/freertos_kernel.cmake)
 # them, found after PICO_SDK_OS: the Zephyr compatibility layer's
 # (common/compat/port/freertos: zephyr_kernel_os_impl.h, the primitives of
 # the generic kernel part, priorities_os.h, and rp2040/zephyr_os_port.h),
-# the shell's (common/shell/port/freertos: kernel_shell_os_impl.h, the
+# the shell's (common/shell/kernel/port/freertos: kernel_shell_os_impl.h, the
 # generic commands' OS part) and the drivers' bindings
 # (common/drivers/<driver>/port/freertos).
 get_filename_component(COMMON_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../common ABSOLUTE)

@@ -103,7 +103,7 @@ static size_t ps_stack_free(const TX_THREAD *t)
  * inheritance), the least free stack so far and the share of the CPU time
  * since the previous "ps" (since the start for the first), from any shell:
  * the run times of this list less those of the previous one
- * (common/shell/include/ps_interval.h; nothing runs between two lists).  Threads
+ * (common/shell/kernel/include/ps_interval.h; nothing runs between two lists).  Threads
  * that have ended (TX_COMPLETED, TX_TERMINATED: the start-up thread "main"
  * once it is done), which ThreadX keeps in its list, are left out, as the
  * other builds' lists do not show them.  The row "(idle)" is the time the

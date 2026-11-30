@@ -69,7 +69,7 @@
  *   (never unclaimed) and the controller quarantined (-EIO for the next
  *   transfer).  The counters (transfers, bytes, errors, fallbacks) after
  *   each.
- * - The "i2c" command (common/shell/i2c_shell.c, the copy of
+ * - The "i2c" command (common/shell/i2c/i2c_shell.c, the copy of
  *   the Zephyr build's I2C shell, on the shared zshell.c and this
  *   directory's zshell_os_impl.h, whose backend captures): the devices of
  *   its arguments are the ready I2C devices (i2c@40044000, not the
@@ -1801,7 +1801,7 @@ static void test_read_commands(void)
 	}
 }
 
-/* The "i2c" command (common/shell/i2c_shell.c) -------------------*/
+/* The "i2c" command (common/shell/i2c/i2c_shell.c) -------------------*/
 
 /* The LSM6DSOX's device of the layer's list (common/compat/zephyr_device.c),
  * which is not an I2C device.

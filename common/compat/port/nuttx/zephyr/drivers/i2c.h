@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* The part of Zephyr's I2C API (<zephyr/drivers/i2c.h>) that the ported
  * LSM6DSO driver, the IMU service and the I2C shell (the "i2c" command,
- * common/shell/i2c_shell.c) use, on a NuttX I2C master
+ * common/shell/i2c/i2c_shell.c) use, on a NuttX I2C master
  * (struct i2c_master_s, I2C_TRANSFER(), I2C_RESET()).  Part of the small Zephyr
  * compatibility layer of the port (common/compat/port/nuttx,
  * zephyr_i2c.c there; see common/compat/README.md).

@@ -54,7 +54,7 @@
 /* The NINA passthrough mode (common/drivers/nina/nina_passthrough.c, the
  * Zephyr build's CONFIG_NINA_PASSTHROUGH, port/zephyr/Kconfig of the driver):
  * "nina passthrough" of the shared "nina" command
- * (common/shell/nina_shell.c).  The builds on the Pico SDK always have the
+ * (common/shell/nina/nina_shell.c).  The builds on the Pico SDK always have the
  * mode (common/drivers/nina/port/pico_sdk/nina.cmake).
  */
 #define CONFIG_NINA_PASSTHROUGH 1

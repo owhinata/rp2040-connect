@@ -32,7 +32,7 @@
  *   (the module's status, seen twice by the monitor of nina_wifi_tid) raises the
  *   disconnection, and wifi_reconnect_tid connects again 4 s later.
  * - Garbage collection of the store (many writes): the entry is still read.
- * - "ifconfig" (common/shell/ifconfig_shell.c), with and without
+ * - "ifconfig" (common/shell/net/ifconfig_shell.c), with and without
  *   "wlan0": nothing before the interface exists, then the NuttX build's
  *   lines (the state UP while dormant, RUNNING while connected, the
  *   addresses of the connection, 0.0.0.0 without them, an empty line at

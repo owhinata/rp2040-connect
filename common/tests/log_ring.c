@@ -13,7 +13,7 @@
 static struct retained_log ring;
 static uint64_t dropped;
 
-/* cmd_dmesg() of common/shell/dmesg_shell.c, collecting the output. */
+/* cmd_dmesg() of common/shell/dmesg/dmesg_shell.c, collecting the output. */
 static size_t dmesg(char *out, size_t size, int overwrite_after_first)
 {
 	char piece[97];

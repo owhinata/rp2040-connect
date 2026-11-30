@@ -9,7 +9,7 @@
 `common/drivers/lsm6dso/` は、ボードの LSM6DSOX（I2C0 の 0x6a）のドライバーで、4 つの OS のファームウェアで共有します。Zephyr の
 `drivers/sensor/st/lsm6dso` の代わりに、FIFO ストリーム、校正値を使う変換、静止時の角速度のバイアスの追従を持ちます。OS を持たない
 コアと、Zephyr 向けのグルーコード（コアを Zephyr の API につなぐ部分。`port/zephyr/`）からなり、グルーコードは 4 つの OS とも同じもの（NuttX 版・FreeRTOS 版・ThreadX 版では互換層の上）です。
-`sensor` コマンド（`common/shell/sensor_shell.c`）も、この文書で説明します。センサーを読む 3 つの経路（`sensor get`・`sensor stream`・
+`sensor` コマンド（`common/shell/sensor/sensor_shell.c`）も、この文書で説明します。センサーを読む 3 つの経路（`sensor get`・`sensor stream`・
 `imu start`）のスレッドとバッファは[設計書](../../../design/imu-raw-mqtt-design-ja.md)の
 [§3.4](../../../design/imu-raw-mqtt-design-ja.md#34-センサーを読む-3-つの経路)、共有ソースの全体の中での位置付けは §9.1 にあります。
 
@@ -42,9 +42,9 @@
 | ST の `lsm6dso_reg.c`・`lsm6dso_reg.h` | チップのレジスターの操作。lsm6dso-pid v3.2.2（Zephyr の hal_st が持つ STMems_Standard_C_drivers のバージョン）。Zephyr 版は hal_st のものを、NuttX 版・FreeRTOS 版・ThreadX 版は `lsm6dso_STdC/lsm6dso_reg.c` をビルドする。後者は、ビルドの構成のときに `lsm6dso_STdC.cmake` が取得する。取得するのはファイルが無いか SHA-256 が合わないときだけで、TLS を検証してダウンロードし、上流の CRLF を hal_st と同じ LF に変換し、ロックを取って所定の場所へ名前を変えて置く（ファイルがそろっていればネットワークは要らない）。ネットワークが無ければ手で置いてもよく、何をどこに置くかは構成のときのメッセージが示す |
 | `common/compat/include/zephyr/drivers/sensor/lsm6dso.h` | 互換層の `<zephyr/drivers/sensor/lsm6dso.h>`。`include/lsm6dso.h` を読む |
 | `common/compat/port/gpio_os.h` と、その実装 `common/compat/port/nuttx/rp2040_gpio_os.c`・`common/compat/port/pico_sdk/gpio_os_rp2040.c` | 互換層の `gpio0` の下の GPIO バンク 0（INT1 の割り込み） |
-| `common/shell/sensor_shell.c` | `sensor` コマンド（下の「`sensor` コマンド」） |
+| `common/shell/sensor/sensor_shell.c` | `sensor` コマンド（下の「`sensor` コマンド」） |
 | `common/compat/sensor_shell_stream.c`、`common/compat/include/sensor_shell.h` | Zephyr の `sensor_shell_stream.c` と `sensor_shell.h` のコピー（NuttX 版・FreeRTOS 版・ThreadX 版） |
-| `common/shell/port/nuttx/sensor_shell_os.h`、`sensor_shell_nuttx.[ch]`、`common/shell/port/generic/sensor_shell_os.[ch]` | `sensor` コマンドの OS の部分 |
+| `common/shell/sensor/port/nuttx/sensor_shell_os.h`、`sensor_shell_nuttx.[ch]`、`common/shell/sensor/port/generic/sensor_shell_os.[ch]` | `sensor` コマンドの OS の部分 |
 | `nuttx/drivers/lsm6dso/Kconfig`、`CMakeLists.txt` | NuttX 版のオプションとビルドの規則 |
 
 ## コアの動作
@@ -268,7 +268,7 @@ ThreadX だけの部分はありません（上の「Pico SDK」と互換層の 
 
 ## `sensor` コマンド
 
-`common/shell/sensor_shell.c` は、Zephyr の `drivers/sensor/sensor_shell.c` にローカルのパッチ
+`common/shell/sensor/sensor_shell.c` は、Zephyr の `drivers/sensor/sensor_shell.c` にローカルのパッチ
 `zephyr/manifest/zephyr/patches/zephyr/0006-sensor-shell-fifo-attributes.patch` を当てたもので、4 つの OS とも同じファイルです
 （`zephyr_sensor_shell_patched` が確かめる）。パッチの内容:
 
@@ -283,8 +283,8 @@ ThreadX だけの部分はありません（上の「Pico SDK」と互換層の 
 | OS | `sensor_shell_os.h` | ビルド |
 |---|---|---|
 | Zephyr | パッチを当てたツリーの `drivers/sensor/sensor_shell_os.h`（何もしないマクロ 2 つ） | ツリーの中のもとのファイルと、Zephyr 自身の `sensor_shell_stream.c` |
-| NuttX | `common/shell/port/nuttx/sensor_shell_os.h`（`sensor_shell_nuttx.[ch]`） | `nuttx/apps/sensor`（`sensor_shell.c`、`common/compat/sensor_shell_stream.c`、`sensor_shell_nuttx.c`） |
-| FreeRTOS・ThreadX | `common/shell/port/generic/sensor_shell_os.h`（`sensor_shell_os.c`） | `common/shell/port/pico_sdk/sensor_shell.cmake`（`sensor_shell.c`、`common/compat/sensor_shell_stream.c`、`sensor_shell_os.c`） |
+| NuttX | `common/shell/sensor/port/nuttx/sensor_shell_os.h`（`sensor_shell_nuttx.[ch]`） | `common/shell/sensor/port/nuttx/CMakeLists.txt`（`sensor_shell.c`、`common/compat/sensor_shell_stream.c`、`sensor_shell_nuttx.c`） |
+| FreeRTOS・ThreadX | `common/shell/sensor/port/generic/sensor_shell_os.h`（`sensor_shell_os.c`） | `common/shell/sensor/port/pico_sdk/sensor_shell.cmake`（`sensor_shell.c`、`common/compat/sensor_shell_stream.c`、`sensor_shell_os.c`） |
 
 NuttX 版・FreeRTOS 版・ThreadX 版では、`sensor get` が結果の表示を待ちます（最長 2 秒）。Zephyr の `sensor get` はすぐ戻り、処理のスレッド
 （`sensor_shell_tid`）の行がプロンプトのあとに出て、Zephyr のシェルはその下にプロンプトを描き直します。ほかの OS のシェルの行編集はほかの
@@ -304,9 +304,9 @@ NuttX 版・FreeRTOS 版・ThreadX 版では、`sensor get` が結果の表示�
 | `lsm6dso_stream` | ストリームの状態機械（`lsm6dso_stream.c`）を、境界のホストでの実装（`common/tests/lsm6dso_os_host/`）とコアの FIFO の呼び出しの偽物の上で: 開始（INT1 の線が無い、FIFO と INT1、開始時にすでに有効なレベル、INT1 の有効化・レベルの読み取り・割り当ての失敗）、エッジでのバッチとそのヘッダー、watermark 未満では渡さないこと、オーバーラン・キャンセル・要求が消えたときの終了、最後の端数のバッチを渡す穏やかな停止とそのエラー、2 つ目の要求、watermark の範囲 |
 | `lsm6dso_core_independent` | コアの各ファイル（直下の `.c`、`include/lsm6dso_cal.h`・`lsm6dso_fifo.h`、`internal/`、`port/` の境界）が、C ライブラリー・ST の `lsm6dso_reg.h`・自分のヘッダー・ホストでの境界の実装（`common/tests/lsm6dso_os_host/` の 2 つ）だけでコンパイルできること |
 | `lsm6dso_public_headers` | `include/` のヘッダーがそのディレクトリーだけでコンパイルできること（`lsm6dso.h` は sensor API と RTIO の偽物と一緒に） |
-| `zephyr_sensor_shell_patched` | `common/shell/sensor_shell.c` が、Zephyr の HEAD の `drivers/sensor/sensor_shell.c` にパッチ 0006 を当てたものとバイト単位で同じこと。Zephyr のツリーがあるときだけ |
+| `zephyr_sensor_shell_patched` | `common/shell/sensor/sensor_shell.c` が、Zephyr の HEAD の `drivers/sensor/sensor_shell.c` にパッチ 0006 を当てたものとバイト単位で同じこと。Zephyr のツリーがあるときだけ |
 
-Zephyr を上げるときは、0006 を `common/shell/sensor_shell.c` から作ります（先に新しいツリーの上流のファイルの変更をそこへ入れる）。そうすると
+Zephyr を上げるときは、0006 を `common/shell/sensor/sensor_shell.c` から作ります（先に新しいツリーの上流のファイルの変更をそこへ入れる）。そうすると
 `zephyr_sensor_shell_patched` が通ります。
 
 各 OS のテスト:

@@ -50,8 +50,9 @@ is installed). The script does the following:
 
 1. Configures (`cmake -S nuttx/nuttx -B nuttx/build/cmake -DBOARD_CONFIG=…/configs/imu`, from an
    empty build directory) when the build directory has not been configured yet, with `--clean`, or
-   when the defconfig, the board's `Kconfig`, a `Kconfig` under `nuttx/drivers/` or `nuttx/apps/`,
-   the set of application directories (those with a `CMakeLists.txt`), the patches or the
+   when the defconfig, the board's `Kconfig`, a `Kconfig` under `nuttx/drivers/`, `nuttx/apps/` or a shell
+   command's `common/shell/<command>/port/nuttx/`, `nuttx/apps/CMakeLists.txt`, the set of application
+   directories (those with a `CMakeLists.txt`), the patches or the
    NuttX/apps commit have changed since the last configure (recorded in
    `nuttx/build/.configure-stamp`). CMake itself configures again when a `CMakeLists.txt` or the
    build's `.config` changes, but it reads the defconfig only into an empty build directory, the
@@ -97,14 +98,21 @@ its `CMakeLists.txt` (and `Kconfig`): `nina/`, `i2c_dw/`, `lsm6dso/` (also ST's 
 `common/` and adds its include directories; the sources shared with the Zephyr build are compiled
 with the compatibility layer's prelude (`drivers_sources_with_prelude()` of `nuttx/drivers/CMakeLists.txt`).
 The code itself is in the repository's `common/`: the drivers in `common/drivers/`, the compatibility
-layer in `common/compat/` with its NuttX implementation in `common/compat/port/nuttx/`, the shell
-commands' NuttX part in `common/shell/port/nuttx/`, the key-value area's flash operations in
+layer in `common/compat/` with its NuttX implementation in `common/compat/port/nuttx/`, the shell's
+NuttX part in `common/shell/port/nuttx/` and each shell command's in its directory
+(`common/shell/<command>/port/nuttx/`), the key-value area's flash operations in
 `common/chip/rp2040/port/nuttx/`. The board's part is in `nuttx/boards/arduino-nano-rp2040-connect/`:
 `src/CMakeLists.txt` (its sources, in `libboard.a` with NuttX's RP2040 boards' common code, which it
 adds itself), `cmake/Toolchain.cmake` (the flags of the whole build: boot2's flash clock, the
 divider's `--wrap`, `common/chip/rp2040/include`) and the linker script in `scripts/`. The
-applications are in `nuttx/apps/`, one `CMakeLists.txt` per directory (`nuttx_add_application()` for
-a command, `nuttx_add_library()` for the code that is not a command).
+applications are one directory each with a `CMakeLists.txt` (`nuttx_add_application()` for
+a command, `nuttx_add_library()` for the code that is not a command) and a `Kconfig`: those of the port in
+`nuttx/apps/` (`init`, `bootsel`, `irqstack`, `kv`, `ntp`, `imu`, `wifi`, `subcmd`), and the shared shell
+commands' in their `port/nuttx/` under `common/shell/` (`dmesg`, `i2c`, `i2c_dma`, `nina`, `sensor`, with the
+builtin command's entry where the NuttX build has its own, `dmesg_main.c` and `nina_main.c`).
+`nuttx/apps/CMakeLists.txt` adds them all in the order of their names, which is the order of their
+archives (`libapps_<name>.a`) on the link line, and writes the menu that sources their `Kconfig` files in
+that order (as NuttX's `nuttx_generate_kconfig()` writes it for a directory's subdirectories).
 
 ## Shell
 
@@ -742,8 +750,8 @@ i2c_dma mode on|off   switch (only while no stream or transfer runs)
 i2c_dma stats         DMA transfers, bytes, errors, fallbacks to interrupts (since boot)
 ```
 
-The command is the one of the Zephyr, FreeRTOS and ThreadX builds, `common/shell/i2c_dma_shell.c`,
-run on `zshell.c` (`nuttx/apps/i2c_dma` only builds it as the builtin command's main source), so the
+The command is the one of the Zephyr, FreeRTOS and ThreadX builds, `common/shell/i2c_dma/i2c_dma_shell.c`,
+run on `zshell.c` (`common/shell/i2c_dma/port/nuttx` only builds it as the builtin command's main source), so the
 output, help and errors are the same (`dma_transfers=0 dma_bytes=0 dma_errors=0 dma_fallbacks=0`;
 anything but `on` or `off` gives `Expected on or off`). As in the Zephyr build, switching only
 sets the value: it neither waits for nor stops a transfer in progress. "Only while no stream or
@@ -752,7 +760,7 @@ transfer runs" is a rule for the user; the command does not check it. Priority 1
 ### The `i2c` command
 
 The command is the file of the Zephyr build's `i2c` command (Zephyr's `drivers/i2c/i2c_shell.c` with the
-local patch 0004), `common/shell/i2c_shell.c`, run on `zshell.c` (`nuttx/apps/i2c` only builds it
+local patch 0004), `common/shell/i2c/i2c_shell.c`, run on `zshell.c` (`common/shell/i2c/port/nuttx` only builds it
 as the builtin command's main source; the FreeRTOS and ThreadX builds use the same file). The subcommands (`scan`,
 `recover`, `read`, `read_byte`, `direct_read`, `write`, `write_byte`, `speed`), syntax, output and help are
 the Zephyr build's, and the device is the layer's I2C bus `i2c@40044000` (the one the LSM6DSO driver
@@ -846,14 +854,14 @@ runs on the Zephyr build's own files (`common/drivers/lsm6dso/port/zephyr/`) (be
 ## Sensor command (`sensor`)
 
 The command itself is the Zephyr build's sensor shell, the same file
-`common/shell/sensor_shell.c` (Zephyr v4.5.0's `drivers/sensor/sensor_shell.c` with
+`common/shell/sensor/sensor_shell.c` (Zephyr v4.5.0's `drivers/sensor/sensor_shell.c` with
 its fixes and the LSM6DSO's FIFO attributes, the Zephyr build's local patch 0006). The copies of Zephyr's
 `drivers/sensor/sensor_shell_stream.c` and `sensor_shell.h` are in the shared part of the
-compatibility layer (`common/compat/`; the Zephyr build uses Zephyr's), the NuttX part in
-`common/shell/port/nuttx/` (built by `nuttx/apps/sensor`).
+compatibility layer (`common/compat/`; the Zephyr build uses Zephyr's), the NuttX part and the
+build rules in `common/shell/sensor/port/nuttx/`.
 
 - `sensor_shell.c` first includes the header of each OS, `sensor_shell_os.h`. The NuttX one
-  (`common/shell/port/nuttx/`) includes `sensor_shell_nuttx.h` (the values of the Zephyr build's
+  (`common/shell/sensor/port/nuttx/`) includes `sensor_shell_nuttx.h` (the values of the Zephyr build's
   `CONFIG_SENSOR_SHELL_*`, and the log through `app_log.h`) and turns the two lines with which
   `sensor get` waits for its result to be printed (`sensor_shell_os_get_arm()`,
   `sensor_shell_os_get_wait()`; see "Where the output goes" below) into the functions of
@@ -1396,8 +1404,8 @@ The present code registers no handler, so normal operation does not take this pa
 The following files are used by both the Zephyr and the NuttX build (and the FreeRTOS and ThreadX builds) and are kept once each in the
 repository's `common/` (the NuttX, FreeRTOS and ThreadX builds use the I2C core;
 see the table; the layout of `common/` as a whole is in §9.1 of the design document). The Zephyr
-build's `CMakeLists.txt` and the NuttX build's (the `CMakeLists.txt` of `apps/imu`, `apps/nina`, `apps/wifi`,
-`apps/sensor`, `apps/subcmd`, `drivers/compat`, `drivers/log`, `drivers/lsm6dso`, `drivers/nina` and the board's `src`)
+build's `CMakeLists.txt` and the NuttX build's (the `CMakeLists.txt` of `apps/imu`, `apps/wifi`, `apps/subcmd`,
+the shell commands' `common/shell/<command>/port/nuttx`, `drivers/compat`, `drivers/log`, `drivers/lsm6dso`, `drivers/nina` and the board's `src`)
 name them there by path. The files that use
 Zephyr's API (in `common/drivers/`, the FIFO setup and stream, the RTIO single reads, the NINA's
 Wi-Fi and the sensor shell; in `common/imu/`, the acquisition service, the time synchronization,
@@ -1407,7 +1415,7 @@ the prelude (`common/compat/port/nuttx/common_prelude.h`), and the few lines tha
 builds are in headers of each OS (`sensor_shell_os.h`, `wifi_profile_os.h`, `lsm6dso_instance.h`;
 the Zephyr build's under `drivers/sensor/` of the patched tree, `common/imu/port/zephyr/` and
 `common/drivers/lsm6dso/port/zephyr/`, the NuttX
-build's under `common/shell/port/nuttx/`, `common/imu/port/nuttx/` and `common/drivers/lsm6dso/port/nuttx/`) (`common/compat/README.md`). The
+build's under `common/shell/sensor/port/nuttx/`, `common/imu/port/nuttx/` and `common/drivers/lsm6dso/port/nuttx/`) (`common/compat/README.md`). The
 OS-independent part of the compatibility layer is in `common/compat/` too; the NuttX build uses it
 with the layer's NuttX implementation (`common/compat/port/nuttx/`; the Zephyr build does not use it).
 
@@ -1420,7 +1428,7 @@ with the layer's NuttX implementation (`common/compat/port/nuttx/`; the Zephyr b
 | `common/drivers/i2c_dw/` | The I2C core: at the top `i2c_dw.c` (I2C0, and I2C1 with `CONFIG_I2C_DW_I2C1`, off by default); in `internal/` its definitions `i2c_dw.h`, `i2c_dw_registers.h`, `i2c_dw_rp2040.h` and its DMA reads `i2c_dw_rp2040_dma_priv.h`, with the DMA command words (the Zephyr build has the same function in patch 0003) (the file names of Zephyr's patched driver); in `include/` the declarations of the `i2c_dma` functions `i2c_dw_rp2040_dma.h`; in `port/` the headers of its boundaries, `i2c_dw_os.h` and, for the DMA reads, `i2c_dw_dma_os.h` (the NuttX, FreeRTOS and ThreadX builds use them; they are compiled without the prelude; the boundaries are described in `common/drivers/i2c_dw/README.md`); the core's bindings in `port/nuttx/` (this build: `i2c_dw_os_impl.h`, `i2c_dw_instance.h`, the start `i2c_dw_controllers_rp2040.h` and the DMA part `i2c_dw_dma_os_rp2040.c`, built by `nuttx/drivers/i2c_dw`) and `port/freertos/` (the FreeRTOS build) |
 | `common/chip/rp2040/` | The RP2040's code that no OS owns: `include/rp2040_timer_us.h` (the TIMER's read), `include/rp2040_watchdog_reboot.h`, and the key-value area's flash boundary `rp2040_flash_kv.c` (`include/rp2040_flash_kv.h`; the OS's flash operations are declared in `port/rp2040_flash_kv_os.h`, the NuttX build's are `port/nuttx/rp2040_flash_kv_os.c`), shared with the FreeRTOS and ThreadX builds and compiled by the board's `src/CMakeLists.txt` without the prelude |
 | `common/compat/` | the OS-independent part of the compatibility layer (the headers of Zephyr's API `zephyr/...`, among them the `i2c_dma` state `zephyr/drivers/i2c/i2c_dw_rp2040_dma.h`, which includes the I2C core's `common/drivers/i2c_dw/include/i2c_dw_rp2040_dma.h`, `zephyr_compat.h`, work items, RTIO, the block pool, the device list, `gpio0`, `net_mgmt`, the Wi-Fi requests, the sensors' default iodev) and the copies of Zephyr's libraries that the builds on the layer use (`sensor_shell_stream.c`, `sensor_shell.h`, `wifi_credentials.c`, `wifi_credentials_backend_settings.c`, `wifi_credentials_internal.h`), and boundary headers (`priorities.h`, `cpu_load.h`, `gpio_os.h`); the Zephyr build does not use it |
-| `common/shell/` | `sensor_shell.c` (the file of the Zephyr build's tree with its patch 0006), `i2c_shell.c` (the file of the Zephyr build's tree with its patch 0004; built by `nuttx/apps/i2c`), `subcmd.c` with `include/subcmd.h` (the subcommand tables), `zshell.c` (the handling of commands written with `<zephyr/shell/shell.h>`: word matching, wildcards, argument count checks, help) and its boundary to the OS, `port/zshell_os.h` (the NuttX build's part is `port/nuttx/zshell_os_impl.h`; the sensor shell's NuttX part is `port/nuttx/sensor_shell_os.h`, `sensor_shell_nuttx.[ch]`); compiled without the prelude; the Zephyr build does not use them. Also `i2c_dma_shell.c` (the `i2c_dma` command of the three builds, written on Zephyr's shell API; the NuttX build's `nuttx/apps/i2c_dma` builds it with the prelude), and `nina_shell.c` (the `nina` command of the Zephyr and FreeRTOS builds; the NuttX build has its own, `nuttx/apps/nina`) |
+| `common/shell/` | `subcmd.c` with `include/subcmd.h` (the subcommand tables), `zshell.c` (the handling of commands written with `<zephyr/shell/shell.h>`: word matching, wildcards, argument count checks, help) and its boundary to the OS, `port/zshell_os.h` (the NuttX build's part is `port/nuttx/zshell_os_impl.h`), compiled without the prelude, and one directory per command with the command's NuttX build rules in its `port/nuttx/`: `sensor/sensor_shell.c` (the file of the Zephyr build's tree with its patch 0006; the NuttX part `port/nuttx/sensor_shell_os.h`, `sensor_shell_nuttx.[ch]`), `i2c/i2c_shell.c` (the file of the Zephyr build's tree with its patch 0004), `i2c_dma/i2c_dma_shell.c` (the `i2c_dma` command of the four builds, written on Zephyr's shell API; built with the prelude), `dmesg/` and `nina/` (the commands of the other builds, `dmesg_shell.c` and `nina_shell.c`; the NuttX build has its own entries, `port/nuttx/dmesg_main.c` and `nina_main.c`); the Zephyr build uses only `i2c_dma_shell.c`, `dmesg_shell.c` and `nina_shell.c` |
 | `common/compat/log/` (the headers in `common/compat/include/`, `internal/`, `port/`) | `log_ring.c` with `internal/log_ring.h` (the RAM log's ring, line prefix and rate limit), `app_log.h` (the `LOG_*` macros; the NuttX part is `common/compat/port/nuttx/app_log_os.h`), `log_ram.c`, `log_ram.h`, `port/log_ram_os.h` (the RAM log and the functions of the `LOG_*` macros, shared with the FreeRTOS and ThreadX builds; the NuttX part is `common/compat/port/nuttx/log_ram_os_impl.h`, the syslog channel `common/compat/port/nuttx/log_ram_syslog.c`), `fault_record.c`, `fault_record.h` (the record of a fatal error: its format, CRC-32, the copy in the watchdog's scratch registers and its lines; only the FreeRTOS build uses it); the Zephyr build does not use it |
 | `common/tests/` | the 37 tests of the files above and the checks against the Zephyr tree, `zephyr_copies` and `zephyr_sensor_shell_patched` (run by `common/tests/run.sh`, which the `host_tests.sh` of the four builds call first; the layer's `zephyr_rtio`, `zephyr_work` and `mqtt_min` on the fake kernel, the NINA core's `nina_proto`, `nina_sock`, `nina_wifi`, `nina_dns` and `nina_passthrough` on fakes of its boundaries defined by the tests, `nina_core_independent`, each core file compiled with the C library and its own headers only, `i2c_dw_public_headers`, the I2C core's `include/` compiled with that directory alone, and the LSM6DSO's `lsm6dso_core_independent` and `lsm6dso_public_headers`, the same for its core and its `include/`); `lsm6dso_stream` runs the core's stream `lsm6dso_stream.c` on the host's parts of its boundaries (`common/tests/lsm6dso_os_host/`) with fakes of the core's FIFO calls |
 | `common/tests/fakes/` | stand-ins for the Zephyr and ST headers the tests need (`zephyr/drivers/sensor.h`, `zephyr/drivers/sensor_clock.h`, `zephyr/drivers/i2c.h`, `zephyr/rtio/rtio.h`, `lsm6dso_reg.h`) |
@@ -1439,7 +1447,7 @@ into the copies. `common/compat/sensor_shell_stream.c` and `sensor_shell.h` are 
 the differences listed in "Sensor command (`sensor`)".
 
 `nuttx/tests/fakes/nuttx/config.h` (empty) is the NuttX build's own: it lets a host test build a
-source of `nuttx/apps` that includes `<nuttx/config.h>` (`nina_passthrough`: `apps/nina/nina_main.c`).
+NuttX application that includes `<nuttx/config.h>` (`nina_passthrough`: `common/shell/nina/port/nuttx/nina_main.c`).
 
 `nuttx/tests/rp2040_timeconv.c` is a test of the NuttX build only. It compares the conversions of
 `src/rp2040_timeconv.h` with C's `/` and `%` and with the generic conversions of NuttX 13.1.0 (the
@@ -1456,7 +1464,7 @@ returns at once), a wake-up and a latched edge left from before (dropped), the e
 during a wait, and at most one count in the semaphore; and the Wi-Fi operations' lock and the
 Wi-Fi thread's wake-up.
 
-`nuttx/tests/nina_passthrough.c` checks `nina passthrough` of `apps/nina` (the order of the help,
+`nuttx/tests/nina_passthrough.c` checks `nina passthrough` of `common/shell/nina/port/nuttx/nina_main.c` (the order of the help,
 the confirmation word, the argument counts, the messages, and the driver's request made only with
 `confirm`). The mode itself (`common/drivers/nina/nina_passthrough.c`: the lines, the way out, the
 rate, UART1's words, the ring) is tested by `common/tests/nina_passthrough.c`; its NuttX side
@@ -1518,7 +1526,7 @@ two on one file are the same (the handlers write lines with `shell_print()`, `sh
 `shell_error()`; standard output has the NuttX build's 64-byte line buffer), and the Zephyr
 shell's output where the two differ (a subcommand after a wildcard that matches, a line of more
 than 30 words). `nuttx/tests/i2c_dma_app.c` does the same for the `i2c_dma` command
-(`common/shell/i2c_dma_shell.c` on `zshell.c`, against the NuttX build's command until
+(`common/shell/i2c_dma/i2c_dma_shell.c` on `zshell.c`, against the NuttX build's command until
 2026-11-18, the same table as a `subcmd` table), with the text itself and where the two differ
 (fakes for the I2C0 core's side).
 
@@ -1589,7 +1597,7 @@ error), the usage error, an IMU that is not ready, and every line of `imu cal` (
 rounding of the bias to two decimals) with where it goes (stdout or stderr).
 
 `nuttx/tests/sensor_shell.c` is a test of the NuttX build only too. It includes `lsm6dso_driver.c`
-for the same fake sensor, builds `common/shell/sensor_shell.c` and the NuttX part `common/shell/port/nuttx/` with
+for the same fake sensor, builds `common/shell/sensor/sensor_shell.c` and the NuttX part `common/shell/sensor/port/nuttx/` with
 `common/shell/zshell.c`, and
 points the command's stdout and stderr at one file (in place of the terminal). It checks the help
 of `sensor` (no `info`, the `SHELL_HELP()` description and `Usage:` line wrapped at 80 columns),

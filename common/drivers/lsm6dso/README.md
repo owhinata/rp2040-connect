@@ -10,7 +10,7 @@ Zephyr's APIs under Zephyr's names on the other OSes ([`common/compat/README.md`
 Zephyr's `drivers/sensor/st/lsm6dso`, it has FIFO streaming, conversion with a calibration and the tracking of the gyro
 bias at rest. It is made of a core with no OS and a Zephyr binding (`port/zephyr/`); the binding is the same in all four
 builds (on the compatibility layer in the NuttX, FreeRTOS and ThreadX builds). The `sensor` command
-(`common/shell/sensor_shell.c`) is described here too. The threads and buffers of the three paths that read the sensor
+(`common/shell/sensor/sensor_shell.c`) is described here too. The threads and buffers of the three paths that read the sensor
 (`sensor get`, `sensor stream`, `imu start`) are in
 [section 3.4](../../../design/imu-raw-mqtt-design.md#34-the-three-paths-that-read-the-sensor) of the
 [design](../../../design/imu-raw-mqtt-design.md), and where the driver sits among the shared sources in section 9.1.
@@ -44,9 +44,9 @@ Related files outside the driver:
 | ST's `lsm6dso_reg.c`, `lsm6dso_reg.h` | The chip's register work: lsm6dso-pid v3.2.2, the version of STMems_Standard_C_drivers in Zephyr's hal_st. The Zephyr build compiles hal_st's; the NuttX, FreeRTOS and ThreadX builds compile `lsm6dso_STdC/lsm6dso_reg.c`, which `lsm6dso_STdC.cmake` fetches when the build is configured: only when a file is missing or its SHA-256 is not the expected one, with TLS verified, converted from upstream's CRLF to LF as hal_st stores them, and renamed into place under a lock (no network is needed once the files are there). Without the network the files can be put there by hand; the configuration's message says what to put where |
 | `common/compat/include/zephyr/drivers/sensor/lsm6dso.h` | The layer's `<zephyr/drivers/sensor/lsm6dso.h>`, which includes `include/lsm6dso.h` |
 | `common/compat/port/gpio_os.h` with its implementations `common/compat/port/nuttx/rp2040_gpio_os.c` and `common/compat/port/pico_sdk/gpio_os_rp2040.c` | GPIO bank 0 under the layer's `gpio0` (the INT1 interrupt) |
-| `common/shell/sensor_shell.c` | The `sensor` command ("The `sensor` command" below) |
+| `common/shell/sensor/sensor_shell.c` | The `sensor` command ("The `sensor` command" below) |
 | `common/compat/sensor_shell_stream.c`, `common/compat/include/sensor_shell.h` | Copies of Zephyr's `sensor_shell_stream.c` and `sensor_shell.h` (NuttX, FreeRTOS and ThreadX builds) |
-| `common/shell/port/nuttx/sensor_shell_os.h`, `sensor_shell_nuttx.[ch]`, `common/shell/port/generic/sensor_shell_os.[ch]` | The OS part of the `sensor` command |
+| `common/shell/sensor/port/nuttx/sensor_shell_os.h`, `sensor_shell_nuttx.[ch]`, `common/shell/sensor/port/generic/sensor_shell_os.[ch]` | The OS part of the `sensor` command |
 | `nuttx/drivers/lsm6dso/Kconfig`, `CMakeLists.txt` | The NuttX build's options and build rules |
 
 ## How the core works
@@ -297,7 +297,7 @@ Nothing is the ThreadX build's alone (it runs on "Pico SDK" above and the layer'
 
 ## The `sensor` command
 
-`common/shell/sensor_shell.c` is Zephyr's `drivers/sensor/sensor_shell.c` with the local patch
+`common/shell/sensor/sensor_shell.c` is Zephyr's `drivers/sensor/sensor_shell.c` with the local patch
 `zephyr/manifest/zephyr/patches/zephyr/0006-sensor-shell-fifo-attributes.patch`, the same file in all four builds
 (`zephyr_sensor_shell_patched` checks it). The patch:
 
@@ -313,8 +313,8 @@ Only `sensor_shell_os.h`, which `sensor_shell.c` includes first, is each OS's ow
 | OS | `sensor_shell_os.h` | Build |
 |---|---|---|
 | Zephyr | `drivers/sensor/sensor_shell_os.h` of the patched tree (two macros that do nothing) | The original file in the tree, and Zephyr's own `sensor_shell_stream.c` |
-| NuttX | `common/shell/port/nuttx/sensor_shell_os.h` (`sensor_shell_nuttx.[ch]`) | `nuttx/apps/sensor` (`sensor_shell.c`, `common/compat/sensor_shell_stream.c`, `sensor_shell_nuttx.c`) |
-| FreeRTOS, ThreadX | `common/shell/port/generic/sensor_shell_os.h` (`sensor_shell_os.c`) | `common/shell/port/pico_sdk/sensor_shell.cmake` (`sensor_shell.c`, `common/compat/sensor_shell_stream.c`, `sensor_shell_os.c`) |
+| NuttX | `common/shell/sensor/port/nuttx/sensor_shell_os.h` (`sensor_shell_nuttx.[ch]`) | `common/shell/sensor/port/nuttx/CMakeLists.txt` (`sensor_shell.c`, `common/compat/sensor_shell_stream.c`, `sensor_shell_nuttx.c`) |
+| FreeRTOS, ThreadX | `common/shell/sensor/port/generic/sensor_shell_os.h` (`sensor_shell_os.c`) | `common/shell/sensor/port/pico_sdk/sensor_shell.cmake` (`sensor_shell.c`, `common/compat/sensor_shell_stream.c`, `sensor_shell_os.c`) |
 
 In the NuttX, FreeRTOS and ThreadX builds `sensor get` waits for its result to be printed (at most 2 s). Zephyr's
 `sensor get` returns at once and the processing thread's (`sensor_shell_tid`) lines come after the prompt, which
@@ -335,9 +335,9 @@ The shared sources' tests (`common/tests/run.sh`, run first by the four builds' 
 | `lsm6dso_stream` | The stream's state machine (`lsm6dso_stream.c`) on the host's part of its boundaries (`common/tests/lsm6dso_os_host/`) and fakes of the core's FIFO calls: the start (no INT1 line, the FIFO and INT1, a level already active, INT1 that cannot be enabled, read or routed), a batch on an edge and its header, nothing below the watermark, the end on an overrun, a cancellation or a request gone, the graceful stop with the last partial batch and its errors, a second request, the watermark's bounds |
 | `lsm6dso_core_independent` | Each file of the core (the `.c` files at the top, `include/lsm6dso_cal.h` and `lsm6dso_fifo.h`, `internal/` and the boundaries of `port/`) compiles with the C library, ST's `lsm6dso_reg.h`, its own headers and the host's parts of the boundaries (the two of `common/tests/lsm6dso_os_host/`) only |
 | `lsm6dso_public_headers` | The headers of `include/` compile with that directory alone (`lsm6dso.h` with the fakes of the sensor API and RTIO) |
-| `zephyr_sensor_shell_patched` | `common/shell/sensor_shell.c` is byte for byte Zephyr's `drivers/sensor/sensor_shell.c` at HEAD with patch 0006. Only when the Zephyr tree is there |
+| `zephyr_sensor_shell_patched` | `common/shell/sensor/sensor_shell.c` is byte for byte Zephyr's `drivers/sensor/sensor_shell.c` at HEAD with patch 0006. Only when the Zephyr tree is there |
 
-When moving to a newer Zephyr, 0006 is made from `common/shell/sensor_shell.c` (with the new tree's upstream file
+When moving to a newer Zephyr, 0006 is made from `common/shell/sensor/sensor_shell.c` (with the new tree's upstream file
 merged into it first), so that `zephyr_sensor_shell_patched` passes.
 
 Each OS's tests:

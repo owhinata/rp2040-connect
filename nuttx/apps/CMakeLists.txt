@@ -3,8 +3,12 @@
 #
 # Applications of the port.  nuttx/nuttx-apps/external is a symlink to this
 # directory (made by script/setup.sh), which nuttx-apps' CMakeLists.txt adds.
-# Each subdirectory with a CMakeLists.txt is added, and its Kconfig is sourced
-# in the menu below.
+# The applications are the subdirectories here with a CMakeLists.txt and the
+# shell commands of common/shell whose NuttX build rules are in their
+# port/nuttx (APPS_SHELL_COMMANDS).  They are added in the order of their
+# names (the order of their archives on the link line), each with its binary
+# directory named after it, and their Kconfig files are sourced in that
+# order in the menu below.
 # ##############################################################################
 
 get_filename_component(COMMON ${NUTTX_DIR}/../../common ABSOLUTE)
@@ -20,6 +24,43 @@ set(PRELUDE -include ${COMMON}/compat/port/nuttx/common_prelude.h)
 set(COMPAT_INCLUDES ${COMMON}/compat/port/nuttx ${COMMON}/compat/include
                     ${COMMON}/compat/port)
 
-nuttx_add_subdirectory()
+# The shell commands of common/shell built here: common/shell/<name>/port/nuttx.
 
-nuttx_generate_kconfig(MENUDESC "Nano RP2040 Connect apps")
+set(APPS_SHELL_COMMANDS dmesg i2c i2c_dma nina sensor)
+
+file(
+  GLOB apps_local
+  LIST_DIRECTORIES false
+  RELATIVE ${CMAKE_CURRENT_LIST_DIR}
+  ${CMAKE_CURRENT_LIST_DIR}/*/CMakeLists.txt)
+list(TRANSFORM apps_local REPLACE "/CMakeLists.txt$" "")
+set(apps_names ${apps_local} ${APPS_SHELL_COMMANDS})
+list(SORT apps_names)
+
+set(apps_dirs)
+foreach(apps_name ${apps_names})
+  if(apps_name IN_LIST APPS_SHELL_COMMANDS)
+    set(apps_dir ${COMMON}/shell/${apps_name}/port/nuttx)
+  else()
+    set(apps_dir ${CMAKE_CURRENT_LIST_DIR}/${apps_name})
+  endif()
+  list(APPEND apps_dirs ${apps_dir})
+  add_subdirectory(${apps_dir} ${CMAKE_CURRENT_BINARY_DIR}/${apps_name})
+endforeach()
+
+# The menu of the applications' options, written as nuttx_generate_kconfig()
+# writes it (nuttx/cmake/nuttx_kconfig.cmake: the file that nuttx-apps' own
+# generated Kconfig sources for this directory, once, before the
+# configuration), with the Kconfig files in the order above.
+
+if(NOT EXISTS ${NUTTX_APPS_BINDIR}/Kconfig)
+  string(REPLACE "/" "_" apps_kconfig_prefix ${CMAKE_CURRENT_LIST_DIR})
+  set(apps_kconfig ${NUTTX_APPS_BINDIR}/${apps_kconfig_prefix}_Kconfig)
+  file(WRITE ${apps_kconfig} "menu \"Nano RP2040 Connect apps\"\n")
+  foreach(apps_dir ${apps_dirs})
+    if(EXISTS ${apps_dir}/Kconfig)
+      file(APPEND ${apps_kconfig} "source \"${apps_dir}/Kconfig\"\n")
+    endif()
+  endforeach()
+  file(APPEND ${apps_kconfig} "endmenu # Nano RP2040 Connect apps\n")
+endif()

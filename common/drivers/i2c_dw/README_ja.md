@@ -37,8 +37,8 @@ NINA のドライバーと同じ 3 層です。直下に `i2c_dw.c`、ドライ�
 
 | ファイル | 役割 |
 |---|---|
-| `common/shell/i2c_shell.c` | `i2c` コマンド。Zephyr の `drivers/i2c/i2c_shell.c` にローカルのパッチ 0004 を当てたものとバイト単位で同じコピー（下の「`i2c` コマンドと `i2c_dma` コマンド」） |
-| `common/shell/i2c_dma_shell.c` | `i2c_dma` コマンド。4 つの OS のファームウェアで共有 |
+| `common/shell/i2c/i2c_shell.c` | `i2c` コマンド。Zephyr の `drivers/i2c/i2c_shell.c` にローカルのパッチ 0004 を当てたものとバイト単位で同じコピー（下の「`i2c` コマンドと `i2c_dma` コマンド」） |
+| `common/shell/i2c_dma/i2c_dma_shell.c` | `i2c_dma` コマンド。4 つの OS のファームウェアで共有 |
 | `common/compat/include/zephyr/drivers/i2c/i2c_dw_rp2040_dma.h` | 互換層の `<zephyr/drivers/i2c/i2c_dw_rp2040_dma.h>`。`include/i2c_dw_rp2040_dma.h` を読む |
 | `common/tests/i2c_dw.c`、`i2c_dw_sync.py`、`i2c_dw_sync.expected` | ホストテスト（下の「テスト」） |
 | `nuttx/drivers/i2c_dw/Kconfig`、`CMakeLists.txt` | NuttX 版のオプションとビルドの規則 |
@@ -176,7 +176,8 @@ Zephyr 版はこのコアを使いません。Zephyr の DesignWare I2C ドラ�
   静的変数です。インスタンスごとのデータに持つのは、DMA の読み出し中かどうかと、コントローラーを隔離したかどうかだけです。
 - DMA の停止では、CHAN_ABORT の全体が落ちるまで待ちます（コアは各チャネル自身のビット）。認めない速さでは最小のカウントを残します
   （コアは何も変えずに `-EINVAL`）。
-- `i2c_dma` コマンドは、共有の `common/shell/i2c_dma_shell.c` をアプリに入れたもので、パッチが宣言する 3 つの関数を呼びます。
+- `i2c_dma` コマンドは、共有の `common/shell/i2c_dma/i2c_dma_shell.c` を `common/shell/i2c_dma/port/zephyr/i2c_dma_shell.cmake` でアプリに
+  入れたもので、パッチが宣言する 3 つの関数を呼びます。
   `i2c` コマンドは、パッチ 0004 を当てたツリーの中のもとのファイル `drivers/i2c/i2c_shell.c` をビルドします。
 - Zephyr を上げるときに 0003 を作り直したら、`zephyr/script/host_tests.sh` を実行し、`i2c_dw_sync` が示す上流の変更を共有のコアに入れるか、
   入れない理由を `i2c_dw.c` の冒頭の一覧に書いてから、`common/tests/i2c_dw_sync.py ... --update` で期待する差分を書き直します
@@ -291,7 +292,7 @@ FreeRTOS 版と ThreadX 版は、コアのグルーコードのうち Pico SDK �
 
 | ファイル | 役割 |
 |---|---|
-| `port/pico_sdk/i2c_dw.cmake` | ドライバー（I2C0 と、オプションで I2C1）と `i2c_dma` コマンドをビルドに入れる。OS の部分は `port/<OS>/`（`PICO_SDK_OS`） |
+| `port/pico_sdk/i2c_dw.cmake` | ドライバー（I2C0 と、オプションで I2C1）をビルドに入れる。OS の部分は `port/<OS>/`（`PICO_SDK_OS`）。`i2c_dma` コマンドは、そのコマンドの `common/shell/i2c_dma/port/pico_sdk/i2c_dma_shell.cmake` がビルドする |
 | `port/pico_sdk/i2c_dw_instance.h` | 互換層のデバイス `i2c0`・`i2c1` と Zephyr の I2C の API、その割り込み・リセット・ピン。コアの `i2c_dw.c` が末尾で読む |
 | `port/pico_sdk/i2c_dw_controllers_rp2040.h` | 起動の関数 `i2c_dw_i2c0_initialize()`・`i2c_dw_i2c1_initialize()` |
 | `port/pico_sdk/i2c_dw_dma_os_rp2040.c` | Pico SDK の DMA での I2C0 の DMA 読み出し（DMA の境界の実装） |
@@ -351,9 +352,9 @@ FreeRTOS 版と ThreadX 版は、コアのグルーコードのうち Pico SDK �
 
 ## `i2c` コマンドと `i2c_dma` コマンド
 
-**`i2c` コマンド**（`common/shell/i2c_shell.c`）は、Zephyr の `drivers/i2c/i2c_shell.c` にローカルのパッチ
+**`i2c` コマンド**（`common/shell/i2c/i2c_shell.c`）は、Zephyr の `drivers/i2c/i2c_shell.c` にローカルのパッチ
 `zephyr/0004-i2c-shell-scan-read-probe.patch` を当てたものとバイト単位で同じコピーです（`zephyr_i2c_shell_patched` が照合する）。Zephyr 版はツリーの中の
-もとのファイルを、NuttX 版は `nuttx/apps/i2c`、FreeRTOS 版・ThreadX 版は `common/shell/port/pico_sdk/i2c_shell.cmake` でこのファイルをビルドします。
+もとのファイルを、NuttX 版は `common/shell/i2c/port/nuttx`、FreeRTOS 版・ThreadX 版は `common/shell/i2c/port/pico_sdk/i2c_shell.cmake` でこのファイルをビルドします。
 デバイスは I2C0 の `i2c@40044000` です。
 
 - `i2c scan` は 0 バイトの書き込みで確かめます。最初の書き込みが `-ENOTSUP` を返すと、そのアドレスと残りを 1 バイトの読み出しで確かめて、表のあとに
@@ -363,7 +364,7 @@ FreeRTOS 版と ThreadX 版は、コアのグルーコードのうち Pico SDK �
 - `i2c speed i2c@40044000 <1〜3>` はバスの速さを変えるので、センサーの転送の速さも変わります。
 - `i2c target` のコマンドはビルドしません（`CONFIG_I2C_TARGET` は Zephyr 版でも無効）。
 
-**`i2c_dma` コマンド**（`common/shell/i2c_dma_shell.c`）は 4 つの OS のファームウェアで共有します（NuttX 版のビルドは `nuttx/apps/i2c_dma`）。パッチ後の
+**`i2c_dma` コマンド**（`common/shell/i2c_dma/i2c_dma_shell.c`）は 4 つの OS のファームウェアで共有します（ビルドはどれもそのコマンドの `port/<OS>`: `zephyr/i2c_dma_shell.cmake`、`pico_sdk/i2c_dma_shell.cmake`、NuttX 版の組み込みコマンドの `nuttx/`）。パッチ後の
 ドライバーとコアが同じ 3 つの関数（方式の取得・設定、カウンターの取得）を定義し、コマンドはその宣言を `<zephyr/drivers/i2c/i2c_dw_rp2040_dma.h>` で
 読みます。Zephyr 版ではパッチが Zephyr のツリーに足すヘッダー、NuttX 版・FreeRTOS 版・ThreadX 版では `common/compat` の同名のヘッダーで、後者は
 `include/i2c_dw_rp2040_dma.h` を読みます。
@@ -383,7 +384,7 @@ i2c_dma stats         DMA 転送数、バイト数、エラー、割り込み方
 | `i2c_dw` | コアの定義（`internal/i2c_dw.h`）: SCL のカウント、速さ、フラグの変換、`IC_DATA_CMD` の語（`common/tests/i2c_dw.c`） |
 | `i2c_dw_public_headers` | コアを使う側のヘッダー（`include/`）が、そのディレクトリーだけでコンパイルできること（コアの `internal/`・`port/` を読まない） |
 | `i2c_dw_sync` | 共有のコアと、パッチ後のドライバー（Zephyr のツリーの HEAD のファイルにパッチ 0003 を当てて作る）の一致（下）。Zephyr のツリーがあるときだけ |
-| `zephyr_i2c_shell_patched` | `common/shell/i2c_shell.c` が、Zephyr の HEAD の `drivers/i2c/i2c_shell.c` にパッチ 0004 を当てたものとバイト単位で同じこと。Zephyr のツリーがあるときだけ |
+| `zephyr_i2c_shell_patched` | `common/shell/i2c/i2c_shell.c` が、Zephyr の HEAD の `drivers/i2c/i2c_shell.c` にパッチ 0004 を当てたものとバイト単位で同じこと。Zephyr のツリーがあるときだけ |
 
 **上流とのずれの検査（`i2c_dw_sync`）**: パッチ後のドライバーとコアは次のようにしてそろえて保ちます。
 

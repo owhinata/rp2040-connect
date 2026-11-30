@@ -2,7 +2,7 @@
 /* Host test of the RAM log's Zephyr part, the log backend
  * common/compat/port/zephyr/log_ram_backend.c on log_ram_os_impl.h there,
  * with the shared ring and front end (common/compat/log/log_ram.c,
- * log_ring.c) and "dmesg" (common/shell/dmesg_shell.c), on fakes of the
+ * log_ring.c) and "dmesg" (common/shell/dmesg/dmesg_shell.c), on fakes of the
  * Zephyr calls (tests/log_fakes; the fake log_output writes a line as
  * Zephyr's log_output.c does, with the custom time stamp):
  *

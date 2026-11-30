@@ -33,7 +33,7 @@ Zephyr の API で書いたもの（シェル、ソケット、カーネル）�
 
 | ファイル | 内容 |
 |---|---|
-| `CMakeLists.txt` | 部品の Zephyr のモジュールを `ZEPHYR_EXTRA_MODULES` に並べ（下の「部品の Zephyr のモジュール」）、`src/main.c` をビルドし、ソースを足すだけの部品（`common/shell/port/zephyr/i2c_dma_shell.cmake`、RAM ログの `common/compat/port/zephyr/log_ram.cmake`。下の「RAM ログ」）と `ram_code.cmake` を読む |
+| `CMakeLists.txt` | 部品の Zephyr のモジュールを `ZEPHYR_EXTRA_MODULES` に並べ（下の「部品の Zephyr のモジュール」）、`src/main.c` をビルドし、ソースを足すだけの部品（RAM ログの `common/compat/port/zephyr/log_ram.cmake`。下の「RAM ログ」。シェルのコマンドの `common/shell/<コマンド>/port/zephyr/*.cmake`: `i2c_dma`・`dmesg`・`nina`）と `ram_code.cmake` を読む |
 | `prj.conf` | 構成（1 つだけ）。パッチの記号（`CONFIG_RP2040_ROM_MEM_OPS`・`CONFIG_I2C_DW_RP2040_DMA`・`CONFIG_SPI_PL022_DMA_MIN_LEN`）、`CONFIG_CODE_DATA_RELOCATION`、`CONFIG_LSM6DSO=n` と `CONFIG_LSM6DSO_LOCAL=y`、`CONFIG_USBD_CDC_ACM_WORKQUEUE`（下の「CDC ACM の専用のワークキュー」）、`CONFIG_LOG_OUTPUT_FORMAT_CUSTOM_TIMESTAMP`（下の「RAM ログ」） |
 | `app.overlay` | devicetree の追加（下の「devicetree」） |
 | `ram_code.cmake`・`ram_code_check.py` | RAM に置くコードの一覧と、リンクのあとの検査（下の「RAM に置くコード」） |
@@ -52,12 +52,15 @@ Zephyr 版がリンクする `common/` の部品のうち、自分のオプシ�
 | モジュール（ライブラリー） | ディレクトリー | ソース | オプション |
 |---|---|---|---|
 | `rp2040`（`rp2040_divider`） | `common/chip/rp2040/port/zephyr/` | hal_rpi_pico の `divider_hardware.S` とリンクの `--wrap`（下の「除算器」） | `CONFIG_RP2040_PICO_DIVIDER` |
-| `wifi_nina_local`（`wifi_nina_local`） | `common/drivers/nina/port/zephyr/` | NINA のコアと Zephyr 向けのグルーコード（コアを Zephyr の API につなぐ部分）、`nina` コマンド（`common/shell/nina_shell.c`。`CONFIG_SHELL` のとき）、中継モード。devicetree binding の `arduino,nina-spi`（`dts/bindings/`。`module.yml` の `dts_root`） | `CONFIG_WIFI_NINA_LOCAL`・`CONFIG_NINA_TCP_MAX_IO`・`CONFIG_NINA_SEND_RETRY_MS`・`CONFIG_NINA_PASSTHROUGH` |
+| `wifi_nina_local`（`wifi_nina_local`） | `common/drivers/nina/port/zephyr/` | NINA のコアと Zephyr 向けのグルーコード（コアを Zephyr の API につなぐ部分）、中継モード。devicetree binding の `arduino,nina-spi`（`dts/bindings/`。`module.yml` の `dts_root`） | `CONFIG_WIFI_NINA_LOCAL`・`CONFIG_NINA_TCP_MAX_IO`・`CONFIG_NINA_SEND_RETRY_MS`・`CONFIG_NINA_PASSTHROUGH` |
 | `lsm6dso_local`（`lsm6dso_local`） | `common/drivers/lsm6dso/port/zephyr/` | LSM6DSO のコアと Zephyr 向けのグルーコード（[LSM6DSO のドライバー](../common/drivers/lsm6dso/README_ja.md)） | `CONFIG_LSM6DSO_LOCAL` |
 | `imu`（`imu`） | `common/imu/port/zephyr/` | `common/imu/` のアプリのモジュール（`app_main.c`、KV、MQTT の送信と時刻同期を含む IMU の取得、Wi-Fi のプロファイル）。Zephyr 版の `kv_store_os.h`・`wifi_profile_os.h` もここ | `CONFIG_KV_STORE`・`CONFIG_APP_IMU`・`CONFIG_WIFI_PROFILE`・`CONFIG_NINA_NTP_SERVER`・`CONFIG_NINA_NTP_PORT`・`CONFIG_NINA_NTP_INTERVAL_MS` |
 
-アプリにソースを足すだけの部品は、アプリが読む cmake のファイルです: `common/shell/port/zephyr/i2c_dma_shell.cmake`（`i2c_dma` コマンド。
-`CONFIG_I2C_DW_RP2040_DMA` と `CONFIG_SHELL` のとき）と `common/compat/port/zephyr/log_ram.cmake`。各ライブラリーの include パスは、そのソースが
+アプリにソースを足すだけの部品は、アプリが読む cmake のファイルです: `common/compat/port/zephyr/log_ram.cmake` と、シェルのコマンドの
+ビルドの定義（それぞれ `common/shell` のコマンドのディレクトリーの `port/zephyr/`）の `i2c_dma/port/zephyr/i2c_dma_shell.cmake`（`i2c_dma` コマンド。
+`CONFIG_I2C_DW_RP2040_DMA` と `CONFIG_SHELL` のとき）、`dmesg/port/zephyr/dmesg_shell.cmake`（`dmesg`。RAM ログと同じ `-iquote` のディレクトリー）、
+`nina/port/zephyr/nina_shell.cmake`（`nina version`・`nina passthrough`。`CONFIG_WIFI_NINA_LOCAL` と `CONFIG_SHELL` のとき。NINA のドライバーの
+`include/` の上）。各ライブラリーの include パスは、そのソースが
 読むものだけです。NINA のソケットのソースと `nina_net.c` には `port/zephyr/posix/` も、ソケットのソースには `NINA_OS_DNS_OFFLOAD` も付きます。
 `main.c` は `common/imu/app_main.h` と NINA のドライバーの `include/` の `nina_passthrough.h` を読むので、アプリが自分の include パスに足します。
 
@@ -94,7 +97,8 @@ NINA の SPI1 の PL022 のドライバーは DMA のモードで動かします
 ## RAM ログ
 
 ログは 4 つの OS で共有する RAM ログに保存します。リングは `common/compat/log/log_ring.c`、その上の部分は
-`common/compat/log/log_ram.c`、`dmesg` コマンドは `common/shell/dmesg_shell.c` です。Zephyr の部分は
+`common/compat/log/log_ram.c`、`dmesg` コマンドは `common/shell/dmesg/dmesg_shell.c`（ビルドは同じ `-iquote` のディレクトリーで
+`common/shell/dmesg/port/zephyr/dmesg_shell.cmake`）です。Zephyr の部分は
 `common/compat/port/zephyr/` にあり、そこの `log_ram.cmake` がビルドします。
 
 | ファイル | 内容 |
@@ -102,7 +106,7 @@ NINA の SPI1 の PL022 のドライバーは DMA のモードで動かします
 | `log_ram_backend.c` | Zephyr のログのバックエンド（`LOG_BACKEND_DEFINE`。このビルドで唯一）。各メッセージを Zephyr の `log_output_msg_process()` が整形し（時刻、レベル、LF の改行。printk の文字列はそのまま、`CONFIG_LOG_PRINTK`）、`log_ram_store()` で保存する。init で時刻の時計（1 MHz）と Zephyr のカスタムのタイムスタンプを設定し、`log_ram_initialize()` を呼ぶ |
 | `log_ram_os_impl.h` | RAM ログの OS の部分（`common/compat/port/log_ram_os.h`）: リングは `__noinit`、ロックは `irq_lock()`、時計はサイクルカウンターをマイクロ秒にしたもの、接続するものはなし |
 | `app_log_os.h` | リングの大きさ 4096 バイト |
-| `log_ram.cmake` | 4 つのソース。互換層のディレクトリーは `""` の include だけに使う（`-iquote`）。互換層の Zephyr のヘッダーの代わり（`common/compat/include/zephyr/`）が Zephyr のヘッダーを置き換えないようにするため |
+| `log_ram.cmake` | 3 つのソース。互換層のディレクトリーは `""` の include だけに使う（`-iquote`）。互換層の Zephyr のヘッダーの代わり（`common/compat/include/zephyr/`）が Zephyr のヘッダーを置き換えないようにするため |
 
 時刻はほかの OS と同じ `[HH:MM:SS.uuuuuu]`（`log_ring_timestamp()`）で、`CONFIG_LOG_OUTPUT_FORMAT_CUSTOM_TIMESTAMP` で
 Zephyr の `[HH:MM:SS.mmm,uuu]` の代わりに log_output に渡します。この設定はビルドのすべての log_output に効きますが、
@@ -200,7 +204,7 @@ Zephyr 本体とモジュールの一部の変更は、Zephyr の `west patch` �
   各パッチを作り直して `patches/` に置き、`sha256sum` を直し、`source script/setup.sh` で当ててからビルドします。
   0003 を作り直したら `script/host_tests.sh` を実行し、`i2c_dw_sync` が示す上流の変更を共有のコア（`common/drivers/i2c_dw/`）に
   入れるか、入れない理由を `i2c_dw.c` の冒頭の一覧に書いてから、`common/tests/i2c_dw_sync.py ... --update` で期待する差分を
-  書き直します（[DesignWare I2C のコア](../common/drivers/i2c_dw/README_ja.md)のテスト）。0006 は `common/shell/sensor_shell.c` から作ります
+  書き直します（[DesignWare I2C のコア](../common/drivers/i2c_dw/README_ja.md)のテスト）。0006 は `common/shell/sensor/sensor_shell.c` から作ります
   （先に新しいツリーの上流のファイルの変更をそこへ入れる）。そうすると `zephyr_sensor_shell_patched` が通ります。
 
 ### boot2 の分周 2
@@ -244,6 +248,6 @@ picolibc の中からの呼び出しと、GCC が構造体のコピーやルー�
 | テスト | 対象 |
 |---|---|
 | `log_ram_backend` | RAM ログの Zephyr の部分（`common/compat/port/zephyr/`）を、共有のリング・その上の部分・`dmesg` と一緒に、偽の Zephyr ヘッダー（`tests/log_fakes`。偽の `log_output_msg_process()` は Zephyr と同じように、カスタムのタイムスタンプで行を書く）の上で: init（時計、カスタムのタイムスタンプ、リングの検査、`No logs.`）、`[HH:MM:SS.uuuuuu]` の行、printk の文字列、出力のバッファーより長い行、割り込みを止めた状態での異常停止のメッセージ、再起動をまたいでリングが残ること |
-| `log_ram_zephyr_headers` | RAM ログの 4 つのソースを `log_ram.cmake` と同じ形でコンパイルしたとき、互換層の RAM ログ以外のヘッダーと、Zephyr のヘッダーの代わりを読まないこと |
+| `log_ram_zephyr_headers` | RAM ログの 3 つのソースと `dmesg` を `log_ram.cmake`・`dmesg_shell.cmake` と同じ形でコンパイルしたとき、互換層の RAM ログ以外のヘッダーと、Zephyr のヘッダーの代わりを読まないこと |
 | local patches | `patches.yml` がパッチのファイルをちょうど 1 回ずつ並べ、各項目の `sha256sum` がそのファイルの値であること（違うと `west patch` がパッチを断る） |
 | `host/imu_host`（syntax） | PC 側の `host/imu_host/*.py` が Python として読めること |

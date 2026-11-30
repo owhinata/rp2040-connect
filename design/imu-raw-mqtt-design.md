@@ -850,16 +850,16 @@ host tests (`common/tests/run.sh`) run first in the `host_tests.sh` of each of t
 |---|---|---|
 | `common/imu/` | The acquisition service and `imu`, batches, payload, queue, status, time assignment and time synchronization with `ntp`, calibration and `imu cal`, the MQTT transport, the Wi-Fi profile and automatic reconnection, the key-value API and `kv`; the null implementations of the transport and of the time synchronization (`imu_raw_mqtt_null.c`, `time_sync_null.c`) | All four (the MQTT client `mqtt_min*` NuttX, FreeRTOS and ThreadX; the Zephyr build uses Zephyr's MQTT library; the null implementations only a build without the module) |
 | `common/drivers/lsm6dso/` | The LSM6DSO driver: its core with no OS at the top (`lsm6dso.c`, `lsm6dso_stream.c`, `lsm6dso_cal.c`, `lsm6dso_fifo.c`; headers in `include/` and `internal/`, the boundaries `lsm6dso_os.h` and `lsm6dso_stream_req.h` in `port/`), its Zephyr binding with the FIFO stream's RTIO side in `port/zephyr/` (a Zephyr module for the Zephyr build; its extended API `<zephyr/drivers/sensor/lsm6dso.h>` is `include/lsm6dso.h`), the NuttX build's device in `port/nuttx/` and the device of the builds on the Pico SDK (FreeRTOS, ThreadX) in `port/pico_sdk/` | All four |
-| `common/shell/sensor_shell.c` | The sensor shell, the file of the Zephyr build's patched tree (patch 0006, below), but each build's `sensor_shell_os.h` | All four |
+| `common/shell/sensor/` | The sensor shell `sensor_shell.c`, the file of the Zephyr build's patched tree (patch 0006, below), but each build's `sensor_shell_os.h` (`port/nuttx/`, `port/generic/`), with the command's build rules (`port/nuttx/`, `port/pico_sdk/`) | All four |
 | `common/drivers/nina/` | The NINA core (SPI link, sockets, name resolution, the Wi-Fi operations `nina_wifi.[ch]`, the socket waits `nina_wait.[ch]`, the declarations `nina_proto.h`), the esptool passthrough `nina_passthrough.[ch]` with its boundaries `nina_passthrough_bus.h` and `nina_passthrough_os.h`, with no OS of its own | All four |
 | `common/drivers/nina/port/zephyr/`, `nuttx/`, `pico_sdk/`, `freertos/`, `threadx/` | The core's bindings to Zephyr's APIs (Wi-Fi management and interface, kernel services, socket offload, the devicetree binding and options; a Zephyr module for the Zephyr build), to NuttX's (`wlan0` and wapi, the applications' Zephyr Wi-Fi management, kernel services, usrsock), to the Pico SDK (SPI, DMA, lines, the passthrough's module side) and to FreeRTOS and ThreadX (kernel services `nina_os.c`: locks, requests, sleeps, the clock, the waits on READY's and the IRQ line's edge interrupts; the wait for the DMA's completion `nina_bus_dma_os_impl.h`); in `zephyr/`, `nuttx/` and `pico_sdk/`, the passthrough's host side `nina_passthrough_os.c` (Zephyr's CDC ACM, cdcacm, TinyUSB) | `zephyr/`: Zephyr, FreeRTOS and ThreadX (their Wi-Fi and socket bindings, on the compatibility layer); `nuttx/`: NuttX; `pico_sdk/`: FreeRTOS and ThreadX; `freertos/`: FreeRTOS; `threadx/`: ThreadX |
 | `common/drivers/i2c_dw/` | The I2C core (I2C0 and I2C1; file names as Zephyr's: `i2c_dw.c` at the top and, in `internal/`, `i2c_dw.h`, `i2c_dw_registers.h`, `i2c_dw_rp2040.h`, `i2c_dw_rp2040_dma_priv.h` with the DMA reads and their command words), the declarations of the `i2c_dma` functions in `include/i2c_dw_rp2040_dma.h`, the boundaries `i2c_dw_os.h` and `i2c_dw_dma_os.h` in `port/`, and the bindings in `port/nuttx/`, `port/pico_sdk/`, `port/freertos/` and `port/threadx/` | NuttX, FreeRTOS and ThreadX (the Zephyr build: the same driver in patch 0003, below) |
 | `common/drivers/stmemsc/` | The glue between ST's driver and Zephyr's I2C API | NuttX, FreeRTOS and ThreadX |
 | `common/compat/` | The OS-independent part of the compatibility layer and copies of Zephyr's libraries (the key-value store's NVS and settings, the Wi-Fi credentials, getopt and others) | NuttX, FreeRTOS and ThreadX |
-| `common/shell/`, `common/compat/log/` | Zephyr's shell command handling, the `i2c_dma` and `nina` commands, the `LOG_*` macros and the RAM log's ring | NuttX, FreeRTOS and ThreadX (`i2c_dma`, `dmesg` and the RAM log's ring all four, `nina` Zephyr, FreeRTOS and ThreadX) |
+| `common/shell/`, `common/compat/log/` | Zephyr's shell command handling (`zshell.c`, `subcmd.c`), the `LOG_*` macros and the RAM log's ring; the shell commands, one directory each with the command's per-OS build rules in its `port/<os>/` (`dmesg`, `i2c`, `i2c_dma`, `kernel`: the generic commands and `ps_interval.h`, `net`: `ifconfig`, `nina`, `sensor`) | NuttX, FreeRTOS and ThreadX (`i2c_dma`, `dmesg` and the RAM log's ring all four, `nina` Zephyr, FreeRTOS and ThreadX, `kernel` and `net` FreeRTOS and ThreadX) |
 | `common/chip/rp2040/` | The RP2040's code that no OS owns (the TIMER's read, the watchdog's restart, the key-value area's flash boundary) | All four (the flash boundary NuttX, FreeRTOS and ThreadX) |
 | `common/imu/port/pico_sdk/` | The application's part on the Pico SDK (the shared steps of the start, `version`, `free`, the idle windows, fatal errors, the build) | FreeRTOS and ThreadX |
-| `common/imu/port/zephyr/`, `common/chip/rp2040/port/zephyr/`, `common/shell/port/zephyr/` | The Zephyr build definitions of parts with no Zephyr binding of their own: the application's modules (a Zephyr module with their options, and the Zephyr build's `kv_store_os.h` and `wifi_profile_os.h`), the RP2040's divider (a Zephyr module), the `i2c_dma` command (`i2c_dma_shell.cmake`) | Zephyr |
+| `common/imu/port/zephyr/`, `common/chip/rp2040/port/zephyr/`, `common/shell/{dmesg,i2c_dma,nina}/port/zephyr/` | The Zephyr build definitions of parts with no Zephyr binding of their own: the application's modules (a Zephyr module with their options, and the Zephyr build's `kv_store_os.h` and `wifi_profile_os.h`), the RP2040's divider (a Zephyr module), the `dmesg`, `i2c_dma` and `nina` commands (`dmesg_shell.cmake`, `i2c_dma_shell.cmake`, `nina_shell.cmake`) | Zephyr |
 
 Each module of `common/` has the same layout: the headers other modules read in `include/`, its own in
 `internal/`, the boundary headers an OS implements in `port/`, an OS's implementation in `port/<os>/`, the
@@ -908,7 +908,7 @@ compatibility layer in the NuttX, FreeRTOS and ThreadX builds), so another OS wi
 the driver.
 
 **The sensor shell
-(`common/shell/sensor_shell.c`)** is, in the Zephyr build, Zephyr's `drivers/sensor/sensor_shell.c` with the local
+(`common/shell/sensor/sensor_shell.c`)** is, in the Zephyr build, Zephyr's `drivers/sensor/sensor_shell.c` with the local
 patch 0006 (`zephyr/manifest/zephyr/patches/zephyr/`); the other builds compile the same file, each with its own
 `sensor_shell_os.h`. The host test `zephyr_sensor_shell_patched` checks that it is byte for byte the tree's file
 with the patch (made from the tree's HEAD, when the tree is there).
@@ -923,8 +923,8 @@ holds what the driver offers, with the headers for its users in `include/` (the 
 and the SPI link `nina_proto.[ch]`, the waits of the socket loops `nina_wait.[ch]`), and `port/`
 the headers of the narrow boundaries that each build implements (`nina_os.h` and `nina_bus.h`, the
 passthrough's `nina_passthrough_os.h` and `nina_passthrough_bus.h`) with their implementations.
-The `nina version` command `common/shell/nina_shell.c` is used by the Zephyr, FreeRTOS and ThreadX builds (the
-NuttX build has `nuttx/apps/nina`, with the same syntax and output). The
+The `nina version` command `common/shell/nina/nina_shell.c` is used by the Zephyr, FreeRTOS and ThreadX builds (the
+NuttX build has its own, `common/shell/nina/port/nuttx/nina_main.c`, with the same syntax and output). The
 core's bindings to each OS's APIs are in subdirectories of `port/` named after the OS: `common/drivers/nina/port/zephyr/` (Zephyr's Wi-Fi management and
 network interface `nina_net.c`, `nina_os.c`, the socket offload `nina_socket.c`; the FreeRTOS and ThreadX builds
 compile the first and the last on their compatibility layer, which has Zephyr's socket layer down to
@@ -967,7 +967,7 @@ parts are in the OS sections of [the DesignWare I2C core](../common/drivers/i2c_
   two channels a read holds, reset the DMA block, or write the registers that the channels share (interrupt enable
   and status, CHAN_ABORT) as a whole (only its own channels' bits). The rules of each build, such as those for the
   interrupt line, are in the OS sections of [the DesignWare I2C core](../common/drivers/i2c_dw/README.md#each-oss-binding).
-- **The `i2c_dma` command**: `common/shell/i2c_dma_shell.c` in all four builds (NuttX: on `zshell.c`). The patched
+- **The `i2c_dma` command**: `common/shell/i2c_dma/i2c_dma_shell.c` in all four builds (NuttX: on `zshell.c`). The patched
   driver and the core define the same three functions, and the command reads their declarations from
   `<zephyr/drivers/i2c/i2c_dw_rp2040_dma.h>`: in the Zephyr build the header that the patch adds to Zephyr's tree, in
   the NuttX, FreeRTOS and ThreadX builds the header of the same name in `common/compat`, which includes the core's

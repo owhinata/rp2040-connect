@@ -39,8 +39,8 @@ Related files outside the driver:
 
 | File | Role |
 |---|---|
-| `common/shell/i2c_shell.c` | The `i2c` command: byte for byte Zephyr's `drivers/i2c/i2c_shell.c` with the local patch 0004 ("The `i2c` and `i2c_dma` commands" below) |
-| `common/shell/i2c_dma_shell.c` | The `i2c_dma` command, shared by the four builds |
+| `common/shell/i2c/i2c_shell.c` | The `i2c` command: byte for byte Zephyr's `drivers/i2c/i2c_shell.c` with the local patch 0004 ("The `i2c` and `i2c_dma` commands" below) |
+| `common/shell/i2c_dma/i2c_dma_shell.c` | The `i2c_dma` command, shared by the four builds |
 | `common/compat/include/zephyr/drivers/i2c/i2c_dw_rp2040_dma.h` | The layer's `<zephyr/drivers/i2c/i2c_dw_rp2040_dma.h>`, which includes `include/i2c_dw_rp2040_dma.h` |
 | `common/tests/i2c_dw.c`, `i2c_dw_sync.py`, `i2c_dw_sync.expected` | Host tests ("Tests" below) |
 | `nuttx/drivers/i2c_dw/Kconfig`, `CMakeLists.txt` | The NuttX build's options and build rules |
@@ -188,7 +188,8 @@ the patched driver works. Other controllers behave as in Zephyr, but for the two
   progress and whether the controller is quarantined.
 - The DMA stop waits for all of CHAN_ABORT (the core: for each channel's own bit). A speed that is not taken keeps the
   minimum counts (the core changes nothing and gives `-EINVAL`).
-- The `i2c_dma` command is the shared `common/shell/i2c_dma_shell.c`, built into the application; it calls the three
+- The `i2c_dma` command is the shared `common/shell/i2c_dma/i2c_dma_shell.c`, built into the application by
+  `common/shell/i2c_dma/port/zephyr/i2c_dma_shell.cmake`; it calls the three
   functions that the patch declares. The `i2c` command is the original file in the tree, `drivers/i2c/i2c_shell.c` with
   patch 0004.
 - After remaking 0003 for a newer Zephyr, run `zephyr/script/host_tests.sh`: bring the upstream changes that
@@ -312,7 +313,7 @@ used with: the layer's devices and `<zephyr/drivers/i2c.h>`.
 
 | File | Role |
 |---|---|
-| `port/pico_sdk/i2c_dw.cmake` | Adds the driver (I2C0 and, as an option, I2C1) and the `i2c_dma` command to the build; the OS part comes from `port/<OS>/` (`PICO_SDK_OS`) |
+| `port/pico_sdk/i2c_dw.cmake` | Adds the driver (I2C0 and, as an option, I2C1) to the build; the OS part comes from `port/<OS>/` (`PICO_SDK_OS`). The `i2c_dma` command is built by its own `common/shell/i2c_dma/port/pico_sdk/i2c_dma_shell.cmake` |
 | `port/pico_sdk/i2c_dw_instance.h` | The layer's devices `i2c0` and `i2c1` with Zephyr's I2C API, their interrupts, resets and pins; included at the end of the core's `i2c_dw.c` |
 | `port/pico_sdk/i2c_dw_controllers_rp2040.h` | The start-up functions `i2c_dw_i2c0_initialize()` and `i2c_dw_i2c1_initialize()` |
 | `port/pico_sdk/i2c_dw_dma_os_rp2040.c` | I2C0's DMA reads on the Pico SDK's DMA (the implementation of the DMA boundary) |
@@ -386,10 +387,10 @@ the Pico SDK directly.
 
 ## The `i2c` and `i2c_dma` commands
 
-**The `i2c` command** (`common/shell/i2c_shell.c`) is byte for byte Zephyr's `drivers/i2c/i2c_shell.c` with the local
+**The `i2c` command** (`common/shell/i2c/i2c_shell.c`) is byte for byte Zephyr's `drivers/i2c/i2c_shell.c` with the local
 patch `zephyr/0004-i2c-shell-scan-read-probe.patch` (`zephyr_i2c_shell_patched` compares them). The Zephyr build builds
-the original file in the tree; the NuttX build builds this file in `nuttx/apps/i2c`, the FreeRTOS and ThreadX builds
-with `common/shell/port/pico_sdk/i2c_shell.cmake`. Its device is I2C0's `i2c@40044000`.
+the original file in the tree; the NuttX build builds this file in `common/shell/i2c/port/nuttx`, the FreeRTOS and ThreadX builds
+with `common/shell/i2c/port/pico_sdk/i2c_shell.cmake`. Its device is I2C0's `i2c@40044000`.
 
 - `i2c scan` probes with writes of no bytes; when the first one returns `-ENOTSUP`, it probes that address and the rest
   with a read of one byte and prints `Probed with one-byte reads (no zero-length writes)` after the table (patch 0004,
@@ -399,8 +400,9 @@ with `common/shell/port/pico_sdk/i2c_shell.cmake`. Its device is I2C0's `i2c@400
 - `i2c speed i2c@40044000 <1-3>` changes the bus's speed, so the sensor's transfers change speed too.
 - The commands of `i2c target` are not built (`CONFIG_I2C_TARGET` is off in the Zephyr build too).
 
-**The `i2c_dma` command** (`common/shell/i2c_dma_shell.c`) is shared by the four builds (the NuttX build builds it in
-`nuttx/apps/i2c_dma`). The patched driver and the core define the same three functions (get and set the mode, get the
+**The `i2c_dma` command** (`common/shell/i2c_dma/i2c_dma_shell.c`) is shared by the four builds, each building it with the
+command's `port/<OS>` there (`zephyr/i2c_dma_shell.cmake`, `pico_sdk/i2c_dma_shell.cmake`, the NuttX build's builtin
+command `nuttx/`). The patched driver and the core define the same three functions (get and set the mode, get the
 counters), and the command reads their declarations as `<zephyr/drivers/i2c/i2c_dw_rp2040_dma.h>`: in the Zephyr build
 the header that the patch adds to Zephyr's tree, in the NuttX, FreeRTOS and ThreadX builds the header of that name in
 `common/compat`, which includes `include/i2c_dw_rp2040_dma.h`.
@@ -420,7 +422,7 @@ The shared sources' tests (`common/tests/run.sh`, run first by the four builds' 
 | `i2c_dw` | The core's definitions (`internal/i2c_dw.h`): SCL counts, speeds, the flags' conversion, the `IC_DATA_CMD` words (`common/tests/i2c_dw.c`) |
 | `i2c_dw_public_headers` | The header for the core's users (`include/`) compiles with that directory alone: it reads nothing of the core's `internal/` or `port/` |
 | `i2c_dw_sync` | The shared core against the patched driver (made from the Zephyr tree's files at HEAD and patch 0003), below. Only when the Zephyr tree is there |
-| `zephyr_i2c_shell_patched` | `common/shell/i2c_shell.c` is byte for byte Zephyr's `drivers/i2c/i2c_shell.c` at HEAD with patch 0004. Only when the Zephyr tree is there |
+| `zephyr_i2c_shell_patched` | `common/shell/i2c/i2c_shell.c` is byte for byte Zephyr's `drivers/i2c/i2c_shell.c` at HEAD with patch 0004. Only when the Zephyr tree is there |
 
 **Checking for drift from upstream (`i2c_dw_sync`)**: the patched driver and the core are kept together this way.
 

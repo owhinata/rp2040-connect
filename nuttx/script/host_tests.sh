@@ -29,9 +29,10 @@ ccompat=../common/compat
 cnuttx=../common/compat/port/nuttx
 zfakes=../common/tests/zephyr_fakes
 # The Zephyr shell's command handling and the subcommand dispatch (common/shell; its headers in
-# include/ and the boundaries in port/: shinc; the NuttX part in port/nuttx, the backends of
-# the former zshell_os_impl.h and the sensor shell's sensor_shell_os.h: shnuttx) and the
-# logging macros (common/compat/include/app_log.h; their NuttX part app_log_os.h is in
+# include/ and the boundary in port/: shinc; the NuttX part in port/nuttx, the backends of
+# the former zshell_os_impl.h: shnuttx), the commands' directories (common/shell/<command>,
+# with their NuttX parts and build rules in port/nuttx) and the logging macros
+# (common/compat/include/app_log.h; their NuttX part app_log_os.h is in
 # common/compat/port/nuttx).
 cshell=../common/shell
 shinc=(-I"$cshell/include" -I"$cshell/port")
@@ -120,21 +121,22 @@ if cmake -P "$clsm/lsm6dso_STdC.cmake"; then
         -o "$out/imu_cal"
     "$out/imu_cal" >/dev/null
     printf 'ok  imu_cal\n'
-    # The "sensor" command (common/shell/sensor_shell.c, shared with the Zephyr
+    # The "sensor" command (common/shell/sensor/sensor_shell.c, shared with the Zephyr
     # build, the copy of Zephyr's sensor_shell_stream.c in common/compat, and the NuttX part in
-    # common/shell/port/nuttx) on the Zephyr shell's command handling (common/shell/zshell.c) and
+    # common/shell/sensor/port/nuttx) on the Zephyr shell's command handling (common/shell/zshell.c) and
     # the driver with its fake sensor (lsm6dso_driver.c, included): the help, argument checks,
     # wildcards, device names, the output of get / attr_get / attr_set / stream / trig, printed
     # by the processing callback on the command's terminal.  Its main() is sensor_main().
     sinc=(-D_GNU_SOURCE -D'DEBUGASSERT(x)=assert(x)' -DSENSOR_SHELL_GET_WAIT_MS=1
           -include tests/lsm6dso_fakes/nuttx/config.h -include "$prelude"
           -Itests/lsm6dso_fakes -I"$zfakes" -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" -I"$ccompat/include" -I"$stdc"
-          -I"$lsm" "${lsmdirs[@]}" -I"$cstm" -I"$shnuttx" "${shinc[@]}" -Iboards/arduino-nano-rp2040-connect/src)
+          -I"$lsm" "${lsmdirs[@]}" -I"$cstm" -I"$shnuttx" -I"$cshell/sensor/port/nuttx" "${shinc[@]}"
+          -Iboards/arduino-nano-rp2040-connect/src)
     sflags=("${flags[@]}" -Wno-unused-parameter -Wno-cast-function-type -Wno-sign-compare)
-    cc "${sflags[@]}" "${sinc[@]}" -Dmain=sensor_main -c ../common/shell/sensor_shell.c \
+    cc "${sflags[@]}" "${sinc[@]}" -Dmain=sensor_main -c "$cshell/sensor/sensor_shell.c" \
         -o "$out/sensor_shell.o"
     cc "${sflags[@]}" "${sinc[@]}" tests/sensor_shell.c "$out/sensor_shell.o" \
-        "$ccompat/sensor_shell_stream.c" "$shnuttx/sensor_shell_nuttx.c" "$cshell/zshell.c" \
+        "$ccompat/sensor_shell_stream.c" "$cshell/sensor/port/nuttx/sensor_shell_nuttx.c" "$cshell/zshell.c" \
         "$cshell/subcmd.c" "$cstm/stmemsc_i2c.c" "$cstm/stmemsc_mdelay.c" \
         "$clsm/lsm6dso_cal.c" "$clsm/lsm6dso_fifo.c" "$clsm/lsm6dso_stream.c" \
         "$clsm/port/zephyr/lsm6dso_sensor.c" "$clsm/port/zephyr/lsm6dso_rtio.c" \
@@ -294,18 +296,18 @@ grep -q 'KV_STORE_OS_COMMANDS' "$out/kv_shell.inc"
 run shell_register -D_DEFAULT_SOURCE -DZ_SHELL_CMD_NAMED_MAIN -DIMU_SHELL_INC="\"$out/imu_shell.inc\"" \
     -DNTP_SHELL_INC="\"$out/ntp_shell.inc\"" -DKV_SHELL_INC="\"$out/kv_shell.inc\"" \
     -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" "${shinc[@]}" -I"$shnuttx" "$cshell/zshell.c" "$cshell/subcmd.c"
-# The "i2c_dma" command (common/shell/i2c_dma_shell.c, shared with the Zephyr and
-# FreeRTOS builds, with the prelude as apps/i2c_dma/CMakeLists.txt builds it and
+# The "i2c_dma" command (common/shell/i2c_dma/i2c_dma_shell.c, shared with the Zephyr and
+# FreeRTOS builds, with the prelude as its port/nuttx/CMakeLists.txt builds it and
 # Z_SHELL_CMD_NAMED_MAIN) on common/shell/zshell.c, with a fake driver side (the I2C0 core's
 # functions of <zephyr/drivers/i2c/i2c_dw_rp2040_dma.h>, common/compat): the same exit status,
 # calls and output as the NuttX build's earlier command on subcmd_main(), the text itself, and
 # where the two differ.
 run i2c_dma_app -D_DEFAULT_SOURCE -DZ_SHELL_CMD_NAMED_MAIN -include "$prelude" \
-    -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" -I"$cshell" "${shinc[@]}" \
+    -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" -I"$cshell/i2c_dma" "${shinc[@]}" \
     -I"$shnuttx" \
     "$cshell/zshell.c" "$cshell/subcmd.c"
-# The "i2c" command (common/shell/i2c_shell.c, the copy of the Zephyr build's I2C
-# shell, with the prelude and the options as apps/i2c builds it; Zephyr's text compares signed
+# The "i2c" command (common/shell/i2c/i2c_shell.c, the copy of the Zephyr build's I2C
+# shell, with the prelude and the options as its port/nuttx builds it; Zephyr's text compares signed
 # with unsigned and leaves the handlers' argc unused) on common/shell/zshell.c and the
 # compatibility layer's I2C bus device (common/compat/port/nuttx/zephyr_i2c.c,
 # common/compat/zephyr_device.c) with a fake NuttX I2C master (I2C_RESET() with
@@ -315,16 +317,17 @@ i2cinc=(-D_DEFAULT_SOURCE -DCONFIG_I2C_RESET=1 -DCONFIG_I2C_SHELL_BUFFER_SIZE=64
         -Itests/fakes -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" -I"$ccompat/include" "${shinc[@]}"
         -I"$shnuttx" -Itests/lsm6dso_fakes)
 cc "${flags[@]}" -Wno-sign-compare -Wno-unused-parameter "${i2cinc[@]}" -Dmain=i2c_main \
-    -c ../common/shell/i2c_shell.c -o "$out/i2c_shell.o"
+    -c "$cshell/i2c/i2c_shell.c" -o "$out/i2c_shell.o"
 cc "${flags[@]}" "${i2cinc[@]}" tests/i2c_shell.c "$out/i2c_shell.o" "$cshell/zshell.c" \
     "$cshell/subcmd.c" "$cnuttx/zephyr_i2c.c" "$ccompat/zephyr_device.c" "$link" \
     -o "$out/i2c_shell"
 "$out/i2c_shell" >/dev/null
 printf 'ok  i2c_shell\n'
-# "nina passthrough" of apps/nina (CONFIG_NINA_PASSTHROUGH) on the subcommand dispatch, with
+# "nina passthrough" of the NuttX build's "nina" (common/shell/nina/port/nuttx/nina_main.c,
+# CONFIG_NINA_PASSTHROUGH) on the subcommand dispatch, with
 # fakes of the NINA requests and of the driver's nina_passthrough_request()
 # (common/drivers/nina/include/nina_passthrough.h).  The mode itself is common/tests/nina_passthrough.c's.
-run nina_passthrough -DCONFIG_NINA_PASSTHROUGH=1 -I../common/drivers/nina/include -Iapps/nina "${shinc[@]}" \
+run nina_passthrough -DCONFIG_NINA_PASSTHROUGH=1 -I../common/drivers/nina/include -I"$cshell/nina/port/nuttx" "${shinc[@]}" \
     "$cshell/subcmd.c"
 # The time synchronization (common/imu/time_sync.c, shared with the Zephyr build) on the
 # compatibility layer with a fake NINA socket (NuttX's socket calls on usrsock), clock (the

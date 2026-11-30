@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
-/* Host test of the "i2c" command (common/shell/i2c_shell.c, the
- * copy of the Zephyr build's I2C shell, as nuttx/apps/i2c builds it) on the
+/* Host test of the "i2c" command (common/shell/i2c/i2c_shell.c, the
+ * copy of the Zephyr build's I2C shell, as common/shell/i2c/port/nuttx builds it) on the
  * Zephyr shell's command handling of common/shell/zshell.c and the
  * compatibility layer's I2C bus device
  * (common/compat/port/nuttx/zephyr_i2c.c, the devices of

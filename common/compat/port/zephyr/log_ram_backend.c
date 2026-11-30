@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* The Zephyr build's log in the RAM log (common/compat/include/log_ram.h,
- * shown by "dmesg", common/shell/dmesg_shell.c): a Zephyr log backend that
+ * shown by "dmesg", common/shell/dmesg/dmesg_shell.c): a Zephyr log backend that
  * stores the lines of Zephyr's log_output with log_ram_store().
  *
  * - The lines are Zephyr's: log_output_msg_process() with the time stamp,

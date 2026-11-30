@@ -22,7 +22,7 @@ const char *commands_os_kernel_version(void);
 
 /* The handler of "ps": one row per thread (name, state, priority, the least
  * free stack so far in bytes, the share of the CPU time since the previous
- * "ps", common/shell/include/ps_interval.h), the row "(interrupts)"
+ * "ps", common/shell/kernel/include/ps_interval.h), the row "(interrupts)"
  * (irq_stack_size(), irq_stack_used() of app.h), and the CPU load over the
  * same interval (idle_ps_window() of app.h), in one format for every OS.
  * 0, or a negative errno.  From any shell session's thread (two at once).

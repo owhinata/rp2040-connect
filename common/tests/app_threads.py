@@ -16,8 +16,10 @@ set exactly when the build compiles the defining source:
   freertos/) that lists the source defines CONFIG_<X>=1; no such build file
   defines it when none lists the source;
 - NuttX: X is an option of the NuttX build's Kconfig and the CMakeLists.txt
-  in nuttx/ that lists the source tests CONFIG_<X> (in an if()); X is no
-  option of the NuttX build when no NuttX build file lists the source.
+  that lists the source (in nuttx/, or in a port/nuttx/ directory of common/:
+  the NuttX build rules of a shell command, common/shell/<command>/port/nuttx)
+  tests CONFIG_<X> (in an if()); X is no option of the NuttX build when no
+  NuttX build file lists the source.
 
 Run from anywhere; prints one "ok" line per check and exits 1 on a
 mismatch.
@@ -104,11 +106,14 @@ def main():
     f_files = [p for p in files
                if (p.startswith("freertos/") or (p.startswith("common/") and "/port/pico_sdk/" in p))
                and (p.endswith(".cmake") or p.endswith("CMakeLists.txt"))]
-    n_files = [p for p in files if p.startswith("nuttx/") and
+    def nuttx_build_file(p):
+        return p.startswith("nuttx/") or (p.startswith("common/") and "/port/nuttx/" in p)
+
+    n_files = [p for p in files if nuttx_build_file(p) and
                os.path.basename(p) == "CMakeLists.txt"]
     n_options = set()
     for path in files:
-        if path.startswith("nuttx/") and os.path.basename(path).startswith("Kconfig"):
+        if nuttx_build_file(path) and os.path.basename(path).startswith("Kconfig"):
             n_options.update(re.findall(r"^\s*(?:menu)?config\s+(\w+)", read(path), re.M))
 
     f_started = n_started = 0

@@ -32,9 +32,10 @@
 #   zephyr_rtio_workq.c, zephyr_mem_blocks.c);
 # - the RAM log (common/compat/log/log_ram.c, on common/compat/log/log_ring.c
 #   and the Pico SDK part of its boundary,
-#   common/compat/port/pico_sdk/log_ram_os_impl.h), "dmesg"
-#   (common/shell/dmesg_shell.c) and the records of fatal errors
-#   (common/compat/log/fault_record.c, written without the prelude);
+#   common/compat/port/pico_sdk/log_ram_os_impl.h; "dmesg" is
+#   common/shell/dmesg/port/pico_sdk/dmesg_shell.cmake's) and the records of
+#   fatal errors (common/compat/log/fault_record.c, written without the
+#   prelude);
 # - the shell: the shell engine for an OS without a shell of its own
 #   (common/compat/shell_engine, on the layer: the line editor, the command
 #   table and its execution with "help", the copy of Zephyr's word split,
@@ -77,10 +78,10 @@
 #   common/compat/libc_net/include (headers newlib does not have, so none
 #   hides one of newlib's), the layer's headers (common/compat/include: the
 #   Zephyr headers and the others; internal; port: the boundaries) and the
-#   shell's (common/shell/include: subcmd.h, ps_interval.h; port: its
-#   boundaries zshell_os.h and kernel_shell_os.h; port/<OS>: the OS's
-#   kernel_shell_os_impl.h; port/generic: zshell_os_impl.h, the shell
-#   engine's backends of zshell.c, and sensor_shell_os.h);
+#   shell's (common/shell/include: subcmd.h; port: its boundary
+#   zshell_os.h; port/generic: zshell_os_impl.h, the shell engine's
+#   backends of zshell.c; the commands' directories under common/shell are
+#   added by their own cmake files, common/shell/<command>/port/pico_sdk);
 # - the definitions every source sees: Z_SHELL_CMD_ROOT_GLOBAL (a
 #   SHELL_CMD_REGISTER() makes the root z_shell_root_<syntax> for the
 #   application's table, shell_engine.h), CONFIG_GETOPT_LONG=1 (Zephyr's
@@ -128,10 +129,9 @@ function(pico_sdk_zephyr_compat target)
     ${PICO_SDK_COMMON_DIR}/compat/zephyr_heap.c
   )
 
-  # The RAM log and "dmesg".
+  # The RAM log.
   set(common_log_sources
     ${PICO_SDK_COMMON_DIR}/compat/log/log_ram.c
-    ${PICO_SDK_COMMON_DIR}/shell/dmesg_shell.c
   )
 
   set(common_sources
@@ -197,7 +197,6 @@ function(pico_sdk_zephyr_compat target)
     ${PICO_SDK_COMMON_DIR}/compat/internal
     ${PICO_SDK_COMMON_DIR}/shell/include
     ${PICO_SDK_COMMON_DIR}/shell/port
-    ${PICO_SDK_COMMON_DIR}/shell/port/${PICO_SDK_OS}
     ${PICO_SDK_COMMON_DIR}/shell/port/generic
     ${PICO_SDK_COMMON_DIR}/compat/lib/utils/getopt
   )

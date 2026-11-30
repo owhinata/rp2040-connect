@@ -35,7 +35,7 @@ OS-independent RAM log (see "The RAM log" below).
 
 | File | Content |
 |---|---|
-| `CMakeLists.txt` | Lists the parts' Zephyr modules in `ZEPHYR_EXTRA_MODULES` (see "The parts' Zephyr modules" below), builds `src/main.c`, and includes the parts that only add sources (`common/shell/port/zephyr/i2c_dma_shell.cmake`, the RAM log's `common/compat/port/zephyr/log_ram.cmake`, see "The RAM log" below) and `ram_code.cmake` |
+| `CMakeLists.txt` | Lists the parts' Zephyr modules in `ZEPHYR_EXTRA_MODULES` (see "The parts' Zephyr modules" below), builds `src/main.c`, and includes the parts that only add sources (the RAM log's `common/compat/port/zephyr/log_ram.cmake`, see "The RAM log" below, and the shell commands' `common/shell/<command>/port/zephyr/*.cmake`: `i2c_dma`, `dmesg`, `nina`) and `ram_code.cmake` |
 | `prj.conf` | The configuration (only one). The patches' symbols (`CONFIG_RP2040_ROM_MEM_OPS`, `CONFIG_I2C_DW_RP2040_DMA`, `CONFIG_SPI_PL022_DMA_MIN_LEN`), `CONFIG_CODE_DATA_RELOCATION`, `CONFIG_LSM6DSO=n` with `CONFIG_LSM6DSO_LOCAL=y`, `CONFIG_USBD_CDC_ACM_WORKQUEUE` (see "The CDC ACM work queue" below), `CONFIG_LOG_OUTPUT_FORMAT_CUSTOM_TIMESTAMP` (see "The RAM log" below) |
 | `app.overlay` | Additions to the devicetree (see "Devicetree" below) |
 | `ram_code.cmake`, `ram_code_check.py` | The list of the code in RAM and the check after the link (see "Code in RAM" below) |
@@ -54,13 +54,16 @@ as a library of its own, linked whole like Zephyr's libraries; the application o
 | Module (library) | Directory | Sources | Options |
 |---|---|---|---|
 | `rp2040` (`rp2040_divider`) | `common/chip/rp2040/port/zephyr/` | hal_rpi_pico's `divider_hardware.S` and the `--wrap` link options (see "The divider" below) | `CONFIG_RP2040_PICO_DIVIDER` |
-| `wifi_nina_local` (`wifi_nina_local`) | `common/drivers/nina/port/zephyr/` | The NINA core and its Zephyr binding, the `nina` command (`common/shell/nina_shell.c`, with `CONFIG_SHELL`) and the passthrough mode; the devicetree binding `arduino,nina-spi` (`dts/bindings/`, `dts_root` of `module.yml`) | `CONFIG_WIFI_NINA_LOCAL`, `CONFIG_NINA_TCP_MAX_IO`, `CONFIG_NINA_SEND_RETRY_MS`, `CONFIG_NINA_PASSTHROUGH` |
+| `wifi_nina_local` (`wifi_nina_local`) | `common/drivers/nina/port/zephyr/` | The NINA core and its Zephyr binding and the passthrough mode; the devicetree binding `arduino,nina-spi` (`dts/bindings/`, `dts_root` of `module.yml`) | `CONFIG_WIFI_NINA_LOCAL`, `CONFIG_NINA_TCP_MAX_IO`, `CONFIG_NINA_SEND_RETRY_MS`, `CONFIG_NINA_PASSTHROUGH` |
 | `lsm6dso_local` (`lsm6dso_local`) | `common/drivers/lsm6dso/port/zephyr/` | The LSM6DSO core and its Zephyr binding ([The LSM6DSO driver](../common/drivers/lsm6dso/README.md)) | `CONFIG_LSM6DSO_LOCAL` |
 | `imu` (`imu`) | `common/imu/port/zephyr/` | The application's modules of `common/imu/` (`app_main.c`, the key-value store, the IMU service with the MQTT transport and the time synchronization, the Wi-Fi profile), with the Zephyr build's `kv_store_os.h` and `wifi_profile_os.h` there | `CONFIG_KV_STORE`, `CONFIG_APP_IMU`, `CONFIG_WIFI_PROFILE`, `CONFIG_NINA_NTP_SERVER`, `CONFIG_NINA_NTP_PORT`, `CONFIG_NINA_NTP_INTERVAL_MS` |
 
 The parts that only add sources to the application are cmake files the application includes:
-`common/shell/port/zephyr/i2c_dma_shell.cmake` (the `i2c_dma` command, with `CONFIG_I2C_DW_RP2040_DMA` and
-`CONFIG_SHELL`) and `common/compat/port/zephyr/log_ram.cmake`. Each library has the include paths of what its
+`common/compat/port/zephyr/log_ram.cmake` and the shell commands' build rules, each in its command's directory
+of `common/shell` (`port/zephyr/`): `i2c_dma/port/zephyr/i2c_dma_shell.cmake` (the `i2c_dma` command, with
+`CONFIG_I2C_DW_RP2040_DMA` and `CONFIG_SHELL`), `dmesg/port/zephyr/dmesg_shell.cmake` (`dmesg`, with the RAM log's
+`-iquote` directories) and `nina/port/zephyr/nina_shell.cmake` (`nina version` and `nina passthrough`, with
+`CONFIG_WIFI_NINA_LOCAL` and `CONFIG_SHELL`, on the NINA driver's `include/`). Each library has the include paths of what its
 sources read; the NINA's socket sources and `nina_net.c` also have `port/zephyr/posix/`, and its socket sources
 `NINA_OS_DNS_OFFLOAD`. `main.c` reads `common/imu/app_main.h` and `nina_passthrough.h` of the NINA driver's
 `include/`, which the application puts on its own include path.
@@ -102,7 +105,8 @@ queue wait for each other (both pending at priority -1).
 ## The RAM log
 
 The log is kept in the RAM log that the four builds share: the ring of `common/compat/log/log_ring.c` with
-the front end `common/compat/log/log_ram.c`, and the `dmesg` command `common/shell/dmesg_shell.c`. The
+the front end `common/compat/log/log_ram.c`, and the `dmesg` command `common/shell/dmesg/dmesg_shell.c` (built by
+`common/shell/dmesg/port/zephyr/dmesg_shell.cmake`, with the same `-iquote` directories). The
 Zephyr part is in `common/compat/port/zephyr/`, built by `log_ram.cmake` there:
 
 | File | Content |
@@ -110,7 +114,7 @@ Zephyr part is in `common/compat/port/zephyr/`, built by `log_ram.cmake` there:
 | `log_ram_backend.c` | A Zephyr log backend (`LOG_BACKEND_DEFINE`, the build's only one): each message is formatted by Zephyr's `log_output_msg_process()` (time stamp, level, LF line ends; printk strings as they are, `CONFIG_LOG_PRINTK`) and stored with `log_ram_store()`. Its init sets the clock of the time stamps (1 MHz) and Zephyr's custom time stamp, and calls `log_ram_initialize()` |
 | `log_ram_os_impl.h` | The OS part of the RAM log (`common/compat/port/log_ram_os.h`): the ring in `__noinit`, the lock `irq_lock()`, the clock (the cycle counter in microseconds), nothing to attach |
 | `app_log_os.h` | The ring's size, 4096 bytes |
-| `log_ram.cmake` | The four sources, with the layer's directories for `""` includes only (`-iquote`), so that the layer's substitutes of Zephyr's headers (`common/compat/include/zephyr/`) never replace Zephyr's |
+| `log_ram.cmake` | The three sources, with the layer's directories for `""` includes only (`-iquote`), so that the layer's substitutes of Zephyr's headers (`common/compat/include/zephyr/`) never replace Zephyr's |
 
 The time stamp is the one of the other OSes, `[HH:MM:SS.uuuuuu]` (`log_ring_timestamp()`), given to log_output
 through `CONFIG_LOG_OUTPUT_FORMAT_CUSTOM_TIMESTAMP` in place of Zephyr's `[HH:MM:SS.mmm,uuu]`. The option applies to
@@ -223,7 +227,7 @@ Some changes to Zephyr and its modules are local patches for Zephyr's `west patc
   (`common/drivers/i2c_dw/`), or add the reason not to to the list at the top of `i2c_dw.c`, then
   rewrite the expected differences with `common/tests/i2c_dw_sync.py ... --update` (the tests of
   [The DesignWare I2C core](../common/drivers/i2c_dw/README.md)).
-  0006 is made from `common/shell/sensor_shell.c` (with the new tree's upstream file
+  0006 is made from `common/shell/sensor/sensor_shell.c` (with the new tree's upstream file
   merged into it first), so that `zephyr_sensor_shell_patched` passes.
 
 ### boot2 at clock divider 2
@@ -275,6 +279,6 @@ Last it checks the following.
 | Test | Covers |
 |---|---|
 | `log_ram_backend` | The RAM log's Zephyr part (`common/compat/port/zephyr/`) with the shared ring, front end and `dmesg`, on fake Zephyr headers (`tests/log_fakes`, whose `log_output_msg_process()` writes a line as Zephyr's does, with the custom time stamp): the init (clock, custom time stamp, ring check, `No logs.`), lines with `[HH:MM:SS.uuuuuu]`, printk strings, a line longer than the output's buffer, a fatal error's message with interrupts already disabled, the ring kept across a restart |
-| `log_ram_zephyr_headers` | The four sources of the RAM log, compiled as `log_ram.cmake` compiles them, read no header of the compatibility layer outside the RAM log's, and none of its substitutes of Zephyr's headers |
+| `log_ram_zephyr_headers` | The three sources of the RAM log and `dmesg`, compiled as `log_ram.cmake` and `dmesg_shell.cmake` compile them, read no header of the compatibility layer outside the RAM log's, and none of its substitutes of Zephyr's headers |
 | local patches | `patches.yml` lists each patch file exactly once, and the `sha256sum` of each entry is that of its file (`west patch` refuses the patch otherwise) |
 | `host/imu_host` (syntax) | The PC side's `host/imu_host/*.py` parse as Python |

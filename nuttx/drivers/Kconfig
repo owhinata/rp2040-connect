@@ -21,7 +21,7 @@ config LOG_RAM
 		common/compat/include/app_log.h write lines to it, and it is registered as the
 		syslog channel (common/compat/port/nuttx/log_ram_syslog.c), so syslog()
 		output goes there too.  The "dmesg"
-		command (nuttx/apps/dmesg) prints it.  The board calls
+		command (common/shell/dmesg/port/nuttx) prints it.  The board calls
 		log_ram_initialize() from rp2040_boardinitialize().
 
 if LOG_RAM

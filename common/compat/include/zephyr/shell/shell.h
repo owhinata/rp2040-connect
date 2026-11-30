@@ -20,7 +20,7 @@
  *     NuttX the nsh session's /dev/ttyACM0 or /dev/telnet0), which the
  *     commands registered with SHELL_CMD_REGISTER() below get as sh.  As in
  *     Zephyr the object outlives the command: a thread that keeps it (the
- *     sensor shell's processing thread, nuttx/apps/sensor) writes to that
+ *     sensor shell's processing thread, common/shell/sensor/port/nuttx) writes to that
  *     terminal later, after the command has returned to the prompt.  The
  *     output to a backend is the OS's z_shell_backend_vfprintf() (below).
  *

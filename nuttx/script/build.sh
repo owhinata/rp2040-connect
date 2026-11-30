@@ -88,7 +88,7 @@ command -v arm-none-eabi-objdump >/dev/null || die "arm-none-eabi-objdump not fo
 # CMake runs its configure step again by itself when a CMakeLists.txt or the
 # build's .config changes.  But it reads the defconfig only into an empty
 # build directory, the Kconfig files only when it makes .config, generates
-# the apps' Kconfig (from the app directories with a CMakeLists.txt) once,
+# the apps' Kconfig (from the app directories, nuttx/apps/CMakeLists.txt) once,
 # and makes boot2 when it configures.  So configure again, from an empty
 # build directory, whenever one of those inputs changes.  The stamp records
 # them.
@@ -99,13 +99,19 @@ config_inputs() {
   for f in "$defconfig" "${root}/${board_rel}/Kconfig"; do
     printf '%s %s\n' "${f#"${root}/"}" "$(sha256sum < "$f" | cut -d' ' -f1)"
   done
-  # Kconfig files of the out-of-tree code, and which app directories exist.
+  # Kconfig files of the out-of-tree code (with the shell commands' NuttX build
+  # rules, common/shell/<command>/port/nuttx), the list of the apps
+  # (nuttx/apps/CMakeLists.txt), and which app directories exist.
   while IFS= read -r f; do
     printf '%s %s\n' "${f#"${root}/"}" "$(sha256sum < "$f" | cut -d' ' -f1)"
-  done < <(find "${root}/drivers" "${root}/apps" -name Kconfig -type f | LC_ALL=C sort)
+  done < <({ find "${root}/drivers" "${root}/apps" -name Kconfig -type f
+             find "${root}/../common/shell" -path '*/port/nuttx/Kconfig' -type f; } | LC_ALL=C sort)
+  printf 'apps/CMakeLists.txt %s\n' "$(sha256sum < "${root}/apps/CMakeLists.txt" | cut -d' ' -f1)"
   while IFS= read -r f; do
     printf 'appdir %s\n' "${f#"${root}/"}"
-  done < <(find "${root}/apps" -mindepth 2 -maxdepth 2 -name CMakeLists.txt -type f | LC_ALL=C sort)
+  done < <(find "${root}/apps" "${root}/../common/shell" -mindepth 2 -maxdepth 4 \
+             \( -path "${root}/apps/*/CMakeLists.txt" -o -path '*/port/nuttx/CMakeLists.txt' \) \
+             -type f | LC_ALL=C sort)
   if [[ -d "${root}/patches" ]]; then
     while IFS= read -r f; do
       printf '%s %s\n' "${f#"${root}/"}" "$(sha256sum < "$f" | cut -d' ' -f1)"

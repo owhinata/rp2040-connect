@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build and run the host tests of the sources shared by the four builds (common/)
 # and of the OS-independent parts that the builds other than Zephyr's share: the Zephyr
-# compatibility layer (common/compat), the shell's subcommand dispatch (common/shell) and the
+# compatibility layer (common/compat), the shell's subcommand dispatch (common/shell), the
+# interval arithmetic of "ps" (common/shell/kernel) and the
 # RAM log (common/compat/log).  They use the fake headers of tests/fakes, the fake kernel of
 # tests/zephyr_fakes or (the NINA core) fakes of its boundary defined by the tests, and need no
 # board and no Zephyr tree (the checks that the copies of Zephyr's files are unchanged, that
@@ -197,6 +198,54 @@ for h in "${part_imu_os[@]}"; do
     fi
 done
 printf 'ok  imu_os_headers (%d files, none read by the layer)\n' "${#part_imu_os[@]}"
+# The shell's headers (common/shell) belong to its command handling (shell/include, shell/port
+# and the OS parts there: part_shell) or to one command, in the command's directory
+# (shell/<command>: its include/ for the other parts, its boundary in port/ and the OS parts in
+# port/<OS>); a header in none of the lists, or in two, fails.  The commands are built on the
+# features' public headers and not the other way round: no file of the drivers or of chip/
+# includes a header of the shell (any name with "shell" in it), and no file of the drivers, of
+# chip/, of the layer or of common/imu includes a header of a command, except the sensor
+# command's OS boundary in the copy of Zephyr's sensor_shell_stream.c, which is the command's
+# processing thread (compat/sensor_shell_stream.c, built with the command).
+part_shell=(shell/include/subcmd.h shell/port/zshell_os.h shell/port/generic/zshell_os_impl.h
+            shell/port/nuttx/zshell_os_impl.h)
+part_shell_kernel=(shell/kernel/include/ps_interval.h shell/kernel/port/kernel_shell_os.h
+                   shell/kernel/port/freertos/kernel_shell_os_impl.h
+                   shell/kernel/port/threadx/kernel_shell_os_impl.h)
+part_shell_sensor=(shell/sensor/port/generic/sensor_shell_os.h
+                   shell/sensor/port/nuttx/sensor_shell_os.h
+                   shell/sensor/port/nuttx/sensor_shell_nuttx.h)
+part_shell_commands=("${part_shell_kernel[@]}" "${part_shell_sensor[@]}")
+shell_listed=$(printf '%s\n' "${part_shell[@]}" "${part_shell_commands[@]}" | sort)
+shell_present=$(git ls-files --cached --others --exclude-standard 'shell/*.h' | existing | sort -u)
+if [[ $shell_listed != "$(sort -u <<<"$shell_listed")" || $shell_listed != "$shell_present" ]]; then
+    printf 'shell: the headers of shell/ and the lists of run.sh differ:\n'
+    diff <(printf '%s\n' "$shell_listed") <(printf '%s\n' "$shell_present") || true
+    exit 1
+fi
+for h in "${part_shell_kernel[@]}"; do
+    [[ $h == shell/kernel/* ]] || { printf 'shell: %s is not in shell/kernel\n' "$h"; exit 1; }
+done
+for h in "${part_shell_sensor[@]}"; do
+    [[ $h == shell/sensor/* ]] || { printf 'shell: %s is not in shell/sensor\n' "$h"; exit 1; }
+done
+if git grep -n -E '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?[^">/]*shell[^">/]*[">]' -- \
+       drivers chip; then
+    printf 'shell: a file of drivers/ or chip/ includes a header of the shell\n'
+    exit 1
+fi
+for h in "${part_shell_commands[@]}"; do
+    name=${h##*/}
+    users=$(git grep -l -E "#[[:space:]]*include[[:space:]]*[\"<]([^\">]*/)?$name[\">]" -- \
+                drivers chip compat imu | grep -v -x 'compat/sensor_shell_stream.c' || true)
+    if [[ -n $users ]]; then
+        printf 'shell: %s includes %s, a header of the command %s\n' "$users" "$name" \
+            "$(cut -d/ -f2 <<<"$h")"
+        exit 1
+    fi
+done
+printf 'ok  shell_headers (%d files; %d of commands, none read by the features)\n' \
+    "$(wc -l <<<"$shell_listed")" "${#part_shell_commands[@]}"
 # resolves_none NAME FILE CC-ARGS... -- FORBIDDEN...: FILE (an #include argument) compiles with
 # CC-ARGS and resolves none of FORBIDDEN (files, or directories ending in /).
 resolves_none() {
@@ -350,8 +399,8 @@ run cpu_load "${flags[@]}" -Icompat/port tests/cpu_load.c
 # The read of the RP2040's TIMER (chip/rp2040: rp2040_timer_us()) on scripted registers.
 run rp2040_timer_us "${flags[@]}" -Ichip/rp2040/include tests/rp2040_timer_us.c
 # The CPU column of "ps" (FreeRTOS) and "kernel ps" (Zephyr): each task's share since the
-# previous list (shell/include/ps_interval.h).
-run ps_interval "${flags[@]}" -Ishell/include tests/ps_interval.c
+# previous list (shell/kernel/include/ps_interval.h).
+run ps_interval "${flags[@]}" -Ishell/kernel/include tests/ps_interval.c
 # The record of a fatal error that the FreeRTOS build keeps across its restart
 # (compat/log/fault_record.c): the check, the watchdog scratch copy and the lines, the range
 # check and the HardFault's exception frame (synthetic frames at both ends of a "RAM" followed by an
@@ -462,7 +511,7 @@ if [[ -f $ztree/VERSION ]]; then
     # The sensor shell is the file of the Zephyr build's patched tree: Zephyr's
     # drivers/sensor/sensor_shell.c with the local patch 0006, applied here to the tree's HEAD in a
     # scratch directory, as script/setup.sh applies it to the tree, is byte for byte
-    # shell/sensor_shell.c (its sensor_shell_os.h is per build).  The patch also
+    # shell/sensor/sensor_shell.c (its sensor_shell_os.h is per build).  The patch also
     # names the processing thread of sensor_shell_stream.c, so that file is taken out of HEAD too.
     zpatches=../zephyr/manifest/zephyr/patches/zephyr
     ztmp=$out/zephyr_sensor_shell
@@ -471,19 +520,19 @@ if [[ -f $ztree/VERSION ]]; then
         tar -x -C "$ztmp"
     (cd "$ztmp" && git apply --include='drivers/sensor/*' \
         "$OLDPWD/$zpatches"/0006-sensor-shell-*.patch)
-    cmp shell/sensor_shell.c "$ztmp/drivers/sensor/sensor_shell.c"
+    cmp shell/sensor/sensor_shell.c "$ztmp/drivers/sensor/sensor_shell.c"
     printf 'ok  zephyr_sensor_shell_patched (patch 0006)\n'
 
     # The I2C shell of the FreeRTOS build is the file of the Zephyr build's patched tree too:
     # Zephyr's drivers/i2c/i2c_shell.c with the local patch 0004 ("i2c scan" probes with
     # one-byte reads on a controller that cannot send a write of no bytes), applied to the
-    # tree's HEAD in a scratch directory, is byte for byte shell/i2c_shell.c.
+    # tree's HEAD in a scratch directory, is byte for byte shell/i2c/i2c_shell.c.
     ztmp=$out/zephyr_i2c_shell
     mkdir -p "$ztmp"
     git -C "$ztree" archive HEAD drivers/i2c/i2c_shell.c | tar -x -C "$ztmp"
     (cd "$ztmp" && git apply --include='drivers/i2c/i2c_shell.c' \
         "$OLDPWD/$zpatches"/0004-i2c-shell-*.patch)
-    cmp shell/i2c_shell.c "$ztmp/drivers/i2c/i2c_shell.c"
+    cmp shell/i2c/i2c_shell.c "$ztmp/drivers/i2c/i2c_shell.c"
     printf 'ok  zephyr_i2c_shell_patched (patch 0004)\n'
 else
     printf 'skip zephyr_copies (no zephyr/zephyr: run west update)\n'

@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: MIT
-# The SPI link to the NINA-W102 module on the Pico SDK, the "nina"
-# command, and the module's sockets and name resolution.  include() this
+# The SPI link to the NINA-W102 module on the Pico SDK, and the module's
+# sockets and name resolution (the "nina" command is
+# common/shell/nina/port/pico_sdk/nina_shell.cmake's).  include() this
 # file from the application's CMakeLists.txt, then call
 #
 #   pico_sdk_nina(<target>)
 #
 # after pico_sdk_zephyr_compat(<target>) (common/compat/port/pico_sdk/compat.cmake,
-# whose layer and shell it needs).  It adds to the target:
+# whose layer it needs).  It adds to the target:
 #
 # - the shared core of the link (common/drivers/nina/internal/nina_proto.c:
 #   nina_proto_request() and nina_proto_ip_config(), the WiFiNINA SPI protocol with the
 #   Zephyr build's framing, timeouts and lazy reset of the module) and the
-#   "nina version" command (common/shell/nina_shell.c, the Zephyr
-#   build's text), and the waits of the socket loops
-#   (common/drivers/nina/internal/nina_wait.c);
+#   waits of the socket loops (common/drivers/nina/internal/nina_wait.c);
 # - the Wi-Fi operations (common/drivers/nina/nina_wifi.c: scan, connect,
 #   disconnect, status, the link monitor) and their Zephyr binding on the
 #   layer (common/drivers/nina/port/zephyr/nina_net.c: Zephyr's Wi-Fi
@@ -39,8 +38,8 @@
 #   port/pico_sdk/nina_bus_dma_os.h in port/<OS>/nina_bus_dma_os_impl.h),
 #   with those libraries;
 # - the NINA passthrough mode (USB CDC <-> the module's UART for esptool, a
-#   start of its own that main() runs on request; "nina passthrough" of
-#   nina_shell.c, CONFIG_NINA_PASSTHROUGH of the prelude): the shared core
+#   start of its own that main() runs on request, nina_passthrough_request();
+#   CONFIG_NINA_PASSTHROUGH of the prelude): the shared core
 #   common/drivers/nina/nina_passthrough.c, its host's side on TinyUSB
 #   common/drivers/nina/port/pico_sdk/nina_passthrough_os.c and its module's
 #   side nina_passthrough_bus_rp2040.c there (UART1, the module's lines,
@@ -50,7 +49,7 @@
 # - the include directories common/drivers/nina (nina_sock.h, nina_dns.h,
 #   nina_passthrough.h), its internal/ (nina_proto.h, nina_wait.h), its port/
 #   (nina_os.h, nina_bus.h and the passthrough mode's two boundaries), its
-#   port/<OS> and port/pico_sdk (the bindings' headers); common/shell is on the include path through compat.cmake.
+#   port/<OS> and port/pico_sdk (the bindings' headers).
 #
 # CONFIG_NINA_TCP_MAX_IO (3584), CONFIG_NINA_SEND_RETRY_MS (1) and
 # CONFIG_NET_SOCKETS_OFFLOAD_PRIORITY (40) are the Zephyr build's values, in
@@ -76,7 +75,6 @@
 function(pico_sdk_nina target)
   set(nina_common_sources
     ${PICO_SDK_COMMON_DIR}/drivers/nina/internal/nina_proto.c
-    ${PICO_SDK_COMMON_DIR}/shell/nina_shell.c
     ${PICO_SDK_COMMON_DIR}/drivers/nina/nina_wifi.c
     ${PICO_SDK_COMMON_DIR}/drivers/nina/port/zephyr/nina_net.c
     ${PICO_SDK_COMMON_DIR}/drivers/nina/nina_sock.c

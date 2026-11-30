@@ -25,7 +25,7 @@ config I2C_DW_I2C0
 		NuttX's arch/arm/src/rp2040/rp2040_i2c.c, which must stay off
 		(RP2040_I2C), and sets up the pins itself.  The Zephyr
 		compatibility layer's bus device i2c0 ("i2c@40044000") is on
-		it: the LSM6DSO driver and the "i2c" command (apps/i2c).
+		it: the LSM6DSO driver and the "i2c" command (common/shell/i2c/port/nuttx).
 
 config I2C_DW_I2C1
 	bool "I2C1 controller (nothing connected on the board)"
@@ -53,7 +53,7 @@ config I2C_DW_RP2040_DMA
 		it ends with STOP) runs on two DMA channels, one writing the
 		command words to IC_DATA_CMD and one reading the data; other
 		transfers, and reads when no DMA channel can be had, run on the
-		interrupts.  The "i2c_dma" command (nuttx/apps/i2c_dma) switches
+		interrupts.  The "i2c_dma" command (common/shell/i2c_dma/port/nuttx) switches
 		it and shows its counters.
 		The channels come from NuttX's own DMA driver
 		(arch/arm/src/rp2040/rp2040_dmac.c, RP2040_DMAC), through

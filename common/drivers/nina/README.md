@@ -39,8 +39,10 @@ firmware's additions").
 | `port/freertos/` | `nina_os.c`, `nina_bus_dma_os_impl.h` | FreeRTOS's part (locks and waits) |
 | `port/threadx/` | `nina_os.c`, `nina_bus_dma_os_impl.h` | ThreadX's part (locks and waits) |
 
-The `nina` command (`nina version`, `nina passthrough`) is `common/shell/nina_shell.c`, used by the Zephyr, FreeRTOS and
-ThreadX builds (the NuttX build has `nuttx/apps/nina`, with the same syntax and output). What is the chip's and the board's
+The `nina` command (`nina version`, `nina passthrough`) is `common/shell/nina/nina_shell.c`, on the driver's public headers
+(`include/`), used by the Zephyr, FreeRTOS and ThreadX builds; each builds it with the command's own rules
+(`common/shell/nina/port/zephyr/nina_shell.cmake`, `port/pico_sdk/nina_shell.cmake`). The NuttX build has its own,
+`common/shell/nina/port/nuttx/nina_main.c`, with the same syntax and output. What is the chip's and the board's
 is in the same place as the binding, with `_rp2040` in its name (SPI and the lines, `nina_bus_rp2040.c`; the passthrough's
 module side, `nina_passthrough_bus_rp2040.c`). The Zephyr build takes SPI and the lines from the devicetree, so its
 `nina_bus.c` does not depend on the chip.
@@ -263,7 +265,7 @@ The OSes on the Pico SDK also implement the wait of the long transfers by DMA, `
 
 The core's binding to Zephyr's APIs is `port/zephyr/`, a Zephyr module (`zephyr/module.yml`, module `wifi_nina_local`) that
 the application lists in `ZEPHYR_EXTRA_MODULES`. Its `CMakeLists.txt` builds a library of its own (`wifi_nina_local`)
-from the core, the binding and the `nina` command (`common/shell/nina_shell.c`, with `CONFIG_SHELL`), with the include
+from the core and the binding (the `nina` command is not in it), with the include
 paths `include/`, `internal/`, `port/` and `common/chip/rp2040/include`, and `posix/` and `NINA_OS_DNS_OFFLOAD` for the
 socket sources only; its `Kconfig` has the options, and the devicetree binding is found through `dts_root` of
 `module.yml`.
@@ -518,7 +520,7 @@ The host side is `port/nuttx/nina_passthrough_os.c` on cdcacm (built with the NI
 the module side `port/nuttx/nina_passthrough_bus_rp2040.c` on the RP2040's registers, with `CONFIG_NINA_PASSTHROUGH`
 (default y).
 
-- Way in: `nina passthrough confirm` (`nuttx/apps/nina`) writes the mark and restarts (as the Pico SDK's
+- Way in: `nina passthrough confirm` (`common/shell/nina/port/nuttx`) writes the mark and restarts (as the Pico SDK's
   `watchdog_reboot(0, 0, 0)`). `rp2040_boardinitialize()` reads and clears the mark first, so RESET, any later restart and a
   fatal error start the normal firmware.
 - The start of the mode: `rp2040_bringup()` sets up the USB device only (CDC ACM, the same descriptors and serial number),

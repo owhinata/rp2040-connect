@@ -37,8 +37,9 @@ NINA 側は Arduino の NINA ファームウェア 3.0.2 にパッチ 0001〜000
 | `port/freertos/` | `nina_os.c`、`nina_bus_dma_os_impl.h` | FreeRTOS の部分（ロックと待ち） |
 | `port/threadx/` | `nina_os.c`、`nina_bus_dma_os_impl.h` | ThreadX の部分（ロックと待ち） |
 
-`nina` コマンド（`nina version`・`nina passthrough`）は `common/shell/nina_shell.c` で、Zephyr 版・FreeRTOS 版・ThreadX 版が使います
-（NuttX 版は同じ構文と出力の `nuttx/apps/nina`）。チップとボードに固有のものは、グルーコードと同じ場所に `_rp2040` の付いた名前で
+`nina` コマンド（`nina version`・`nina passthrough`）は、ドライバーの公開のヘッダー（`include/`）の上の `common/shell/nina/nina_shell.c` で、
+Zephyr 版・FreeRTOS 版・ThreadX 版が使います。ビルドはそのコマンドの定義（`common/shell/nina/port/zephyr/nina_shell.cmake`、
+`port/pico_sdk/nina_shell.cmake`）です。NuttX 版は同じ構文と出力の自分のもの（`common/shell/nina/port/nuttx/nina_main.c`）を持ちます。チップとボードに固有のものは、グルーコードと同じ場所に `_rp2040` の付いた名前で
 置きます（SPI と線の `nina_bus_rp2040.c`、中継のモジュール側の `nina_passthrough_bus_rp2040.c`。Zephyr 版の SPI と線は devicetree から
 引くので、その `nina_bus.c` はチップに依存しません）。
 
@@ -243,8 +244,8 @@ Pico SDK の上の OS は、このほかに長い転送の DMA の待ち `port/p
 ### Zephyr
 
 コアの Zephyr の API 向けのグルーコードは `port/zephyr/` で、アプリが `ZEPHYR_EXTRA_MODULES` に並べる Zephyr のモジュール（`zephyr/module.yml`、
-モジュール `wifi_nina_local`）です。その `CMakeLists.txt` が、コア・グルーコード・`nina` コマンド（`common/shell/nina_shell.c`。`CONFIG_SHELL` のとき）を
-別のライブラリー（`wifi_nina_local`）としてビルドします。include パスは `include/`・`internal/`・`port/`・`common/chip/rp2040/include` で、
+モジュール `wifi_nina_local`）です。その `CMakeLists.txt` が、コアとグルーコードを
+別のライブラリー（`wifi_nina_local`）としてビルドします（`nina` コマンドは入らない）。include パスは `include/`・`internal/`・`port/`・`common/chip/rp2040/include` で、
 ソケットのソースにだけ `posix/` と `NINA_OS_DNS_OFFLOAD` を付けます。オプションはその `Kconfig`、devicetree binding は `module.yml` の
 `dts_root` で読み込まれます。
 
@@ -470,7 +471,7 @@ wapi の ioctl（`d_ioctl`。呼び出したスレッドで処理）は次のと
 ホスト側は cdcacm の上の `port/nuttx/nina_passthrough_os.c`（NINA のドライバーと一緒にビルド。`nuttx/drivers/nina/CMakeLists.txt`）、
 モジュール側は RP2040 のレジスターの `port/nuttx/nina_passthrough_bus_rp2040.c`、`CONFIG_NINA_PASSTHROUGH`（既定 y）です。
 
-- 入り方: `nina passthrough confirm`（`nuttx/apps/nina`）が印を書いて再起動します（Pico SDK の `watchdog_reboot(0, 0, 0)` と同じ）。
+- 入り方: `nina passthrough confirm`（`common/shell/nina/port/nuttx`）が印を書いて再起動します（Pico SDK の `watchdog_reboot(0, 0, 0)` と同じ）。
   `rp2040_boardinitialize()` が最初に印を読んで消すので、RESET・以後の再起動・異常停止は通常の起動になります。
 - 中継モードの起動: `rp2040_bringup()` は USB（CDC ACM、同じ記述子とシリアル番号）だけを用意し、SPI1・NINA・I2C0・センサー・`wlan0`・
   KV のフラッシュを起こしません。init タスクは nsh・Telnet・Wi-Fi・スレッドの代わりに `nina_passthrough_run()` を実行します（優先度 120）。

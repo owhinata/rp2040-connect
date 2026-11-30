@@ -43,7 +43,7 @@
 #   host's sockets with the NINA's behaviour, driven over TCP on 127.0.0.1 by
 #   freertos/tests/telnet/client.py (python3; with the host's iperf3, which is skipped when
 #   missing) (freertos/tests/telnet, about 60 s), and the "sensor" command
-#   (common/shell/port/generic/sensor_shell_os.c with the shared sensor shell, its processing thread and
+#   (common/shell/sensor: sensor_shell.c with its OS part port/generic/sensor_shell_os.c, its processing thread and
 #   "imu cal") on the shared LSM6DSO driver and a fake sensor, from two sessions
 #   (freertos/tests/sensor_shell).  The gpio and sensor_shell tests use ST's register driver,
 #   fetched when missing by common/drivers/lsm6dso/lsm6dso_STdC.cmake (skipped when it cannot be).
@@ -82,8 +82,9 @@ trap 'rm -rf "$out"' EXIT
 # common/compat/libc_net/include (the POSIX network headers newlib lacks) is added by the tests
 # that need it, before the host's.  The shell's tests add the shell engine's backend
 # (common/compat/port/generic) after their own directory (a test's OS parts first), and the
-# shell's headers (common/shell: include/, the boundaries in port/ and the parts for an OS
-# without its own in port/generic, zshell_os_impl.h and sensor_shell_os.h).
+# shell's headers (common/shell: include/, the boundary in port/ and the part for an OS without
+# its own in port/generic, zshell_os_impl.h); a test of a command adds the command's directories
+# (common/shell/<command>: its include/, its boundary in port/ and its OS part).
 shinc_dirs=(-I../common/shell/include -I../common/shell/port -I../common/shell/port/generic)
 noff=../common/compat/net_offload
 lnet=../common/compat/libc_net
@@ -134,17 +135,19 @@ printf 'ok  zephyr_kernel_test (the layer kernel, FreeRTOS POSIX port)\n'
 # The shell (freertos/tests/shell): Tab completion of the commands on the line editor, two
 # sessions at once on two consoles
 # (each task's stdout, the shared zshell.c and subcmd.c, the copies of Zephyr's fnmatch() and
-# getopt), the engine's "help" and the generic commands (common/shell/kernel_shell.c, with the
-# test's kernel_shell_os_impl.h) and the serial session (shell_serial.c, on the test's console
-# transport), on the same kernel and layer objects.
-shinc=(-Itests/shell -I../common/compat/port/generic "${shinc_dirs[@]}" -I../common/compat/lib/utils/getopt
+# getopt), the engine's "help" and the generic commands (common/shell/kernel/kernel_shell.c, with the
+# test's kernel_shell_os_impl.h before the command's boundary common/shell/kernel/port) and the
+# serial session (shell_serial.c, on the test's console transport), on the same kernel and layer
+# objects.
+shinc=(-Itests/shell -I../common/compat/port/generic "${shinc_dirs[@]}" -I../common/shell/kernel/port
+       -I../common/compat/lib/utils/getopt
        -DZ_SHELL_CMD_ROOT_GLOBAL -DCONFIG_GETOPT_LONG=1 -U_FORTIFY_SOURCE -ffunction-sections
        -fdata-sections)
 shobjs=()
 for src in $seng/cli.c $seng/getopt_state.c $seng/shell_console.c \
            $seng/shell_engine.c $seng/shell_argv.c ../common/compat/port/pico_sdk/stdio_wrap.c \
            tests/shell/main.c ../common/shell/zshell.c ../common/shell/subcmd.c \
-           ../common/shell/kernel_shell.c ../common/compat/log/fault_record.c \
+           ../common/shell/kernel/kernel_shell.c ../common/compat/log/fault_record.c \
            ../common/compat/port/pico_sdk/zephyr_sys_clock.c $seng/shell_serial.c \
            ../common/compat/subsys/portability/posix/c_lib_ext/fnmatch.c \
            ../common/compat/lib/utils/getopt/getopt.c ../common/compat/lib/utils/getopt/getopt_long.c; do
@@ -276,8 +279,8 @@ done
 # under the shared core (common/drivers/i2c_dw/i2c_dw.c, through tests/i2c_dw/i2c_dw_core.c,
 # which gives the test the core's static command words, with the prelude, as
 # common/drivers/i2c_dw/port/pico_sdk/i2c_dw.cmake builds it), with the "i2c" command on it (the copy of Zephyr's
-# I2C shell, common/shell/i2c_shell.c, with its options and warnings as
-# common/shell/port/pico_sdk/i2c_shell.cmake builds it, on the shared zshell.c, subcmd.c, the layer's
+# I2C shell, common/shell/i2c/i2c_shell.c, with its options and warnings as
+# common/shell/i2c/port/pico_sdk/i2c_shell.cmake builds it, on the shared zshell.c, subcmd.c, the layer's
 # devices zephyr_device.c and the test's shell backend tests/i2c_dw/zshell_os_impl.h), on the
 # same kernel and layer objects.  Twice: as the
 # default build (i2c0 only, CONFIG_I2C_DW_I2C0), and with CONFIG_I2C_DW_I2C1 too
@@ -293,7 +296,7 @@ for variant in i2c0 i2c1; do
     [[ $variant == i2c1 ]] && i2cdefs+=(-DCONFIG_I2C_DW_I2C1=1)
     i2cobjs=()
     for src in "$i2cdir/port/pico_sdk/i2c_dw_dma_os_rp2040.c" tests/i2c_dw/main.c \
-               tests/i2c_dw/i2c_dw_test_os.c tests/i2c_dw/i2c_dw_core.c ../common/shell/i2c_shell.c \
+               tests/i2c_dw/i2c_dw_test_os.c tests/i2c_dw/i2c_dw_core.c ../common/shell/i2c/i2c_shell.c \
                ../common/shell/zshell.c ../common/shell/subcmd.c ../common/compat/zephyr_device.c \
                ../common/compat/subsys/portability/posix/c_lib_ext/fnmatch.c; do
         obj="$out/i2c_${variant}_$(basename "$src" .c).o"
@@ -580,7 +583,7 @@ printf 'ok  socket (descriptors, wait loops, options, poll, resolver, FreeRTOS P
 # nina_wifi.c and its Zephyr binding common/drivers/nina/port/zephyr/nina_net.c, the
 # layer's net_mgmt and Wi-Fi requests, the stored credentials and their settings backend, the
 # Wi-Fi profile, the "wifi" command and the copy of Zephyr's wifi_credentials_shell.c, with the
-# "ifconfig" command (common/shell/ifconfig_shell.c), with the
+# "ifconfig" command (common/shell/net/ifconfig_shell.c), with the
 # prelude, CONFIG_WIFI_CREDENTIALS and the same per-file options), on the store and the
 # copies of Zephyr's settings and NVS over the shared fake flash (common/tests/kv_flash_fake.c),
 # the build's shell on a console that captures, and a fake module (the test's nina_proto_request());
@@ -596,7 +599,7 @@ wifiinc=(-D_GNU_SOURCE -DZ_SHELL_CMD_ROOT_GLOBAL -DCONFIG_GETOPT_LONG=1 -DCONFIG
          -I../common/compat/subsys/settings/include
          -I../common/compat/subsys/settings/src -ffunction-sections -fdata-sections)
 wifiobjs=()
-for src in $noff/zephyr_net_if.c $noff/zephyr_net_init.c ../common/shell/ifconfig_shell.c \
+for src in $noff/zephyr_net_if.c $noff/zephyr_net_init.c ../common/shell/net/ifconfig_shell.c \
            tests/wifi/main.c \
            $seng/cli.c $seng/getopt_state.c $seng/shell_console.c \
            $seng/shell_engine.c $seng/shell_argv.c ../common/compat/port/pico_sdk/stdio_wrap.c \
@@ -696,13 +699,14 @@ else
     printf 'skip telnet (no python3)\n'
 fi
 
-# The "sensor" command (freertos/tests/sensor_shell): the shared common/shell/
+# The "sensor" command (freertos/tests/sensor_shell): the shared common/shell/sensor/
 # sensor_shell.c, the copy of Zephyr's sensor_shell_stream.c with its processing thread and the
-# build's part (../common/shell/port/generic/sensor_shell_os.c), with "imu cal" (common/imu/imu_cal.c,
+# build's part (port/generic/sensor_shell_os.c there), with "imu cal" (common/imu/imu_cal.c,
 # imu_cal_codec.c, on a fake key-value store), on the shared LSM6DSO driver with its FIFO stream
 # and ST's lsm6dso_reg.c (fetched above), the layer's devices, gpio0, RTIO and its work queue
 # and the default sensor iodev and decoder, with the prelude, CONFIG_LSM6DSO_STREAM and the
-# per-file options of common/drivers/lsm6dso/port/pico_sdk/lsm6dso.cmake and common/shell/port/pico_sdk/sensor_shell.cmake;
+# per-file options of common/drivers/lsm6dso/port/pico_sdk/lsm6dso.cmake and
+# common/shell/sensor/port/pico_sdk/sensor_shell.cmake;
 # the layer's start (common/compat/zephyr_init.c) again with that option (gpio0); the build's
 # shell with two sessions on consoles that capture; a fake LSM6DSOX behind a fake i2c0 and a fake INT1 on the layer's GPIO
 # boundary.  On the same kernel objects.  The results on the session that asked, the wait of
@@ -711,7 +715,7 @@ fi
 if (( have_stdc )); then
     ssinc=(-D_GNU_SOURCE -DZ_SHELL_CMD_ROOT_GLOBAL -DCONFIG_GETOPT_LONG=1 -DCONFIG_LSM6DSO_STREAM=1
            -U_FORTIFY_SOURCE -Itests/shell -I../common/compat/port/generic
-           "${shinc_dirs[@]}" -I../common/compat/lib/utils/getopt
+           "${shinc_dirs[@]}" -I../common/shell/sensor/port/generic -I../common/compat/lib/utils/getopt
            -I../common/drivers/lsm6dso/port/pico_sdk
            -I../common/drivers/lsm6dso/port/zephyr -I../common/drivers/lsm6dso/include
            -I../common/drivers/lsm6dso/internal -I../common/drivers/lsm6dso/port
@@ -719,13 +723,13 @@ if (( have_stdc )); then
     cc "${flags[@]}" -w -I$stdc -c $stdc/lsm6dso_reg.c -o "$out/sensor_lsm6dso_reg.o"
     ssobjs=("$out/sensor_lsm6dso_reg.o")
     for src in tests/sensor_shell/main.c ../common/compat/zephyr_init.c \
-               ../common/shell/port/generic/sensor_shell_os.c \
+               ../common/shell/sensor/port/generic/sensor_shell_os.c \
                $seng/cli.c $seng/getopt_state.c $seng/shell_console.c \
                $seng/shell_engine.c $seng/shell_argv.c ../common/compat/port/pico_sdk/stdio_wrap.c \
                ../common/shell/zshell.c ../common/shell/subcmd.c \
                ../common/compat/subsys/portability/posix/c_lib_ext/fnmatch.c \
                ../common/compat/lib/utils/getopt/getopt.c ../common/compat/lib/utils/getopt/getopt_long.c \
-               ../common/shell/sensor_shell.c ../common/compat/sensor_shell_stream.c \
+               ../common/shell/sensor/sensor_shell.c ../common/compat/sensor_shell_stream.c \
                ../common/imu/imu_cal.c ../common/imu/imu_cal_codec.c \
                ../common/drivers/lsm6dso/lsm6dso.c ../common/drivers/lsm6dso/lsm6dso_cal.c \
                ../common/drivers/lsm6dso/lsm6dso_fifo.c ../common/drivers/lsm6dso/lsm6dso_stream.c \
@@ -741,7 +745,7 @@ if (( have_stdc )); then
         obj="$out/sensor_$(basename "$src" .c).o"
         extra=()
         case $src in
-            ../common/shell/sensor_shell.c|*/sensor_shell_os.c)
+            ../common/shell/sensor/sensor_shell.c|*/sensor_shell_os.c)
                 extra=(-include ../common/compat/port/generic/common_prelude.h) ;;
             ../common/shell/*|*/fnmatch.c|*/getopt*.c) ;;
             ../common/*/port/pico_sdk/*) ;;

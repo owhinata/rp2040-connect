@@ -3,7 +3,7 @@
  * the header of the Zephyr build's patched I2C driver, whose declarations
  * the shared I2C0 core has in
  * common/drivers/i2c_dw/include/i2c_dw_rp2040_dma.h.
- * The "i2c_dma" shell command (common/shell/i2c_dma_shell.c) includes it by
+ * The "i2c_dma" shell command (common/shell/i2c_dma/i2c_dma_shell.c) includes it by
  * Zephyr's name in the three builds.
  */
 

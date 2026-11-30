@@ -55,16 +55,16 @@ SHELL_CMD_REGISTER(ps, NULL, "List the tasks and show the CPU load", commands_os
 
 /* The commands of other sources: "help" of the shell engine
  * (common/compat/shell_engine/shell_engine.c), the generic commands of
- * common/shell/kernel_shell.c ("bootsel", "date", "devmem", "fault", "id",
- * "reboot", "sleep", "uptime"), common/shell/dmesg_shell.c,
- * common/shell/i2c_dma_shell.c, common/shell/ifconfig_shell.c,
+ * common/shell/kernel/kernel_shell.c ("bootsel", "date", "devmem", "fault", "id",
+ * "reboot", "sleep", "uptime"), common/shell/dmesg/dmesg_shell.c,
+ * common/shell/i2c_dma/i2c_dma_shell.c, common/shell/net/ifconfig_shell.c,
  * common/imu/imu_stream.c, common/imu/kv_store.c (with "kv wipe" of
- * common/compat/kv_store_wipe.c), common/shell/nina_shell.c ("nina"),
+ * common/compat/kv_store_wipe.c), common/shell/nina/nina_shell.c ("nina"),
  * common/compat/zephyr_wifi_shell.c ("wifi", with "wifi cred" of the copy
  * of Zephyr's wifi_credentials_shell.c), common/imu/time_sync.c ("ntp"),
  * common/compat/zephyr_zperf_shell.c,
- * common/shell/sensor_shell.c ("sensor") and
- * common/shell/i2c_shell.c ("i2c").
+ * common/shell/sensor/sensor_shell.c ("sensor") and
+ * common/shell/i2c/i2c_shell.c ("i2c").
  */
 SHELL_ENGINE_CMD_DECLARE(bootsel);
 SHELL_ENGINE_CMD_DECLARE(date);

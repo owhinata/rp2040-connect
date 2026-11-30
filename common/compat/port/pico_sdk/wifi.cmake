@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Wi-Fi on the Pico SDK: the NINA-W102's network interface, the
 # net_mgmt requests and events, the stored credentials with the automatic
-# (re)connection, and the "wifi" command.  include() this file from the
-# application's CMakeLists.txt, then call
+# (re)connection, and the "wifi" command (the "ifconfig" command is
+# common/shell/net/port/pico_sdk/ifconfig_shell.cmake's).  include() this
+# file from the application's CMakeLists.txt, then call
 #
 #   pico_sdk_wifi(<target>)
 #
@@ -39,8 +40,6 @@
 #   driver serves; wifi_shell_init() at boot) and "wifi cred" (the unchanged
 #   copy of Zephyr's wifi_credentials_shell.c in
 #   common/compat/subsys/net/lib/wifi_credentials);
-# - the "ifconfig" command (common/shell/ifconfig_shell.c: the NuttX build's
-#   lines for wlan0, on the interface's state; without the prelude);
 # - the include directories common/imu (wifi_profile.h, kv_store.h) and
 #   common/imu/port/generic (wifi_profile_os.h).
 #
@@ -79,7 +78,6 @@ function(pico_sdk_wifi target)
   target_sources(${target} PRIVATE
     ${PICO_SDK_NET_OFFLOAD_DIR}/zephyr_net_if.c
     ${PICO_SDK_NET_OFFLOAD_DIR}/zephyr_net_init.c
-    ${PICO_SDK_COMMON_DIR}/shell/ifconfig_shell.c
     ${wifi_common_sources}
     ${wifi_zephyr_copies}
   )

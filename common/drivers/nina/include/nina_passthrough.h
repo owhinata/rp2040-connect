@@ -9,7 +9,7 @@
  * The UART's pins are those of the NINA's SPI link (nina_bus.h: GPIO8 is
  * SPI1's MISO and UART1's TX, GPIO9 the chip select and UART1's RX), so the
  * link must not run: the mode is a start of its own.  "nina passthrough
- * confirm" (common/shell/nina_shell.c; the NuttX build's nuttx/apps/nina)
+ * confirm" (common/shell/nina/nina_shell.c; the NuttX build's common/shell/nina/port/nuttx)
  * calls nina_passthrough_request(), which leaves a request in four words
  * that survive a restart (the RP2040's watchdog scratch registers 0..3)
  * and restarts the board.  The next start asks nina_passthrough_check()

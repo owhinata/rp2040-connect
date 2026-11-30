@@ -259,7 +259,7 @@ release:
 }
 
 /* The i2c_dma shell command's side (i2c_dw_rp2040_dma_priv.h:272-291): the
- * command (common/shell/i2c_dma_shell.c, nuttx/apps/i2c_dma) prints and
+ * command (common/shell/i2c_dma/i2c_dma_shell.c, common/shell/i2c_dma/port/nuttx) prints and
  * parses; see i2c_dw_rp2040_dma.h.
  */
 

@@ -2,7 +2,7 @@
 /* The part of Zephyr's I2C API (<zephyr/drivers/i2c.h>, Zephyr v4.5.0) that
  * the shared sources use (the LSM6DSO driver's register access and FIFO
  * reads, the IMU service's i2c_configure(), the copy of Zephyr's I2C shell
- * common/shell/i2c_shell.c), with Zephyr's names, types,
+ * common/shell/i2c/i2c_shell.c), with Zephyr's names, types,
  * values and helpers: the speed classes and the configuration word, the
  * message flags, struct i2c_msg, struct i2c_dt_spec, the driver's API table
  * (configure, get_config, transfer, recover_bus), i2c_configure(),

@@ -12,7 +12,7 @@
  * code of the port uses it for anything else (every time on the batches is
  * time_sync_unix_us(), from the TIMER).  In the builds with this file
  * time_sync.c sets and reads it and "date" shows it
- * (common/shell/kernel_shell.c), as
+ * (common/shell/kernel/kernel_shell.c), as
  * in the Zephyr build; newlib's gettimeofday() and time() are
  * put on the same clock (below), so that the build has one realtime clock,
  * as Zephyr's and NuttX's C libraries read their kernel's.  Without this they
