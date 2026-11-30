@@ -10,8 +10,6 @@
 #                             drivers' bindings,
 #                             common/drivers/<driver>/port/<PICO_SDK_OS>
 #                             (freertos, threadx)
-#   PICO_SDK_STMEMSC_DIR      ST's register driver of the LSM6DSO, fetched by
-#                             the build's setup.sh (lsm6dso.cmake)
 #
 # then calls
 #
@@ -98,11 +96,9 @@
 # (shell_engine_cmds[]), and calls zephyr_compat_initialize()
 # (zephyr_compat.h) before the scheduler starts.
 
-foreach(var PICO_SDK_OS PICO_SDK_STMEMSC_DIR)
-  if(NOT DEFINED ${var})
-    message(FATAL_ERROR "${var} must be set before ${CMAKE_CURRENT_LIST_FILE} is included")
-  endif()
-endforeach()
+if(NOT DEFINED PICO_SDK_OS)
+  message(FATAL_ERROR "PICO_SDK_OS must be set before ${CMAKE_CURRENT_LIST_FILE} is included")
+endif()
 
 get_filename_component(PICO_SDK_COMPAT_PORT_DIR ${CMAKE_CURRENT_LIST_DIR} ABSOLUTE)
 get_filename_component(PICO_SDK_COMMON_DIR ${CMAKE_CURRENT_LIST_DIR}/../../.. ABSOLUTE)

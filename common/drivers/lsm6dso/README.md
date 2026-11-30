@@ -33,19 +33,21 @@ builds (on the compatibility layer in the NuttX, FreeRTOS and ThreadX builds). T
 | `port/zephyr/include/zephyr/drivers/sensor/lsm6dso.h` | The Zephyr build's header of the extended API, which reads `include/lsm6dso.h` |
 | `port/nuttx/lsm6dso_instance.h` | The NuttX build's device |
 | `port/pico_sdk/` | The device, its start and the build rules of the OSes on the Pico SDK (the FreeRTOS and ThreadX builds) |
+| `lsm6dso_STdC.cmake` | Fetches ST's register driver into `lsm6dso_STdC/` (below) and sets `LSM6DSO_STDC_DIR`: `include()`d by the builds (`port/pico_sdk/lsm6dso.cmake`, `nuttx/drivers/lsm6dso/CMakeLists.txt`), run with `cmake -P` by the host tests. The version, the URLs and the SHA-256 are in this file only |
+| `lsm6dso_STdC/` | ST's `lsm6dso_reg.c`, `lsm6dso_reg.h` (not in Git; the directory's name in ST's repository and in hal_st) |
 
 Related files outside the driver:
 
 | File | Role |
 |---|---|
 | `common/drivers/stmemsc/stmemsc.h`, `stmemsc_i2c.c`, `stmemsc_mdelay.c` | A copy of the I2C part of Zephyr's `drivers/sensor/st/stmemsc/` (the glue between ST's `stmdev_ctx_t` and Zephyr's I2C API; `stmemsc_mdelay()` is the layer's `k_msleep()`), used by the NuttX, FreeRTOS and ThreadX builds (compiled without the prelude). `lsm6dso_sensor.h` and `lsm6dso_os_impl.h` include `<stmemsc.h>`, which is this one through the include path. The Zephyr build uses Zephyr's stmemsc |
-| ST's `lsm6dso_reg.c`, `lsm6dso_reg.h` | The chip's register work (hal_st): Zephyr's hal_st in the Zephyr build, `nuttx/stmemsc/`, `freertos/stmemsc/` and `threadx/stmemsc/` in the others (not in Git; fetched by each OS's `setup.sh`) |
+| ST's `lsm6dso_reg.c`, `lsm6dso_reg.h` | The chip's register work: lsm6dso-pid v3.2.2, the version of STMems_Standard_C_drivers in Zephyr's hal_st. The Zephyr build compiles hal_st's; the NuttX, FreeRTOS and ThreadX builds compile `lsm6dso_STdC/lsm6dso_reg.c`, which `lsm6dso_STdC.cmake` fetches when the build is configured: only when a file is missing or its SHA-256 is not the expected one, with TLS verified, converted from upstream's CRLF to LF as hal_st stores them, and renamed into place under a lock (no network is needed once the files are there). Without the network the files can be put there by hand; the configuration's message says what to put where |
 | `common/compat/include/zephyr/drivers/sensor/lsm6dso.h` | The layer's `<zephyr/drivers/sensor/lsm6dso.h>`, which includes `include/lsm6dso.h` |
 | `common/compat/port/gpio_os.h` with its implementations `common/compat/port/nuttx/rp2040_gpio_os.c` and `common/compat/port/pico_sdk/gpio_os_rp2040.c` | GPIO bank 0 under the layer's `gpio0` (the INT1 interrupt) |
 | `common/shell/sensor_shell.c` | The `sensor` command ("The `sensor` command" below) |
 | `common/compat/sensor_shell_stream.c`, `common/compat/include/sensor_shell.h` | Copies of Zephyr's `sensor_shell_stream.c` and `sensor_shell.h` (NuttX, FreeRTOS and ThreadX builds) |
 | `common/shell/port/nuttx/sensor_shell_os.h`, `sensor_shell_nuttx.[ch]`, `common/shell/port/generic/sensor_shell_os.[ch]` | The OS part of the `sensor` command |
-| `nuttx/drivers/lsm6dso/Kconfig`, `CMakeLists.txt`, `st_lsm6dso_reg.c` | The NuttX build's options and build rules |
+| `nuttx/drivers/lsm6dso/Kconfig`, `CMakeLists.txt` | The NuttX build's options and build rules |
 
 ## How the core works
 
@@ -237,15 +239,14 @@ are upstream's and those of the sibling driver with FIFO streaming, `lsm6dsv16x`
 
 ### NuttX
 
-`nuttx/drivers/lsm6dso/CMakeLists.txt` adds the driver's sources (the core, `port/zephyr/`, `common/drivers/stmemsc/`)
-to the drivers' library. The shared sources are compiled with the prelude
+`nuttx/drivers/lsm6dso/CMakeLists.txt` adds the driver's sources (the core, `port/zephyr/`, `common/drivers/stmemsc/`,
+ST's `lsm6dso_reg.c` from `lsm6dso_STdC.cmake`) to the drivers' library. The shared sources are compiled with the prelude
 (`common/compat/port/nuttx/common_prelude.h`). The options are `CONFIG_LSM6DSO_LOCAL` (on by default; needs
 `I2C_DW_I2C0`) and `CONFIG_LSM6DSO_STREAM` (always on with `LSM6DSO_LOCAL`) of `nuttx/drivers/lsm6dso/Kconfig`.
 
 | File | Role |
 |---|---|
 | `port/nuttx/lsm6dso_instance.h` | The device, in place of the Zephyr version's devicetree instance macros (`port/zephyr/lsm6dso_instance.h`): one `DEVICE_DT_DEFINE()` with the board's values (INT1's `.fifo_gpio` is `<&gpio0 24 0>`). At its end `lsm6dso_sensor.c` includes `<lsm6dso_instance.h>`: `port/nuttx/` comes before `port/zephyr/` on the include path, so it is this version's, and `lsm6dso_sensor_init` and `lsm6dso_driver_api` stay `static` |
-| `nuttx/drivers/lsm6dso/st_lsm6dso_reg.c` | A one-line wrapper that builds ST's `lsm6dso_reg.c` (`nuttx/stmemsc/`) as it is |
 | the board's `src/rp2040_lsm6dso.[ch]` | Makes I2C0 the compatibility layer's bus device (`i2c0`, 1 MHz) and initializes `lsm6dsox` (from `rp2040_bringup()`) |
 | `common/compat/port/nuttx/rp2040_gpio_os.c` | GPIO bank 0 for the compatibility layer's `gpio0` (input set-up, levels, edge and level interrupts). Built into the board's `libboard.a` (the board's `src/CMakeLists.txt`) |
 
@@ -281,8 +282,6 @@ What the driver's calls into the system are on NuttX (those of the core through 
 | `port/pico_sdk/lsm6dso_board.c`, `lsm6dso_board.h` | Its start, `lsm6dso_board_initialize()`, on the I2C core's device `i2c0` (after `i2c_dw_i2c0_initialize()`), called by the application (`common/imu/port/pico_sdk/usb_console.c`) where Zephyr does it before `main()`. Without a ready `i2c0` it returns `-ENODEV` without touching the sensor |
 | `common/compat/port/pico_sdk/gpio_os_rp2040.c` | GPIO bank 0 under the layer's `gpio0` |
 
-- ST's `lsm6dso_reg.c` is fetched by each OS's `setup.sh` into `freertos/stmemsc/` and `threadx/stmemsc/`
-  (`PICO_SDK_STMEMSC_DIR`).
 - GPIO (`gpio_os_rp2040.c`): GPIO bank 0 under the layer's `gpio0`, driven with the same Pico SDK calls as Zephyr's
   `gpio_rpi_pico.c`. The interrupt handler is added with `gpio_add_raw_irq_handler_masked()`; only the LSM6DSOX's INT1
   (GPIO24) can interrupt through `gpio0` (other pins get `-ENOTSUP`; the NINA's READY and IRQ line are on the NINA
@@ -350,5 +349,6 @@ Each OS's tests:
 | FreeRTOS: `gpio` | GPIO bank 0's boundary, `gpio0`, the FIFO interrupt |
 | FreeRTOS: `sensor_shell` | The `sensor` command, two sessions, calibration |
 
-Without ST's `lsm6dso_reg.c` (fetched by `setup.sh`), the tests that use it (`lsm6dso_core_independent`, NuttX's
-`lsm6dso_driver` and `sensor_shell`, FreeRTOS's `sensor_shell`) are skipped.
+The tests that use ST's `lsm6dso_reg.c` or `lsm6dso_reg.h` (`lsm6dso_core_independent`, NuttX's `lsm6dso_driver`,
+`imu_cal` and `sensor_shell`, FreeRTOS's `gpio` and `sensor_shell`) fetch them first with `cmake -P lsm6dso_STdC.cmake`;
+they are skipped only when the files cannot be fetched (no network on the first run).

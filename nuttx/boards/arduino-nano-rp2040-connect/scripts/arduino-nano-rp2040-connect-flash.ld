@@ -128,7 +128,7 @@ SECTIONS
 
             /* The LSM6DSOX: the FIFO stream (status, read, word parse,
              * gyro bias), its RTIO and work item.  Not the ST register
-             * driver (st_lsm6dso_reg.c.o), which only configures.
+             * driver (lsm6dso_reg.c.o), which only configures.
              */
 
             *libdrivers_platform.a:lsm6dso.c.o

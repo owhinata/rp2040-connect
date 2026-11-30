@@ -36,7 +36,6 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../port/threadx_kernel.cmake)
 # OS part) and the drivers' bindings (common/drivers/<driver>/port/threadx).
 get_filename_component(COMMON_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../common ABSOLUTE)
 set(PICO_SDK_OS threadx)
-get_filename_component(PICO_SDK_STMEMSC_DIR ${CMAKE_CURRENT_LIST_DIR}/../../stmemsc ABSOLUTE)
 # The ThreadX parts of the application's boundaries (src/); tx_user.h comes
 # with the kernel (threadx_kernel()).
 set(PICO_SDK_OS_APP_DIRS ${CMAKE_CURRENT_LIST_DIR}/src)

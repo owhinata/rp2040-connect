@@ -126,9 +126,9 @@ T が書いたもの（`wc -l`。括弧の中はコメントと空行を除い�
 | 優先度と時分割 | `common/compat/port/threadx/priorities_os.h` | 78（10） |
 | Pico SDK のロックの連携 | `threadx/port/pico_sdk_interop.c`、`.h`、`.cmake` | 254（126） |
 | ドライバーの待ち | `common/drivers/i2c_dw/port/threadx/i2c_dw_os_impl.h` 313、`common/drivers/nina/port/threadx/nina_os.c` 510・`nina_bus_dma_os_impl.h` 106 | 929（439） |
-| ビルド | `threadx/app/usb-console/CMakeLists.txt`、`threadx/port/threadx_kernel.cmake` | 181（82） |
-| ファームウェアの合計 | | 2,827（1,341） |
-| スクリプト | `threadx/script/` の `setup.sh`、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` | 592（399） |
+| ビルド | `threadx/app/usb-console/CMakeLists.txt`、`threadx/port/threadx_kernel.cmake` | 180（81） |
+| ファームウェアの合計 | | 2,826（1,340） |
+| スクリプト | `threadx/script/` の `setup.sh`、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` | 555（369） |
 | ホストテスト | `threadx/tests/compat/`、`i2c_dw/`、`nina/` | 1,426（948） |
 | 実機の試験用ファームウェア（任意） | `threadx/tests/board_kernel/` | 1,356（941） |
 
@@ -596,8 +596,10 @@ OS はこのあいだ割り込みを止めたままにしてよく、T はそう
 LSM6DSO のコア（`common/drivers/lsm6dso` の直下の `.c`、`include/`、`internal/`、`port/` の境界のヘッダー）は OS の定義を
 読みません（`common/tests/run.sh` の `lsm6dso_core_independent`）。各 OS のファームウェアが自分で書くのは、デバイスを
 定義する `port/<OS>/lsm6dso_instance.h`（include パスで `port/<OS>` を `port/zephyr` の前に置いて選ぶ。Pico SDK の上では `port/pico_sdk`）、ボードでの
-センサーの開始、ビルドの規則です。ST のレジスターのドライバー `lsm6dso_reg.c` は各 OS の `setup.sh` が取得し
-（N `nuttx/stmemsc`、F `freertos/stmemsc`、T `threadx/stmemsc`。F と T の `CMakeLists.txt` が共有の cmake のファイルに `PICO_SDK_STMEMSC_DIR` で渡す）、そのつなぎは共有の `common/drivers/stmemsc` です。
+センサーの開始、ビルドの規則です。ST のレジスターのドライバー `lsm6dso_reg.c` はドライバーに属し、
+`common/drivers/lsm6dso/lsm6dso_STdC.cmake` が `common/drivers/lsm6dso/lsm6dso_STdC/` に取得します。ビルドの規則はこのファイルを
+`include()` するだけなので（N `nuttx/drivers/lsm6dso/CMakeLists.txt`、F と T は共有の `port/pico_sdk/lsm6dso.cmake`）、新しい OS が
+書くものはありません。そのつなぎは共有の `common/drivers/stmemsc` です。
 
 ## 6. どの場合も OS ごとのもの
 

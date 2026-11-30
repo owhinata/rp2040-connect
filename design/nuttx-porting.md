@@ -94,7 +94,7 @@ as the board's platform drivers: NuttX's CMake build adds the board's `../driver
 (`nuttx/boards/drivers`, a symlink made by `setup.sh`) with `add_subdirectory()` and sources its
 `Kconfig` in the "Device Drivers" menu (through `nuttx/build/cmake/drivers/platform`). The code is one
 kernel library, `libdrivers_platform.a`: `CMakeLists.txt`, `Kconfig` and one directory per part with
-its `CMakeLists.txt` (and `Kconfig`): `nina/`, `i2c_dw/`, `lsm6dso/` (also ST's `st_lsm6dso_reg.c`),
+its `CMakeLists.txt` (and `Kconfig`): `nina/`, `i2c_dw/`, `lsm6dso/` (also ST's `lsm6dso_reg.c`),
 `compat/` (the compatibility layer) and `log/` (the RAM log). Each part names its sources by path in
 `common/` and adds its include directories; the sources shared with the Zephyr build are compiled
 with the compatibility layer's prelude (`drivers_sources_with_prelude()` of `nuttx/drivers/CMakeLists.txt`).
@@ -785,8 +785,9 @@ and come from the compatibility layer. Only the device at the
 binding's end is the NuttX build's own, `common/drivers/lsm6dso/port/nuttx/lsm6dso_instance.h` (one
 `DEVICE_DT_DEFINE()` with the board's values, in place of the Zephyr build's devicetree instance macros in
 `port/zephyr/lsm6dso_instance.h`). The registers are handled by ST's
-`lsm6dso_reg.c` (lsm6dso-pid v3.2.2, fetched into `nuttx/stmemsc/` by `script/setup.sh`; with LF
-line ends identical to the one in Zephyr's hal_st). The FIFO stream (the INT1 interrupt and RTIO)
+`lsm6dso_reg.c` (lsm6dso-pid v3.2.2, fetched into `common/drivers/lsm6dso/lsm6dso_STdC/` by the
+driver's `lsm6dso_STdC.cmake` when the build is configured; with LF line ends identical to the one in
+Zephyr's hal_st). The FIFO stream (the INT1 interrupt and RTIO)
 runs on the Zephyr build's own files (`common/drivers/lsm6dso/port/zephyr/`) (below). The acquisition service that uses it
 (`imu start` and so on) is the next section.
 
@@ -1326,7 +1327,7 @@ read-only data stays in the flash) of the objects listed in the board's linker s
   board, in `libboard.a`), and the I2C API that the LSM6DSOX's reads go through (`zephyr_i2c.c`);
 - I2C0 (`i2c_dw.c`, also I2C1's when it is built) with its DMA part, and NuttX's DMA driver
   (`rp2040_dmac.c`, also used by the NINA's SPI);
-- the LSM6DSOX driver and the stmemsc glue (not ST's `st_lsm6dso_reg.c`, which only configures);
+- the LSM6DSOX driver and the stmemsc glue (not ST's `lsm6dso_reg.c`, which only configures);
 - the IMU service's stream, batches, queue and time stamps (not the NTP exchange nor the calibration);
 - MQTT and its socket calls, the NINA's usrsock binding (`nina_usrsock.c`) and event thread
   (`nina_poller.c`), its sockets, protocol, waits, NuttX binding and SPI, NuttX's SPI driver

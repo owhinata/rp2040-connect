@@ -34,9 +34,9 @@ Below, `src/` is `threadx/app/usb-console/src/`.
 | `common/drivers/i2c_dw/port/threadx/` | the I2C core's waits, clock and sleeps (`i2c_dw_os_impl.h`) |
 | `common/drivers/nina/port/threadx/` | the NINA core's binding to ThreadX (`nina_os.c`) and the SPI DMA's wait (`nina_bus_dma_os_impl.h`) |
 | `threadx/tests/` | host tests (`compat/`, `i2c_dw/`, `nina/`) and the board test firmware (`board_kernel/`) |
-| `threadx/script/` | `setup.sh` (fetches ThreadX, the Pico SDK, the toolchain, picotool, clang-format and ST's `lsm6dso_reg.c`), `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
+| `threadx/script/` | `setup.sh` (fetches ThreadX, the Pico SDK, the toolchain, picotool and clang-format), `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
 
-`threadx/threadx`, `threadx/pico-sdk`, `threadx/toolchain`, `threadx/picotool` and `threadx/stmemsc` are
+`threadx/threadx`, `threadx/pico-sdk`, `threadx/toolchain` and `threadx/picotool` are
 fetched by `setup.sh` and not in Git. ThreadX's sources are built unchanged.
 
 ## The layer's kernel part and the drivers' waits

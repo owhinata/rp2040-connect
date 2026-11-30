@@ -48,14 +48,6 @@ _nuttx_setup() {
   local arm_gnu_dirname=arm-gnu-toolchain-13.2.Rel1-x86_64-arm-none-eabi
   local arm_gnu_sha256=6cd1bbc1d9ae57312bcd169ae283153a9572bd6a8e4eeae2fedfbc33b115fdbb
   local kconfiglib_version=14.1.0
-  # LSM6DSO register driver: lsm6dso-pid v3.2.2, the driver submodule of
-  # STMems_Standard_C_drivers v2.13.2 (the stmemsc version in Zephyr's hal_st).
-  # Upstream files use CRLF; they are stored with LF like hal_st.
-  local lsm6dso_commit=f55167674138aca789c70a2970187c6322192dde
-  local lsm6dso_c_sha256_crlf=0ba42733ac6242bebd4b404d6c7e45b7420f6f15cbdfc4d34b0ae966698271a1
-  local lsm6dso_h_sha256_crlf=fe8eb5586cfe75148957d74a75b148b0d6ccf09e81e45d211981050b0e533546
-  local lsm6dso_c_sha256=4a17a4ca5c2a33d2116171f23b65b96a2e497537c443b295b487f60b2fb389ab
-  local lsm6dso_h_sha256=ee2c5a6cca9fd78a454a25f015c17d73fa809620cdc42b971b1750ba66eb4326
   # argtable3, the command line parser that nuttx-apps' iperf selects
   # (SYSTEM_ARGTABLE3).  The tag is CONFIG_SYSTEM_ARGTABLE3_VERSION's default
   # in nuttx-apps 13.1.0.  Without a Git clone in place, its CMakeLists.txt
@@ -65,7 +57,6 @@ _nuttx_setup() {
   # ---------------------------------------------------------------------------
 
   local root tool missing=() arm_gnu_file arm_gnu_url tc_dir tmp f
-  local lsm6dso_url c_sum h_sum
   root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)" || return 1
 
   for tool in git tar xz python3 cmake gcc sha256sum; do
@@ -322,32 +313,6 @@ _nuttx_setup() {
      [[ "$("${root}/.venv/bin/python" -c 'from importlib.metadata import version; print(version("kconfiglib"))' 2>/dev/null)" \
         != "$kconfiglib_version" ]]; then
     "${root}/.venv/bin/python" -m pip install --quiet "kconfiglib==${kconfiglib_version}" || return 1
-  fi
-
-  # ST LSM6DSO register driver -------------------------------------------------
-  if [[ ! -f "${root}/stmemsc/lsm6dso_reg.c" ]] || [[ ! -f "${root}/stmemsc/lsm6dso_reg.h" ]] || \
-     ! _nuttx_sha256_ok "${root}/stmemsc/lsm6dso_reg.c" "$lsm6dso_c_sha256" || \
-     ! _nuttx_sha256_ok "${root}/stmemsc/lsm6dso_reg.h" "$lsm6dso_h_sha256"; then
-    lsm6dso_url="https://raw.githubusercontent.com/STMicroelectronics/lsm6dso-pid/${lsm6dso_commit}"
-    tmp="${root}/stmemsc/.download"
-    rm -rf "$tmp" && mkdir -p "$tmp" || return 1
-    _nuttx_fetch "${lsm6dso_url}/lsm6dso_reg.c" "${tmp}/lsm6dso_reg.c.crlf" || return 1
-    _nuttx_fetch "${lsm6dso_url}/lsm6dso_reg.h" "${tmp}/lsm6dso_reg.h.crlf" || return 1
-    if ! _nuttx_sha256_ok "${tmp}/lsm6dso_reg.c.crlf" "$lsm6dso_c_sha256_crlf" || \
-       ! _nuttx_sha256_ok "${tmp}/lsm6dso_reg.h.crlf" "$lsm6dso_h_sha256_crlf"; then
-      printf 'SHA-256 mismatch: lsm6dso_reg.[ch] from %s\n' "$lsm6dso_url" >&2
-      return 1
-    fi
-    tr -d '\r' < "${tmp}/lsm6dso_reg.c.crlf" > "${tmp}/lsm6dso_reg.c" || return 1
-    tr -d '\r' < "${tmp}/lsm6dso_reg.h.crlf" > "${tmp}/lsm6dso_reg.h" || return 1
-    c_sum="$(sha256sum "${tmp}/lsm6dso_reg.c" | cut -d' ' -f1)"
-    h_sum="$(sha256sum "${tmp}/lsm6dso_reg.h" | cut -d' ' -f1)"
-    if [[ "$c_sum" != "$lsm6dso_c_sha256" ]] || [[ "$h_sum" != "$lsm6dso_h_sha256" ]]; then
-      printf 'SHA-256 mismatch after converting lsm6dso_reg.[ch] to LF.\n' >&2
-      return 1
-    fi
-    mv "${tmp}/lsm6dso_reg.c" "${tmp}/lsm6dso_reg.h" "${root}/stmemsc/" || return 1
-    rm -rf "$tmp"
   fi
 
   # Environment ---------------------------------------------------------------

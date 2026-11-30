@@ -45,7 +45,6 @@ source nuttx/script/setup.sh
 | `nuttx/pico-sdk` | Raspberry Pi Pico SDK のうち boot2 と除算器のルーチン（`divider_hardware.S`）のビルドが読む部分だけ（約 4 MB）。全体を取得済みならそのまま使う。以前の部分取得に足りないファイルは足す（そのときネットワークが要る） | タグ `2.2.0`（部分取得と sparse checkout） |
 | `nuttx/toolchain/` | Arm GNU Toolchain（arm-none-eabi、x86_64 Linux 用） | 13.2.Rel1（SHA-256 を検証） |
 | `nuttx/.venv` | Python の venv（NuttX の `menuconfig`・`olddefconfig` が使う kconfiglib） | kconfiglib 14.1.0 |
-| `nuttx/stmemsc/` | ST の LSM6DSO レジスタドライバー（`lsm6dso_reg.c`、`lsm6dso_reg.h`） | lsm6dso-pid v3.2.2（Zephyr の hal_st と同じ内容。SHA-256 を検証） |
 | `nuttx/nuttx-apps/system/argtable3/argtable3` | argtable3（`iperf` の引数の解析） | タグ `v3.2.0.7402e6e`（shallow clone） |
 
 あわせて、`nuttx/boards/drivers` → `nuttx/drivers` と `nuttx/nuttx-apps/external` → `nuttx/apps` の symlink を張り、
@@ -462,8 +461,8 @@ nuttx/script/host_tests.sh
 OS に依存しない部分のホストテスト 73 本を PC 上でビルドして実行します。最初の 53 本は 4 つの OS のファームウェアで共有する
 ソースと、互換層・シェル・RAM ログのリング・KV の共通部分のテスト（最後の `zephyr_copies` は、写した Zephyr の
 ファイルが元と同じことの照合）で、`common/tests/run.sh` が実行します。ボードは不要で、ホストの `cc`（C17）だけを
-使います。ST の `lsm6dso_reg.c`（`setup.sh` が取得）が無ければ、それを使う 3 本（`lsm6dso_driver`、`imu_cal`、
-`sensor_shell`）は `skip` になります。失敗したところで止まります。各テストの内容と、Zephyr 版から変更せずに
+使います。ST の `lsm6dso_reg.c` を使う 3 本（`lsm6dso_driver`、`imu_cal`、`sensor_shell`）は、それが無ければビルドと
+同じように先に取得し、取得できないときだけ `skip` になります。失敗したところで止まります。各テストの内容と、Zephyr 版から変更せずに
 写したファイルの一覧（Zephyr 版を直したときに置き換えるもの）は [`design/nuttx-porting-ja.md`](../design/nuttx-porting-ja.md) の
 「ホストテストの詳細」です。
 
@@ -477,5 +476,5 @@ OS に依存しない部分のホストテスト 73 本を PC 上でビルドし
 | `patches/` | NuttX と nuttx-apps へのパッチ |
 | `script/` | `setup.sh`、`build.sh`、`flash.sh`、`host_tests.sh`、`bin2uf2.py` |
 | `tests/` | ホストテスト（NuttX 版だけのもの） |
-| `../common/` | Zephyr 版・FreeRTOS 版・ThreadX 版と共有するソース（`imu/`、`drivers/lsm6dso/`、`drivers/stmemsc/`、`drivers/nina/`、`drivers/i2c_dw/`、`shell/`。`drivers/nina/` の NINA のコアは 4 つの OS のファームウェアが、`drivers/i2c_dw/` の I2C のコアはNuttX 版と FreeRTOS 版が使う）、互換層の OS に依存しない部分（`compat/`）、シェルのコマンド処理（`shell/`）、`LOG_*` マクロと RAM ログ（`compat/log/`）とそれらのホストテスト。ビルドは `VPATH` でそこを参照し、NINA のコア、I2C のコア、stmemsc、`shell/`、`compat/log/` を除く各ファイルに前置きヘッダー（`../common/compat/port/nuttx/common_prelude.h`）を付けてコンパイルする。オブジェクトは `apps/imu`・`apps/wifi`・`apps/sensor`・`apps/subcmd`・`drivers`・ボードのディレクトリーにできる |
-| `nuttx/`、`nuttx-apps/`、`pico-sdk/`、`toolchain/`、`stmemsc/`、`.venv/`、`build/` | `setup.sh` が取得するものとビルドの生成物（Git 管理外） |
+| `../common/` | Zephyr 版・FreeRTOS 版・ThreadX 版と共有するソース（`imu/`、`drivers/lsm6dso/`、`drivers/stmemsc/`、`drivers/nina/`、`drivers/i2c_dw/`、`shell/`。`drivers/nina/` の NINA のコアは 4 つの OS のファームウェアが、`drivers/i2c_dw/` の I2C のコアはNuttX 版と FreeRTOS 版が使う）、互換層の OS に依存しない部分（`compat/`）、シェルのコマンド処理（`shell/`）、`LOG_*` マクロと RAM ログ（`compat/log/`）とそれらのホストテスト。`CMakeLists.txt` がパスで指定し、ビルドはNINA のコア、I2C のコア、stmemsc、`shell/`、`compat/log/` を除く各ファイルに前置きヘッダー（`../common/compat/port/nuttx/common_prelude.h`）を付けてコンパイルする。オブジェクトは `apps/imu`・`apps/wifi`・`apps/sensor`・`apps/subcmd`・`drivers`・ボードのディレクトリーにできる |
+| `nuttx/`、`nuttx-apps/`、`pico-sdk/`、`toolchain/`、`.venv/`、`build/` | `setup.sh` が取得するものとビルドの生成物（Git 管理外） |

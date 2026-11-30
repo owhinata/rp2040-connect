@@ -70,20 +70,22 @@ lib=("$cimu/imu_raw_queue.c" "$cimu/imu_raw_packet.c" "$cimu/imu_raw_batch.c"
 # (I2C, devices, work queues, RTIO, gpio0, the default sensor iodev and decoder) with the fake
 # kernel of common/tests/zephyr_fakes, and the board's devices, against a fake sensor behind a fake
 # I2C master and a fake INT1.  Its own include path: the compatibility layer's headers and
-# ST's, not the fakes of common/tests/fakes.  ST's file (fetched by setup.sh into nuttx/stmemsc) is
-# built without warnings, as it is; the Zephyr driver's code casts its bus functions, leaves
+# ST's, not the fakes of common/tests/fakes.  ST's file (fetched when missing into
+# common/drivers/lsm6dso/lsm6dso_STdC by its lsm6dso_STdC.cmake, as the build does) is built
+# without warnings, as it is; the Zephyr driver's code casts its bus functions, leaves
 # parameters unused and compares signed with unsigned, as in the Zephyr build.  The prelude
 # follows the fake <nuttx/config.h>, as on NuttX (CONFIG_SENSOR_ASYNC_API from
 # CONFIG_LSM6DSO_STREAM).
 compat=("$ccompat/zephyr_work.c" "$ccompat/zephyr_rtio.c" "$ccompat/zephyr_mem_blocks.c"
         "$ccompat/zephyr_rtio_workq.c" "$zfakes/zephyr_kernel_host.c")
-if [[ -f stmemsc/lsm6dso_reg.c ]]; then
-    cc -std=c17 -w -Istmemsc -c stmemsc/lsm6dso_reg.c -o "$out/lsm6dso_reg.o"
+stdc=$clsm/lsm6dso_STdC
+if cmake -P "$clsm/lsm6dso_STdC.cmake"; then
+    cc -std=c17 -w -I"$stdc" -c "$stdc/lsm6dso_reg.c" -o "$out/lsm6dso_reg.o"
     cc "${flags[@]}" -Wno-unused-parameter -Wno-cast-function-type -Wno-sign-compare \
         -D_DEFAULT_SOURCE -D'DEBUGASSERT(x)=assert(x)' -include tests/lsm6dso_fakes/nuttx/config.h \
         -include "$prelude" -Itests/lsm6dso_fakes \
         -I"$zfakes" \
-        -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" -I"$ccompat/include" -Istmemsc -I"$lsm" "${lsmdirs[@]}" -I"$cstm" \
+        -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" -I"$ccompat/include" -I"$stdc" -I"$lsm" "${lsmdirs[@]}" -I"$cstm" \
         -Iboards/arduino-nano-rp2040-connect/src \
         tests/lsm6dso_driver.c "$cstm/stmemsc_i2c.c" "$cstm/stmemsc_mdelay.c" \
         "$clsm/lsm6dso_cal.c" "$clsm/lsm6dso_fifo.c" "$clsm/lsm6dso_stream.c" \
@@ -104,7 +106,7 @@ if [[ -f stmemsc/lsm6dso_reg.c ]]; then
         -D_DEFAULT_SOURCE -D'DEBUGASSERT(x)=assert(x)' -include tests/lsm6dso_fakes/nuttx/config.h \
         -include "$prelude" -Itests/lsm6dso_fakes \
         -I"$zfakes" \
-        -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" -I"$ccompat/include" -Istmemsc -I"$lsm" "${lsmdirs[@]}" -I"$cstm" -I"$imu" -I"$cimu" \
+        -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" -I"$ccompat/include" -I"$stdc" -I"$lsm" "${lsmdirs[@]}" -I"$cstm" -I"$imu" -I"$cimu" \
         -Iboards/arduino-nano-rp2040-connect/src \
         tests/imu_cal.c "$cimu/imu_cal.c" "$cimu/imu_cal_codec.c" \
         "$cstm/stmemsc_i2c.c" "$cstm/stmemsc_mdelay.c" \
@@ -126,7 +128,7 @@ if [[ -f stmemsc/lsm6dso_reg.c ]]; then
     # by the processing callback on the command's terminal.  Its main() is sensor_main().
     sinc=(-D_GNU_SOURCE -D'DEBUGASSERT(x)=assert(x)' -DSENSOR_SHELL_GET_WAIT_MS=1
           -include tests/lsm6dso_fakes/nuttx/config.h -include "$prelude"
-          -Itests/lsm6dso_fakes -I"$zfakes" -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" -I"$ccompat/include" -Istmemsc
+          -Itests/lsm6dso_fakes -I"$zfakes" -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" -I"$ccompat/include" -I"$stdc"
           -I"$lsm" "${lsmdirs[@]}" -I"$cstm" -I"$shnuttx" "${shinc[@]}" -Iboards/arduino-nano-rp2040-connect/src)
     sflags=("${flags[@]}" -Wno-unused-parameter -Wno-cast-function-type -Wno-sign-compare)
     cc "${sflags[@]}" "${sinc[@]}" -Dmain=sensor_main -c ../common/shell/sensor_shell.c \
@@ -145,9 +147,9 @@ if [[ -f stmemsc/lsm6dso_reg.c ]]; then
     "$out/sensor_shell" >/dev/null
     printf 'ok  sensor_shell\n'
 else
-    printf 'skip lsm6dso_driver (no stmemsc/lsm6dso_reg.c: run script/setup.sh)\n'
-    printf 'skip imu_cal (no stmemsc/lsm6dso_reg.c: run script/setup.sh)\n'
-    printf 'skip sensor_shell (no stmemsc/lsm6dso_reg.c: run script/setup.sh)\n'
+    printf 'skip lsm6dso_driver (lsm6dso_reg.c could not be fetched: see the message above)\n'
+    printf 'skip imu_cal (lsm6dso_reg.c could not be fetched: see the message above)\n'
+    printf 'skip sensor_shell (lsm6dso_reg.c could not be fetched: see the message above)\n'
 fi
 # The compatibility layer on the fake kernel, with its NuttX headers (<zephyr/net/socket.h>,
 # <zephyr/shell/shell.h>, ...).  Its RTIO and work items are tested in common/tests/run.sh.

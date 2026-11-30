@@ -85,7 +85,7 @@ ELF が `nuttx/build/cmake/nuttx`、生のイメージが `nuttx/build/cmake/nut
 `nuttx/boards/drivers`）を `add_subdirectory()` で加え、その `Kconfig` を「Device Drivers」のメニューで読みます
 （`nuttx/build/cmake/drivers/platform` を通して）。コードは 1 つのカーネルのライブラリー `libdrivers_platform.a` です。
 `CMakeLists.txt`・`Kconfig` と、部分ごとのディレクトリー（`CMakeLists.txt`、あれば `Kconfig`）: `nina/`、`i2c_dw/`、
-`lsm6dso/`（ST の `st_lsm6dso_reg.c` も）、`compat/`（互換層）、`log/`（RAM ログ）。各部分は `common/` のソースをパスで
+`lsm6dso/`（ST の `lsm6dso_reg.c` も）、`compat/`（互換層）、`log/`（RAM ログ）。各部分は `common/` のソースをパスで
 並べ、インクルードのディレクトリーを足します。Zephyr 版と共有のソースは互換層の前置きヘッダーを付けてコンパイルします
 （`nuttx/drivers/CMakeLists.txt` の `drivers_sources_with_prelude()`）。コードそのものはリポジトリの `common/` にあります
 （ドライバーは `common/drivers/`、互換層は `common/compat/`、その NuttX の実装は `common/compat/port/nuttx/`、シェルの
@@ -683,8 +683,8 @@ OS を持たないコア `lsm6dso.c`・`lsm6dso_stream.c`（FIFO のストリー
 つなぎが呼ぶものは Zephyr の名前のまま互換層が提供し、NuttX 版のものはつなぎの末尾のデバイスだけです
 （`common/drivers/lsm6dso/port/nuttx/lsm6dso_instance.h`。ボードの値を使う `DEVICE_DT_DEFINE()` 1 つで、Zephyr 版の
 `port/zephyr/lsm6dso_instance.h` のデバイスツリーのインスタンス化のマクロの代わり）。レジスターの操作は ST の
-`lsm6dso_reg.c`（lsm6dso-pid v3.2.2。`script/setup.sh` が `nuttx/stmemsc/` に取得。Zephyr の hal_st のものと
-LF に直して同一）で行います。FIFO のストリーム（INT1 の割り込みと RTIO）は Zephyr 版と同じファイル
+`lsm6dso_reg.c`（lsm6dso-pid v3.2.2。ビルドの構成のときにドライバーの `lsm6dso_STdC.cmake` が
+`common/drivers/lsm6dso/lsm6dso_STdC/` に取得。Zephyr の hal_st のものと LF に直して同一）で行います。FIFO のストリーム（INT1 の割り込みと RTIO）は Zephyr 版と同じファイル
 （`common/drivers/lsm6dso/port/zephyr/`）で動かしています（下）。それを使う取得サービス（`imu start` など）は次の節です。
 
 - **起動時の初期化**: ボードの起動処理（`rp2040_bringup()`）が、I2C0 の初期化の直後、KV（NVS）のマウント（init の
@@ -1141,7 +1141,7 @@ SIO のハードウェアの除算器で行います。Pico SDK の `pico_divide
   センサーの時計、`gpio0` とその GPIO のつなぎ（`common/compat/port/nuttx/rp2040_gpio_os.c`。ボードがビルドし `libboard.a` の中）、
   LSM6DSOX の読み出しが通る I2C の API（`zephyr_i2c.c`）
 - I2C0（`i2c_dw.c`。I2C1 をビルドしたときはそれも）と DMA の部分、NuttX の DMA のドライバー（`rp2040_dmac.c`。NINA の SPI も使う）
-- LSM6DSOX のドライバーと stmemsc のつなぎ（設定にだけ使う ST の `st_lsm6dso_reg.c` は除く）
+- LSM6DSOX のドライバーと stmemsc のつなぎ（設定にだけ使う ST の `lsm6dso_reg.c` は除く）
 - IMU のサービスのストリーム、バッチ、キュー、時刻付け（NTP のやり取りと校正は除く）
 - MQTT とそのソケットの呼び出し、NINA の usrsock のつなぎ（`nina_usrsock.c`）とイベントのスレッド（`nina_poller.c`）、ソケット・
   プロトコル・待ち・NuttX のつなぎ・SPI、NuttX の SPI のドライバー（`arch/arm/src/rp2040/rp2040_spi.c`）とボードのチップセレクト

@@ -25,8 +25,9 @@
 #   <zephyr/drivers/sensor/lsm6dso.h> is
 #   common/drivers/lsm6dso/include/lsm6dso.h, through common/compat;
 # - ST's glue to the Zephyr I2C API (common/drivers/stmemsc, shared with the
-#   NuttX build) and ST's register driver lsm6dso_reg.c (PICO_SDK_STMEMSC_DIR:
-#   freertos/stmemsc, fetched by freertos/script/setup.sh; compiled as it is);
+#   NuttX build) and ST's register driver lsm6dso_reg.c (LSM6DSO_STDC_DIR,
+#   common/drivers/lsm6dso/lsm6dso_STdC, fetched by ../../lsm6dso_STdC.cmake;
+#   compiled as it is);
 # - the layer's devices and sensor API (common/compat: zephyr_device.c, the
 #   devices gpio0, i2c0 and lsm6dsox; zephyr_gpio.c, the device gpio0;
 #   sensor_default_rtio.c, the default iodev and decoder of the sensor API;
@@ -57,12 +58,9 @@ function(pico_sdk_lsm6dso target)
       "first; common/drivers/i2c_dw/port/pico_sdk/i2c_dw.cmake)")
   endif()
 
-  if(NOT EXISTS ${PICO_SDK_STMEMSC_DIR}/lsm6dso_reg.c)
-    message(FATAL_ERROR "${PICO_SDK_STMEMSC_DIR}/lsm6dso_reg.c is missing; "
-      "run the build's setup.sh")
-  endif()
-
   set(lsm6dso_dir ${PICO_SDK_COMMON_DIR}/drivers/lsm6dso)
+  # ST's register driver: LSM6DSO_STDC_DIR, fetched when missing.
+  include(${lsm6dso_dir}/lsm6dso_STdC.cmake)
   set(lsm6dso_driver_sources
     ${lsm6dso_dir}/port/zephyr/lsm6dso_sensor.c
     ${lsm6dso_dir}/lsm6dso.c
@@ -87,7 +85,7 @@ function(pico_sdk_lsm6dso target)
   target_sources(${target} PRIVATE
     ${lsm6dso_driver_sources}
     ${lsm6dso_compat_sources}
-    ${PICO_SDK_STMEMSC_DIR}/lsm6dso_reg.c
+    ${LSM6DSO_STDC_DIR}/lsm6dso_reg.c
     ${PICO_SDK_COMPAT_PORT_DIR}/gpio_os_rp2040.c
     ${lsm6dso_dir}/port/pico_sdk/lsm6dso_board.c
   )
@@ -103,7 +101,7 @@ function(pico_sdk_lsm6dso target)
     ${lsm6dso_dir}/port/pico_sdk
     ${lsm6dso_dir}/port/zephyr
     ${PICO_SDK_COMMON_DIR}/drivers/stmemsc
-    ${PICO_SDK_STMEMSC_DIR}
+    ${LSM6DSO_STDC_DIR}
   )
 
   target_compile_definitions(${target} PRIVATE CONFIG_LSM6DSO_STREAM=1)
@@ -124,7 +122,7 @@ function(pico_sdk_lsm6dso target)
     ${PICO_SDK_COMMON_DIR}/compat/sensor_default_rtio.c APPEND PROPERTY
     COMPILE_OPTIONS -Wno-unused-parameter -Wno-sign-compare
   )
-  set_source_files_properties(${PICO_SDK_STMEMSC_DIR}/lsm6dso_reg.c PROPERTIES
+  set_source_files_properties(${LSM6DSO_STDC_DIR}/lsm6dso_reg.c PROPERTIES
     COMPILE_OPTIONS "-w"
   )
 endfunction()

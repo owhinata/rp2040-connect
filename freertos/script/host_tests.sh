@@ -45,7 +45,8 @@
 #   missing) (freertos/tests/telnet, about 60 s), and the "sensor" command
 #   (common/shell/port/generic/sensor_shell_os.c with the shared sensor shell, its processing thread and
 #   "imu cal") on the shared LSM6DSO driver and a fake sensor, from two sessions
-#   (freertos/tests/sensor_shell; skipped without freertos/stmemsc/lsm6dso_reg.c).
+#   (freertos/tests/sensor_shell).  The gpio and sensor_shell tests use ST's register driver,
+#   fetched when missing by common/drivers/lsm6dso/lsm6dso_STdC.cmake (skipped when it cannot be).
 #   The tests of the shared code that needs no kernel, among them the tick's catch-up and the
 #   idle pass's blink of the builds on the Pico SDK, are common/tests/run.sh's.
 #
@@ -327,15 +328,23 @@ printf 'ok  i2c_dw (I2C0 and I2C1 boundaries and devices, DMA reads on the Pico 
 # (common/compat/port/pico_sdk/gpio_os_rp2040.c) on fakes of the Pico SDK's GPIO and IRQ functions
 # (tests/gpio/pico_fake), under common/compat/zephyr_gpio.c and zephyr_device.c and the LSM6DSO's
 # INT1 line (the driver's OS part on Zephyr, common/drivers/lsm6dso/port/zephyr/lsm6dso_os.c,
-# which the test includes; with ST's lsm6dso_reg.h, freertos/stmemsc, for the driver's headers;
+# which the test includes; with ST's lsm6dso_reg.h for the driver's headers;
 # the stream's work queue, which the test does not start, is left out by --gc-sections), with
 # the prelude and CONFIG_LSM6DSO_STREAM as common/drivers/lsm6dso/port/pico_sdk/lsm6dso.cmake builds them; the
 # layer's start (common/compat/zephyr_init.c) again with that option (zephyr_compat_initialize()
 # starts gpio0), on the same kernel objects.
-if [[ -f stmemsc/lsm6dso_reg.h ]]; then
+# ST's register driver (lsm6dso_reg.c, lsm6dso_reg.h) for this test and sensor_shell below:
+# fetched into common/drivers/lsm6dso/lsm6dso_STdC when missing, as the build does.
+stdc=../common/drivers/lsm6dso/lsm6dso_STdC
+if cmake -P ../common/drivers/lsm6dso/lsm6dso_STdC.cmake; then
+    have_stdc=1
+else
+    have_stdc=0
+fi
+if (( have_stdc )); then
     lsm=../common/drivers/lsm6dso
     gpioinc=(-Itests/gpio/pico_fake -I$lsm/include -I$lsm/internal -I$lsm/port -I$lsm/port/pico_sdk
-             -I$lsm/port/zephyr -I../common/drivers/stmemsc -Istmemsc
+             -I$lsm/port/zephyr -I../common/drivers/stmemsc -I$stdc
              -DCONFIG_LSM6DSO_STREAM=1 -ffunction-sections -fdata-sections)
     gpioobjs=()
     for src in ../common/compat/port/pico_sdk/gpio_os_rp2040.c ../common/compat/zephyr_init.c tests/gpio/main.c \
@@ -362,7 +371,7 @@ if [[ -f stmemsc/lsm6dso_reg.h ]]; then
     fi
     printf 'ok  gpio (GPIO bank 0 boundary, gpio0, FIFO interrupt, FreeRTOS POSIX port)\n'
 else
-    printf 'skip gpio (no stmemsc/lsm6dso_reg.c: run script/setup.sh)\n'
+    printf 'skip gpio (lsm6dso_reg.h could not be fetched: see the message above)\n'
 fi
 
 # The IMU service's FreeRTOS parts (freertos/tests/imu): the address conversions
@@ -690,7 +699,7 @@ fi
 # sensor_shell.c, the copy of Zephyr's sensor_shell_stream.c with its processing thread and the
 # build's part (../common/shell/port/generic/sensor_shell_os.c), with "imu cal" (common/imu/imu_cal.c,
 # imu_cal_codec.c, on a fake key-value store), on the shared LSM6DSO driver with its FIFO stream
-# and ST's lsm6dso_reg.c (freertos/stmemsc), the layer's devices, gpio0, RTIO and its work queue
+# and ST's lsm6dso_reg.c (fetched above), the layer's devices, gpio0, RTIO and its work queue
 # and the default sensor iodev and decoder, with the prelude, CONFIG_LSM6DSO_STREAM and the
 # per-file options of common/drivers/lsm6dso/port/pico_sdk/lsm6dso.cmake and common/shell/port/pico_sdk/sensor_shell.cmake;
 # the layer's start (common/compat/zephyr_init.c) again with that option (gpio0); the build's
@@ -698,15 +707,15 @@ fi
 # boundary.  On the same kernel objects.  The results on the session that asked, the wait of
 # "sensor get", the calibration in the printed values, "sensor stream" from one session and "off"
 # from the other, a session whose terminal is gone, the FIFO taken by another stream.  About 2 s.
-if [[ -f stmemsc/lsm6dso_reg.c ]]; then
+if (( have_stdc )); then
     ssinc=(-D_GNU_SOURCE -DZ_SHELL_CMD_ROOT_GLOBAL -DCONFIG_GETOPT_LONG=1 -DCONFIG_LSM6DSO_STREAM=1
            -U_FORTIFY_SOURCE -Itests/shell -I../common/compat/port/generic
            "${shinc_dirs[@]}" -I../common/compat/lib/utils/getopt
            -I../common/drivers/lsm6dso/port/pico_sdk
            -I../common/drivers/lsm6dso/port/zephyr -I../common/drivers/lsm6dso/include
            -I../common/drivers/lsm6dso/internal -I../common/drivers/lsm6dso/port
-           -I../common/drivers/stmemsc -Istmemsc -I../common/imu -ffunction-sections -fdata-sections)
-    cc "${flags[@]}" -w -Istmemsc -c stmemsc/lsm6dso_reg.c -o "$out/sensor_lsm6dso_reg.o"
+           -I../common/drivers/stmemsc -I$stdc -I../common/imu -ffunction-sections -fdata-sections)
+    cc "${flags[@]}" -w -I$stdc -c $stdc/lsm6dso_reg.c -o "$out/sensor_lsm6dso_reg.o"
     ssobjs=("$out/sensor_lsm6dso_reg.o")
     for src in tests/sensor_shell/main.c ../common/compat/zephyr_init.c \
                ../common/shell/port/generic/sensor_shell_os.c \
@@ -758,5 +767,5 @@ if [[ -f stmemsc/lsm6dso_reg.c ]]; then
     fi
     printf 'ok  sensor_shell (sessions, get, Tab, calibration, stream, FreeRTOS POSIX port)\n'
 else
-    printf 'skip sensor_shell (no stmemsc/lsm6dso_reg.c: run script/setup.sh)\n'
+    printf 'skip sensor_shell (lsm6dso_reg.c could not be fetched: see the message above)\n'
 fi

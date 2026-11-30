@@ -30,7 +30,6 @@ pico_sdk_init()
 # (common/drivers/<driver>/port/freertos).
 get_filename_component(COMMON_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../common ABSOLUTE)
 set(PICO_SDK_OS freertos)
-get_filename_component(PICO_SDK_STMEMSC_DIR ${CMAKE_CURRENT_LIST_DIR}/../../stmemsc ABSOLUTE)
 # FreeRTOSConfig.h and the FreeRTOS parts of the application's boundaries
 # (src/).
 set(PICO_SDK_OS_APP_DIRS ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_CURRENT_LIST_DIR}/src)

@@ -30,9 +30,9 @@ Pico SDK の上の部分（`common/` の各モジュールの `port/pico_sdk/` �
 | `common/drivers/i2c_dw/port/threadx/` | I2C のコアの待ち・時計・スリープ（`i2c_dw_os_impl.h`） |
 | `common/drivers/nina/port/threadx/` | NINA のコアの ThreadX へのつなぎ（`nina_os.c`）と SPI の DMA の待ち（`nina_bus_dma_os_impl.h`） |
 | `threadx/tests/` | ホストテスト（`compat/`、`i2c_dw/`、`nina/`）と実機の試験用ファームウェア（`board_kernel/`） |
-| `threadx/script/` | `setup.sh`（ThreadX、Pico SDK、ツールチェーン、picotool、clang-format、ST の `lsm6dso_reg.c` の取得）、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
+| `threadx/script/` | `setup.sh`（ThreadX、Pico SDK、ツールチェーン、picotool、clang-format の取得）、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
 
-`threadx/threadx`、`threadx/pico-sdk`、`threadx/toolchain`、`threadx/picotool`、`threadx/stmemsc` は `setup.sh` が取得するもので、Git 管理外です。
+`threadx/threadx`、`threadx/pico-sdk`、`threadx/toolchain`、`threadx/picotool` は `setup.sh` が取得するもので、Git 管理外です。
 ThreadX のソースは変更せずにビルドします。
 
 ## 互換層のカーネルの部分とドライバーの待ち

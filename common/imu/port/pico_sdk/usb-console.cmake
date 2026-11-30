@@ -5,8 +5,7 @@
 # pico_sdk_init():
 #
 #   COMMON_DIR                 common/ at the root of the repository
-#   PICO_SDK_OS, PICO_SDK_STMEMSC_DIR
-#                              the OS's part of the layer and the drivers'
+#   PICO_SDK_OS                the OS's part of the layer and the drivers'
 #                              bindings (common/compat/port/pico_sdk/compat.cmake)
 #   PICO_SDK_OS_APP_DIRS       the OS's application directories, put first on
 #                              the include path (FreeRTOSConfig.h on

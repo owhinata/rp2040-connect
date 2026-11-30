@@ -52,7 +52,6 @@ source nuttx/script/setup.sh
 | `nuttx/pico-sdk` | Only the parts of the Raspberry Pi Pico SDK that the builds of boot2 and of the divider routines (`divider_hardware.S`) read (about 4 MB). A full checkout already there is used as it is. Files an earlier partial checkout lacks are added (this needs the network) | tag `2.2.0` (partial clone and sparse checkout) |
 | `nuttx/toolchain/` | Arm GNU Toolchain (arm-none-eabi, for x86_64 Linux) | 13.2.Rel1 (SHA-256 checked) |
 | `nuttx/.venv` | Python venv (kconfiglib, used by NuttX's `menuconfig` and `olddefconfig`) | kconfiglib 14.1.0 |
-| `nuttx/stmemsc/` | ST's LSM6DSO register driver (`lsm6dso_reg.c`, `lsm6dso_reg.h`) | lsm6dso-pid v3.2.2 (the same content as Zephyr's hal_st; SHA-256 checked) |
 | `nuttx/nuttx-apps/system/argtable3/argtable3` | argtable3 (argument parsing of `iperf`) | tag `v3.2.0.7402e6e` (shallow clone) |
 
 It also creates the symlinks `nuttx/boards/drivers` → `nuttx/drivers` and `nuttx/nuttx-apps/external`
@@ -502,8 +501,8 @@ This builds and runs the 73 host tests of the OS-independent parts on the PC. Th
 tests of the sources shared by the four builds and of the shared parts of the layer, the
 shell, the RAM log's ring and the key-value store (the last one, `zephyr_copies`, checks that the
 copied Zephyr files are the same as the originals), run by `common/tests/run.sh`. It needs no board, only
-the host's `cc` (C17). Without ST's `lsm6dso_reg.c` (fetched by `setup.sh`), the 3 tests that use it
-(`lsm6dso_driver`, `imu_cal`, `sensor_shell`) print `skip`. It stops at the first failure. What each
+the host's `cc` (C17). The 3 tests that use ST's `lsm6dso_reg.c` (`lsm6dso_driver`, `imu_cal`,
+`sensor_shell`) fetch it first when it is missing, as the build does, and print `skip` only when it cannot be fetched. It stops at the first failure. What each
 test checks, and the list of files copied unchanged from the Zephyr build (to be replaced when the
 Zephyr build changes), are in "Host test details" in [`design/nuttx-porting.md`](../design/nuttx-porting.md).
 
@@ -517,5 +516,5 @@ Zephyr build changes), are in "Host test details" in [`design/nuttx-porting.md`]
 | `patches/` | Patches to NuttX and nuttx-apps |
 | `script/` | `setup.sh`, `build.sh`, `flash.sh`, `host_tests.sh`, `bin2uf2.py` |
 | `tests/` | Host tests (those of the NuttX build only) |
-| `../common/` | Sources shared with the Zephyr, FreeRTOS and ThreadX builds (`imu/`, `drivers/lsm6dso/`, `drivers/stmemsc/`, `drivers/nina/`, `drivers/i2c_dw/`, `shell/`; the NINA core in `drivers/nina/` is used by the four builds, the I2C core in `drivers/i2c_dw/` by this build and the FreeRTOS build), the OS-independent part of the compatibility layer (`compat/`), the shell's command handling (`shell/`), the `LOG_*` macros and the RAM log (`compat/log/`) and their host tests. The build finds them through `VPATH` and compiles each but the NINA core, the I2C core, stmemsc, `shell/` and `compat/log/` with the prelude (`../common/compat/port/nuttx/common_prelude.h`); the objects are made in `apps/imu`, `apps/wifi`, `apps/sensor`, `apps/subcmd`, `drivers` and the board's directory |
-| `nuttx/`, `nuttx-apps/`, `pico-sdk/`, `toolchain/`, `stmemsc/`, `.venv/`, `build/` | What `setup.sh` fetches and the build products (not in Git) |
+| `../common/` | Sources shared with the Zephyr, FreeRTOS and ThreadX builds (`imu/`, `drivers/lsm6dso/`, `drivers/stmemsc/`, `drivers/nina/`, `drivers/i2c_dw/`, `shell/`; the NINA core in `drivers/nina/` is used by the four builds, the I2C core in `drivers/i2c_dw/` by this build and the FreeRTOS build), the OS-independent part of the compatibility layer (`compat/`), the shell's command handling (`shell/`), the `LOG_*` macros and the RAM log (`compat/log/`) and their host tests. The `CMakeLists.txt` files name them by path, and the build compiles each but the NINA core, the I2C core, stmemsc, `shell/` and `compat/log/` with the prelude (`../common/compat/port/nuttx/common_prelude.h`); the objects are made in `apps/imu`, `apps/wifi`, `apps/sensor`, `apps/subcmd`, `drivers` and the board's directory |
+| `nuttx/`, `nuttx-apps/`, `pico-sdk/`, `toolchain/`, `.venv/`, `build/` | What `setup.sh` fetches and the build products (not in Git) |

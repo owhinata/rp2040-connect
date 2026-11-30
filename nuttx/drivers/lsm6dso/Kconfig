@@ -12,10 +12,11 @@ config LSM6DSO_LOCAL
 		lsm6dso_cal.c, lsm6dso_fifo.c) and the Zephyr build's binding
 		(port/zephyr/lsm6dso_sensor.c: the device and the sensor
 		API), with the device of port/nuttx/lsm6dso_instance.h, on
-		ST's lsm6dso_reg.c (nuttx/stmemsc, fetched by
-		script/setup.sh) and the port's small Zephyr compatibility
-		layer (compat/: struct device, the sensor API, the I2C calls,
-		the kernel calls of the core's boundary).  The board
+		ST's lsm6dso_reg.c (fetched by the build,
+		common/drivers/lsm6dso/lsm6dso_STdC.cmake) and the port's
+		small Zephyr compatibility layer (compat/: struct device,
+		the sensor API, the I2C calls, the kernel calls of the
+		core's boundary).  The board
 		initializes the device in its bring-up, after I2C0 and before
 		the key-value store, as the Zephyr build does before main()
 		(src/rp2040_lsm6dso.c).  The FIFO stream (INT1, RTIO) is

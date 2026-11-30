@@ -147,9 +147,9 @@ What T wrote (`wc -l`; in brackets the lines without comments and blank lines, f
 | Priorities and time slices | `common/compat/port/threadx/priorities_os.h` | 78 (10) |
 | The Pico SDK's locks | `threadx/port/pico_sdk_interop.c`, `.h`, `.cmake` | 254 (126) |
 | The drivers' waits | `common/drivers/i2c_dw/port/threadx/i2c_dw_os_impl.h` 313, `common/drivers/nina/port/threadx/nina_os.c` 510, `nina_bus_dma_os_impl.h` 106 | 929 (439) |
-| Build | `threadx/app/usb-console/CMakeLists.txt`, `threadx/port/threadx_kernel.cmake` | 181 (82) |
-| Firmware total | | 2,827 (1,341) |
-| Scripts | `setup.sh`, `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` of `threadx/script/` | 592 (399) |
+| Build | `threadx/app/usb-console/CMakeLists.txt`, `threadx/port/threadx_kernel.cmake` | 180 (81) |
+| Firmware total | | 2,826 (1,340) |
+| Scripts | `setup.sh`, `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` of `threadx/script/` | 555 (369) |
 | Host tests | `threadx/tests/compat/`, `i2c_dw/`, `nina/` | 1,426 (948) |
 | Board test firmware (optional) | `threadx/tests/board_kernel/` | 1,356 (941) |
 
@@ -645,9 +645,11 @@ The LSM6DSO's core (the `.c` files at the top of `common/drivers/lsm6dso`, `incl
 boundary headers of `port/`) reads no OS definition (`lsm6dso_core_independent` in
 `common/tests/run.sh`). What a build writes itself is the device's `port/<os>/lsm6dso_instance.h`
 (chosen by the include path, `port/<os>` before `port/zephyr`; on the Pico SDK `port/pico_sdk`), the sensor's start on the board and
-the build rules. ST's register driver `lsm6dso_reg.c` is fetched by each build's `setup.sh` (N
-`nuttx/stmemsc`, F `freertos/stmemsc`, T `threadx/stmemsc`, which F's and T's `CMakeLists.txt` pass to the
-shared cmake files as `PICO_SDK_STMEMSC_DIR`); its glue is the shared `common/drivers/stmemsc`.
+the build rules. ST's register driver `lsm6dso_reg.c` belongs to the driver: its
+`common/drivers/lsm6dso/lsm6dso_STdC.cmake` fetches it into `common/drivers/lsm6dso/lsm6dso_STdC/` and the
+build rules `include()` that file (N `nuttx/drivers/lsm6dso/CMakeLists.txt`, F and T the shared
+`port/pico_sdk/lsm6dso.cmake`), so a new OS writes nothing for it; its glue is the shared
+`common/drivers/stmemsc`.
 
 ## 6. Always per OS
 

@@ -36,7 +36,6 @@ source freertos/script/setup.sh
 | `freertos/FreeRTOS-Kernel` | The FreeRTOS kernel | tag `V11.3.3` (shallow clone) |
 | `freertos/toolchain/` | Arm GNU Toolchain (arm-none-eabi, for x86_64 Linux) | 15.2.Rel1 (SHA-256 checked) |
 | `freertos/.venv` | A Python venv (`clang-format`, used for formatting) | clang-format 18.1.3 (PyPI) |
-| `freertos/stmemsc/` | ST's register definitions of the LSM6DSO (`lsm6dso_reg.[ch]`) | The commit the NuttX build uses (SHA-256 checked) |
 
 It also sets `PICO_SDK_PATH`, `FREERTOS_KERNEL_PATH`, `PICO_TOOLCHAIN_PATH` and `PATH` (the toolchain,
 `freertos/.venv/bin` and `freertos/script`) in the current shell. The versions are pinned at the top of the script. What it

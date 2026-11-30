@@ -11,6 +11,10 @@
 /zephyr/doc/
 /zephyr/build/
 
+# ST's LSM6DSO register driver: fetched by common/drivers/lsm6dso/lsm6dso_STdC.cmake
+# (the FreeRTOS, ThreadX and NuttX builds and their host tests).
+/common/drivers/lsm6dso/lsm6dso_STdC/
+
 # The NuttX workspace: fetched by nuttx/script/setup.sh.
 /nuttx/nuttx/
 /nuttx/nuttx-apps/
@@ -18,7 +22,6 @@
 /nuttx/nuttx-apps.tmp/
 /nuttx/pico-sdk/
 /nuttx/pico-sdk.tmp/
-/nuttx/stmemsc/
 /nuttx/toolchain/
 /nuttx/.venv/
 # The board's platform drivers: a symlink to nuttx/drivers made by
@@ -42,7 +45,6 @@
 /freertos/FreeRTOS-Kernel.tmp/
 /freertos/toolchain/
 /freertos/.venv/
-/freertos/stmemsc/
 # picotool's source, fetched by the Pico SDK at the first build.
 /freertos/picotool/
 # Output of freertos/script/build.sh.
@@ -55,7 +57,6 @@
 /threadx/pico-sdk.tmp/
 /threadx/toolchain/
 /threadx/.venv/
-/threadx/stmemsc/
 # picotool's source, fetched by the Pico SDK at the first build.
 /threadx/picotool/
 # Output of threadx/script/build.sh.

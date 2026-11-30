@@ -65,21 +65,14 @@ run lsm6dso_stream "${flags[@]}" -Itests/lsm6dso_os_host -I"$lsm/include" -I"$ls
 # The LSM6DSO's core has no OS of its own: each of its files (the .c files at the top of
 # drivers/lsm6dso, include/ but lsm6dso.h, the extended API on Zephyr's sensor API, internal/ and
 # the boundaries of port/; the OS bindings are in port/'s subdirectories) compiles with the host's
-# C library, its own headers, ST's register driver lsm6dso_reg.h (OS-independent; the copy that a
-# build fetched, alone in a directory) and the host's parts of the boundaries
+# C library, its own headers, ST's register driver lsm6dso_reg.h (OS-independent; fetched when
+# missing by drivers/lsm6dso/lsm6dso_STdC.cmake, as the builds do, and copied alone into a
+# directory) and the host's parts of the boundaries
 # (tests/lsm6dso_os_host: the OS's, lsm6dso_os_impl.h, and the stream's user's,
 # lsm6dso_stream_req_impl.h).
-st=
-for d in ../zephyr/modules/hal/st/sensor/stmemsc/lsm6dso_STdC/driver ../nuttx/stmemsc \
-         ../freertos/stmemsc; do
-    if [[ -f $d/lsm6dso_reg.h ]]; then
-        st=$d
-        break
-    fi
-done
-if [[ -n $st ]]; then
+if cmake -P "$lsm/lsm6dso_STdC.cmake"; then
     mkdir -p "$out/st"
-    cp "$st/lsm6dso_reg.h" "$out/st/"
+    cp "$lsm/lsm6dso_STdC/lsm6dso_reg.h" "$out/st/"
     lsm_core=("$lsm"/*.c "$lsm"/include/lsm6dso_*.h "$lsm"/internal/*.h "$lsm"/port/*.h)
     for f in "${lsm_core[@]}"; do
         printf '#include "%s"\n' "$f" | cc "${flags[@]}" -I. -I"$lsm/include" -I"$lsm/internal" \
@@ -87,7 +80,7 @@ if [[ -n $st ]]; then
     done
     printf 'ok  lsm6dso_core_independent (%d files)\n' "${#lsm_core[@]}"
 else
-    printf 'skip lsm6dso_core_independent (no lsm6dso_reg.h: run a setup.sh)\n'
+    printf 'skip lsm6dso_core_independent (lsm6dso_reg.h could not be fetched: see the message above)\n'
 fi
 # The headers for the driver's users (include/) compile with that directory alone; lsm6dso.h
 # (<zephyr/drivers/sensor/lsm6dso.h>) with the fakes of the sensor API and RTIO it reads

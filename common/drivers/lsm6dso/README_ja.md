@@ -31,19 +31,21 @@
 | `port/zephyr/include/zephyr/drivers/sensor/lsm6dso.h` | Zephyr 版の拡張 API のヘッダー。`include/lsm6dso.h` を読む |
 | `port/nuttx/lsm6dso_instance.h` | NuttX 版のデバイス |
 | `port/pico_sdk/` | Pico SDK の上の OS（FreeRTOS 版・ThreadX 版）のデバイス、その開始、ビルドの規則 |
+| `lsm6dso_STdC.cmake` | ST のレジスターのドライバーを `lsm6dso_STdC/` に取得し（下）、`LSM6DSO_STDC_DIR` を設定する。ビルドが `include()` し（`port/pico_sdk/lsm6dso.cmake`、`nuttx/drivers/lsm6dso/CMakeLists.txt`）、ホストテストが `cmake -P` で実行する。バージョン・URL・SHA-256 はこのファイルにだけある |
+| `lsm6dso_STdC/` | ST の `lsm6dso_reg.c`・`lsm6dso_reg.h`（Git 管理外。ディレクトリーの名前は ST のリポジトリーと hal_st のもの） |
 
 ドライバーの外にある関係するファイル:
 
 | ファイル | 役割 |
 |---|---|
 | `common/drivers/stmemsc/stmemsc.h`、`stmemsc_i2c.c`、`stmemsc_mdelay.c` | Zephyr の `drivers/sensor/st/stmemsc/` の I2C の部分の写し（ST の `stmdev_ctx_t` と Zephyr の I2C の API のつなぎ。`stmemsc_mdelay()` は互換層の `k_msleep()`）。NuttX 版・FreeRTOS 版・ThreadX 版が使う（前置きヘッダーは付けない）。`lsm6dso_sensor.h`・`lsm6dso_os_impl.h` の `<stmemsc.h>` はインクルードパスでこのファイルになる。Zephyr 版は Zephyr の stmemsc |
-| ST の `lsm6dso_reg.c`・`lsm6dso_reg.h` | チップのレジスターの操作（hal_st）。Zephyr 版は Zephyr の hal_st、NuttX 版は `nuttx/stmemsc/`、FreeRTOS 版は `freertos/stmemsc/`、ThreadX 版は `threadx/stmemsc/`（どれも Git 管理外。各 OS の `setup.sh` が取得） |
+| ST の `lsm6dso_reg.c`・`lsm6dso_reg.h` | チップのレジスターの操作。lsm6dso-pid v3.2.2（Zephyr の hal_st が持つ STMems_Standard_C_drivers のバージョン）。Zephyr 版は hal_st のものを、NuttX 版・FreeRTOS 版・ThreadX 版は `lsm6dso_STdC/lsm6dso_reg.c` をビルドする。後者は、ビルドの構成のときに `lsm6dso_STdC.cmake` が取得する。取得するのはファイルが無いか SHA-256 が合わないときだけで、TLS を検証してダウンロードし、上流の CRLF を hal_st と同じ LF に変換し、ロックを取って所定の場所へ名前を変えて置く（ファイルがそろっていればネットワークは要らない）。ネットワークが無ければ手で置いてもよく、何をどこに置くかは構成のときのメッセージが示す |
 | `common/compat/include/zephyr/drivers/sensor/lsm6dso.h` | 互換層の `<zephyr/drivers/sensor/lsm6dso.h>`。`include/lsm6dso.h` を読む |
 | `common/compat/port/gpio_os.h` と、その実装 `common/compat/port/nuttx/rp2040_gpio_os.c`・`common/compat/port/pico_sdk/gpio_os_rp2040.c` | 互換層の `gpio0` の下の GPIO バンク 0（INT1 の割り込み） |
 | `common/shell/sensor_shell.c` | `sensor` コマンド（下の「`sensor` コマンド」） |
 | `common/compat/sensor_shell_stream.c`、`common/compat/include/sensor_shell.h` | Zephyr の `sensor_shell_stream.c` と `sensor_shell.h` の写し（NuttX 版・FreeRTOS 版・ThreadX 版） |
 | `common/shell/port/nuttx/sensor_shell_os.h`、`sensor_shell_nuttx.[ch]`、`common/shell/port/generic/sensor_shell_os.[ch]` | `sensor` コマンドの OS の部分 |
-| `nuttx/drivers/lsm6dso/Kconfig`、`CMakeLists.txt`、`st_lsm6dso_reg.c` | NuttX 版のオプションとビルドの規則 |
+| `nuttx/drivers/lsm6dso/Kconfig`、`CMakeLists.txt` | NuttX 版のオプションとビルドの規則 |
 
 ## コアの動作
 
@@ -212,14 +214,13 @@ Zephyr 互換層を持つ新しい OS は、このドライバーのために何
 
 ### NuttX
 
-`nuttx/drivers/lsm6dso/CMakeLists.txt` がドライバーのソース（コア、`port/zephyr/`、`common/drivers/stmemsc/`）をドライバーの
-ライブラリーに加えます。共有のソースには前置きヘッダー（`common/compat/port/nuttx/common_prelude.h`）を付けてビルドします。オプションは
+`nuttx/drivers/lsm6dso/CMakeLists.txt` がドライバーのソース（コア、`port/zephyr/`、`common/drivers/stmemsc/`、
+`lsm6dso_STdC.cmake` が取得した ST の `lsm6dso_reg.c`）をドライバーのライブラリーに加えます。共有のソースには前置きヘッダー（`common/compat/port/nuttx/common_prelude.h`）を付けてビルドします。オプションは
 `nuttx/drivers/lsm6dso/Kconfig` の `CONFIG_LSM6DSO_LOCAL`（既定で有効。`I2C_DW_I2C0` が要る）と `CONFIG_LSM6DSO_STREAM`（`LSM6DSO_LOCAL` と一緒に常に有効）です。
 
 | ファイル | 役割 |
 |---|---|
 | `port/nuttx/lsm6dso_instance.h` | デバイス。Zephyr 版のデバイスツリーのインスタンス化のマクロ（`port/zephyr/lsm6dso_instance.h`）の代わりに、ボードの値を使う `DEVICE_DT_DEFINE()` 1 つ（INT1 の `.fifo_gpio` は `<&gpio0 24 0>`）。`lsm6dso_sensor.c` は末尾で `<lsm6dso_instance.h>` を読み、インクルードパスで `port/nuttx/` が `port/zephyr/` より前にあるので NuttX 版のものになり、`lsm6dso_sensor_init` と `lsm6dso_driver_api` は `static` のまま |
-| `nuttx/drivers/lsm6dso/st_lsm6dso_reg.c` | ST の `lsm6dso_reg.c`（`nuttx/stmemsc/`）をそのままビルドするための 1 行の包み |
 | ボードの `src/rp2040_lsm6dso.[ch]` | I2C0 を互換層のバスのデバイス（`i2c0`、1 MHz）にし、`lsm6dsox` を初期化する（`rp2040_bringup()` から） |
 | `common/compat/port/nuttx/rp2040_gpio_os.c` | 互換層の `gpio0` のための GPIO バンク 0（入力の設定、レベルの読み出し、エッジ・レベルの割り込み）。ボードの `libboard.a` に入る（ボードの `src/CMakeLists.txt` がビルドする） |
 
@@ -253,7 +254,6 @@ Zephyr 互換層を持つ新しい OS は、このドライバーのために何
 | `port/pico_sdk/lsm6dso_board.c`、`lsm6dso_board.h` | その開始 `lsm6dso_board_initialize()`。I2C コアのデバイス `i2c0`（`i2c_dw_i2c0_initialize()` のあと）の上で、Zephyr が `main()` の前に行うのと同じ所でアプリ（`common/imu/port/pico_sdk/usb_console.c`）が呼ぶ。`i2c0` が準備できていなければセンサーに触れず `-ENODEV` |
 | `common/compat/port/pico_sdk/gpio_os_rp2040.c` | 互換層の `gpio0` の下の GPIO バンク 0 |
 
-- ST の `lsm6dso_reg.c` は、各 OS の `setup.sh` が `freertos/stmemsc/`・`threadx/stmemsc/` に取得します（`PICO_SDK_STMEMSC_DIR`）。
 - GPIO（`gpio_os_rp2040.c`）: 互換層の `gpio0` の下の GPIO バンク 0 を、Zephyr の `gpio_rpi_pico.c` と同じ Pico SDK の呼び出しで操作します。割り込みは
   `gpio_add_raw_irq_handler_masked()` で登録し、使えるのは LSM6DSOX の INT1（GPIO24）だけです（ほかのピンは `-ENOTSUP`。NINA の READY と IRQ の線は
   NINA のつなぎのハンドラー）。
@@ -318,5 +318,6 @@ Zephyr を上げるときは、0006 を `common/shell/sensor_shell.c` から作�
 | FreeRTOS: `gpio` | GPIO バンク 0 の境界、`gpio0`、FIFO の割り込み |
 | FreeRTOS: `sensor_shell` | `sensor` コマンド、2 つのセッション、校正 |
 
-ST の `lsm6dso_reg.c`（`setup.sh` が取得）が無ければ、それを使うテスト（`lsm6dso_core_independent`、NuttX の `lsm6dso_driver`・`sensor_shell`、
-FreeRTOS の `sensor_shell`）は `skip` になります。
+ST の `lsm6dso_reg.c` か `lsm6dso_reg.h` を使うテスト（`lsm6dso_core_independent`、NuttX の `lsm6dso_driver`・`imu_cal`・`sensor_shell`、
+FreeRTOS の `gpio`・`sensor_shell`）は、先に `cmake -P lsm6dso_STdC.cmake` でそれを取得します。`skip` になるのは、取得できないとき
+（最初の実行でネットワークが無いとき）だけです。
