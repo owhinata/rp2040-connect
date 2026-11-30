@@ -4,7 +4,7 @@
  * from an alarm of the Pico SDK's default alarm pool (a TIMER alarm
  * interrupt), the wait until the USB console has sent what the test wrote,
  * real-time checks on (SysTick counts the processor clock), and interrupts
- * masked for a while, which the tick catches up (src/tick.c).
+ * masked for a while, which the tick catches up (threadx/port/tick.c).
  */
 
 #include <errno.h>

@@ -1104,7 +1104,7 @@ NuttX 版にはこの割り込みが無い）。`ps` の CPU 列は前回の `ps
   （`common/compat/port/threadx/zephyr_kernel_os_impl.h`）。ネットワークは互換層のソケット層（`common/compat/net_offload/`）、シェルは共有のシェルのエンジン
   （`common/compat/shell_engine/`）。
 - I2C と NINA のドライバーの待ちとロックは、互換層を通さず ThreadX と Pico SDK で直接書く（`TX_SEMAPHORE`、`TX_MUTEX`）。Pico SDK のミューテックス・セマフォ・
-  スリープの待ちは、`threadx/port/pico_sdk_interop/` が ThreadX のスレッドにつなぐ（これが無いと、2 本目のスレッドが `stdio_usb` のミューテックスを
+  スリープの待ちは、`threadx/port/pico_sdk_interop.c` が ThreadX のスレッドにつなぐ（これが無いと、2 本目のスレッドが `stdio_usb` のミューテックスを
   自分のものと見て、出力や入力が黙って捨てられる）。
 - 優先度は `ThreadX = Zephyr + 16` で対応させる（ThreadX では 0 が最優先）。Zephyr の 32 段（−16〜15）が ThreadX の 32 段（0〜31）に 1 対 1 で対応する。
   カーネル自身のスレッド（アイドルスレッド、タイマーのスレッド）は無い。Zephyr の優先度 0 以上のスレッドには ThreadX の時分割 20 tick を付ける。
@@ -1117,7 +1117,7 @@ NuttX 版にはこの割り込みが無い）。`ps` の CPU 列は前回の `ps
 - カーネルの tick は 1 ms の周期の SysTick（`TX_TIMER_TICKS_PER_SECOND` 1000）で、tick を止めない。待ち時間を tick に切り上げて 1 tick 足す規則は Zephyr 版と同じ。
 - 例外の優先度は PendSV と SVCall が 0xC0（最低）、SysTick が 0x80。ThreadX の Cortex-M0 のスケジューラーは、実行できるスレッドが無いあいだ PendSV の
   ハンドラーの中で待つので、SysTick を PendSV より高くしないと tick が入らない。
-- `isr_systick`（`threadx/app/usb-console/src/tick.c`）が、ThreadX の tick、失われた tick の追いつき（FreeRTOS 版と同じ `tick_catchup.h`）、互換層のタイムアウトの順に動かす。
+- `isr_systick`（`threadx/port/tick.c`）が、ThreadX の tick、失われた tick の追いつき（FreeRTOS 版と同じ `tick_catchup.h`）、互換層のタイムアウトの順に動かす。
 - センサーの 6667 Hz の経路と送信の経路のコードは RAM で動かす（§9.1 の「RAM に置くコード」）。
 
 #### 9.5.3 ソケット

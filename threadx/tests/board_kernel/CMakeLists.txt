@@ -20,9 +20,11 @@ get_filename_component(REPO_DIR ${CMAKE_CURRENT_LIST_DIR}/../../.. ABSOLUTE)
 set(COMMON_DIR ${REPO_DIR}/common)
 set(THREADX_DIR ${REPO_DIR}/threadx)
 
-# ThreadX's kernel and the board's part of it: tx_user.h, the low-level
-# initialization, the tick and the vectors (threadx/app/usb-console).
-include(${THREADX_DIR}/app/usb-console/threadx_kernel.cmake)
+# ThreadX's kernel and the board's part of it: the low-level
+# initialization, the tick and the vectors (threadx/port), with the USB
+# console's tx_user.h (threadx/app/usb-console).
+set(THREADX_USER_DIR ${THREADX_DIR}/app/usb-console)
+include(${THREADX_DIR}/port/threadx_kernel.cmake)
 
 # The layer's kernel part (the generic one, common/compat/kernel_generic, on
 # the ThreadX primitives, common/compat/port/threadx), the OS-independent part

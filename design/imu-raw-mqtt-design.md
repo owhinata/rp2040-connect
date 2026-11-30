@@ -1315,7 +1315,7 @@ from the FreeRTOS build in [`design/threadx-port.md`](threadx-port.md).
   writes its 26 primitives (`common/compat/port/threadx/zephyr_kernel_os_impl.h`). The network is the layer's socket
   layer (`common/compat/net_offload/`), the shell the shared shell engine (`common/compat/shell_engine/`).
 - The waits and locks of the I2C and NINA drivers are written directly on ThreadX and the Pico SDK, not through the
-  layer (`TX_SEMAPHORE`, `TX_MUTEX`). `threadx/port/pico_sdk_interop/` connects the waits of the Pico SDK's
+  layer (`TX_SEMAPHORE`, `TX_MUTEX`). `threadx/port/pico_sdk_interop.c` connects the waits of the Pico SDK's
   mutexes, semaphores and sleeps to ThreadX's threads (without it a second thread takes `stdio_usb`'s mutex for
   its own, and output and input are silently dropped).
 - Priorities map as `ThreadX = Zephyr + 16` (0 is the most urgent in ThreadX). Zephyr's 32 levels (−16 to 15) map
@@ -1332,7 +1332,7 @@ from the FreeRTOS build in [`design/threadx-port.md`](threadx-port.md).
   A wait is rounded up to ticks plus one tick, as in the Zephyr build.
 - PendSV and SVCall are at priority 0xC0 (the lowest), SysTick at 0x80. ThreadX's Cortex-M0 scheduler waits inside
   the PendSV handler while no thread can run, so without SysTick above PendSV no tick would come.
-- `isr_systick` (`threadx/app/usb-console/src/tick.c`) runs ThreadX's tick, the catch-up of lost ticks (the same
+- `isr_systick` (`threadx/port/tick.c`) runs ThreadX's tick, the catch-up of lost ticks (the same
   `tick_catchup.h` as the FreeRTOS build) and the layer's timeouts, in that order.
 - The code of the sensor's 6667 Hz path and of the send path runs from RAM ("Code in RAM" in section 9.1).
 

@@ -282,3 +282,19 @@
   送信 60 秒は 19.3%・18.4% で欠番 0。スタックのあふれは起こす手段が無いので実機では確かめていない。
 - あわせて `nuttx/apps/bootsel/bootsel_main.c` の古いコメント（`bootsel` の場所）を直した（コメントだけ、行数は同じ）。
 - 実機: FreeRTOS 版（このビルド）。
+
+### カーネルのポートを `<OS>/port/` へ（2026-11-30）
+
+きっかけはユーザーの指摘（「`threadx/drivers` は `threadx/port` のほうがよくないか」「もっといい置き場は無いか」）。`threadx/drivers/pico_sdk_interop/` をまず `threadx/port/` に
+改名し（`dafab23`）、続けて、RP2040 で Pico SDK の上にカーネルを動かす部分（OS のポートに当たるもの。FreeRTOS は上流の `portable/ThirdParty/GCC/RP2040` が持つ）を
+アプリのディレクトリーから `<OS>/port/` にまとめた（場所と名前だけ）。FreeRTOS 版も `tick.c` を `freertos/port/` へ移して形をそろえた（ユーザーの選択）。
+ThreadX は `threadx_kernel.cmake`・`tx_initialize_low_level.c`・`tick.c` を `threadx/app/usb-console/` から、`pico_sdk_interop.{c,h,cmake}` をサブディレクトリーから、
+どれも `threadx/port/` の直下へ。アプリのディレクトリーに残るのは入口の `main.c`、カーネルの設定（`FreeRTOSConfig.h`、`tx_user.h`）、`fault_os.c`、`commands_os.c`、
+`idle_os.h`、ThreadX の `run_time.[ch]`。`threadx_kernel.cmake` は `tx_user.h` のディレクトリーを呼び出し側の `THREADX_USER_DIR` から取る
+（usb-console は自分のディレクトリー、board_kernel は `threadx/app/usb-console`。どちらも今までと同じ `tx_user.h`）。ポートのソースの変数は `THREADX_RP2040_DIR`
+（上流の `THREADX_PORT_DIR` と区別）。
+確認: `SOURCE_DATE_EPOCH=1763337600` の clean build で、FreeRTOS の usb-console、ThreadX の usb-console と board_kernel の `.bin` が移動の前とバイト単位で一致。
+ホストテスト（FreeRTOS 69、ThreadX 57）と整形の検査は通過。イメージが同じなので実機には書いていない。`tick.c` は RAM のコードの一覧に入っておらず、フラッシュにある。
+os-boundary の ThreadX の行数の表を数え直した（前から合っていない行があった。ファームウェアの合計 2,827 行、コメントを除いて 1,341 行）。
+残っていること: board_kernel がアプリのディレクトリーから読む `run_time.[ch]`・`idle_os.h`・`tx_user.h` はそのまま（設定とアプリの境界として残した）。
+`threadx/app/usb-console/CMakeLists.txt` の `THREADX_SRC`・`THREADX_PORT_SRC` は使われていない変数に見える（未整理）。

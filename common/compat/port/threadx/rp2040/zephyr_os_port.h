@@ -6,7 +6,7 @@
  * (threadx/tests/compat/zephyr_os_port.h, ThreadX's Linux port).
  * zephyr_kernel_os_impl.h includes this header.  The first five are for
  * the primitives of the generic kernel part (zephyr_kernel_os.h); the two
- * after them are the tick's (threadx/app/usb-console/src/tick.c), as in the
+ * after them are the tick's (threadx/port/tick.c), as in the
  * FreeRTOS build's port header.
  *
  *   z_os_in_isr()          true in an interrupt handler (IPSR != 0; the

@@ -119,7 +119,7 @@ for src in $kgen/zephyr_kernel.c $kgen/zephyr_mutex.c \
     objs+=("$obj")
 done
 cc "${flags[@]}" "${strict[@]}" "${inc[@]}" -DvApplicationTickHook=app_tick_hook \
-    -c app/usb-console/src/tick.c -o "$out/tick.o"
+    -c port/tick.c -o "$out/tick.o"
 objs+=("$out/tick.o")
 
 cc "${flags[@]}" "${objs[@]}" -o "$out/zephyr_kernel_test"

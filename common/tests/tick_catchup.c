@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Host test of the kernel tick's catch-up (common/compat/kernel_generic/
  * tick_catchup.h, which the tick hooks of the builds on the Pico SDK run:
- * freertos/app/usb-console/src/tick.c).  No kernel; run by
+ * freertos/port/tick.c).  No kernel; run by
  * common/tests/run.sh.
  *
  * - The step itself: the first tick, the margin of a period and a

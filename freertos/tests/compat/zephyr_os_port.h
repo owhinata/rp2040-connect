@@ -11,7 +11,7 @@
  * - The tick hook needs no switch request: xTaskIncrementTick() switches
  *   after the hook when a FromISR call made a higher task ready.  The POSIX
  *   port's portYIELD_FROM_ISR() would switch inside the signal handler.
- * - The end of a time slice (freertos/app/usb-console/src/tick.c) does call
+ * - The end of a time slice (freertos/port/tick.c) does call
  *   portYIELD_FROM_ISR(), so another thread runs while the interrupted one
  *   is still inside the hook: z_host_isr_depth is per thread, and the task
  *   switched to is not in an interrupt handler.
@@ -21,7 +21,7 @@
  *   unlock, as on the board and in Zephyr.
  * - The clock is CLOCK_MONOTONIC, read through the shared rp2040_timer_us()
  *   (tests/compat/rp2040_timer_us.h).
- * - The tick hook's catch-up (freertos/app/usb-console/src/tick.c) reads the
+ * - The tick hook's catch-up (freertos/port/tick.c) reads the
  *   same clock, and cannot add a tick: the port's tick is a thread's
  *   usleep() and a signal, with nothing to pend, so z_os_tick_pend() does
  *   nothing and the count stays behind the clock as the port makes it.  The

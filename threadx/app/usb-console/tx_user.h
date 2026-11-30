@@ -1,15 +1,17 @@
 /* SPDX-License-Identifier: MIT */
 /* ThreadX kernel configuration of the board (RP2040, one core; ThreadX's
  * Cortex-M0 port, ports/cortex_m0/gnu), read by tx_port.h and by the port's
- * assembly sources (TX_INCLUDE_USER_DEFINE_FILE, which threadx_kernel.cmake
- * passes to both; so everything here outside the C part at the end is
- * plain #define).  What the ThreadX part of the Zephyr compatibility layer
- * (common/compat/port/threadx/zephyr_kernel_os_impl.h) needs, as the host test
- * has it (threadx/tests/compat/tx_user.h):
+ * assembly sources (TX_INCLUDE_USER_DEFINE_FILE, which
+ * threadx/port/threadx_kernel.cmake passes to both; so everything here
+ * outside the C part at the end is plain #define).  What the ThreadX part
+ * of the Zephyr compatibility layer
+ * (common/compat/port/threadx/zephyr_kernel_os_impl.h) needs, as the host
+ * test has it (threadx/tests/compat/tx_user.h):
  *
  * - The tick: 1 ms (Z_OS_TICK_HZ; ThreadX's default is 10 ms).  SysTick
  *   makes it, set up by the board's _tx_initialize_low_level()
- *   (src/tx_initialize_low_level.c), handled by src/tick.c.
+ *   (threadx/port/tx_initialize_low_level.c), handled by
+ *   threadx/port/tick.c.
  * - Timers, thread sleeps and timeouts expire in the tick interrupt
  *   (TX_TIMER_PROCESS_IN_ISR), as the layer's own timeouts do
  *   (zephyr_compat_tick()): no system timer thread.

@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: MIT
 # The Eclipse ThreadX kernel on the Pico SDK for the RP2040, and the board's
-# part of it, for a firmware under threadx/ (the USB console, the test
-# firmware threadx/tests/board_kernel).  include() this file after
+# part of it (this directory, threadx/port), for a firmware under threadx/
+# (the USB console, the test firmware threadx/tests/board_kernel).  Set
+# THREADX_USER_DIR to the directory of the firmware's tx_user.h (both take
+# threadx/app/usb-console's) and include() this file after
 # pico_sdk_init(), then call
 #
 #   threadx_kernel(<target>)
@@ -12,7 +14,7 @@
 # - ThreadX's kernel (common/src, with the API's error checking, txe_*.c),
 #   its Cortex-M0 port (ports/cortex_m0/gnu/src) and the execution profile
 #   kit (utility/execution_profile_kit), as they are (no warnings checked),
-#   with tx_user.h of this directory (TX_INCLUDE_USER_DEFINE_FILE, for the
+#   with tx_user.h of THREADX_USER_DIR (TX_INCLUDE_USER_DEFINE_FILE, for the
 #   C and the assembly sources alike: the port's .S files read
 #   TX_LOW_POWER, TX_ENABLE_WFI and TX_EXECUTION_PROFILE_ENABLE from it).
 #   They are the target's own sources, as the FreeRTOS kernel's are in the
@@ -21,9 +23,9 @@
 #   the link drops the functions that are not called (each in a section
 #   of its own, -ffunction-sections, and --gc-sections, as the Pico SDK
 #   builds);
-# - the board's part, src/tx_initialize_low_level.c
+# - the board's part, tx_initialize_low_level.c of this directory
 #   (_tx_initialize_low_level(): SysTick, the priorities of PendSV, SVCall
-#   and SysTick) and src/tick.c (isr_systick: ThreadX's tick, the layer's
+#   and SysTick) and tick.c (isr_systick: ThreadX's tick, the layer's
 #   tick and the catch-up of lost ticks, with tick_catchup.h of
 #   common/compat/include, on the target's include path);
 # - ThreadX's scheduler on the vectors of the Pico SDK's crt0 (its
@@ -31,14 +33,18 @@
 #   as ThreadX's handlers, so the vector table holds ThreadX's own
 #   addresses);
 # - the include directories of ThreadX and tx_user.h, and the Pico SDK's
-#   locks and sleeps on ThreadX (threadx/port/pico_sdk_interop).
+#   locks and sleeps on ThreadX (pico_sdk_interop.cmake of this directory).
 #
 # The idle wait's hooks (the halves of common/imu/port/pico_sdk/
-# idle.c named by src/idle_os.h) and the threads' run time (src/run_time.c)
-# are the firmware's to add: the test firmware has its own LED.
+# idle.c named by threadx/app/usb-console/src/idle_os.h) and the threads'
+# run time (threadx/app/usb-console/src/run_time.c) are the firmware's to
+# add: the test firmware has its own LED.
 
-get_filename_component(THREADX_APP_DIR ${CMAKE_CURRENT_LIST_DIR} ABSOLUTE)
-get_filename_component(THREADX_REPO_DIR ${CMAKE_CURRENT_LIST_DIR}/../../.. ABSOLUTE)
+if(NOT DEFINED THREADX_USER_DIR)
+  message(FATAL_ERROR "THREADX_USER_DIR (the directory of tx_user.h) is not set")
+endif()
+get_filename_component(THREADX_RP2040_DIR ${CMAKE_CURRENT_LIST_DIR} ABSOLUTE)
+get_filename_component(THREADX_REPO_DIR ${CMAKE_CURRENT_LIST_DIR}/../.. ABSOLUTE)
 
 if(NOT DEFINED ENV{THREADX_PATH})
   message(FATAL_ERROR "THREADX_PATH is not set (source threadx/script/setup.sh)")
@@ -58,17 +64,17 @@ set(THREADX_KERNEL_SOURCES
   ${THREADX_PROFILE_DIR}/tx_execution_profile.c
 )
 
-include(${THREADX_REPO_DIR}/threadx/port/pico_sdk_interop/pico_sdk_interop.cmake)
+include(${THREADX_RP2040_DIR}/pico_sdk_interop.cmake)
 
 function(threadx_kernel target)
   target_sources(${target} PRIVATE
     ${THREADX_KERNEL_SOURCES}
-    ${THREADX_APP_DIR}/src/tx_initialize_low_level.c
-    ${THREADX_APP_DIR}/src/tick.c
+    ${THREADX_RP2040_DIR}/tx_initialize_low_level.c
+    ${THREADX_RP2040_DIR}/tick.c
   )
   # tx_user.h reads rp2040_timer_us.h (the kit's clock).
   target_include_directories(${target} PRIVATE
-    ${THREADX_APP_DIR}
+    ${THREADX_USER_DIR}
     ${THREADX_KERNEL_DIR}/common/inc
     ${THREADX_PORT_DIR}/inc
     ${THREADX_PROFILE_DIR}

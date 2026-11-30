@@ -22,7 +22,8 @@
 
 /* Time slices of 20 ms among tasks of the same priority (Zephyr:
  * CONFIG_TIMESLICE_SIZE=20, CONFIG_TIMESLICE_PRIORITY=0) are made by the tick
- * hook (src/tick.c); FreeRTOS's own slicing would switch at every tick.
+ * hook (freertos/port/tick.c); FreeRTOS's own slicing would switch at every
+ * tick.
  */
 #define configUSE_TIME_SLICING                  0
 #define configUSE_TICK_HOOK                     1

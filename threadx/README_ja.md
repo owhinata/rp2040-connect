@@ -78,8 +78,8 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 
 | 場所 | 内容 |
 |---|---|
-| `app/usb-console/` | アプリの ThreadX の部分: 入口の `main()`（`src/main.c`）、カーネルの設定（`tx_user.h`）、tick、異常停止・`ps` の ThreadX の部分 |
-| `port/pico_sdk_interop/` | Pico SDK のロックと待ちを ThreadX のスレッドにつなぐ部分 |
+| `app/usb-console/` | アプリの ThreadX の部分: 入口の `main()`（`src/main.c`）、カーネルの設定（`tx_user.h`）、異常停止・`ps` の ThreadX の部分 |
+| `port/` | Pico SDK の上の RP2040 で ThreadX を動かす部分: カーネルのビルド（`threadx_kernel.cmake`）、SysTick、tick、Pico SDK のロックと待ちを ThreadX のスレッドにつなぐ部分 |
 | `../common/compat/port/threadx/`、`../common/shell/port/threadx/` | Zephyr 互換層（カーネルの基本の操作、優先度と時分割）と汎用のコマンドの ThreadX の部分 |
 | `../common/` の各部品の `port/pico_sdk/` | Pico SDK の上の OS で共有する部分（FreeRTOS 版と同じ） |
 | `../common/drivers/<ドライバー>/port/threadx/` | ドライバーの待ちとロック |

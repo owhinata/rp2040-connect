@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Format the C sources under freertos/app/, freertos/tests/,
+# Format the C sources under freertos/app/, freertos/port/, freertos/tests/,
 # common/*/port/freertos/ and common/drivers/*/port/freertos/ (FreeRTOS's
 # part of the layer, the shared drivers' FreeRTOS bindings),
 # common/*/port/pico_sdk/ and common/drivers/*/port/pico_sdk/ (the parts
@@ -52,7 +52,7 @@ compat="${root}/../common/compat"
 net_offload="${compat}/net_offload"
 # The port directories that exist (a part without one is left out).
 shopt -s nullglob
-mapfile -t files < <(find "${root}/app" "${root}/tests" \
+mapfile -t files < <(find "${root}/app" "${root}/port" "${root}/tests" \
   "${root}"/../common/{*,drivers/*}/port/{freertos,pico_sdk} "${root}"/../common/*/port/generic \
   "${net_offload}" \
   "${root}/../common/compat/libc_net" "${root}/../common/tests/zephyr_kernel" \

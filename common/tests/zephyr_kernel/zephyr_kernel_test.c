@@ -33,7 +33,7 @@
  * tasks of a higher priority that the same tick wakes (Wi-Fi connected).
  */
 #define WAKE_SLACK_US 300
-/* Zephyr's CONFIG_TIMESLICE_SIZE=20 (FreeRTOS: freertos/app/usb-console/src/tick.c). */
+/* Zephyr's CONFIG_TIMESLICE_SIZE=20 (FreeRTOS: freertos/port/tick.c). */
 #define SLICE_TICKS   (20000 / TICK_US)
 
 #define HELPER_STACK 1024
@@ -46,7 +46,7 @@
 #define PRIO_MID  11
 #define PRIO_HIGH 10
 /* The time slices' spinners: Zephyr 0, the highest of the sliced priorities
- * (freertos/app/usb-console/src/tick.c), so that few of the board's tasks
+ * (freertos/port/tick.c), so that few of the board's tasks
  * preempt them: a task that preempts a spinner hands the turn to the other
  * one when it blocks (FreeRTOS's choice), which adds a turn.
  */
@@ -1187,7 +1187,7 @@ static void test_timeslice(void)
 /* Interrupts masked as long as a flash erase (about 40-50 ms) lose the tick
  * interrupts of that time but the first; the application's tick hook counts
  * them as soon as the interrupts come back
- * (freertos/app/usb-console/src/tick.c), so the tick count keeps up with the
+ * (freertos/port/tick.c), so the tick count keeps up with the
  * TIMER, and a sleep and a timeout of the layer that came due meanwhile end
  * then, not CATCHUP_WAIT_TICKS later.
  */

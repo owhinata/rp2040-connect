@@ -59,12 +59,14 @@ Pico SDK の上の OS のファームウェアは、上の共有の部分に、�
 [`os-boundary-ja.md`](os-boundary-ja.md)）。
 
 - `<OS>/app/usb-console/`: ビルド（`CMakeLists.txt`。`common/imu/port/pico_sdk/usb-console.cmake` に OS の設定とソースを渡し、
-  RAM に置く OS の部分を `RAM_CODE_OS_SOURCES` に並べる）、カーネルの設定、`src/` の起動の入口（`main.c`）、tick（`tick.c`）、
+  RAM に置く OS の部分を `RAM_CODE_OS_SOURCES` に並べる）、カーネルの設定、`src/` の起動の入口（`main.c`）、
   共有のアプリの境界の OS の部分（アイドル `idle_os.h`、異常停止 `fault_os.c`、`ps` とカーネルのバージョン `commands_os.c`）
+- `<OS>/port/`: Pico SDK の上の RP2040 でカーネルを動かすもの。tick（`tick.c`）と、カーネル自身のポートがしないこと（ThreadX 版の
+  `threadx/port/`: SysTick と例外の優先度、カーネルのビルドのファイル、SDK のロックとスレッドの連携）
 - `common/compat/port/<OS>/`: 互換層のカーネルの部分の基本の操作、優先度、ポートのヘッダー（[`common/compat/README_ja.md`](../common/compat/README_ja.md)）
 - `common/shell/port/<OS>/`: 汎用のコマンドの OS の部分（`kernel_shell_os_impl.h`）
 - `common/drivers/i2c_dw/port/<OS>/`・`common/drivers/nina/port/<OS>/`: ドライバーの待ちとロック
-- `<OS>/script/`・`<OS>/tests/`。SDK のロックとスレッドの連携が OS のポートに無ければ、それも（ThreadX 版の `threadx/port/pico_sdk_interop/`）
+- `<OS>/script/`・`<OS>/tests/`
 
 ### 起動
 
@@ -216,7 +218,8 @@ FreeRTOS 版が自分で持つファイルは `freertos/` にあり、FreeRTOS �
 
 | 場所 | 内容 |
 |---|---|
-| `freertos/app/usb-console/` | ビルド（`CMakeLists.txt`: `common/imu/port/pico_sdk/usb-console.cmake` に渡す FreeRTOS の設定とソースの一覧、`RAM_CODE_OS_SOURCES`）、カーネルの設定（`FreeRTOSConfig.h`。コアが 1 つであることも確かめる）、`src/`: 起動の入口（`main.c`: `main()`、タスク "main"、スケジューラー）、tick フック（`tick.c`。tick の追いつきの判定は `common/compat/include/tick_catchup.h`）、共有のアプリの境界の FreeRTOS の部分: アイドルの 1 回分（`idle_os.h`: アイドルフック）、異常停止（`fault_os.c`: 動いているタスクの名前、スタックのあふれのフック）、コマンド（`commands_os.c`: `ps` とその実行時間の時計、カーネルのバージョン） |
+| `freertos/app/usb-console/` | ビルド（`CMakeLists.txt`: `common/imu/port/pico_sdk/usb-console.cmake` に渡す FreeRTOS の設定とソースの一覧、`RAM_CODE_OS_SOURCES`）、カーネルの設定（`FreeRTOSConfig.h`。コアが 1 つであることも確かめる）、`src/`: 起動の入口（`main.c`: `main()`、タスク "main"、スケジューラー）、共有のアプリの境界の FreeRTOS の部分: アイドルの 1 回分（`idle_os.h`: アイドルフック）、異常停止（`fault_os.c`: 動いているタスクの名前、スタックのあふれのフック）、コマンド（`commands_os.c`: `ps` とその実行時間の時計、カーネルのバージョン） |
+| `freertos/port/` | カーネル自身の RP2040 のポートのほかに、Pico SDK の上の RP2040 で FreeRTOS を動かすもの: tick フック（`tick.c`: 時分割、失われた tick の追いつき（判定は `common/compat/include/tick_catchup.h`）、互換層のタイムアウト） |
 | `common/compat/port/freertos/` | 互換層の FreeRTOS の部分: 汎用のカーネルの部分の基本の操作（`zephyr_kernel_os_impl.h`）、優先度の対応（`priorities_os.h`）、ポートのヘッダー（`rp2040/zephyr_os_port.h`） |
 | `common/shell/port/freertos/` | 汎用のコマンドの OS の部分（`kernel_shell_os_impl.h`。`uptime` の tick の数も） |
 | `common/drivers/i2c_dw/port/freertos/` | I2C のコアの待ち・時計・スリープ・割り込み禁止（`i2c_dw_os_impl.h`） |
@@ -269,7 +272,7 @@ tick の割り込みは負荷に入ります（Zephyr 版・NuttX 版にはこ�
 
 - tick は 1 ms（`configTICK_RATE_HZ` 1000、32 ビット）の周期の SysTick です（tickless ではない）。32 ビットの tick は約 49.7 日で一周します。
 - 割り込みを止めている間（フラッシュの消去・書き込み。消去 1 回で約 40〜50 ms）は SysTick の割り込みが 1 回分しか保留されず、
-  残りの tick は失われます。tick フック（`src/tick.c`、判定は `common/compat/include/tick_catchup.h`）が tick ごとに TIMER と比べ、1 tick 以上遅れていれば
+  残りの tick は失われます。tick フック（`freertos/port/tick.c`、判定は `common/compat/include/tick_catchup.h`）が tick ごとに TIMER と比べ、1 tick 以上遅れていれば
   SysTick を保留にし直すので、失われた tick はポートの通常のハンドラーが 1 つずつ数えます（起床、切り替えの要求、tick フックの
   互換層のタイムアウトと時分割も各 tick で動く）。tick は TIMER より先に進みません。そのため tick は、割り込みを止めている間を
   除いて、TIMER から 1 tick 以内に保たれます。`xTaskCatchUpTicks()` は使いません（タスクからしか呼べず、補った tick では

@@ -103,7 +103,7 @@ bool zephyr_kernel_test_port_realtime(void);
 
 /* Masks every interrupt for us microseconds (spinning on the clock), as a
  * flash erase does, and returns 0 (on a board with the FreeRTOS build's tick
- * hook, which counts the ticks lost meanwhile, freertos/app/usb-console/src/tick.c);
+ * hook, which counts the ticks lost meanwhile, freertos/port/tick.c);
  * -ENOTSUP where the tick cannot catch up (the FreeRTOS host test: the POSIX
  * port's tick is a thread's usleep()).
  */

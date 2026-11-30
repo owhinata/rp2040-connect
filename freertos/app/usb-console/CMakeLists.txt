@@ -54,8 +54,8 @@ include(${COMMON_DIR}/imu/port/pico_sdk/usb-console.cmake)
 # on kernel_shell_os_impl.h); the fatal errors (fault.c there, with
 # FreeRTOS's stack overflow hook and the running task's name,
 # src/fault_os.c), the idle pass and the interrupt stack (idle.c,
-# irq_stack.c there); FreeRTOS's tick hook (src/tick.c); the records of
-# fatal errors.
+# irq_stack.c there); FreeRTOS's tick hook (tick.c of freertos/port); the
+# records of fatal errors.
 add_executable(usb-console
   src/main.c
   ${PICO_SDK_APP_DIR}/usb_console.c
@@ -68,7 +68,7 @@ add_executable(usb-console
   src/fault_os.c
   ${PICO_SDK_APP_DIR}/idle.c
   ${PICO_SDK_APP_DIR}/irq_stack.c
-  src/tick.c
+  ${CMAKE_CURRENT_LIST_DIR}/../../port/tick.c
   ${COMMON_DIR}/compat/log/fault_record.c
 )
 

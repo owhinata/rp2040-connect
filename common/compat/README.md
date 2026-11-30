@@ -730,7 +730,7 @@ Left as approximations:
 | Priorities | Lower runs first; cooperative -16..-1, preemptible 0..14 | `20 − Zephyr` (preemptible 0..14 become 20..6, cooperative -1 becomes 21). `Tmr Svc` 31, idle 0 |
 | Cooperative threads | Not preempted | Approximated by a higher priority (a still higher task preempts; as on NuttX) |
 | Priority inheritance | Follows a chain of holders, adjusted at each unlock | One level; dropped when the holder has released all its mutexes |
-| Choice among one priority | A preempted thread goes on; 20 ms time slices, counted from the switch to the thread | FreeRTOS's: at every switch the next ready task of the priority in turn, so a preempted task goes behind the other ready tasks of its priority. 20 ms slices by the tick hook (`freertos/app/usb-console/src/tick.c`) on a fixed grid of 20 ticks, not counted from the switch |
+| Choice among one priority | A preempted thread goes on; 20 ms time slices, counted from the switch to the thread | FreeRTOS's: at every switch the next ready task of the priority in turn, so a preempted task goes behind the other ready tasks of its priority. 20 ms slices by the tick hook (`freertos/port/tick.c`) on a fixed grid of 20 ticks, not counted from the switch |
 | Tick and sleeps | 100 µs; a relative wait is "rounded up to ticks, plus one tick" | 1 ms (`configTICK_RATE_HZ` 1000, 32 bits), the same rounding: a wait shorter than 1 ms lasts 1 to 2 ms. A periodic SysTick (not tickless) |
 
 The tick's wrap, the catch-up of the tick after interrupts were disabled (`tick.c`, decision in

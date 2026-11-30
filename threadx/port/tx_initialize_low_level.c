@@ -13,7 +13,7 @@
  *   isr_svcall   __tx_SVCallHandler   the same code, as in ThreadX's example
  *                                     vectors (the Cortex-M0 port issues no
  *                                     SVC)
- *   isr_systick  isr_systick()        the tick (src/tick.c)
+ *   isr_systick  isr_systick()        the tick (tick.c)
  *
  * Interrupts run on the main stack (MSP), which crt0 set to __StackTop and
  * main() then ran on; the scheduler is entered from main() and leaves its

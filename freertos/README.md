@@ -174,7 +174,8 @@ The console is the USB CDC ACM port (UART0 is not used). Opening a terminal show
 
 | Place | Content |
 |---|---|
-| `app/usb-console/` | The FreeRTOS part of the application: the entry `main()` (`src/main.c`), the kernel configuration (`FreeRTOSConfig.h`), the tick, the FreeRTOS parts of the fatal errors and `ps` (the steps of the start that `main()` calls, the commands, the idle pass and the fatal error handling are in `../common/imu/port/pico_sdk/`) |
+| `app/usb-console/` | The FreeRTOS part of the application: the entry `main()` (`src/main.c`), the kernel configuration (`FreeRTOSConfig.h`), the FreeRTOS parts of the fatal errors and `ps` (the steps of the start that `main()` calls, the commands, the idle pass and the fatal error handling are in `../common/imu/port/pico_sdk/`) |
+| `port/` | FreeRTOS on the RP2040 with the Pico SDK, beside the kernel's own RP2040 port: the tick hook (`tick.c`) |
 | `../common/compat/port/freertos/`, `../common/shell/port/freertos/` | The FreeRTOS part of the Zephyr compatibility layer (the kernel's basic operations, the priorities) and of the generic commands |
 | `port/pico_sdk/` of the parts of `../common/` | What the builds on the Pico SDK share: the USB serial console and the standard output, the KV flash, GPIO, the drivers' SPI, DMA and pins, and the cmake files that bring them into the build. The application's start, commands and fatal errors are in `../common/imu/port/pico_sdk/` |
 | `../common/drivers/<driver>/port/freertos/` | The drivers' waits and locks |

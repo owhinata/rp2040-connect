@@ -17,7 +17,7 @@
  *                end of that interrupt, before the unlock returns
  *
  * Each lock is held for LOCK_HOLD_US, spinning on the TIMER (a tick is
- * lost meanwhile and caught up, src/tick.c).
+ * lost meanwhile and caught up, threadx/port/tick.c).
  */
 
 #include <stdbool.h>

@@ -2,7 +2,7 @@
 /* The host test of the FreeRTOS part of the Zephyr compatibility layer: the
  * layer's kernel test (common/tests/zephyr_kernel/zephyr_kernel_test.c, on
  * its kernel_generic/zephyr_kernel_test_os.h) on the FreeRTOS POSIX port,
- * with the board's tick hook (freertos/app/usb-console/src/tick.c, built here
+ * with the board's tick hook (freertos/port/tick.c, built here
  * as app_tick_hook()).  The test runs twice (the second run reuses the
  * objects of the first) in a task at the shell's priority; the exit status is
  * 0 if no test failed.

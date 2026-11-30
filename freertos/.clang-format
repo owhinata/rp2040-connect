@@ -1,4 +1,4 @@
-# The coding style of the sources under freertos/app/, freertos/drivers/ and
+# The coding style of the sources under freertos/app/, freertos/port/ and
 # freertos/tests/: the Zephyr project's
 # .clang-format (Zephyr v4.5.0), unchanged below this comment.  Applied by
 # freertos/script/format.sh.

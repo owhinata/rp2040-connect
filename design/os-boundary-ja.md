@@ -37,14 +37,15 @@ Zephyr と同じ名前で提供する層（以下「互換層」。OS に依存�
 | `port/generic/` | その仕組みを自分で持たない OS のための実装（F と T） |
 
 `common/<モジュール>/port/` のヘッダーを実装するファイルは `common/<モジュール>/port/<OS>/` に置きます。入口の `main.c`、
-カーネルの設定とフック、アプリの OS の部分、ビルドのファイル、スクリプト、テストは `<OS>/` に置きます。NuttX 版は、NuttX の
+カーネルの設定とフック、アプリの OS の部分、ビルドのファイル、スクリプト、テストは `<OS>/` に置きます。Pico SDK の上では、
+カーネルを RP2040 で動かすもの（OS のポート。tick と、カーネル自身のポートがしないこと）を `<OS>/port/` に、残りを
+`<OS>/app/`・`<OS>/script/`・`<OS>/tests/` に置きます。NuttX 版は、NuttX の
 ビルドが決まった場所に求めるもの（`Make.defs` と `Kconfig`、アプリの `Makefile` と `*_main.c`、ボードの起動 `N-board/`）を
 `nuttx/` に置きます。
 
 Pico SDK の上の新しい OS が作るのは、`common/compat/port/<OS>/`、`common/shell/port/<OS>/`、
-`common/drivers/i2c_dw/port/<OS>/`、`common/drivers/nina/port/<OS>/`、`<OS>/app/`、`<OS>/script/`、`<OS>/tests/` です
-（OS のポートが Pico SDK のロックを OS のスレッドにつながないときは、そのためのディレクトリーも。T は
-`threadx/port/pico_sdk_interop/`）。
+`common/drivers/i2c_dw/port/<OS>/`、`common/drivers/nina/port/<OS>/`、`<OS>/port/`、`<OS>/app/`、`<OS>/script/`、
+`<OS>/tests/` です。
 
 ## 新しい OS で書くもの
 
@@ -90,9 +91,9 @@ Pico SDK の上の新しい OS が作るのは、`common/compat/port/<OS>/`、`c
   `z_os_busy_wait_us()`、`z_os_tick_now_us32()`、`z_os_tick_pend()` を持つ `common/compat/port/pico_sdk/zephyr_os_port_rp2040.h` を読む）、
   `priorities_os.h`（優先度の対応、OS 自身のスレッド、互換層のスレッドのスタック）。それと `<OS>/app/usb-console/` の OS の設定
   （F は `FreeRTOSConfig.h`、T は `tx_user.h`）。
-- tick: OS の tick のハンドラーかフックで、OS の tick、失われた tick の追いつき（`tick_catchup_step()`）、`zephyr_compat_tick()`
-  （F は `freertos/app/usb-console/src/tick.c` のフック、T は `threadx/app/usb-console/src/tick.c` の `isr_systick`）。OS が SysTick を
-  自分で設定しないときは、その設定と例外の優先度（T は `threadx/app/usb-console/src/tx_initialize_low_level.c`）と、Pico SDK の crt0 のベクターへの OS のハンドラーの
+- tick（`<OS>/port/`）: OS の tick のハンドラーかフックで、OS の tick、失われた tick の追いつき（`tick_catchup_step()`）、`zephyr_compat_tick()`
+  （F は `freertos/port/tick.c` のフック、T は `threadx/port/tick.c` の `isr_systick`）。OS が SysTick を
+  自分で設定しないときは、その設定と例外の優先度（T は `threadx/port/tx_initialize_low_level.c`）と、Pico SDK の crt0 のベクターへの OS のハンドラーの
   結び付け（T はリンクの `--defsym`）。
 - 起動の入口（4.6）: `main.c` の `main()`。共有の `usb_console.h` の 4 つの関数を順に呼び、そのあいだにカーネルの準備、スレッド "main"、
   スケジューラーの開始を書く。
@@ -100,14 +101,14 @@ Pico SDK の上の新しい OS が作るのは、`common/compat/port/<OS>/`、`c
   （動いているスレッドの名前と、OS 自身の異常停止の入口。スタックの検査を含む。共有の `fault_begin()`・`fault_finish()` を呼ぶ）、
   `commands_os.c`（`ps` とスレッドごとの実行時間、カーネルの名前とバージョン。登録は共有の `commands.c`）。それと汎用のコマンドの
   OS の部分 `kernel_shell_os_impl.h`（`common/shell/port/<OS>/`）。
-- Pico SDK のロックとスリープを OS のスレッドにつなぐもの（3 節）: OS のポートに無ければ自分で書きます（F は FreeRTOS の RP2040 の
-  ポートのもの、T は `threadx/port/pico_sdk_interop/`）。これが無いと、2 本目のスレッドが USB のコンソールのミューテックスを
+- Pico SDK のロックとスリープを OS のスレッドにつなぐもの（3 節）: OS のポートに無ければ `<OS>/port/` に自分で書きます（F は FreeRTOS の RP2040 の
+  ポートのもの、T は `threadx/port/pico_sdk_interop.[ch]`）。これが無いと、2 本目のスレッドが USB のコンソールのミューテックスを
   自分のものと見て、出力と入力を黙って捨てます。
 - ドライバーの待ち（5 節）: `common/drivers/i2c_dw/port/<OS>/i2c_dw_os_impl.h`（`i2c_dw_os_sem_init()` を含む）、
   `common/drivers/nina/port/<OS>/nina_os.c` と `nina_bus_dma_os_impl.h`。
 - ビルド: `common/imu/port/pico_sdk/usb-console.cmake` の変数を設定してソースを並べる `CMakeLists.txt`（F は
-  `freertos/app/usb-console/CMakeLists.txt`、T は `threadx/app/usb-console/CMakeLists.txt` と、カーネルをソースとして加える
-  `threadx_kernel.cmake`）、取得・ビルド・書き込み・整形・ホストテストのスクリプト（`<OS>/script/`）、書き込みのスクリプト
+  `freertos/app/usb-console/CMakeLists.txt`、T は `threadx/app/usb-console/CMakeLists.txt` と、カーネルとそのポートをソースとして加える
+  `threadx/port/threadx_kernel.cmake`）、取得・ビルド・書き込み・整形・ホストテストのスクリプト（`<OS>/script/`）、書き込みのスクリプト
   `script/flash_uf2.sh` の `--target` と USB の製品名。
 - ホストテスト: 互換層のカーネルのホストテストの OS の部分（`zephyr_kernel_test_os_impl.h` とプラットフォームの部分）、ドライバーの待ちの
   テストの OS の部分（F のテストの本体 `freertos/tests/{i2c_dw,nina}/main.c` を、カーネルごとの部分 `*_test_os.[ch]` と一緒にコンパイルする。
@@ -117,19 +118,19 @@ T が書いたもの（`wc -l`。括弧の中はコメントと空行を除い�
 
 | 部分 | T のファイル | 行 |
 |---|---|---|
-| カーネルの部分（基本の操作 26） | `common/compat/port/threadx/zephyr_kernel_os_impl.h`、`zephyr_kernel_os.c` | 521（296） |
+| カーネルの部分（基本の操作 26） | `common/compat/port/threadx/zephyr_kernel_os_impl.h`、`zephyr_kernel_os.c` | 522（296） |
 | ポートのヘッダー | `common/compat/port/threadx/rp2040/zephyr_os_port.h` | 70（31） |
-| カーネルの設定 | `threadx/app/usb-console/tx_user.h` | 82（16） |
-| tick、SysTick と例外の優先度 | `threadx/app/usb-console/src/tick.c`、`tx_initialize_low_level.c` | 136（44） |
+| カーネルの設定 | `threadx/app/usb-console/tx_user.h` | 84（16） |
+| tick、SysTick と例外の優先度 | `threadx/port/tick.c`、`tx_initialize_low_level.c` | 136（44） |
 | 起動とアプリの境界 | `threadx/app/usb-console/src/main.c` 115、`idle_os.h` 32、`fault_os.c` 71、`commands_os.c` 206、`run_time.[ch]` 100。`common/shell/port/threadx/kernel_shell_os_impl.h` 49 | 573（297） |
-| 優先度と時分割 | `common/compat/port/threadx/priorities_os.h` | 76（10） |
-| Pico SDK のロックの連携 | `threadx/port/pico_sdk_interop/`（`.c`、`.h`、`.cmake`） | 254（126） |
+| 優先度と時分割 | `common/compat/port/threadx/priorities_os.h` | 78（10） |
+| Pico SDK のロックの連携 | `threadx/port/pico_sdk_interop.c`、`.h`、`.cmake` | 254（126） |
 | ドライバーの待ち | `common/drivers/i2c_dw/port/threadx/i2c_dw_os_impl.h` 313、`common/drivers/nina/port/threadx/nina_os.c` 510・`nina_bus_dma_os_impl.h` 106 | 929（439） |
-| ビルド | `threadx/app/usb-console/CMakeLists.txt`、`threadx_kernel.cmake` | 170（80） |
-| ファームウェアの合計 | | 2,811（1,339） |
-| スクリプト | `threadx/script/` の `setup.sh`、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` | 587（396） |
+| ビルド | `threadx/app/usb-console/CMakeLists.txt`、`threadx/port/threadx_kernel.cmake` | 181（82） |
+| ファームウェアの合計 | | 2,827（1,341） |
+| スクリプト | `threadx/script/` の `setup.sh`、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` | 592（399） |
 | ホストテスト | `threadx/tests/compat/`、`i2c_dw/`、`nina/` | 1,426（948） |
-| 実機の試験用ファームウェア（任意） | `threadx/tests/board_kernel/` | 1,351（939） |
+| 実機の試験用ファームウェア（任意） | `threadx/tests/board_kernel/` | 1,356（941） |
 
 T が共有のファイルに足したのは、`script/flash_uf2.sh` の `--target threadx` だけです。
 
@@ -149,7 +150,7 @@ T が共有のファイルに足したのは、`script/flash_uf2.sh` の `--targ
 | Pico SDK の上の OS のファームウェアで共有する部分 | 各モジュールの `port/pico_sdk` | `common/imu/port/pico_sdk`: 起動の共有の段階（`usb_console.[ch]`。OS の `main()` が呼ぶ）、コマンド `version`・`free` と表（`commands.c`）、アイドルの区間と CPU 負荷（`idle.c`）、異常停止（`fault.[ch]`）、割り込み用スタック（`irq_stack.c`）。境界は `idle_os.h`・`fault.h`・`commands_os.h`（3 節）。ビルド（`usb-console.cmake`、`ram_code.cmake`、`imu.cmake`、`ld/`）。`common/compat/port/pico_sdk`: 互換層の部分（`compat.cmake`・`wifi.cmake`・`telnet.cmake`・`zperf.cmake`・`kv.cmake`、実時間の時計 `zephyr_sys_clock.c`、`zephyr_os_port_rp2040.h`、GPIO バンク 0 `gpio_os_rp2040.c`、hwinfo `zephyr_hwinfo.c`、ソケットの登録のためのリンカースクリプトの部分 `ld/`）、コンソールの経路（`shell_serial_os_impl.h`、`shell_stdio.[ch]`）、newlib の stdout・stderr の置き換え（`stdio_wrap.c`）、RAM ログの部分（`log_ram_os_impl.h`）。`common/shell/port/pico_sdk`: コマンド `i2c`・`sensor` のビルドのファイル。`common/chip/rp2040/port/pico_sdk`: KV のフラッシュの操作とリンカースクリプトの部分。`common/drivers/<ドライバー>/port/pico_sdk`: Pico SDK の上のドライバーのつなぎと、そのビルドのファイル（`<ドライバー>.cmake`）。使うのは F と T |
 | 互換層のカーネルのホストテスト（OS の部分の受け入れ試験） | `common/tests/zephyr_kernel` | `zephyr_kernel_test.c`（22 項目）、境界の宣言 `zephyr_kernel_test.h`（3 節）、汎用のカーネルの部分の基本の操作の上の境界の項目（`kernel_generic/zephyr_kernel_test_os.h`）。動かすのは F と T のホストテスト（`freertos/tests/compat`、`threadx/tests/compat`）と T の実機の試験用ファームウェア（`threadx/tests/board_kernel`）で、製品のファームウェアには入らない |
 | 自分のシェルを持たない OS のためのシェル | `common/compat/shell_engine`（ソース。ヘッダーは `common/compat/include`・`internal`・`port`・`port/generic`） | 互換層の API の上: 行編集（`cli.c`）、`Z_SHELL_CMD_ROOT_GLOBAL` のルートのコマンドの表と実行と Tab 補完と `help`（`shell_engine.c`。`shell_engine_cmds[]` はアプリが用意する）、Zephyr の単語の分割（`shell_argv.c`）、コンソールとスレッドごとの stdout（`shell_console.c`）、セッションごとの getopt の状態（`getopt_state.c`）、`zshell.c` のバックエンド（`common/shell/port/generic/zshell_os_impl.h`・`common/compat/port/generic/zephyr_os_shell.h`）、シリアルのセッション（`shell_serial.c`。スレッド "console"。コンソールの経路 `shell_serial_os.h` の上。3 節）、Telnet のシェル（`shell_telnet.c`。スレッド "shell_telnet"・"telnet_service"。`zsock_*()` の上）。使うのは F と T |
-| どの OS も持たない RP2040 のコード | `common/chip/rp2040` | `include/rp2040_timer_us.h`（TIMER のレジスターと 64 ビットの読み出し `rp2040_timer_us()`。必ずインライン。4 つの OS のファームウェアすべて）、`include/rp2040_watchdog_reboot.h`（`rp2040_watchdog_reboot()`、レジスターを直接書く watchdog の再起動。Zephyr 版と N）、KV の領域の flash のドライバーを持たない OS のための、RP2040 での KV のフラッシュの境界（`rp2040_flash_kv.c` が OS の側の flash の操作の上で実装。その境界は `port/rp2040_flash_kv_os.h`。3 節。`include/rp2040_flash_kv.h`。N・F・T。ビルドは `N-board/src/Make.defs` と `common/compat/port/pico_sdk/kv.cmake`）、flash の操作 `port/nuttx/rp2040_flash_kv_os.c`（N）と、`port/pico_sdk/rp2040_flash_kv_os.c` とリンカースクリプトの部分 `port/pico_sdk/ld/`（F と T）。各 OS のファームウェアが `include/` を include パスに入れる（Zephyr はアプリの `CMakeLists.txt`、N は `N-board/scripts/Make.defs` で全部のソースに、F と T は共有の `usb-console.cmake`。T は `threadx_kernel.cmake` でも、ThreadX のソースのために） |
+| どの OS も持たない RP2040 のコード | `common/chip/rp2040` | `include/rp2040_timer_us.h`（TIMER のレジスターと 64 ビットの読み出し `rp2040_timer_us()`。必ずインライン。4 つの OS のファームウェアすべて）、`include/rp2040_watchdog_reboot.h`（`rp2040_watchdog_reboot()`、レジスターを直接書く watchdog の再起動。Zephyr 版と N）、KV の領域の flash のドライバーを持たない OS のための、RP2040 での KV のフラッシュの境界（`rp2040_flash_kv.c` が OS の側の flash の操作の上で実装。その境界は `port/rp2040_flash_kv_os.h`。3 節。`include/rp2040_flash_kv.h`。N・F・T。ビルドは `N-board/src/Make.defs` と `common/compat/port/pico_sdk/kv.cmake`）、flash の操作 `port/nuttx/rp2040_flash_kv_os.c`（N）と、`port/pico_sdk/rp2040_flash_kv_os.c` とリンカースクリプトの部分 `port/pico_sdk/ld/`（F と T）。各 OS のファームウェアが `include/` を include パスに入れる（Zephyr はアプリの `CMakeLists.txt`、N は `N-board/scripts/Make.defs` で全部のソースに、F と T は共有の `usb-console.cmake`。T は `threadx/port/threadx_kernel.cmake` でも、ThreadX のソースのために） |
 | ホストテスト | `common/tests` | テストと偽物。`common/tests/zephyr_fakes` はカーネルの OS 部分のホスト用の実装 |
 | Zephyr 版 | `zephyr/app/usb-console` | `main()`、`log_ram.c`、`kv_store_os.h`、`wifi_profile_os.h`。上流の Zephyr と、`zephyr/manifest/zephyr/patches` のパッチ |
 | N: ボード | `N-board/` | 起動、tickless のタイマー、アイドルループと CPU 負荷、USB シリアル、BOOTSEL（`include/rp2040_restart.h`）。`src/Make.defs` は、`VPATH` で GPIO バンク 0（`common/compat/port/nuttx/rp2040_gpio_os.c`）と KV のフラッシュ（`common/chip/rp2040/rp2040_flash_kv.c`、`port/nuttx/rp2040_flash_kv_os.c`）も `libboard.a` に入れる |
@@ -159,14 +160,15 @@ T が共有のファイルに足したのは、`script/flash_uf2.sh` の `--targ
 | N: ドライバーと互換層のビルドの定義 | `nuttx/drivers/<ドライバー>/`、`nuttx/drivers/compat`、`nuttx/drivers/log` | `Make.defs`（ドライバーは `Kconfig` も）: 各ドライバー、互換層（`common/compat` とその `port/nuttx`）、RAM ログ（`common/compat/log` と `log_ram_syslog.c`） |
 | N: アプリ | `nuttx/apps/*` | init タスク（`init`）、コマンドごとの builtin アプリ、`subcmd.c` とシェルのバックエンドのビルド（`subcmd`）、Wi-Fi とセンサーの部分 |
 | N: NuttX の変更 | `nuttx/patches` | NuttX と nuttx-apps へのローカルのパッチ |
-| F: アプリ | `freertos/app/usb-console` | ビルド（`CMakeLists.txt`: `common/imu/port/pico_sdk/usb-console.cmake` に渡す設定とソース）、`FreeRTOSConfig.h`、起動の入口（`src/main.c`: `main()`、タスク "main"、スケジューラー）、tick のフック（`src/tick.c`）、Pico SDK の上のアプリの境界の FreeRTOS の部分（`src/idle_os.h`、`src/fault_os.c`: タスクの名前とスタックのあふれのフック、`src/commands_os.c`: `ps`、その実行時間の時計、カーネルのバージョン） |
+| F: アプリ | `freertos/app/usb-console` | ビルド（`CMakeLists.txt`: `common/imu/port/pico_sdk/usb-console.cmake` に渡す設定とソース）、`FreeRTOSConfig.h`、起動の入口（`src/main.c`: `main()`、タスク "main"、スケジューラー）、Pico SDK の上のアプリの境界の FreeRTOS の部分（`src/idle_os.h`、`src/fault_os.c`: タスクの名前とスタックのあふれのフック、`src/commands_os.c`: `ps`、その実行時間の時計、カーネルのバージョン） |
+| F: カーネルのポート | `freertos/port` | tick のフック（`tick.c`: 時分割、失われた tick の追いつき、`zephyr_compat_tick()`） |
 | F: 互換層の OS 部分 | `common/compat/port/freertos` | 汎用のカーネルの部分の基本の操作（`zephyr_kernel_os_impl.h`）、そのポートのヘッダー（`rp2040/zephyr_os_port.h`）、`priorities_os.h` |
 | F: シェルのコマンドの OS 部分 | `common/shell/port/freertos` | 汎用のコマンドの OS の部分（`kernel_shell_os_impl.h`） |
 | F: ドライバーのつなぎ | `common/drivers/<ドライバー>/port/freertos` | NINA（`nina_os.c`、`nina_bus_dma_os_impl.h`）と I2C（`i2c_dw_os_impl.h`）の待ち・ロック・時計。つなぎの残りは `port/pico_sdk`（5 節） |
-| T: アプリ | `threadx/app/usb-console` | ビルド（`CMakeLists.txt`: `usb-console.cmake` に渡す設定とソース。`threadx_kernel.cmake`: ThreadX のカーネル・Cortex-M0 のポート・実行時間のキットをソースとして加え、ボードの部分、ベクター、Pico SDK のロックの連携を足す）、カーネルの設定（`tx_user.h`）、SysTick と例外の優先度（`src/tx_initialize_low_level.c`）、tick（`src/tick.c`）、起動の入口（`src/main.c`: `main()`、カーネルの準備、スレッド "main"、スケジューラー）、Pico SDK の上のアプリの境界の ThreadX の部分（`src/idle_os.h`、`src/fault_os.c`: スレッドの名前とスタックの検査のハンドラー、`src/commands_os.c`: `ps` とカーネルのバージョン）、`ps` の実行時間（`src/run_time.[ch]`） |
+| T: アプリ | `threadx/app/usb-console` | ビルド（`CMakeLists.txt`: `usb-console.cmake` に渡す設定とソース）、カーネルの設定（`tx_user.h`）、起動の入口（`src/main.c`: `main()`、カーネルの準備、スレッド "main"、スケジューラー）、Pico SDK の上のアプリの境界の ThreadX の部分（`src/idle_os.h`、`src/fault_os.c`: スレッドの名前とスタックの検査のハンドラー、`src/commands_os.c`: `ps` とカーネルのバージョン）、`ps` の実行時間（`src/run_time.[ch]`） |
+| T: カーネルのポート | `threadx/port` | カーネルのビルド（`threadx_kernel.cmake`: ThreadX のカーネル・Cortex-M0 のポート・実行時間のキットをソースとして加え、下のファイル、ベクターを足す）、SysTick と例外の優先度（`tx_initialize_low_level.c`）、tick（`tick.c`）、Pico SDK の `pico/lock_core.h` のフック（ミューテックス、セマフォ、スリープの待ち）を ThreadX のスレッドにつなぐもの（`pico_sdk_interop.[ch]`、`pico_sdk_interop.cmake`。3 節） |
 | T: 互換層の OS 部分 | `common/compat/port/threadx` | 汎用のカーネルの部分の基本の操作（`zephyr_kernel_os_impl.h`、そのロックの変数 `zephyr_kernel_os.c`）、ポートのヘッダー（`rp2040/zephyr_os_port.h`）、`priorities_os.h`（時分割も） |
 | T: シェルのコマンドの OS 部分 | `common/shell/port/threadx` | 汎用のコマンドの OS の部分（`kernel_shell_os_impl.h`） |
-| T: Pico SDK のロックの連携 | `threadx/port/pico_sdk_interop` | Pico SDK の `pico/lock_core.h` のフック（ミューテックス、セマフォ、スリープの待ち）を ThreadX のスレッドにつなぐ（3 節） |
 | T: ドライバーのつなぎ | `common/drivers/<ドライバー>/port/threadx` | NINA（`nina_os.c`、`nina_bus_dma_os_impl.h`）と I2C（`i2c_dw_os_impl.h`）の待ち・ロック・時計。つなぎの残りは `port/pico_sdk`（5 節） |
 | T: テスト | `threadx/tests` | ホストテスト（`compat/`: 互換層のカーネル、`i2c_dw/`・`nina/`: ドライバーの待ち。ThreadX の Linux ポートの上）、実機の試験用ファームウェア（`board_kernel/`。製品のファームウェアではない） |
 
@@ -346,7 +348,7 @@ T は `TX_THREAD`・起こしの印の `TX_SEMAPHORE`・入口と引数・名前
 | `z_os_mutex_init(m)`、`z_os_mutex_lock(m, ticks)`、`z_os_mutex_unlock(m)` | OS 自身の再帰ミューテックスと、その優先度継承。全部 0 は未ロック（使ったあとに 0 で埋めたものも）。待ち手のタイムアウトで持ち主の優先度を戻す。lock は取れたら真。unlock は 0、−EINVAL（誰も持たない）、−EPERM（ほかの持ち主） | `xSemaphoreCreateRecursiveMutexStatic()`（最初の使用でも）、`xSemaphoreTakeRecursive()`、`xSemaphoreGetMutexHolder()` + `xSemaphoreGiveRecursive()` | `tx_mutex_create(TX_INHERIT)`（最初の使用で。作った直後に ThreadX の作成済みの一覧から外す）、`tx_mutex_get()`（タイムアウトのとき `_tx_mutex_priority_change()` で持ち主を戻す）、持ち主を確かめて `tx_mutex_put()` |
 
 RP2040 のポートのヘッダーには、`zephyr_os_port_rp2040.h` から、失われた tick の追いつき（`Z_OS_TICK_HZ` の上の
-`common/compat/include/tick_catchup.h`。F のフックは `freertos/app/usb-console/src/tick.c`、T は `threadx/app/usb-console/src/tick.c`）の
+`common/compat/include/tick_catchup.h`。F のフックは `freertos/port/tick.c`、T は `threadx/port/tick.c`）の
 ための tick のフックの `z_os_tick_now_us32()`・`z_os_tick_pend()` もあります。これらは汎用の部分の基本の操作ではありません。
 
 ### 2.6 基本の操作の上に置く OS の部分が満たすこと
@@ -392,9 +394,9 @@ RP2040 のポートのヘッダーには、`zephyr_os_port_rp2040.h` から、�
 | Pico SDK の上のアイドル | `common/imu/port/pico_sdk/idle.c`（`"idle_os.h"` を読む） | 2 つの形のどちらか。`IDLE_OS_ENTER`・`IDLE_OS_EXIT`: `idle.c` が定義する 2 つの半分（区間を開く、LED の点滅。区間を閉じる）の名前。割り込みを止めて前半を呼び、`WFI` で待ち、後半を呼んで割り込みを許す OS 自身のアイドルの待ちのため（どのモード・スタックからでも、割り込みを止めた状態で）。`IDLE_OS_HOOK`: 1 回分の全体（割り込みを止め、区間を開き、`WFI` で待ち、区間を閉じ、割り込みを許す）の名前。OS は、ほかに動けるスレッドが無いとき、いちばん低い優先度で、スレッドの文脈から割り込みを許可したまま、くり返し呼ぶ | OS のアイドル | — | `freertos/app/usb-console/src/idle_os.h`: `IDLE_OS_HOOK` が `vApplicationIdleHook` | `threadx/app/usb-console/src/idle_os.h`: `IDLE_OS_ENTER`・`IDLE_OS_EXIT` が `tx_low_power_enter`・`tx_low_power_exit`（`TX_LOW_POWER`、`TX_ENABLE_WFI`。PendSV の中のスケジューラーの待ち） |
 | Pico SDK の上の異常停止 | `common/imu/port/pico_sdk/fault.h` | OS が書く: `fault_os_thread_name(name, size)`（動いているスレッドの名前。RAM の中だけを読み、スレッドが動いていなければ何もしない。割り込みを止めた状態で、どの文脈からでも）と、OS 自身の異常停止の入口（カーネルが呼ぶ関数）。入口が呼ぶ共有の関数: `fault_begin(reason, pc)`（割り込みを止めて記録を始める。異常停止の処理の中で起きたら NULL）、記録を埋めて `fault_finish(r)`（スレッドの名前、時刻、封印、scratch レジスター、再起動。戻らない）。どちらもどの文脈からでも、スケジューラーの前でも。RAM の範囲 `FAULT_RAM_START`・`FAULT_RAM_END` | `fault_finish()`（スレッドの名前）、カーネル（入口） | — | `freertos/app/usb-console/src/fault_os.c`: 制御ブロックからタスクの名前、`vApplicationStackOverflowHook()` | `threadx/app/usb-console/src/fault_os.c`: 制御ブロックからスレッドの名前、ThreadX のスタックの検査のハンドラー `fault_os_stack_error()`（`main()` が登録） |
 | Pico SDK の上のコマンド | `common/imu/port/pico_sdk/commands_os.h` | `commands_os_kernel_name()`、`commands_os_kernel_version()`（`version`: 「<名前> <バージョン>, Pico SDK <x>, GCC <y>」）。`ps` の処理 `commands_os_ps(sh, argc, argv)`（スレッドごとの行、`(interrupts)`、前回の `ps` からの `cpu_active`）。どれもシェルのスレッドから（2 つ同時にも）。登録とコマンドの表は `commands.c` | `common/imu/port/pico_sdk/commands.c` | — | `freertos/app/usb-console/src/commands_os.c`: `tskKERNEL_VERSION_NUMBER`、`uxTaskGetSystemState()`、実行時間の時計 `app_run_time_us()`（`FreeRTOSConfig.h` が宣言） | `threadx/app/usb-console/src/commands_os.c`: `tx_api.h` の `THREADX_*_VERSION`、ThreadX の作成済みのスレッドの一覧と実行時間のキット（`src/run_time.[ch]`） |
-| Pico SDK のロックとスリープ | Pico SDK の `pico/lock_core.h`（`PICO_CONFIG_RTOS_ADAPTER_HEADER` で OS のヘッダーを全ソースに読ませる） | `lock_owner_id_t`、`lock_get_caller_owner_id()`（ミューテックスの持ち主はスレッド。SDK の既定はコアの番号）、`lock_internal_spin_unlock_with_wait()`、`_with_notify()`、`_with_best_effort_wait_or_timeout()`（スレッドは OS の中で待ち、低い優先度が走れる） | Pico SDK の `mutex_*`、`sem_*`、`sleep_ms()`、`stdio_usb`、`malloc()` のミューテックス | — | FreeRTOS の RP2040 のポート（`configSUPPORT_PICO_SYNC_INTEROP`） | `threadx/port/pico_sdk_interop/`（同じ作り。`TX_EVENT_FLAGS_GROUP` 1 つで、ビットはスピンロックの番号） |
+| Pico SDK のロックとスリープ | Pico SDK の `pico/lock_core.h`（`PICO_CONFIG_RTOS_ADAPTER_HEADER` で OS のヘッダーを全ソースに読ませる） | `lock_owner_id_t`、`lock_get_caller_owner_id()`（ミューテックスの持ち主はスレッド。SDK の既定はコアの番号）、`lock_internal_spin_unlock_with_wait()`、`_with_notify()`、`_with_best_effort_wait_or_timeout()`（スレッドは OS の中で待ち、低い優先度が走れる） | Pico SDK の `mutex_*`、`sem_*`、`sleep_ms()`、`stdio_usb`、`malloc()` のミューテックス | — | FreeRTOS の RP2040 のポート（`configSUPPORT_PICO_SYNC_INTEROP`） | `threadx/port/pico_sdk_interop.[ch]`（同じ作り。`TX_EVENT_FLAGS_GROUP` 1 つで、ビットはスピンロックの番号） |
 | Pico SDK の上の NINA の SPI の DMA の待ち | `common/drivers/nina/port/pico_sdk/nina_bus_dma_os.h`（`"nina_bus_dma_os_impl.h"` を読む。static inline） | 型 `nina_bus_dma_os_thread_t`（NULL は無し）、`nina_bus_dma_os_woken_t`（`NINA_BUS_DMA_OS_NOT_WOKEN`）、`nina_bus_dma_os_ticks_t`。`nina_os_lock()` を持つスレッドから: `nina_bus_dma_os_running()`、`_self()`、`_wake_clear()`、`_ticks_from_ms(ms)`（切り上げて 1 tick 足す）、`_tick_count()`、`_wake_wait(ticks)`。DMA の割り込みから: `_wake_from_isr(thread, &woken)`、`_isr_end(woken)`。起こしは、呼んだスレッド自身のもの（`nina_os.h` の待ちと共用してよい）か、つなぎの持つオブジェクト（転送は 1 つずつなので 1 つでよい）のどちらでもよい | `common/drivers/nina/port/pico_sdk/nina_bus_dma_rp2040.c` | —（N のつなぎは DMA を自分で持つ） | `common/drivers/nina/port/freertos/nina_bus_dma_os_impl.h`: タスク通知のインデックス 2（`nina_os.h` の待ちと共用。always inline） | `common/drivers/nina/port/threadx/nina_bus_dma_os_impl.h`: 転送のための 2 値の `TX_SEMAPHORE` 1 つ（always inline） |
-| 周期的な tick の追いつき | `common/compat/include/tick_catchup.h`（`Z_OS_TICK_HZ` の上） | `struct tick_catchup`、`tick_catchup_step(s, now)`（数えた tick ごとに 1 回、TIMER の下位 32 ビットで。真なら tick をもう 1 つ足す: `z_os_tick_pend()`） | OS の tick のフック（`z_os_tick_now_us32()` で） | —（tickless） | `freertos/app/usb-console/src/tick.c` | `threadx/app/usb-console/src/tick.c`（SysTick が PendSV より上なので、足した tick は切り替えの前に続けて動く） |
+| 周期的な tick の追いつき | `common/compat/include/tick_catchup.h`（`Z_OS_TICK_HZ` の上） | `struct tick_catchup`、`tick_catchup_step(s, now)`（数えた tick ごとに 1 回、TIMER の下位 32 ビットで。真なら tick をもう 1 つ足す: `z_os_tick_pend()`） | OS の tick のフック（`z_os_tick_now_us32()` で） | —（tickless） | `freertos/port/tick.c` | `threadx/port/tick.c`（SysTick が PendSV より上なので、足した tick は切り替えの前に続けて動く） |
 | 汎用のカーネルの部分の tick | `common/compat/include/zephyr_compat_os.h` | `zephyr_compat_tick()`: 1 tick に 1 回、tick の割り込みから | F と T の tick のフック | — | `common/compat/kernel_generic/zephyr_kernel.c` | 同じ |
 | ネットワーク層を持たない OS のネットワークの部分の開始 | `common/compat/net_offload/include/zephyr_net_init.h` | `zephyr_net_initialize()` | F と T の `usb_console_main_thread()` | —（`nina_net_initialize()`） | 共有の `common/compat/net_offload/zephyr_net_init.c` | 同じ |
 | アプリの起動 | `common/imu/app_main.h` | `app_init_post_kernel()`、`app_threads_start()`、`app_main()` をこの順に呼ぶ（4.6 節）。モジュールのオプション（`CONFIG_KV_STORE`、`CONFIG_APP_IMU`、`CONFIG_IMU_RAW_MQTT`、`CONFIG_TIME_SYNC`、`CONFIG_WIFI_CREDENTIALS`、`CONFIG_WIFI_PROFILE`、`CONFIG_APP_SENSOR`、`CONFIG_WIFI_NINA_LOCAL`、`CONFIG_NET_ZPERF`）は、そのモジュールをビルドするファームウェアが定義する。`CONFIG_APP_IMU` は MQTT の送信と時刻同期の API を常に使うので、`CONFIG_IMU_RAW_MQTT`・`CONFIG_TIME_SYNC` が無ければその代わりに `common/imu/imu_raw_mqtt_null.c`・`time_sync_null.c` をビルドする（7 節） | 各 OS の起動のファイル（Zephyr は `app_main()` だけ） | 共有の `common/imu/app_main.c`、`app_init.c`。オプションは Kconfig。呼ぶのは `nuttx/apps/init/rp2040_init.c` | 共有: 同じ。オプションは各モジュールの `.cmake`。呼ぶのは `usb_console_main_thread()` | F と同じ |
@@ -428,7 +430,7 @@ Zephyr 版は自分の `zephyr/app/usb-console/src/kv_store_os.h` と `wifi_prof
 | `rp2040_timer_us()`: 起動からの µs、TIMER、どの文脈からでも | `common/chip/rp2040/include/rp2040_timer_us.h`（共有。Zephyr 版の `common/imu/time_sync.c` も） | `common/compat/port/nuttx/zephyr_os.h`、`common/compat/port/nuttx/log_ram_os_impl.h`、ボードが読む | ポートのヘッダー `common/compat/port/freertos/rp2040/zephyr_os_port.h`、`common/compat/port/pico_sdk/log_ram_os_impl.h`、`zephyr_sys_clock.c`、`idle.c`、`fault.c` が読む | 同じ共有のファイルと、ポートのヘッダー `common/compat/port/threadx/rp2040/zephyr_os_port.h`、`tx_user.h`（実行時間のキットの時計）、`src/run_time.h` が読む |
 | `rp2040_watchdog_reboot()`: watchdog での再起動。scratch 0..3 は残る | `common/chip/rp2040/include/rp2040_watchdog_reboot.h`（共有。Zephyr 版の `common/drivers/nina/port/zephyr/nina_passthrough_bus_rp2040.c` も） | `N-board/src/rp2040_restart.c`（`rp2040_reset_usb_boot()` の代わりの道）、`common/drivers/nina/port/nuttx/nina_passthrough_bus_rp2040.c` | 使わない。Pico SDK の `watchdog_reboot()` | 同じ |
 | `k_heap` | `common/compat/include/zephyr_heap.h`（`<zephyr/kernel.h>` が読む。どちらのカーネルの部分でも） | ビルドしない（使うものが無い） | `common/compat/zephyr_heap.c`。使うのは `common/drivers/nina/port/zephyr/nina_socket.c` | 同じ |
-| `zephyr_compat_tick()` | `common/compat/include/zephyr_compat_os.h`（汎用のカーネルの部分） | —（wdog） | `vApplicationTickHook()`（`freertos/app/usb-console/src/tick.c`）が呼ぶ | `isr_systick()`（`threadx/app/usb-console/src/tick.c`）が呼ぶ |
+| `zephyr_compat_tick()` | `common/compat/include/zephyr_compat_os.h`（汎用のカーネルの部分） | —（wdog） | `vApplicationTickHook()`（`freertos/port/tick.c`）が呼ぶ | `isr_systick()`（`threadx/port/tick.c`）が呼ぶ |
 | `zephyr_net_initialize()` | `common/compat/net_offload/include/zephyr_net_init.h` | —（`rp2040_bringup.c` の `nina_net_initialize()`、`common/drivers/nina/port/nuttx/nina_net.h`） | `common/compat/net_offload/zephyr_net_init.c` | 同じ |
 | `hwinfo_get_device_id()` | `common/compat/include/zephyr/drivers/hwinfo.h` | `common/compat/port/nuttx/zephyr_hwinfo.c` | `common/compat/port/pico_sdk/zephyr_hwinfo.c` | 同じ |
 
@@ -602,18 +604,18 @@ LSM6DSO のコア（`common/drivers/lsm6dso` の直下の `.c`、`include/`、`i
 | 項目 | N | F | T |
 |---|---|---|---|
 | スケジューラーまでの起動 | NuttX の起動、`N-board/src/rp2040_boardinitialize.c`、`rp2040_bringup.c`、init タスク `nuttx/apps/init/rp2040_init.c` | `freertos/app/usb-console/src/main.c` の `main()`（`xTaskCreateStatic()`、`vTaskStartScheduler()`）と共有の `common/imu/port/pico_sdk/usb_console.c` | `threadx/app/usb-console/src/main.c` の `main()`（`_tx_initialize_kernel_setup()`、`z_os_thread_start()`、`tx_kernel_enter()`）と同じ `usb_console.c` |
-| カーネルの tick とタイマー | tickless のタイマー `N-board/src/rp2040_oneshot.c`、`rp2040_timerisr_alarm.c`（tick 100 µs） | SysTick 1 ms、tick のフック `tick.c` と共有の追いつき `common/compat/include/tick_catchup.h`。`FreeRTOSConfig.h` | SysTick 1 ms（`src/tx_initialize_low_level.c` が設定。優先度 0x80 で、PendSV・SVCall の 0xC0 より上）、`isr_systick`（`src/tick.c`: ThreadX の tick、同じ追いつき、`zephyr_compat_tick()`）。`tx_user.h`（`TX_TIMER_PROCESS_IN_ISR`: タイマーのスレッドなし） |
-| 割り込みの登録 | `irq_attach()`、`rp2040_gpio_irq_attach()` | Pico SDK の `irq_set_exclusive_handler()`、`irq_add_shared_handler()`、`gpio_add_raw_irq_handler_masked()` | 同じ。ThreadX のハンドラーは crt0 の弱い `isr_pendsv`・`isr_svcall` にリンクの `--defsym` で（`threadx_kernel.cmake`） |
+| カーネルの tick とタイマー | tickless のタイマー `N-board/src/rp2040_oneshot.c`、`rp2040_timerisr_alarm.c`（tick 100 µs） | SysTick 1 ms、tick のフック `freertos/port/tick.c` と共有の追いつき `common/compat/include/tick_catchup.h`。`FreeRTOSConfig.h` | SysTick 1 ms（`threadx/port/tx_initialize_low_level.c` が設定。優先度 0x80 で、PendSV・SVCall の 0xC0 より上）、`isr_systick`（`threadx/port/tick.c`: ThreadX の tick、同じ追いつき、`zephyr_compat_tick()`）。`tx_user.h`（`TX_TIMER_PROCESS_IN_ISR`: タイマーのスレッドなし） |
+| 割り込みの登録 | `irq_attach()`、`rp2040_gpio_irq_attach()` | Pico SDK の `irq_set_exclusive_handler()`、`irq_add_shared_handler()`、`gpio_add_raw_irq_handler_masked()` | 同じ。ThreadX のハンドラーは crt0 の弱い `isr_pendsv`・`isr_svcall` にリンクの `--defsym` で（`threadx/port/threadx_kernel.cmake`） |
 | アイドルループ（区間の計算は共有の `common/compat/port/cpu_load.h`） | `N-board/src/rp2040_idle_cpuload.c` | アイドルタスクのフック（`idle_os.h`）と共有の `common/imu/port/pico_sdk/idle.c` | アイドルスレッドは無い。PendSV の中のスケジューラーの待ちの `TX_LOW_POWER` のフック（`idle_os.h`）と同じ `idle.c` の 2 つの半分 |
 | BOOTSEL に入る（ROM の `reset_usb_boot()`） | `N-board/src/rp2040_restart.c`。NuttX の `ROM_LOOKUP()` の上 | Pico SDK の `reset_usb_boot()`（Zephyr 版は hal_rpi_pico のもの） | 同じ |
 | チップの ID（フラッシュの固有の ID。XIP を止めて 1 回読む） | `N-board/src/rp2040_chipid.c`。NuttX の `rp2040_flash_cmd()` の上 | Pico SDK の `pico_unique_id`（Zephyr 版は hwinfo のドライバー） | 同じ |
 | USB デバイスのスタック、コンソールの経路 | `cdcacm`、`N-board/src/rp2040_usbserial.c`。Telnet は `nuttx/apps/init/rp2040_telnet.c` | Pico SDK の `stdio_usb`（TinyUSB）。コンソールの経路 `common/compat/port/pico_sdk/shell_serial_os_impl.h`、`shell_stdio.c`、`stdio_wrap.c`。Telnet はシェルのエンジンのもの | 同じ |
-| Pico SDK のロックとスリープの待ち | — | FreeRTOS の RP2040 のポート（`configSUPPORT_PICO_SYNC_INTEROP`。割り込みで解放された待ち手はタイマータスクが起こす） | `threadx/port/pico_sdk_interop/`（割り込みのハンドラーが自分で起こす） |
+| Pico SDK のロックとスリープの待ち | — | FreeRTOS の RP2040 のポート（`configSUPPORT_PICO_SYNC_INTEROP`。割り込みで解放された待ち手はタイマータスクが起こす） | `threadx/port/pico_sdk_interop.c`（割り込みのハンドラーが自分で起こす） |
 | ヒープ | NuttX のもの | カーネルには無い（`configSUPPORT_DYNAMIC_ALLOCATION` 0。カーネルのオブジェクトはすべて静的）。newlib の `malloc()` は `.bss` の終わりから | カーネルには無い（オブジェクトのメモリーはすべて呼ぶ側のもの。バイトプールもブロックプールも作らない）。newlib の `malloc()` は同じ（Pico SDK のミューテックスで直列化） |
 | OS 自身のシェル | nsh（セッションは `rp2040_init.c`） | 無い。共有のエンジン `common/compat/shell_engine`（コンソール、シリアルのセッション、Telnet）を `common/compat/port/pico_sdk` のコンソールの経路の上で使う | 同じ |
 | RAM ログに入る OS 自身のログ | `syslog()`: syslog のチャネル、`common/compat/port/nuttx/log_ram_syslog.c` | なし（FreeRTOS のカーネルと Pico SDK はログを持たない） | なし（ThreadX のカーネルもログを持たない） |
 | 致命的なエラー | `CONFIG_BOARD_RESET_ON_ASSERT`、報告は RAM ログ | `common/imu/port/pico_sdk/fault.c` と `src/fault_os.c`（入口: `panic()`、`isr_hardfault`、`configASSERT()` の `app_assert_failed()`、FreeRTOS のスタックのあふれのフック、`_exit()`。タスクの名前、`__uninitialized_ram` の記録、watchdog の scratch レジスター、SDK の `watchdog_reboot()`）と `common/compat/log/fault_record.c`（記録、`fault_record_set_frame()`、`fault_record_take()`） | 同じ `fault.c` と `src/fault_os.c`（入口: `panic()`、`isr_hardfault`、`Z_TX_ASSERT()` の `app_assert_failed()`、ThreadX のスタックの検査（`TX_ENABLE_STACK_CHECKING`、`tx_thread_stack_error_notify()`）、`_exit()`） |
-| ビルドの仕組みと構成 | Make、Kconfig、`defconfig`、`nuttx/patches` | CMake（共有の `common/imu/port/pico_sdk/usb-console.cmake` と、各モジュールの `port/pico_sdk` のほかの cmake のファイルの上の `freertos/app/usb-console/CMakeLists.txt`）、`FreeRTOSConfig.h` | CMake（同じ共有のファイルの上の `threadx/app/usb-console/CMakeLists.txt` と `threadx_kernel.cmake`）、`tx_user.h` |
+| ビルドの仕組みと構成 | Make、Kconfig、`defconfig`、`nuttx/patches` | CMake（共有の `common/imu/port/pico_sdk/usb-console.cmake` と、各モジュールの `port/pico_sdk` のほかの cmake のファイルの上の `freertos/app/usb-console/CMakeLists.txt`）、`FreeRTOSConfig.h` | CMake（同じ共有のファイルの上の `threadx/app/usb-console/CMakeLists.txt` と `threadx/port/threadx_kernel.cmake`）、`tx_user.h` |
 
 ### 6.1 F と T で見える違い
 

@@ -18,10 +18,12 @@ set(CMAKE_C_STANDARD 11)
 
 pico_sdk_init()
 
-# ThreadX's kernel and the board's part of it: tx_user.h, the low-level
+# ThreadX's kernel and the board's part of it: the low-level
 # initialization, the tick, the vectors and the Pico SDK's locks and sleeps
-# on ThreadX (threadx_kernel.cmake).
-include(${CMAKE_CURRENT_LIST_DIR}/threadx_kernel.cmake)
+# on ThreadX (threadx/port/threadx_kernel.cmake), with tx_user.h of this
+# directory.
+set(THREADX_USER_DIR ${CMAKE_CURRENT_LIST_DIR})
+include(${CMAKE_CURRENT_LIST_DIR}/../../port/threadx_kernel.cmake)
 
 # The sources shared with the Zephyr and NuttX builds (common/ at the root of
 # the repository), with the parts shared by the builds on the Pico SDK (the

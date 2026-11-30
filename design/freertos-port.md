@@ -68,15 +68,17 @@ declares each, is in [`os-boundary.md`](os-boundary.md)):
 
 - `<os>/app/usb-console/`: the build (`CMakeLists.txt`, which gives the OS's settings and sources to
   `common/imu/port/pico_sdk/usb-console.cmake` and lists the OS's code for RAM in `RAM_CODE_OS_SOURCES`), the
-  kernel configuration, and in `src/` the entry of the start (`main.c`), the tick (`tick.c`) and the OS parts
-  of the shared application's boundaries (idle `idle_os.h`, fatal errors `fault_os.c`, `ps` and the kernel's
-  version `commands_os.c`);
+  kernel configuration, and in `src/` the entry of the start (`main.c`) and the OS parts of the shared
+  application's boundaries (idle `idle_os.h`, fatal errors `fault_os.c`, `ps` and the kernel's version
+  `commands_os.c`);
+- `<os>/port/`: what makes the kernel run on the RP2040 with the Pico SDK: the tick (`tick.c`), and what the
+  kernel's own port does not do (the ThreadX build's `threadx/port/`: SysTick and the exception priorities,
+  the kernel's build file, the interop of the SDK's locks with its threads);
 - `common/compat/port/<os>/`: the primitives of the layer's kernel part, the priorities, the port header
   ([`common/compat/README.md`](../common/compat/README.md));
 - `common/shell/port/<os>/`: the OS part of the generic commands (`kernel_shell_os_impl.h`);
 - `common/drivers/i2c_dw/port/<os>/` and `common/drivers/nina/port/<os>/`: the drivers' waits and locks;
-- `<os>/script/` and `<os>/tests/`; and, if the OS's port has no interop of the SDK's locks with its threads,
-  that too (the ThreadX build's `threadx/port/pico_sdk_interop/`).
+- `<os>/script/` and `<os>/tests/`.
 
 ### Start-up
 
@@ -262,7 +264,8 @@ is `freertos/app/usb-console/src/`.
 
 | Place | Contents |
 |---|---|
-| `freertos/app/usb-console/` | The build (`CMakeLists.txt`: the FreeRTOS settings of `common/imu/port/pico_sdk/usb-console.cmake`, the list of the sources, `RAM_CODE_OS_SOURCES`), the kernel configuration (`FreeRTOSConfig.h`, which also checks the one core), and `src/`: the entry of the start (`main.c`: `main()`, the task "main", the scheduler), the tick hook (`tick.c`; the catch-up's decision is `common/compat/include/tick_catchup.h`), and the FreeRTOS parts of the shared application's boundaries: the idle pass (`idle_os.h`: the idle hook), the fatal errors (`fault_os.c`: the running task's name, the stack overflow hook), the commands (`commands_os.c`: `ps` with the clock of its run times, the kernel's version) |
+| `freertos/app/usb-console/` | The build (`CMakeLists.txt`: the FreeRTOS settings of `common/imu/port/pico_sdk/usb-console.cmake`, the list of the sources, `RAM_CODE_OS_SOURCES`), the kernel configuration (`FreeRTOSConfig.h`, which also checks the one core), and `src/`: the entry of the start (`main.c`: `main()`, the task "main", the scheduler), and the FreeRTOS parts of the shared application's boundaries: the idle pass (`idle_os.h`: the idle hook), the fatal errors (`fault_os.c`: the running task's name, the stack overflow hook), the commands (`commands_os.c`: `ps` with the clock of its run times, the kernel's version) |
+| `freertos/port/` | FreeRTOS's port to the RP2040 on the Pico SDK beyond the kernel's own RP2040 port: the tick hook (`tick.c`: time slices, the catch-up of lost ticks, whose decision is `common/compat/include/tick_catchup.h`, and the layer's timeouts) |
 | `common/compat/port/freertos/` | The FreeRTOS part of the layer: the primitives of the generic kernel part (`zephyr_kernel_os_impl.h`), the priority mapping (`priorities_os.h`) and the port header (`rp2040/zephyr_os_port.h`) |
 | `common/shell/port/freertos/` | The OS part of the generic commands (`kernel_shell_os_impl.h`, with the tick count of `uptime`) |
 | `common/drivers/i2c_dw/port/freertos/` | The I2C core's waits, clock, sleeps and interrupt masking (`i2c_dw_os_impl.h`) |
@@ -323,7 +326,7 @@ the interval of interest); timed by the TIMER.
 - The tick is a periodic SysTick of 1 ms (`configTICK_RATE_HZ` 1000, 32 bits; not tickless). The 32-bit tick
   wraps after about 49.7 days.
 - While interrupts are disabled (a flash erase or program; about 40 to 50 ms per erase), SysTick keeps one
-  interrupt pending and the other ticks are lost. The tick hook (`src/tick.c`, decision in `common/compat/include/tick_catchup.h`)
+  interrupt pending and the other ticks are lost. The tick hook (`freertos/port/tick.c`, decision in `common/compat/include/tick_catchup.h`)
   compares the count with the TIMER at every tick and, when it is a whole tick behind, pends SysTick
   again, so the port's usual handler counts the lost ticks one by one (wake-ups, switch requests, and the
   tick hook's timeouts of the layer and time slices run on each). The tick never gets ahead of the
