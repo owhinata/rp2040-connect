@@ -15,14 +15,15 @@ over MQTT directly and do three things.
 See [`../README.md`](../README.md) for the board side. The desktop application that displays
 the received data is in [`ImuStudio/`](ImuStudio/README.md).
 
-The tools work with all three board firmwares, the Zephyr build (`zephyr/app/usb-console`), the
-NuttX build ([`../nuttx/`](../nuttx/README.md)) and the FreeRTOS build
-([`../freertos/`](../freertos/README.md)); see "Board firmware" below.
+The tools work with all four board firmwares, the Zephyr build (`zephyr/app/usb-console`), the
+NuttX build ([`../nuttx/`](../nuttx/README.md)), the FreeRTOS build
+([`../freertos/`](../freertos/README.md)) and the ThreadX build
+([`../threadx/`](../threadx/README.md)); see "Board firmware" below.
 
 ## Requirements
 
-- Python 3.10 or later (3.11 or later to find a NuttX or FreeRTOS board on USB automatically and to tell the
-  prompts apart, because `firmware_profiles.toml` is read with the standard library's `tomllib`)
+- Python 3.10 or later (3.11 or later to find a NuttX, FreeRTOS or ThreadX board on USB automatically and
+  to tell the prompts apart, because `firmware_profiles.toml` is read with the standard library's `tomllib`)
 - A PC that runs the access point the board connects to (the one `script/wifi_ap.sh` creates)
 - Docker, for `calib`. The calibration uses
   [imu_tk](https://bitbucket.org/alberto_pretto/imu_tk/), built into an image from
@@ -50,15 +51,15 @@ when the two differ.
 
 The commands that `record` and `write` send to the board (`imu start`, `stop`, `status`,
 `kv sethex`, `get`, `imu cal reload`) and the strings they look for in the replies are the same
-on all three builds. Only the name of the USB console and the shell prompt
+on all four builds. Only the name of the USB console and the shell prompt
 differ, and [`firmware_profiles.toml`](firmware_profiles.toml) holds that difference.
 
-| | Zephyr build | NuttX build | FreeRTOS build |
-|---|---|---|---|
-| USB console (`/dev/serial/by-id/`) | `usb-Zephyr_Project_Zephyr_USB_Console_*` | `usb-NuttX_NuttX_USB_Console_*` | `usb-*FreeRTOS_USB_Console*` |
-| Prompt | `uart:~$ ` on USB, `~$ ` on Telnet | `nsh$ ` on both | `freertos:~$ ` on both |
-| Right after a Telnet connection | Sends nothing | Sends the prompt | Sends nothing |
-| Echo of the input on Telnet | None | Yes (with `IAC WILL/WONT ECHO` around each line) | None |
+| | Zephyr build | NuttX build | FreeRTOS build | ThreadX build |
+|---|---|---|---|---|
+| USB console (`/dev/serial/by-id/`) | `usb-Zephyr_Project_Zephyr_USB_Console_*` | `usb-NuttX_NuttX_USB_Console_*` | `usb-*FreeRTOS_USB_Console*` | `usb-*ThreadX_USB_Console*` |
+| Prompt | `uart:~$ ` on USB, `~$ ` on Telnet | `nsh$ ` on both | `freertos:~$ ` on both | `threadx:~$ ` on both |
+| Right after a Telnet connection | Sends nothing | Sends the prompt | Sends nothing | Sends nothing |
+| Echo of the input on Telnet | None | Yes (with `IAC WILL/WONT ECHO` around each line) | None | None |
 
 `imu_host/board.py` tells which firmware it talks to as follows.
 
@@ -66,14 +67,15 @@ differ, and [`firmware_profiles.toml`](firmware_profiles.toml) holds that differ
   points to it). Without a device after `--usb`, it searches with every `usb_glob` and uses the
   device if there is exactly one.
 - Telnet: from the prompt on the last line of the reply to the first command (the longest prompt
-  that the line ends with; `nsh$` and `freertos:~$` also end with `$`, so they are the NuttX and
-  the FreeRTOS build).
+  that the line ends with; `nsh$`, `freertos:~$` and `threadx:~$` also end with `$`, so they are the
+  NuttX, the FreeRTOS and the ThreadX build).
 
 Until the firmware is known, a line that ends with any of the prompts ends a command (the Zephyr
 prompt is written as `$ `, which every line ending in `$` matches).
 Once the board is known to be the NuttX build, it waits for a line ending in `nsh$`, so a line of
 output that happens to end in `$` (the ASCII column of `i2c read`, for example) does not end the
-command early (the same holds for `freertos:~$` on the FreeRTOS build). The echo and the Telnet
+command early (the same holds for `freertos:~$` on the FreeRTOS build and `threadx:~$` on the
+ThreadX build). The echo and the Telnet
 commands are dropped, so the output is handled the same way for every build.
 
 `firmware_profiles.toml` lives in `host/`, and `board.py` reads it from there (one directory above
@@ -267,7 +269,7 @@ argument can also be a `calibration.json` file.
 3. Runs `imu cal reload` and checks that the board now uses the calibration.
 
 Telnet and the USB console differ only in the path; the commands sent are the same. Without a
-device name, `--usb` looks in `/dev/serial/by-id/` for the name of any of the three firmwares.
+device name, `--usb` looks in `/dev/serial/by-id/` for the name of any of the four firmwares.
 
 | Option | Meaning |
 |---|---|
@@ -320,6 +322,9 @@ works without NTP synchronization.
 - With the FreeRTOS build on the board, `check` was used (one measurement of 56 s on 2026-11-17,
   with the receiver stopped and stalled once each). `record`, `write` and the USB detection have
   not been checked on that build.
+- With the ThreadX build on the board (2026-11-30, once each): `check`, `record` over Telnet (9 s, no loss) and
+  `../script/kv_transfer.py backup` over the USB console (found by its name) and over Telnet. `write` and
+  `kv_transfer.py restore` have not been checked on that build.
 - `write` was verified over both Telnet and the USB console. With the calibration written,
   the board's output matched the PC applying the calibration to the board's uncalibrated
   output in the same pose, within 0.2 mg and 7×10⁻⁵ rad/s.

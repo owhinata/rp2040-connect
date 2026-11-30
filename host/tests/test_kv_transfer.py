@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""script/kv_transfer.py のファームウェアの判定と、版に依る部分を、ボードなしで確かめる。
+"""script/kv_transfer.py のファームウェアの判定と、ファームウェアごとに違う部分を、ボードなしで確かめる。
 
   cd host && .venv/bin/python -m unittest discover -s tests
 """
@@ -13,7 +13,8 @@ from unittest import mock
 
 from imu_host import board
 
-from test_board import FREERTOS_BY_ID, NUTTX_BY_ID, ZEPHYR_BY_ID, FakeLink
+from test_board import (FREERTOS_BY_ID, FREERTOS_PROMPT, NUTTX_BY_ID, THREADX_BY_ID, THREADX_PROMPT,
+                        ZEPHYR_BY_ID, FakeLink)
 
 _PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                      'script', 'kv_transfer.py')
@@ -29,6 +30,8 @@ finally:
 ZEPHYR_VERSION = b'Zephyr version 4.5.0\r\n'
 NUTTX_VERSION = b'NuttX 13.1.0 0f14ce0 Nov 17 2026 00:00:00 arm arduino-nano-rp2040-connect\r\n'
 FREERTOS_VERSION = b'FreeRTOS kernel V11.3.3, Pico SDK 2.3.1, GCC 15.2.1 20251203\r\n'
+# threadx/app/usb-console/src/commands_os.c の "%d.%d.%d.%d%c"（tx_api.h の 6、5、2、202603、'b'）。
+THREADX_VERSION = b'ThreadX kernel 6.5.2.202603b, Pico SDK 2.3.1, GCC 15.2.1 20251203\r\n'
 
 
 def zephyr_telnet():
@@ -44,12 +47,20 @@ def nuttx_telnet():
         line, b'nsh: ' + line.split()[0].encode() + b': command not found\r\n') + b'nsh$ ')
 
 
-def freertos(usb):
-    """FreeRTOS 版（USB はエコーあり、Telnet はエコーなしで接続直後は無言）。"""
-    out = {'version': FREERTOS_VERSION}
+def pico_sdk(prompt, version, usb):
+    """FreeRTOS 版・ThreadX 版（シェルは共有。USB はエコーあり、Telnet はエコーなしで接続直後は無言）。"""
+    out = {'version': version}
     echo = (lambda line: line.encode() + b'\r\n') if usb else (lambda line: b'\r\n')
-    return FakeLink(b'freertos:~$ ' if usb else b'', lambda line: echo(line) + out.get(
-        line, line.split()[0].encode() + b': command not found\r\n') + b'freertos:~$ ')
+    return FakeLink(prompt if usb else b'', lambda line: echo(line) + out.get(
+        line, line.split()[0].encode() + b': command not found\r\n') + prompt)
+
+
+def freertos(usb):
+    return pico_sdk(FREERTOS_PROMPT, FREERTOS_VERSION, usb)
+
+
+def threadx(usb):
+    return pico_sdk(THREADX_PROMPT, THREADX_VERSION, usb)
 
 
 def detect(link, **kw):
@@ -86,6 +97,27 @@ class DetectFirmwareTest(unittest.TestCase):
         self.assertEqual(detect(link, usb=FREERTOS_BY_ID)['kind'], 'freertos')
         self.assertEqual(link.sent, ['version'])
 
+    def test_threadx_telnet_after_the_prompt(self):
+        # FreeRTOS 版と同じく、kernel version の応答のプロンプトで ThreadX 版と分かる。
+        link = threadx(usb=False)
+        fw = detect(link, ip='10.42.0.97')
+        self.assertEqual(fw, {'kind': 'threadx',
+                              'version': 'ThreadX kernel 6.5.2.202603b, Pico SDK 2.3.1, GCC 15.2.1 20251203'})
+        self.assertEqual(link.sent, ['kernel version', 'version'])
+
+    def test_threadx_usb_by_name(self):
+        link = threadx(usb=True)
+        self.assertEqual(detect(link, usb=THREADX_BY_ID)['kind'], 'threadx')
+        self.assertEqual(link.sent, ['version'])
+
+    def test_one_version_tells_freertos_from_threadx(self):
+        # FreeRTOS 版・ThreadX 版と分かっていないときも、version の 1 回の応答で見分ける（2 度送らない）。
+        for version, kind in ((FREERTOS_VERSION, 'freertos'), (THREADX_VERSION, 'threadx')):
+            link = FakeLink(b'', lambda line, v=version: b'\r\n' + (v if line == 'version' else b'?\r\n')
+                            + b'$ ')
+            self.assertEqual(detect(link, usb=ZEPHYR_BY_ID)['kind'], kind)
+            self.assertEqual(link.sent, ['kernel version', 'uname -a', 'version'])
+
     def test_known_firmware_goes_first(self):
         link = nuttx_telnet()
         link.pending = []
@@ -99,16 +131,17 @@ class DetectFirmwareTest(unittest.TestCase):
 
 
 class FirmwareDifferencesTest(unittest.TestCase):
-    def test_freertos_quotes_as_zephyr(self):
-        for ssid, pw in (('rp2040-test', 'pass word$1'), ('a"b', 'x\\y"z$12')):
-            self.assertEqual(kv_transfer.wifi_add_command(ssid, pw, 'freertos'),
-                             kv_transfer.wifi_add_command(ssid, pw, 'zephyr'))
-        line, shown = kv_transfer.wifi_add_command('rp2040-test', 'pass$word', 'freertos')
-        self.assertEqual(line, 'wifi cred add -s "rp2040-test" -k 1 -p "pass\\x24word"')
-        self.assertNotIn('pass', shown.split('-p')[1])
+    def test_freertos_and_threadx_quote_as_zephyr(self):
+        for kind in ('freertos', 'threadx'):
+            for ssid, pw in (('rp2040-test', 'pass word$1'), ('a"b', 'x\\y"z$12')):
+                self.assertEqual(kv_transfer.wifi_add_command(ssid, pw, kind),
+                                 kv_transfer.wifi_add_command(ssid, pw, 'zephyr'))
+            line, shown = kv_transfer.wifi_add_command('rp2040-test', 'pass$word', kind)
+            self.assertEqual(line, 'wifi cred add -s "rp2040-test" -k 1 -p "pass\\x24word"')
+            self.assertNotIn('pass', shown.split('-p')[1])
 
     def test_eilseq_of_each_build(self):
-        # NuttX 版は 84、Zephyr 版と FreeRTOS 版（newlib）は 138。
+        # NuttX 版は 84、Zephyr 版・FreeRTOS 版・ThreadX 版（newlib）は 138。
         for errno in (84, 138):
             with self.assertRaisesRegex(kv_transfer.TransferError, 'kv wipe confirm'):
                 kv_transfer.parse_kv_get('KV read failed: -%d\nfreertos:~$ ' % errno, 'imu.port')
@@ -120,6 +153,10 @@ class FirmwareDifferencesTest(unittest.TestCase):
         self.assertIn('/dev/serial/by-id/usb-*FreeRTOS_USB_Console*', kv_transfer.USB_GLOBS)
         self.assertTrue(any(fnmatch.fnmatchcase(FREERTOS_BY_ID, g) for g in kv_transfer.USB_GLOBS))
 
+    def test_usb_search_includes_threadx(self):
+        self.assertIn('/dev/serial/by-id/usb-*ThreadX_USB_Console*', kv_transfer.USB_GLOBS)
+        self.assertTrue(any(fnmatch.fnmatchcase(THREADX_BY_ID, g) for g in kv_transfer.USB_GLOBS))
+
     def test_dry_run_with_freertos(self):
         args = kv_transfer.parse_args(['restore', '--dry-run', '--no-kv', '--firmware', 'freertos'])
         out = io.StringIO()
@@ -128,6 +165,16 @@ class FirmwareDifferencesTest(unittest.TestCase):
         text = out.getvalue()
         self.assertIn('kernel version（違えば uname -a、version）', text)
         self.assertIn('wifi cred add -s "rp2040-test" -k 1 -p ********（freertos 版の引用）', text)
+        self.assertNotIn('secret-pass', text)
+
+    def test_dry_run_with_threadx(self):
+        args = kv_transfer.parse_args(['restore', '--dry-run', '--no-kv', '--firmware', 'threadx'])
+        out = io.StringIO()
+        with mock.patch.object(kv_transfer, 'read_password', lambda: 'secret-pass'):
+            self.assertEqual(kv_transfer.dry_run(args, out), 0)
+        text = out.getvalue()
+        self.assertIn('kernel version（違えば uname -a、version）', text)
+        self.assertIn('wifi cred add -s "rp2040-test" -k 1 -p ********（threadx 版の引用）', text)
         self.assertNotIn('secret-pass', text)
 
 

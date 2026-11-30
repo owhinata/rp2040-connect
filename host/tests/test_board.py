@@ -16,6 +16,9 @@ IAC_WONT_ECHO = b'\xff\xfc\x01'
 ZEPHYR_BY_ID = '/dev/serial/by-id/usb-Zephyr_Project_Zephyr_USB_Console_503533748A8C9218-if00'
 NUTTX_BY_ID = '/dev/serial/by-id/usb-NuttX_NuttX_USB_Console_503533748A8C9218-if00'
 FREERTOS_BY_ID = '/dev/serial/by-id/usb-Raspberry_Pi_FreeRTOS_USB_Console_503533748A8C9218-if00'
+THREADX_BY_ID = '/dev/serial/by-id/usb-Raspberry_Pi_ThreadX_USB_Console_503533748A8C9218-if00'
+FREERTOS_PROMPT = b'freertos:~$ '
+THREADX_PROMPT = b'threadx:~$ '
 
 
 def by_name(name):
@@ -65,15 +68,15 @@ def nuttx(outputs, telnet=True):
                     lambda line: line.encode() + b'\r\n' + post + outputs[line] + pre + b'nsh$ \x1b[K')
 
 
-def freertos_telnet(outputs):
-    """FreeRTOS 版の Telnet: Zephyr 版と同じくエコーなし・接続直後は無言、プロンプト "freertos:~$ "。"""
-    return FakeLink(b'', lambda line: b'\r\n' + outputs[line] + b'freertos:~$ ')
+def pico_sdk_telnet(outputs, prompt):
+    """FreeRTOS 版・ThreadX 版（シェルは共有）の Telnet: Zephyr 版と同じくエコーなし・接続直後は無言、
+    プロンプト "freertos:~$ " か "threadx:~$ "。"""
+    return FakeLink(b'', lambda line: b'\r\n' + outputs[line] + prompt)
 
 
-def freertos_usb(outputs):
-    """FreeRTOS 版の USB: 端末を開くとプロンプト、エコーあり、プロンプト "freertos:~$ "。"""
-    return FakeLink(b'freertos:~$ ',
-                    lambda line: line.encode() + b'\r\n' + outputs[line] + b'freertos:~$ ')
+def pico_sdk_usb(outputs, prompt):
+    """FreeRTOS 版・ThreadX 版の USB: 端末を開くとプロンプト、エコーあり。"""
+    return FakeLink(prompt, lambda line: line.encode() + b'\r\n' + outputs[line] + prompt)
 
 
 OUTPUTS = {
@@ -88,12 +91,17 @@ OUTPUTS = {
 class ProfileTest(unittest.TestCase):
     def test_file_has_every_firmware_and_zephyr_first(self):
         names = [p.name for p in board.load_profiles()]
-        self.assertEqual(names, ['zephyr', 'nuttx', 'freertos'])
+        self.assertEqual(names, ['zephyr', 'nuttx', 'freertos', 'threadx'])
 
     def test_freertos_values(self):
         f = by_name('freertos')
         self.assertEqual(f.usb_glob, '/dev/serial/by-id/usb-*FreeRTOS_USB_Console*')
         self.assertEqual(f.prompt, 'freertos:~$ ')
+
+    def test_threadx_values(self):
+        f = by_name('threadx')
+        self.assertEqual(f.usb_glob, '/dev/serial/by-id/usb-*ThreadX_USB_Console*')
+        self.assertEqual(f.prompt, 'threadx:~$ ')
 
     def test_zephyr_values_are_the_old_hard_coded_ones(self):
         z = board.load_profiles()[0]
@@ -122,6 +130,7 @@ class DetectTest(unittest.TestCase):
         self.assertEqual(board.firmware_from_device(ZEPHYR_BY_ID).name, 'zephyr')
         self.assertEqual(board.firmware_from_device(NUTTX_BY_ID).name, 'nuttx')
         self.assertEqual(board.firmware_from_device(FREERTOS_BY_ID).name, 'freertos')
+        self.assertEqual(board.firmware_from_device(THREADX_BY_ID).name, 'threadx')
         self.assertIsNone(board.firmware_from_device('/dev/serial/by-id/usb-STMicroelectronics_STLINK-V3_X-if02'))
 
     def test_usb_device_behind_the_by_id_link(self):
@@ -139,6 +148,7 @@ class DetectTest(unittest.TestCase):
         cases = {'state: idle\nuart:~$ ': 'zephyr', 'state: idle\n~$ ': 'zephyr', '~$': 'zephyr',
                  'state: idle\nnsh$ ': 'nuttx', 'nsh$': 'nuttx',
                  'state: idle\nfreertos:~$ ': 'freertos', 'freertos:~$': 'freertos',
+                 'state: idle\nthreadx:~$ ': 'threadx', 'threadx:~$': 'threadx',
                  'Saved\n': None, '': None}
         for text, name in cases.items():
             fw = board.firmware_from_prompt(text)
@@ -197,15 +207,26 @@ class ShellTest(unittest.TestCase):
         self.assertEqual(sh.firmware.name, 'nuttx')
 
     def test_freertos_telnet(self):
-        sh, out, link = self.run_shell(freertos_telnet(OUTPUTS), ip='10.42.0.97')
+        sh, out, link = self.run_shell(pico_sdk_telnet(OUTPUTS, FREERTOS_PROMPT), ip='10.42.0.97')
         self.check(out)
         self.assertEqual(sh.firmware.name, 'freertos')
         self.assertEqual(link.sent, list(OUTPUTS))
 
     def test_freertos_usb(self):
-        sh, out, _ = self.run_shell(freertos_usb(OUTPUTS), usb=FREERTOS_BY_ID)
+        sh, out, _ = self.run_shell(pico_sdk_usb(OUTPUTS, FREERTOS_PROMPT), usb=FREERTOS_BY_ID)
         self.check(out)
         self.assertEqual(sh.firmware.name, 'freertos')
+
+    def test_threadx_telnet(self):
+        sh, out, link = self.run_shell(pico_sdk_telnet(OUTPUTS, THREADX_PROMPT), ip='10.42.0.97')
+        self.check(out)
+        self.assertEqual(sh.firmware.name, 'threadx')
+        self.assertEqual(link.sent, list(OUTPUTS))
+
+    def test_threadx_usb(self):
+        sh, out, _ = self.run_shell(pico_sdk_usb(OUTPUTS, THREADX_PROMPT), usb=THREADX_BY_ID)
+        self.check(out)
+        self.assertEqual(sh.firmware.name, 'threadx')
 
 
 class PromptInOutputTest(unittest.TestCase):
