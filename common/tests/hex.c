@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* compat/lib/utils/hex.c (the copy of Zephyr's lib/utils/hex.c): hex2bin()
- * and bin2hex() as "kv sethex" and "kv get" (imu/kv_store.c) use them.
+ * and bin2hex() as "kv sethex" and "kv get" (shell/kv/kv_shell.c) use them.
  */
 #include <assert.h>
 #include <stdio.h>

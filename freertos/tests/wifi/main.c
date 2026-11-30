@@ -8,7 +8,7 @@
  * zephyr_wifi_mgmt.c, zephyr_wifi_utils.c, wifi_credentials.c and its settings backend,
  * common/imu/wifi_profile.c, the "wifi" command of common/compat/zephyr_wifi_shell.c and the copy
  * of Zephyr's wifi_credentials_shell.c), on the store as the board builds it
- * (common/imu/kv_store.c, the copies of Zephyr's settings and NVS) over the
+ * (common/services/kv, the copies of Zephyr's settings and NVS) over the
  * shared fake of the key-value area's flash (common/tests/kv_flash_fake.c),
  * the build's shell (common/compat/shell_engine) on a console that captures,
  * and a fake NINA-W102 (nina_proto_request() and nina_proto_ip_config() here).  The

@@ -107,10 +107,11 @@ adds itself), `cmake/Toolchain.cmake` (the flags of the whole build: boot2's fla
 divider's `--wrap`, `common/chip/rp2040/include`) and the linker script in `scripts/`. The
 applications are one directory each with a `CMakeLists.txt` (`nuttx_add_application()` for
 a command, `nuttx_add_library()` for the code that is not a command) and a `Kconfig`: those of the port in
-`nuttx/apps/` (`init`, `bootsel`, `irqstack`, `kv`, `ntp`, `imu`, `wifi`, `subcmd`), and the shared shell
-commands' in their `port/nuttx/` under `common/shell/` (`dmesg`, `i2c`, `i2c_dma`, `nina`, `sensor`, with the
+`nuttx/apps/` (`init`, `bootsel`, `irqstack`, `ntp`, `imu`, `wifi`, `subcmd`), the shared services' in their
+`port/nuttx/` under `common/services/` (`kv`: the key-value store's library) and the shared shell
+commands' in their `port/nuttx/` under `common/shell/` (`dmesg`, `i2c`, `i2c_dma`, `kv`, `nina`, `sensor`, with the
 builtin command's entry where the NuttX build has its own, `dmesg_main.c` and `nina_main.c`).
-`nuttx/apps/CMakeLists.txt` adds them all in the order of their names, which is the order of their
+`nuttx/apps/CMakeLists.txt` adds the services first, then the others in the order of their names, which is the order of their
 archives (`libapps_<name>.a`) on the link line, and writes the menu that sources their `Kconfig` files in
 that order (as NuttX's `nuttx_generate_kconfig()` writes it for a directory's subdirectories).
 
@@ -231,7 +232,8 @@ The settings, the calibration and the Wi-Fi credentials are stored in the last 8
 (`0x10ffe000`-`0x10ffffff`, two 4 KiB erase sectors), the Zephyr build's `storage_partition`, in
 the Zephyr build's format (Zephyr's NVS and settings): the NuttX build reads and writes what the
 Zephyr build stored, and the other way round. The API and the command are the Zephyr build's
-`kv_store.c` itself (`common/imu/kv_store.c`, used by all four builds).
+key-value store (`common/services/kv/kv_store.c`) and its `kv` command (`common/shell/kv/kv_shell.c`), used by
+all four builds.
 
 - Layers: `kv_store.c` → Zephyr's settings (`settings_save_one()`, `settings_load_one()`,
   `settings_delete()`) → Zephyr's NVS → the compatibility layer's flash device and flash map
@@ -292,8 +294,9 @@ Zephyr build stored, and the other way round. The API and the command are the Ze
   collection (`<inf> fs_nvs: No GC Done marker found: restarting gc`), erases both sectors and
   starts with an empty store. The NuttX build's earlier format, whose block being written ends
   erased, is usually the latter (checked on a fake flash, not on the board).
-- Command (priority 104, 3072-byte stack; the Zephyr build's `SHELL_CMD_REGISTER(kv, ...)` run by
-  `common/shell/zshell.c`, whose `main()` in `nuttx/apps/kv` only calls `z_shell_main_kv()`):
+- Command (priority 104, 3072-byte stack; the Zephyr build's `SHELL_CMD_REGISTER(kv, ...)` of
+  `common/shell/kv/kv_shell.c`, the application's main source in `common/shell/kv/port/nuttx/`, run by
+  `common/shell/zshell.c`):
 
   ```
   kv set <key> <string>       store the string as it is
@@ -343,17 +346,19 @@ Zephyr build stored, and the other way round. The API and the command are the Ze
   collection several times (half a page programmed, half a sector erased) and checks that after
   the next boot every key holds its value from before or after the rewrite. No power was cut on the
   board.
-- API (`common/imu/kv_store.h`, the Zephyr build's): `kv_store_init()`, `set`, `get` and `delete`
+- API (`common/services/kv/include/kv_store.h`, the Zephyr build's): `kv_store_init()`, `set`, `get` and `delete`
   take the Zephyr build's arguments and return its values (`-EINVAL` for a bad key or value,
   `-ENOENT` for a missing key, `-ENOBUFS` for a short buffer, `-ENOSPC` when full, `-ENODEV` while
   the flash is not ready, `-EILSEQ` for other data). `kv_store_*()` check, every time, that the
   settings are initialized (and initialize them again if not), as in the Zephyr build. The settings'
   and NVS's mutexes (Zephyr's `k_mutex`; in the layer NuttX's recursive mutex with priority
-  inheritance) serialize the calls, so any thread can call them.
+  inheritance) serialize the calls, so any thread can call them. `kv_store_key_allowed()` tells the `kv` command
+  which keys it may use (not `sys.`), and `kv_store_wipe()` (`port/generic/kv_store_wipe.c`, not in the Zephyr
+  build) erases the area for `kv wipe confirm`.
 
 ### Subcommands of the commands
 
-The port's commands with subcommands (`kv`, `nina`, ...) give the Zephyr shell's output through a
+The port's commands with subcommands (`nina`, ...) give the Zephyr shell's output through a
 shared part, `common/shell/subcmd.c` (`subcmd_main()`, built by `nuttx/apps/subcmd`). Zephyr's `SHELL_CMD()` (no check of the
 number of arguments) is `SUBCMD()`, and `SHELL_CMD_ARG()` (mandatory and optional counts) is
 `SUBCMD_ARG()`.
@@ -1421,14 +1426,15 @@ with the layer's NuttX implementation (`common/compat/port/nuttx/`; the Zephyr b
 
 | Location | Contents |
 |---|---|
-| `common/imu/` | `imu_stream.c`, `imu_raw_{batch,packet,queue,status,time}`, `imu_tick_clock`, `time_sync.[ch]`, `time_offset`, `imu_cal_codec.c`, `imu_cal.[ch]`, `imu_raw_mqtt.[ch]`, `wifi_profile.[ch]`, `kv_store.[ch]`, `mqtt_min.[ch]` and `mqtt_min_sock.c` (the MQTT client of the builds on the compatibility layer and its socket layer; the Zephyr build does not use them), `imu_raw_mqtt_null.c` and `time_sync_null.c` (the null implementations for a build without `CONFIG_IMU_RAW_MQTT` or `CONFIG_TIME_SYNC`); the NuttX part of the Wi-Fi profile in `port/nuttx/wifi_profile_os.h` |
+| `common/imu/` | `imu_stream.c`, `imu_raw_{batch,packet,queue,status,time}`, `imu_tick_clock`, `time_sync.[ch]`, `time_offset`, `imu_cal_codec.c`, `imu_cal.[ch]`, `imu_raw_mqtt.[ch]`, `wifi_profile.[ch]`, `mqtt_min.[ch]` and `mqtt_min_sock.c` (the MQTT client of the builds on the compatibility layer and its socket layer; the Zephyr build does not use them), `imu_raw_mqtt_null.c` and `time_sync_null.c` (the null implementations for a build without `CONFIG_IMU_RAW_MQTT` or `CONFIG_TIME_SYNC`); the NuttX part of the Wi-Fi profile in `port/nuttx/wifi_profile_os.h` |
+| `common/services/kv/` | The key-value store: `kv_store.c` with `include/kv_store.h` (the Zephyr build's API, `kv_store_key_allowed()` and `kv_store_wipe()`), `port/generic/kv_store_wipe.c` (the wipe on the layer's settings), and the NuttX build rules in `port/nuttx/` (the library with the copies of Zephyr's settings and NVS and the layer's flash device, the option `KV_STORE`) |
 | `common/drivers/lsm6dso/` | The driver: at the top its core `lsm6dso.c`, `lsm6dso_stream.c`, `lsm6dso_cal.c`, `lsm6dso_fifo.c` (with no OS; in `internal/` `lsm6dso_core.h`, `lsm6dso_stream.h` and `lsm6dso_fifo_packet.h`, in `port/` the boundaries `lsm6dso_os.h` and `lsm6dso_stream_req.h`), in `include/` the headers for its users `lsm6dso_cal.h`, `lsm6dso_fifo.h` and the extended API `lsm6dso.h` (`<zephyr/drivers/sensor/lsm6dso.h>` through `common/compat`), in `port/zephyr/` the Zephyr binding (`lsm6dso_sensor.[ch]`, `lsm6dso_decoder.[ch]`, `lsm6dso_rtio.c`, `lsm6dso_rtio_stream.c`, `lsm6dso_os_impl.h`, `lsm6dso_os.c`, `lsm6dso_stream_req_impl.h`; the Zephyr build's module), in `port/nuttx/` and `port/freertos/` each build's `lsm6dso_instance.h` |
 | `common/drivers/nina/` | The NINA core: at the top (headers in `include/`) `nina_wifi.[ch]`, `nina_sock.[ch]`, `nina_dns.[ch]`, the esptool passthrough `nina_passthrough.[ch]`; in `internal/` `nina_proto.[ch]` and `nina_wait.[ch]`; in `port/` the headers of its boundaries, `nina_os.h` and `nina_bus.h` (the passthrough's `nina_passthrough_bus.h` and `nina_passthrough_os.h`) (the four builds use them; they do not use Zephyr's API and the NuttX build compiles them without the prelude; the boundary is described in `common/drivers/nina/README.md`); the core's bindings in `port/zephyr/` (the Zephyr, FreeRTOS and ThreadX builds) and `port/nuttx/` (this build: `wlan0`, the applications' Wi-Fi management, `nina_os.c`, usrsock, the passthrough's host side `nina_passthrough_os.c`, the RP2040's SPI and lines `nina_bus_rp2040.c`, the passthrough's module side `nina_passthrough_bus_rp2040.c`) |
 | `common/drivers/stmemsc/` | `stmemsc.h`, `stmemsc_i2c.c`, `stmemsc_mdelay.c` (a copy of the I2C part of Zephyr's stmemsc, used by the NuttX, FreeRTOS and ThreadX builds and compiled without the prelude; the Zephyr build uses Zephyr's) |
 | `common/drivers/i2c_dw/` | The I2C core: at the top `i2c_dw.c` (I2C0, and I2C1 with `CONFIG_I2C_DW_I2C1`, off by default); in `internal/` its definitions `i2c_dw.h`, `i2c_dw_registers.h`, `i2c_dw_rp2040.h` and its DMA reads `i2c_dw_rp2040_dma_priv.h`, with the DMA command words (the Zephyr build has the same function in patch 0003) (the file names of Zephyr's patched driver); in `include/` the declarations of the `i2c_dma` functions `i2c_dw_rp2040_dma.h`; in `port/` the headers of its boundaries, `i2c_dw_os.h` and, for the DMA reads, `i2c_dw_dma_os.h` (the NuttX, FreeRTOS and ThreadX builds use them; they are compiled without the prelude; the boundaries are described in `common/drivers/i2c_dw/README.md`); the core's bindings in `port/nuttx/` (this build: `i2c_dw_os_impl.h`, `i2c_dw_instance.h`, the start `i2c_dw_controllers_rp2040.h` and the DMA part `i2c_dw_dma_os_rp2040.c`, built by `nuttx/drivers/i2c_dw`) and `port/freertos/` (the FreeRTOS build) |
 | `common/chip/rp2040/` | The RP2040's code that no OS owns: `include/rp2040_timer_us.h` (the TIMER's read), `include/rp2040_watchdog_reboot.h`, and the key-value area's flash boundary `rp2040_flash_kv.c` (`include/rp2040_flash_kv.h`; the OS's flash operations are declared in `port/rp2040_flash_kv_os.h`, the NuttX build's are `port/nuttx/rp2040_flash_kv_os.c`), shared with the FreeRTOS and ThreadX builds and compiled by the board's `src/CMakeLists.txt` without the prelude |
 | `common/compat/` | the OS-independent part of the compatibility layer (the headers of Zephyr's API `zephyr/...`, among them the `i2c_dma` state `zephyr/drivers/i2c/i2c_dw_rp2040_dma.h`, which includes the I2C core's `common/drivers/i2c_dw/include/i2c_dw_rp2040_dma.h`, `zephyr_compat.h`, work items, RTIO, the block pool, the device list, `gpio0`, `net_mgmt`, the Wi-Fi requests, the sensors' default iodev) and the copies of Zephyr's libraries that the builds on the layer use (`sensor_shell_stream.c`, `sensor_shell.h`, `wifi_credentials.c`, `wifi_credentials_backend_settings.c`, `wifi_credentials_internal.h`), and boundary headers (`priorities.h`, `cpu_load.h`, `gpio_os.h`); the Zephyr build does not use it |
-| `common/shell/` | `subcmd.c` with `include/subcmd.h` (the subcommand tables), `zshell.c` (the handling of commands written with `<zephyr/shell/shell.h>`: word matching, wildcards, argument count checks, help) and its boundary to the OS, `port/zshell_os.h` (the NuttX build's part is `port/nuttx/zshell_os_impl.h`), compiled without the prelude, and one directory per command with the command's NuttX build rules in its `port/nuttx/`: `sensor/sensor_shell.c` (the file of the Zephyr build's tree with its patch 0006; the NuttX part `port/nuttx/sensor_shell_os.h`, `sensor_shell_nuttx.[ch]`), `i2c/i2c_shell.c` (the file of the Zephyr build's tree with its patch 0004), `i2c_dma/i2c_dma_shell.c` (the `i2c_dma` command of the four builds, written on Zephyr's shell API; built with the prelude), `dmesg/` and `nina/` (the commands of the other builds, `dmesg_shell.c` and `nina_shell.c`; the NuttX build has its own entries, `port/nuttx/dmesg_main.c` and `nina_main.c`); the Zephyr build uses only `i2c_dma_shell.c`, `dmesg_shell.c` and `nina_shell.c` |
+| `common/shell/` | `subcmd.c` with `include/subcmd.h` (the subcommand tables), `zshell.c` (the handling of commands written with `<zephyr/shell/shell.h>`: word matching, wildcards, argument count checks, help) and its boundary to the OS, `port/zshell_os.h` (the NuttX build's part is `port/nuttx/zshell_os_impl.h`), compiled without the prelude, and one directory per command with the command's NuttX build rules in its `port/nuttx/`: `sensor/sensor_shell.c` (the file of the Zephyr build's tree with its patch 0006; the NuttX part `port/nuttx/sensor_shell_os.h`, `sensor_shell_nuttx.[ch]`), `i2c/i2c_shell.c` (the file of the Zephyr build's tree with its patch 0004), `i2c_dma/i2c_dma_shell.c` (the `i2c_dma` command of the four builds, written on Zephyr's shell API; built with the prelude), `kv/kv_shell.c` (the `kv` command of the four builds on the key-value store's public header; the NuttX build's part is `port/generic/kv_shell_os.h` with `kv wipe`; built with the prelude), `dmesg/` and `nina/` (the commands of the other builds, `dmesg_shell.c` and `nina_shell.c`; the NuttX build has its own entries, `port/nuttx/dmesg_main.c` and `nina_main.c`); the Zephyr build uses only `i2c_dma_shell.c`, `dmesg_shell.c` and `nina_shell.c` |
 | `common/compat/log/` (the headers in `common/compat/include/`, `internal/`, `port/`) | `log_ring.c` with `internal/log_ring.h` (the RAM log's ring, line prefix and rate limit), `app_log.h` (the `LOG_*` macros; the NuttX part is `common/compat/port/nuttx/app_log_os.h`), `log_ram.c`, `log_ram.h`, `port/log_ram_os.h` (the RAM log and the functions of the `LOG_*` macros, shared with the FreeRTOS and ThreadX builds; the NuttX part is `common/compat/port/nuttx/log_ram_os_impl.h`, the syslog channel `common/compat/port/nuttx/log_ram_syslog.c`), `fault_record.c`, `fault_record.h` (the record of a fatal error: its format, CRC-32, the copy in the watchdog's scratch registers and its lines; only the FreeRTOS build uses it); the Zephyr build does not use it |
 | `common/tests/` | the 37 tests of the files above and the checks against the Zephyr tree, `zephyr_copies` and `zephyr_sensor_shell_patched` (run by `common/tests/run.sh`, which the `host_tests.sh` of the four builds call first; the layer's `zephyr_rtio`, `zephyr_work` and `mqtt_min` on the fake kernel, the NINA core's `nina_proto`, `nina_sock`, `nina_wifi`, `nina_dns` and `nina_passthrough` on fakes of its boundaries defined by the tests, `nina_core_independent`, each core file compiled with the C library and its own headers only, `i2c_dw_public_headers`, the I2C core's `include/` compiled with that directory alone, and the LSM6DSO's `lsm6dso_core_independent` and `lsm6dso_public_headers`, the same for its core and its `include/`); `lsm6dso_stream` runs the core's stream `lsm6dso_stream.c` on the host's parts of its boundaries (`common/tests/lsm6dso_os_host/`) with fakes of the core's FIFO calls |
 | `common/tests/fakes/` | stand-ins for the Zephyr and ST headers the tests need (`zephyr/drivers/sensor.h`, `zephyr/drivers/sensor_clock.h`, `zephyr/drivers/i2c.h`, `zephyr/rtio/rtio.h`, `lsm6dso_reg.h`) |
@@ -1484,14 +1490,15 @@ of the `LOG_*` macros (prefix, levels, function name, the cut at 192 bytes), raw
 the start, the rate limit on the clock and the interrupt mask around every access.
 
 The key-value store's tests are in `common/tests/` (`common/tests/run.sh`). `kv_settings` runs
-`common/imu/kv_store.c` with the copied Zephyr settings and NVS (built as they are, without
-warnings), the layer's flash device and `kv wipe` on a fake flash (`common/tests/kv_flash_fake.c`:
+`common/services/kv/kv_store.c` with the copied Zephyr settings and NVS (built as they are, without
+warnings), the layer's flash device and `kv_store_wipe()` on a fake flash (`common/tests/kv_flash_fake.c`:
 8 KiB of RAM, programs only clear bits, 4 KiB erases, a request outside the area or not aligned
 stops the test). Each boot runs in a child process and only the flash is kept. It checks that the
 NVS has the Zephyr build's size and place; the bytes on the flash (the first ATE Zephyr's NVS writes
 into an empty area, and the names, values and largest-name-ID entries of `app_kv/imu.port` and
 `app_kv/imu.session`, with the CRC computed bit by bit in the test and also compared with the
-copied `crc8_ccitt()`); reads, writes and deletes, the key and value limits, after a reboot,
+copied `crc8_ccitt()`); reads, writes and deletes, the key and value limits, the keys the command may use
+(`kv_store_key_allowed()`), after a reboot,
 garbage collection (10 erases or more), a full store (`-ENOSPC`, deleting still works); other data
 (random bytes, an area with one stray byte, the earlier NuttX format: not used, not touched, logged
 once, usable after `kv wipe`); that the flash device refuses requests outside the area; that
@@ -1504,7 +1511,7 @@ and NuttX's NVS entries are each accepted and that the other format's entries (2
 including ones that happen to pass the CRC) are not. `hex` checks the copy of Zephyr's
 `lib/utils/hex.c`. `zephyr_copies` checks with `cmp`, when the Zephyr tree (`zephyr/zephyr`) is
 there, that the 23 copied files (the key-value store's NVS and settings, fnmatch, getopt, the `wifi cred` shell and others) are the v4.5.0 originals. `nuttx/tests/kv_cmd.c` runs the `kv`
-command through `z_shell_main_kv()` on that store and checks the output of every subcommand (the
+command (`common/shell/kv/kv_shell.c`) through `z_shell_main_kv()` on that store and checks the output of every subcommand (the
 earlier NuttX build's text), the `sys.` refusal, the limits, `kv wipe`, and `-EILSEQ` with other
 data. `nuttx/tests/wifi_cred.c` checks the credentials on the same store.
 
@@ -1515,7 +1522,7 @@ help texts (newlines, the line break before column 80, a newline at the end).
 `nuttx/tests/shell_register.c` checks the registration of `imu`, `ntp` and `kv` (`kv` against the
 earlier NuttX build's `subcmd` table with `wipe` added). `host_tests.sh` cuts
 the text from `SHELL_STATIC_SUBCMD_SET_CREATE()` to `SHELL_CMD_REGISTER()` out of
-`common/imu/imu_stream.c` and `time_sync.c`; the test builds it with the compatibility layer's
+`common/imu/imu_stream.c`, `time_sync.c` and `common/shell/kv/kv_shell.c`; the test builds it with the compatibility layer's
 `<zephyr/shell/shell.h>` and `Z_SHELL_CMD_NAMED_MAIN`, runs it on `common/shell/zshell.c` (with the
 NuttX backends, `common/shell/port/nuttx/zshell_os_impl.h`), and
 compares it with the same tables written as `subcmd` tables (`subcmd_main()`, whose handlers get

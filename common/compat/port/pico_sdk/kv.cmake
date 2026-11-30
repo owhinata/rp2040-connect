@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: MIT
-# The key-value store of the builds on the Pico SDK and its "kv" command, on the
-# flash of the key-value area (the last 8 KiB of the 16 MiB flash,
-# common/compat/include/flash_kv.h), in the Zephyr build's format.  include()
-# this file from the application's CMakeLists.txt, then call
+# The settings of the builds on the Pico SDK, on the flash of the key-value
+# area (the last 8 KiB of the 16 MiB flash, common/compat/include/flash_kv.h),
+# in the Zephyr build's format: what the key-value store
+# (common/services/kv/port/pico_sdk/kv_store.cmake) and the Wi-Fi
+# credentials (wifi.cmake) store on.  include() this file from the
+# application's CMakeLists.txt, then call
 #
 #   pico_sdk_kv(<target>)
 #
-# after pico_sdk_zephyr_compat(<target>) (compat.cmake, whose layer and
-# shell it needs).  It adds to the target:
+# after pico_sdk_zephyr_compat(<target>) (compat.cmake, whose layer it
+# needs).  It adds to the target:
 #
-# - the store and the "kv" command (common/imu/kv_store.c: set, sethex, get,
-#   delete; "kv wipe" of common/compat/kv_store_wipe.c, kv_store_os.h), the
-#   hex conversions of the command (the copy of Zephyr's lib/utils/hex.c),
-#   the flash device and flash map of the area (common/compat/zephyr_flash_kv.c)
-#   and the copies of Zephyr's settings and NVS (common/compat/subsys:
-#   settings.c, settings_store.c, settings_init.c, settings_nvs.c, nvs.c,
-#   crc8_sw.c), as the NuttX build has them (nuttx/apps/imu/CMakeLists.txt);
+# - the flash device and flash map of the area
+#   (common/compat/zephyr_flash_kv.c) and the copies of Zephyr's settings and
+#   NVS (common/compat/subsys: settings.c, settings_store.c, settings_init.c,
+#   settings_nvs.c, nvs.c, crc8_sw.c), as the NuttX build has them
+#   (common/services/kv/port/nuttx/CMakeLists.txt);
 # - the boundary of the area: the RP2040's part shared with the NuttX build
 #   (common/chip/rp2040/rp2040_flash_kv.c: the range checks, the reads, the
 #   page copy) on the flash operations on the Pico SDK
@@ -28,9 +28,9 @@
 #   pico_add_linker_script_override_path()): the FLASH region ends where the
 #   area starts, the area's symbols __kv_start and __kv_end, and the check
 #   that the image ends before it;
-# - the include directories: common/imu (kv_store.h), the settings' own
-#   headers (<settings/settings_nvs.h>; settings_priv.h for
-#   kv_store_wipe.c), the RP2040's boundary of the area's flash
+# - the include directories: the settings' own headers
+#   (<settings/settings_nvs.h>; settings_priv.h, which the settings' sources
+#   find in their own directory), the RP2040's boundary of the area's flash
 #   operations (common/chip/rp2040/port: rp2040_flash_kv_os.h).  The
 #   RP2040's other headers (common/chip/rp2040/include: rp2040_flash_kv.h)
 #   are on the application's include path.
@@ -52,10 +52,7 @@
 
 function(pico_sdk_kv target)
   set(kv_common_sources
-    ${PICO_SDK_COMMON_DIR}/imu/kv_store.c
-    ${PICO_SDK_COMMON_DIR}/compat/kv_store_wipe.c
     ${PICO_SDK_COMMON_DIR}/compat/zephyr_flash_kv.c
-    ${PICO_SDK_COMMON_DIR}/compat/lib/utils/hex.c
   )
 
   # Copies of Zephyr's files (v4.5.0, unchanged; common/tests/run.sh
@@ -78,20 +75,12 @@ function(pico_sdk_kv target)
   )
 
   target_include_directories(${target} PRIVATE
-    ${PICO_SDK_COMMON_DIR}/imu
     ${PICO_SDK_COMMON_DIR}/compat/subsys/settings/include
-    ${PICO_SDK_COMMON_DIR}/compat/subsys/settings/src
     ${PICO_SDK_COMMON_DIR}/chip/rp2040/port
   )
 
   target_compile_definitions(${target} PRIVATE
     PICO_FLASH_ASSUME_CORE1_SAFE=1
-  )
-
-  # The NuttX build's option of the store, which the application's start
-  # (common/imu/app_main.c) reads.
-  target_compile_definitions(${target} PRIVATE
-    CONFIG_KV_STORE=1
   )
 
   # The plain signature, as the SDK's examples and the application use it.

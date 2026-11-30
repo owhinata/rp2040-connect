@@ -33,7 +33,7 @@ Zephyr の API で書いたもの（シェル、ソケット、カーネル）�
 
 | ファイル | 内容 |
 |---|---|
-| `CMakeLists.txt` | 部品の Zephyr のモジュールを `ZEPHYR_EXTRA_MODULES` に並べ（下の「部品の Zephyr のモジュール」）、`src/main.c` をビルドし、ソースを足すだけの部品（RAM ログの `common/compat/port/zephyr/log_ram.cmake`。下の「RAM ログ」。シェルのコマンドの `common/shell/<コマンド>/port/zephyr/*.cmake`: `i2c_dma`・`dmesg`・`nina`）と `ram_code.cmake` を読む |
+| `CMakeLists.txt` | 部品の Zephyr のモジュールを `ZEPHYR_EXTRA_MODULES` に並べ（下の「部品の Zephyr のモジュール」）、`src/main.c` をビルドし、ソースを足すだけの部品（RAM ログの `common/compat/port/zephyr/log_ram.cmake`。下の「RAM ログ」。KV のストアの `common/services/kv/port/zephyr/kv_store.cmake`。シェルのコマンドの `common/shell/<コマンド>/port/zephyr/*.cmake`: `i2c_dma`・`dmesg`・`nina`・`kv`）と `ram_code.cmake` を読む |
 | `prj.conf` | 構成（1 つだけ）。パッチの記号（`CONFIG_RP2040_ROM_MEM_OPS`・`CONFIG_I2C_DW_RP2040_DMA`・`CONFIG_SPI_PL022_DMA_MIN_LEN`）、`CONFIG_CODE_DATA_RELOCATION`、`CONFIG_LSM6DSO=n` と `CONFIG_LSM6DSO_LOCAL=y`、`CONFIG_USBD_CDC_ACM_WORKQUEUE`（下の「CDC ACM の専用のワークキュー」）、`CONFIG_LOG_OUTPUT_FORMAT_CUSTOM_TIMESTAMP`（下の「RAM ログ」） |
 | `app.overlay` | devicetree の追加（下の「devicetree」） |
 | `ram_code.cmake`・`ram_code_check.py` | RAM に置くコードの一覧と、リンクのあとの検査（下の「RAM に置くコード」） |
@@ -54,13 +54,15 @@ Zephyr 版がリンクする `common/` の部品のうち、自分のオプシ�
 | `rp2040`（`rp2040_divider`） | `common/chip/rp2040/port/zephyr/` | hal_rpi_pico の `divider_hardware.S` とリンクの `--wrap`（下の「除算器」） | `CONFIG_RP2040_PICO_DIVIDER` |
 | `wifi_nina_local`（`wifi_nina_local`） | `common/drivers/nina/port/zephyr/` | NINA のコアと Zephyr 向けのグルーコード（コアを Zephyr の API につなぐ部分）、中継モード。devicetree binding の `arduino,nina-spi`（`dts/bindings/`。`module.yml` の `dts_root`） | `CONFIG_WIFI_NINA_LOCAL`・`CONFIG_NINA_TCP_MAX_IO`・`CONFIG_NINA_SEND_RETRY_MS`・`CONFIG_NINA_PASSTHROUGH` |
 | `lsm6dso_local`（`lsm6dso_local`） | `common/drivers/lsm6dso/port/zephyr/` | LSM6DSO のコアと Zephyr 向けのグルーコード（[LSM6DSO のドライバー](../common/drivers/lsm6dso/README_ja.md)） | `CONFIG_LSM6DSO_LOCAL` |
-| `imu`（`imu`） | `common/imu/port/zephyr/` | `common/imu/` のアプリのモジュール（`app_main.c`、KV、MQTT の送信と時刻同期を含む IMU の取得、Wi-Fi のプロファイル）。Zephyr 版の `kv_store_os.h`・`wifi_profile_os.h` もここ | `CONFIG_KV_STORE`・`CONFIG_APP_IMU`・`CONFIG_WIFI_PROFILE`・`CONFIG_NINA_NTP_SERVER`・`CONFIG_NINA_NTP_PORT`・`CONFIG_NINA_NTP_INTERVAL_MS` |
+| `imu`（`imu`） | `common/imu/port/zephyr/` | `common/imu/` のアプリのモジュール（`app_main.c`、KV、MQTT の送信と時刻同期を含む IMU の取得、Wi-Fi のプロファイル。KV のストアとそのコマンドは下の cmake のファイルで、`CONFIG_KV_STORE` はここ）。Zephyr 版の `wifi_profile_os.h` もここ | `CONFIG_KV_STORE`・`CONFIG_APP_IMU`・`CONFIG_WIFI_PROFILE`・`CONFIG_NINA_NTP_SERVER`・`CONFIG_NINA_NTP_PORT`・`CONFIG_NINA_NTP_INTERVAL_MS` |
 
-アプリにソースを足すだけの部品は、アプリが読む cmake のファイルです: `common/compat/port/zephyr/log_ram.cmake` と、シェルのコマンドの
-ビルドの定義（それぞれ `common/shell` のコマンドのディレクトリーの `port/zephyr/`）の `i2c_dma/port/zephyr/i2c_dma_shell.cmake`（`i2c_dma` コマンド。
+アプリにソースを足すだけの部品は、アプリが読む cmake のファイルです: `common/compat/port/zephyr/log_ram.cmake`、KV のストアの
+`common/services/kv/port/zephyr/kv_store.cmake`（Zephyr の settings の上の `common/services/kv/kv_store.c`。`CONFIG_KV_STORE` のとき。
+Zephyr 版には `kv_store_wipe()` が無い）と、シェルのコマンドのビルドの定義（それぞれ `common/shell` のコマンドのディレクトリーの `port/zephyr/`）の `i2c_dma/port/zephyr/i2c_dma_shell.cmake`（`i2c_dma` コマンド。
 `CONFIG_I2C_DW_RP2040_DMA` と `CONFIG_SHELL` のとき）、`dmesg/port/zephyr/dmesg_shell.cmake`（`dmesg`。RAM ログと同じ `-iquote` のディレクトリー）、
 `nina/port/zephyr/nina_shell.cmake`（`nina version`・`nina passthrough`。`CONFIG_WIFI_NINA_LOCAL` と `CONFIG_SHELL` のとき。NINA のドライバーの
-`include/` の上）。各ライブラリーの include パスは、そのソースが
+`include/` の上）、`kv/port/zephyr/kv_shell.cmake`（`kv set`・`sethex`・`get`・`delete`。`CONFIG_KV_STORE` と `CONFIG_SHELL` のとき。KV のストアの
+`include/` の上。そこの `kv_shell_os.h` には `kv wipe` が無い）。各ライブラリーの include パスは、そのソースが
 読むものだけです。NINA のソケットのソースと `nina_net.c` には `port/zephyr/posix/` も、ソケットのソースには `NINA_OS_DNS_OFFLOAD` も付きます。
 `main.c` は `common/imu/app_main.h` と NINA のドライバーの `include/` の `nina_passthrough.h` を読むので、アプリが自分の include パスに足します。
 

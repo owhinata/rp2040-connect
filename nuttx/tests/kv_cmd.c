@@ -1,18 +1,18 @@
 /* SPDX-License-Identifier: MIT */
-/* Host test of the "kv" command of the NuttX build: z_shell_main_kv() of
- * common/imu/kv_store.c (the Zephyr build's command, compiled with
- * Z_SHELL_CMD_NAMED_MAIN as apps/imu builds it; apps/kv's main() calls
- * it) and "kv wipe" (common/compat/kv_store_wipe.c), on
- * common/shell/zshell.c with the NuttX backends (common/shell/port/nuttx/
- * zshell_os_impl.h) and the key-value store on a fake flash (the copies of
- * Zephyr's settings and NVS, common/compat/zephyr_flash_kv.c,
- * common/tests/kv_flash_fake.c).
+/* Host test of the "kv" command of the NuttX build: common/shell/kv/kv_shell.c
+ * (the Zephyr build's command, with "kv wipe" of its port/generic), whose
+ * SHELL_CMD_REGISTER() is the application's main() in the build
+ * (common/shell/kv/port/nuttx) and z_shell_main_kv() here
+ * (Z_SHELL_CMD_NAMED_MAIN), on common/shell/zshell.c with the NuttX
+ * backends (common/shell/port/nuttx/zshell_os_impl.h) and the key-value
+ * store (common/services/kv: kv_store.c, port/generic/kv_store_wipe.c) on a
+ * fake flash (the copies of Zephyr's settings and NVS,
+ * common/compat/zephyr_flash_kv.c, common/tests/kv_flash_fake.c).
  *
- * The expected output is the NuttX build's before the command was shared
- * (apps/kv/kv_main.c on subcmd_main(): the same text, errors on stderr),
- * which is the Zephyr build's text: "Saved", "Deleted", "Reserved key",
- * the hex value, the error lines, the help and the argument errors of the
- * Zephyr shell; the help now lists "wipe", which only these builds have.
+ * The expected output is the Zephyr build's text, errors on stderr:
+ * "Saved", "Deleted", "Reserved key", the hex value, the error lines, the
+ * help and the argument errors of the Zephyr shell; the help also lists
+ * "wipe", which only the builds other than Zephyr's have.
  */
 
 #ifndef _GNU_SOURCE

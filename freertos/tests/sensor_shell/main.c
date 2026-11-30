@@ -259,7 +259,7 @@ bool app_log_ratelimit_pass(uint32_t *last_ms, uint32_t *skipped, uint32_t rate_
 	return true;
 }
 
-/* A fake key-value store: the calibration values (common/imu/kv_store.h) */
+/* A fake key-value store: the calibration values (common/services/kv/include/kv_store.h) */
 
 #define KV_MAX 4
 

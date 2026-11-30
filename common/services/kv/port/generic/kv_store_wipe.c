@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
-/* "kv wipe confirm" (kv_store_os.h): erase the key-value area and start the
- * settings again on the empty area.
+/* kv_store_wipe() (kv_store.h) of the builds on the compatibility layer's
+ * settings: erase the key-value area and start the settings again on the
+ * empty area.
  *
  * The copy of Zephyr's settings (common/compat/subsys/settings) keeps its
  * state in settings_subsys_initialized (settings_init.c) and serializes its
@@ -12,15 +13,11 @@
  * is the layer's), which lets settings_subsys_init() take the lock again.
  */
 
-#include <errno.h>
 #include <stdbool.h>
-#include <string.h>
 
 #include <zephyr/settings/settings.h>
-#include <zephyr/shell/shell.h>
-#include <zephyr/sys/util.h>
 
-#include "kv_store_os.h"
+#include "kv_store.h"
 #include "flash_kv.h"
 #include "settings_priv.h"
 
@@ -40,22 +37,4 @@ int kv_store_wipe(void)
 	init = settings_subsys_init();
 	settings_lock_release();
 	return ret ? ret : init;
-}
-
-int kv_store_cmd_wipe(const struct shell *sh, size_t argc, char **argv)
-{
-	int ret;
-
-	ARG_UNUSED(argc);
-	if (strcmp(argv[1], "confirm") != 0) {
-		shell_error(sh, "Type \"kv wipe confirm\" to erase all keys and Wi-Fi credentials");
-		return -EINVAL;
-	}
-	ret = kv_store_wipe();
-	if (ret) {
-		shell_error(sh, "KV wipe failed: %d", ret);
-	} else {
-		shell_print(sh, "Erased");
-	}
-	return ret;
 }

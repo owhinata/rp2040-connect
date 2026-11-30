@@ -5,8 +5,9 @@
 #
 #   pico_sdk_imu(<target>)
 #
-# after pico_sdk_zephyr_compat(), pico_sdk_kv() and pico_sdk_lsm6dso()
-# (common/compat/port/pico_sdk/compat.cmake, common/compat/port/pico_sdk/kv.cmake,
+# after pico_sdk_zephyr_compat(), pico_sdk_kv_store() and pico_sdk_lsm6dso()
+# (common/compat/port/pico_sdk/compat.cmake,
+# common/services/kv/port/pico_sdk/kv_store.cmake,
 # common/drivers/lsm6dso/port/pico_sdk/lsm6dso.cmake: the layer, the key-value store and
 # the device lsm6dsox with its FIFO stream), with pico_sdk_nina() and
 # pico_sdk_wifi() in the same target (the sockets of the MQTT transport and

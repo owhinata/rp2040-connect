@@ -158,7 +158,7 @@ def check_key(key):
 def parse_kv_get(output, key):
     """`kv get <key>` の応答を解釈する。値（bytes）か、キーが無ければ None を返す。
 
-    kv_store.c の cmd_get は、値を小文字の 16 進数で 1 行に表示し（bin2hex、最大 256 文字）、
+    kv_shell.c の cmd_get は、値を小文字の 16 進数で 1 行に表示し（bin2hex、最大 256 文字）、
     無ければ "KV read failed: -2"（-ENOENT）を表示する。端末の幅での折り返しに備え、
     16 進数だけの行は連結する。それ以外の応答はエラーにする。
     """

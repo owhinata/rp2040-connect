@@ -5,11 +5,13 @@
  * common/chip/rp2040/port/pico_sdk/rp2040_flash_kv_os.c) on fakes of the Pico SDK's
  * flash functions (pico_fake/, implemented here on 8 KiB of memory mapped
  * at the area's uncached XIP address, where the shared part reads), under the
- * shared store as the board builds it (common/imu/kv_store.c,
- * common/compat/kv_store_wipe.c, zephyr_flash_kv.c, the copies of Zephyr's
- * settings and NVS) and the FreeRTOS part of the compatibility layer
- * (k_mutex: the settings' K_MUTEX_DEFINE(settings_lock), all zero; NVS's
- * lock; the recursive lock of "kv wipe").
+ * shared store as the board builds it (common/services/kv: kv_store.c,
+ * port/generic/kv_store_wipe.c; zephyr_flash_kv.c, the copies of Zephyr's
+ * settings and NVS), its "kv" command (common/shell/kv/kv_shell.c, whose
+ * "wipe" handler the test calls from the command's table) and the FreeRTOS
+ * part of the compatibility layer (k_mutex: the settings'
+ * K_MUTEX_DEFINE(settings_lock), all zero; NVS's lock; the recursive lock
+ * of "kv wipe").
  *
  * - Before the bounds are set, and with wrong linker bounds: not ready,
  *   nothing erased or programmed.
@@ -52,7 +54,6 @@
 #include "pico/flash.h"
 
 #include "kv_store.h"
-#include "kv_store_os.h"
 #include "flash_kv.h"
 #include "flash_kv_os.h"
 #include "rp2040_flash_kv.h"
@@ -221,6 +222,22 @@ void z_shell_backend_vfprintf(const struct shell *sh, enum shell_vt100_color col
 	append(out_buf, sizeof(out_buf), fmt, args);
 }
 
+/* The handler of the "kv" subcommand NAME in the command's table
+ * (kv_shell.c's SHELL_CMD_REGISTER(), a global root with
+ * Z_SHELL_CMD_ROOT_GLOBAL).
+ */
+extern const struct shell_static_entry z_shell_root_kv;
+
+static shell_cmd_handler kv_handler(const char *name)
+{
+	for (const struct shell_static_entry *e = z_shell_root_kv.subcmd->entry; e->syntax; e++) {
+		if (strcmp(e->syntax, name) == 0) {
+			return e->handler;
+		}
+	}
+	abort();
+}
+
 /* The tests ----------------------------------------------------------------*/
 
 static bool all_erased(void)
@@ -346,13 +363,13 @@ static void test_foreign(void)
 	assert(strstr(log_buf, "\"kv wipe confirm\" erases it") != NULL);
 
 	out_buf[0] = '\0';
-	assert(kv_store_cmd_wipe(&sh, 2, no) == -EINVAL);
+	assert(kv_handler("wipe")(&sh, 2, no) == -EINVAL);
 	assert(strstr(out_buf, "Type \"kv wipe confirm\"") != NULL);
 	assert(programs + erases == before);
 
 	erased = erases;
 	out_buf[0] = '\0';
-	assert(kv_store_cmd_wipe(&sh, 2, confirm) == 0);
+	assert(kv_handler("wipe")(&sh, 2, confirm) == 0);
 	assert(strcmp(out_buf, "Erased\n") == 0);
 	assert(erases >= erased + FLASH_KV_SECTORS);
 	assert(kv_store_init() == 0);

@@ -12,6 +12,7 @@ trap 'rm -rf "$out"' EXIT
 imu=apps/imu
 lsm=drivers/lsm6dso
 cimu=../common/imu
+ckv=../common/services/kv
 clsm=../common/drivers/lsm6dso
 # The driver's directories (its top for the tests that include the core) for the sources that
 # include its Zephyr binding: port/nuttx before port/zephyr (lsm6dso_sensor.c reads this build's
@@ -46,7 +47,7 @@ link="-Wl,--gc-sections"
 prelude=$cnuttx/common_prelude.h
 # The fake headers shared with the Zephyr build (common/tests/fakes) and the port's own
 # (tests/fakes: nuttx/config.h).
-inc=(-I../common/tests/fakes -Itests/fakes -I"$imu" -I"$cimu" -I"$lsm" -I"$clsm/include"
+inc=(-I../common/tests/fakes -Itests/fakes -I"$imu" -I"$cimu" -I"$ckv/include" -I"$lsm" -I"$clsm/include"
      -I"$clsm/internal" -I"$clsm/port" -I"$clsm/port/zephyr")
 
 # run NAME CC-ARGS...: build tests/NAME.c with the arguments, run it, stop on failure.
@@ -107,7 +108,7 @@ if cmake -P "$clsm/lsm6dso_STdC.cmake"; then
         -D_DEFAULT_SOURCE -D'DEBUGASSERT(x)=assert(x)' -include tests/lsm6dso_fakes/nuttx/config.h \
         -include "$prelude" -Itests/lsm6dso_fakes \
         -I"$zfakes" \
-        -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" -I"$ccompat/include" -I"$stdc" -I"$lsm" "${lsmdirs[@]}" -I"$cstm" -I"$imu" -I"$cimu" \
+        -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" -I"$ccompat/include" -I"$stdc" -I"$lsm" "${lsmdirs[@]}" -I"$cstm" -I"$imu" -I"$cimu" -I"$ckv/include" \
         -Iboards/arduino-nano-rp2040-connect/src \
         tests/imu_cal.c "$cimu/imu_cal.c" "$cimu/imu_cal_codec.c" \
         "$cstm/stmemsc_i2c.c" "$cstm/stmemsc_mdelay.c" \
@@ -280,22 +281,24 @@ fi
 # Board: TIMER count <-> OS tick conversions of the tickless system timer.
 run rp2040_timeconv -Iboards/arduino-nano-rp2040-connect/src
 # The registration of "imu", "ntp" and "kv" (the SHELL_*() text cut out of
-# common/imu/imu_stream.c, time_sync.c and kv_store.c, built with Z_SHELL_CMD_NAMED_MAIN on
-# common/shell/zshell.c): the same exit status, handler calls and output as the same sets on
-# subcmd_main() (for "kv": the NuttX build's table before, with "wipe"), and where they differ.
+# common/imu/imu_stream.c, time_sync.c and common/shell/kv/kv_shell.c, built with
+# Z_SHELL_CMD_NAMED_MAIN on common/shell/zshell.c): the same exit status, handler calls and
+# output as the same sets on subcmd_main() (for "kv": the NuttX build's table before, with
+# "wipe" of common/shell/kv/port/generic/kv_shell_os.h), and where they differ.
 sed -n '/^SHELL_STATIC_SUBCMD_SET_CREATE(imu_commands,/,/^SHELL_CMD_REGISTER(imu,/p' \
     "$cimu/imu_stream.c" >"$out/imu_shell.inc"
 sed -n '/^SHELL_STATIC_SUBCMD_SET_CREATE(ntp_commands,/,/^SHELL_CMD_REGISTER(ntp,/p' \
     "$cimu/time_sync.c" >"$out/ntp_shell.inc"
 sed -n '/^SHELL_STATIC_SUBCMD_SET_CREATE($/,/^SHELL_CMD_REGISTER(kv,/p' \
-    "$cimu/kv_store.c" >"$out/kv_shell.inc"
+    ../common/shell/kv/kv_shell.c >"$out/kv_shell.inc"
 grep -q '^SHELL_CMD_REGISTER(imu,' "$out/imu_shell.inc"
 grep -q '^SHELL_CMD_REGISTER(ntp,' "$out/ntp_shell.inc"
 grep -q '^SHELL_CMD_REGISTER(kv,' "$out/kv_shell.inc"
-grep -q 'KV_STORE_OS_COMMANDS' "$out/kv_shell.inc"
+grep -q 'KV_SHELL_OS_COMMANDS' "$out/kv_shell.inc"
 run shell_register -D_DEFAULT_SOURCE -DZ_SHELL_CMD_NAMED_MAIN -DIMU_SHELL_INC="\"$out/imu_shell.inc\"" \
     -DNTP_SHELL_INC="\"$out/ntp_shell.inc\"" -DKV_SHELL_INC="\"$out/kv_shell.inc\"" \
-    -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" "${shinc[@]}" -I"$shnuttx" "$cshell/zshell.c" "$cshell/subcmd.c"
+    -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" "${shinc[@]}" -I"$shnuttx" \
+    -I"$cshell/kv/port/generic" "$cshell/zshell.c" "$cshell/subcmd.c"
 # The "i2c_dma" command (common/shell/i2c_dma/i2c_dma_shell.c, shared with the Zephyr and
 # FreeRTOS builds, with the prelude as its port/nuttx/CMakeLists.txt builds it and
 # Z_SHELL_CMD_NAMED_MAIN) on common/shell/zshell.c, with a fake driver side (the I2C0 core's
@@ -360,7 +363,8 @@ printf 'ok  imu_raw_mqtt\n'
 # The key-value store of the build (the copies of Zephyr's settings and NVS in
 # common/compat/subsys, built as they are, without warnings, with the Zephyr build's Kconfig
 # values; the flash device of the area, common/compat/zephyr_flash_kv.c; a fake flash,
-# common/tests/kv_flash_fake.c), for the tests of the "kv" command and the Wi-Fi credentials
+# common/tests/kv_flash_fake.c) and the hex conversions of the "kv" command
+# (common/compat/lib/utils/hex.c), for the tests of the "kv" command and the Wi-Fi credentials
 # below.  The store itself is tested in common/tests/run.sh (kv_settings).
 ctests=../common/tests
 kvset=(-include "$ccompat/include/zephyr_kv_config.h" -I"$ccompat/subsys/settings/include"
@@ -377,15 +381,16 @@ for f in "$ccompat/subsys/kvss/nvs/nvs.c" "$ccompat/subsys/settings/src/settings
     kvobjs+=("$o")
 done
 kvobjs+=("$ctests/kv_flash_fake.c" "$ccompat/zephyr_flash_kv.c")
-# The "kv" command (common/imu/kv_store.c with "kv wipe" of common/compat/kv_store_wipe.c, through
-# z_shell_main_kv() as apps/kv runs it, on common/shell/zshell.c with the NuttX backends) on that
-# store: the output of every subcommand (the NuttX build's before it was shared: Saved, Deleted,
-# Reserved key, hex, the errors, the help) on stdout and stderr, the stored bytes, "kv wipe" on
-# foreign data.
+# The "kv" command (common/shell/kv/kv_shell.c with "kv wipe" of its port/generic, the main()
+# of common/shell/kv/port/nuttx, here z_shell_main_kv() with Z_SHELL_CMD_NAMED_MAIN, on
+# common/shell/zshell.c with the NuttX backends) on the key-value store (common/services/kv:
+# kv_store.c, port/generic/kv_store_wipe.c) on that store: the output of every subcommand (the
+# NuttX build's before it was shared: Saved, Deleted, Reserved key, hex, the errors, the help)
+# on stdout and stderr, the stored bytes, "kv wipe" on foreign data.
 cc "${flags[@]}" -D_GNU_SOURCE -DZ_SHELL_CMD_NAMED_MAIN -Itests/lsm6dso_fakes "${zinc[@]}" \
-    "${kvset[@]}" -I"$cimu" "${shinc[@]}" -I"$shnuttx" tests/kv_cmd.c "$cimu/kv_store.c" \
-    "$ccompat/kv_store_wipe.c" "$cshell/zshell.c" "$cshell/subcmd.c" "${kvobjs[@]}" "${compat[@]}" \
-    "$link" -o "$out/kv_cmd"
+    "${kvset[@]}" -I"$ckv/include" "${shinc[@]}" -I"$shnuttx" -I"$cshell/kv/port/generic" \
+    tests/kv_cmd.c "$cshell/kv/kv_shell.c" "$ckv/kv_store.c" "$ckv/port/generic/kv_store_wipe.c" \
+    "$cshell/zshell.c" "$cshell/subcmd.c" "${kvobjs[@]}" "${compat[@]}" "$link" -o "$out/kv_cmd"
 "$out/kv_cmd" >/dev/null
 printf 'ok  kv_cmd\n'
 # The stored Wi-Fi credentials (common/compat: the copies of Zephyr's wifi_credentials.c and its

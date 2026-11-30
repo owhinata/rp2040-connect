@@ -151,7 +151,7 @@ part_shell_engine=(compat/include/shell_console.h compat/include/shell_engine.h
                    compat/internal/cli.h compat/internal/shell_argv.h compat/port/shell_serial_os.h
                    compat/port/generic/zephyr_os_shell.h)
 part_layer=(compat/include/zephyr_compat.h compat/include/zephyr_heap.h compat/include/priorities.h
-            compat/include/flash_kv.h compat/include/zephyr_kv_config.h compat/include/kv_store_os.h
+            compat/include/flash_kv.h compat/include/zephyr_kv_config.h
             compat/include/sensor_shell.h compat/port/gpio_os.h compat/port/flash_kv_os.h
             compat/port/cpu_load.h compat/internal/wifi_credentials_internal.h
             compat/internal/zperf_iperf3.h)
@@ -173,13 +173,11 @@ if [[ $listed != "$(sort -u <<<"$listed")" || $listed != "$present" ]]; then
     exit 1
 fi
 # The OS parts of the application's boundary (imu/port/<OS>: the headers its shared sources
-# include, as kv_store_os.h of imu/kv_store.c and wifi_profile_os.h of imu/wifi_profile.c, and
-# the boundary of the Pico SDK's part) are common/imu's: they are listed here, and no file of the
-# layer includes one of their names unless the layer has a header of that name itself (the
-# layer's kv_store_os.h, which its kv_store_wipe.c reads, is the layer's, part_layer above).
+# include, as wifi_profile_os.h of imu/wifi_profile.c, and the boundary of the Pico SDK's part)
+# are common/imu's: they are listed here, and no file of the layer includes one of their names
+# unless the layer has a header of that name itself.
 part_imu_os=(imu/port/generic/wifi_profile_os.h imu/port/nuttx/wifi_profile_os.h
-             imu/port/pico_sdk/commands_os.h imu/port/zephyr/kv_store_os.h
-             imu/port/zephyr/wifi_profile_os.h)
+             imu/port/pico_sdk/commands_os.h imu/port/zephyr/wifi_profile_os.h)
 imu_os_present=$(git ls-files --cached --others --exclude-standard 'imu/port/*_os.h' | existing |
                  sort -u)
 if [[ $(printf '%s\n' "${part_imu_os[@]}" | sort -u) != "$imu_os_present" ]]; then
@@ -202,11 +200,12 @@ printf 'ok  imu_os_headers (%d files, none read by the layer)\n' "${#part_imu_os
 # and the OS parts there: part_shell) or to one command, in the command's directory
 # (shell/<command>: its include/ for the other parts, its boundary in port/ and the OS parts in
 # port/<OS>); a header in none of the lists, or in two, fails.  The commands are built on the
-# features' public headers and not the other way round: no file of the drivers or of chip/
-# includes a header of the shell (any name with "shell" in it), and no file of the drivers, of
-# chip/, of the layer or of common/imu includes a header of a command, except the sensor
-# command's OS boundary in the copy of Zephyr's sensor_shell_stream.c, which is the command's
-# processing thread (compat/sensor_shell_stream.c, built with the command).
+# features' public headers and not the other way round: no file of the drivers, of the services
+# or of chip/ includes a header of the shell (any name with "shell" in it), and no file of the
+# drivers, of chip/, of the layer, of the services or of common/imu includes a header of a
+# command, except the sensor command's OS boundary in the copy of Zephyr's sensor_shell_stream.c,
+# which is the command's processing thread (compat/sensor_shell_stream.c, built with the
+# command).
 part_shell=(shell/include/subcmd.h shell/port/zshell_os.h shell/port/generic/zshell_os_impl.h
             shell/port/nuttx/zshell_os_impl.h)
 part_shell_kernel=(shell/kernel/include/ps_interval.h shell/kernel/port/kernel_shell_os.h
@@ -215,7 +214,8 @@ part_shell_kernel=(shell/kernel/include/ps_interval.h shell/kernel/port/kernel_s
 part_shell_sensor=(shell/sensor/port/generic/sensor_shell_os.h
                    shell/sensor/port/nuttx/sensor_shell_os.h
                    shell/sensor/port/nuttx/sensor_shell_nuttx.h)
-part_shell_commands=("${part_shell_kernel[@]}" "${part_shell_sensor[@]}")
+part_shell_kv=(shell/kv/port/generic/kv_shell_os.h shell/kv/port/zephyr/kv_shell_os.h)
+part_shell_commands=("${part_shell_kernel[@]}" "${part_shell_sensor[@]}" "${part_shell_kv[@]}")
 shell_listed=$(printf '%s\n' "${part_shell[@]}" "${part_shell_commands[@]}" | sort)
 shell_present=$(git ls-files --cached --others --exclude-standard 'shell/*.h' | existing | sort -u)
 if [[ $shell_listed != "$(sort -u <<<"$shell_listed")" || $shell_listed != "$shell_present" ]]; then
@@ -229,15 +229,18 @@ done
 for h in "${part_shell_sensor[@]}"; do
     [[ $h == shell/sensor/* ]] || { printf 'shell: %s is not in shell/sensor\n' "$h"; exit 1; }
 done
+for h in "${part_shell_kv[@]}"; do
+    [[ $h == shell/kv/* ]] || { printf 'shell: %s is not in shell/kv\n' "$h"; exit 1; }
+done
 if git grep -n -E '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?[^">/]*shell[^">/]*[">]' -- \
-       drivers chip; then
-    printf 'shell: a file of drivers/ or chip/ includes a header of the shell\n'
+       drivers services chip; then
+    printf 'shell: a file of drivers/, services/ or chip/ includes a header of the shell\n'
     exit 1
 fi
 for h in "${part_shell_commands[@]}"; do
     name=${h##*/}
     users=$(git grep -l -E "#[[:space:]]*include[[:space:]]*[\"<]([^\">]*/)?$name[\">]" -- \
-                drivers chip compat imu | grep -v -x 'compat/sensor_shell_stream.c' || true)
+                drivers chip compat services imu | grep -v -x 'compat/sensor_shell_stream.c' || true)
     if [[ -n $users ]]; then
         printf 'shell: %s includes %s, a header of the command %s\n' "$users" "$name" \
             "$(cut -d/ -f2 <<<"$h")"
@@ -246,6 +249,44 @@ for h in "${part_shell_commands[@]}"; do
 done
 printf 'ok  shell_headers (%d files; %d of commands, none read by the features)\n' \
     "$(wc -l <<<"$shell_listed")" "${#part_shell_commands[@]}"
+# The services (services/<service>) are used through their public headers (include/) alone: no
+# file outside a service includes a header of its internal/ or port/ (by name; a header of the
+# same name elsewhere is not one of them), and the public headers compile with their directory
+# alone.
+svc_private=$(git ls-files --cached --others --exclude-standard 'services/*.h' | existing |
+              grep -v '^services/[^/]*/include/' || true)
+for h in $svc_private; do
+    name=${h##*/}
+    svc=$(cut -d/ -f1-2 <<<"$h")
+    grep -qx "$name" <<<"$(git ls-files --cached --others --exclude-standard '*.h' | existing |
+                           grep -v "^$svc/" | sed 's,.*/,,')" && continue
+    users=$(git grep -l -E "#[[:space:]]*include[[:space:]]*[\"<]([^\">]*/)?$name[\">]" -- . \
+                ":!$svc" || true)
+    if [[ -n $users ]]; then
+        printf 'services: %s includes %s, a header inside %s\n' "$users" "$name" "$svc"
+        exit 1
+    fi
+done
+svc_public=($(git ls-files --cached --others --exclude-standard 'services/*/include/*.h' | existing))
+for f in "${svc_public[@]}"; do
+    printf '#include "%s"\n' "${f##*/}" | cc "${flags[@]}" -I"${f%/*}" -fsyntax-only -x c -
+done
+# The "kv" command (shell/kv/kv_shell.c, with its OS part of the builds on the layer, port/generic)
+# compiles on the layer's shell (the fake kernel, tests/zephyr_fakes) and reads nothing of the
+# key-value store but its public header.
+kvsh_inc=(-D_DEFAULT_SOURCE -I. -Itests/zephyr_fakes -Icompat/port/generic -Icompat/include
+          -Icompat/port -Ishell/kv/port/generic -Iservices/kv/include)
+printf '#include "shell/kv/kv_shell.c"\n' | cc "${flags[@]}" "${kvsh_inc[@]}" -fsyntax-only -x c -
+kvsh_svc=$(printf '#include "shell/kv/kv_shell.c"\n' | cc "${flags[@]}" "${kvsh_inc[@]}" -M -x c - |
+           tr ' \\' '\n\n' | grep -v -e '^$' -e ':$' | xargs -r -d '\n' realpath -m --relative-to=. |
+           grep '^services/' || true)
+if [[ $kvsh_svc != services/kv/include/kv_store.h ]]; then
+    printf 'services: shell/kv/kv_shell.c reads %s, not the public header of services/kv alone\n' \
+        "$(tr '\n' ' ' <<<"$kvsh_svc")"
+    exit 1
+fi
+printf 'ok  services_headers (%d public, %d inside, none read from outside; kv_shell.c)\n' \
+    "${#svc_public[@]}" "$(wc -w <<<"$svc_private")"
 # resolves_none NAME FILE CC-ARGS... -- FORBIDDEN...: FILE (an #include argument) compiles with
 # CC-ARGS and resolves none of FORBIDDEN (files, or directories ending in /).
 resolves_none() {
@@ -419,29 +460,30 @@ run flash_kv "${flags[@]}" -Icompat/include tests/flash_kv.c
 # every program and erase offset around the area, the reads, the messages.
 run rp2040_flash_kv "${flags[@]}" -D_GNU_SOURCE -Itests/kv_fakes -Icompat/include -Icompat/port \
     -Ichip/rp2040/include -Ichip/rp2040/port tests/rp2040_flash_kv.c chip/rp2040/rp2040_flash_kv.c
-# The key-value store (imu/kv_store.c, the Zephyr build's) on the copies of Zephyr's settings and
-# NVS (compat/subsys, built as they are, without warnings, with the Zephyr build's Kconfig values
-# of compat/include/zephyr_kv_config.h), the flash device and map of the area (compat/zephyr_flash_kv.c)
-# and "kv wipe" (compat/kv_store_wipe.c), on a fake flash (tests/kv_flash_fake.c) and the fake
-# kernel: the bytes on the flash, reads, writes, limits, garbage collection, foreign data, the
-# device's refusals, a power loss at every flash operation of a sequence.  Its log, shell
-# backend and app_log_os.h are tests/kv_fakes and the test's own.
-kvinc=(-D_GNU_SOURCE -DZ_SHELL_CMD_NAMED_MAIN -Itests/kv_fakes -Itests/zephyr_fakes -Icompat/include
+# The key-value store (services/kv/kv_store.c, the Zephyr build's, with kv_store_wipe() of
+# services/kv/port/generic/kv_store_wipe.c) on the copies of Zephyr's settings and NVS
+# (compat/subsys, built as they are, without warnings, with the Zephyr build's Kconfig values
+# of compat/include/zephyr_kv_config.h), the flash device and map of the area (compat/zephyr_flash_kv.c),
+# on a fake flash (tests/kv_flash_fake.c) and the fake kernel: the bytes on the flash, reads,
+# writes, limits, the keys a user may use, garbage collection, foreign data and the wipe, the
+# device's refusals, a power loss at every flash operation of a sequence.  Its log and
+# app_log_os.h are tests/kv_fakes and the test's own.
+kvinc=(-D_GNU_SOURCE -Itests/kv_fakes -Itests/zephyr_fakes -Icompat/include
        -Icompat/port
-       -Iimu -Icompat/subsys/settings/include -Icompat/subsys/settings/src
+       -Iservices/kv/include -Icompat/subsys/settings/include -Icompat/subsys/settings/src
        -Icompat/subsys/kvss/nvs -Itests)
 kvobjs=()
 for f in compat/subsys/kvss/nvs/nvs.c compat/subsys/settings/src/settings.c \
          compat/subsys/settings/src/settings_store.c compat/subsys/settings/src/settings_init.c \
-         compat/subsys/settings/src/settings_nvs.c compat/subsys/crc/crc8_sw.c \
-         compat/lib/utils/hex.c; do
+         compat/subsys/settings/src/settings_nvs.c compat/subsys/crc/crc8_sw.c; do
     o="$out/kv_$(basename "$f" .c).o"
     cc -std=gnu17 -w -ffunction-sections -fdata-sections -include compat/include/zephyr_kv_config.h \
         "${kvinc[@]}" -c "$f" -o "$o"
     kvobjs+=("$o")
 done
 run kv_settings "${flags[@]}" -include compat/include/zephyr_kv_config.h "${kvinc[@]}" tests/kv_settings.c \
-    tests/kv_flash_fake.c compat/zephyr_flash_kv.c compat/kv_store_wipe.c imu/kv_store.c \
+    tests/kv_flash_fake.c compat/zephyr_flash_kv.c services/kv/port/generic/kv_store_wipe.c \
+    services/kv/kv_store.c \
     tests/zephyr_fakes/zephyr_kernel_host.c "${kvobjs[@]}"
 
 # The copies of Zephyr's files (v4.5.0) are unchanged: compared with the Zephyr tree when it is

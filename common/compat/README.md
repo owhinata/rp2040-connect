@@ -26,7 +26,7 @@ subdirectories that separate the sources; they do not have three layers each.
 
 | Place | Contents |
 |---|---|
-| Top | The OS-independent sources: work items (`zephyr_work.c`), the work queues' threads and the start (`zephyr_init.c`), RTIO (`zephyr_rtio.c`, `zephyr_rtio_workq.c`), the block pool (`zephyr_mem_blocks.c`), `k_heap` (`zephyr_heap.c`), the device list (`zephyr_device.c`), `gpio0` (`zephyr_gpio.c`), the sensor clock (`zephyr_sensor_clock.c`), the sensors' default iodev (`sensor_default_rtio.c`) and the sensor shell's processing thread (`sensor_shell_stream.c`), `net_mgmt` and the Wi-Fi requests (`zephyr_net_mgmt.c`, `zephyr_wifi_mgmt.c`, `zephyr_wifi_utils.c`), the Wi-Fi credentials (`wifi_credentials.c`, `wifi_credentials_backend_settings.c`), the key-value store's flash (`zephyr_flash_kv.c`, `kv_store_wipe.c`), and what only the builds on the Pico SDK compile (`zephyr_wifi_shell.c`, `zephyr_zperf_shell.c`, `zperf_iperf3.c`) |
+| Top | The OS-independent sources: work items (`zephyr_work.c`), the work queues' threads and the start (`zephyr_init.c`), RTIO (`zephyr_rtio.c`, `zephyr_rtio_workq.c`), the block pool (`zephyr_mem_blocks.c`), `k_heap` (`zephyr_heap.c`), the device list (`zephyr_device.c`), `gpio0` (`zephyr_gpio.c`), the sensor clock (`zephyr_sensor_clock.c`), the sensors' default iodev (`sensor_default_rtio.c`) and the sensor shell's processing thread (`sensor_shell_stream.c`), `net_mgmt` and the Wi-Fi requests (`zephyr_net_mgmt.c`, `zephyr_wifi_mgmt.c`, `zephyr_wifi_utils.c`), the Wi-Fi credentials (`wifi_credentials.c`, `wifi_credentials_backend_settings.c`), the key-value area's flash device (`zephyr_flash_kv.c`), and what only the builds on the Pico SDK compile (`zephyr_wifi_shell.c`, `zephyr_zperf_shell.c`, `zperf_iperf3.c`) |
 | `include/` | Headers other parts read: the headers of Zephyr's API (`include/zephyr/...`) and the layer's own (`zephyr_compat.h`, `priorities.h`, `app_log.h`, `flash_kv.h` and others) |
 | `internal/` | The layer's inner headers (`zephyr_os_internal.h`, `log_ring.h`, `cli.h`, `shell_argv.h`, `wifi_credentials_internal.h`, `zperf_iperf3.h`) |
 | `port/` | The boundary headers an OS implements: the primitives of the generic kernel part (`zephyr_kernel_os.h`), `cpu_load.h`, `gpio_os.h`, `flash_kv_os.h`, `log_ram_os.h`, `shell_serial_os.h` |
@@ -83,7 +83,6 @@ The same place checks that a part's sources read no header of the parts they mus
 | `zephyr/sys/crc.h`, `zephyr/toolchain.h` | Declarations of `crc8_ccitt()` and others (implemented by the copy of `subsys/crc/crc8_sw.c`), `__packed`, `__weak` |
 | `flash_kv.h`, `port/flash_kv_os.h` | The key-value area's constants (8 KiB from `0xffe000`, 256-byte pages, 4 KiB sectors), the OS boundary (`flash_kv_os.h`, "Key-value store" below), the range checks, the split into pages and the check of what the area holds (Zephyr's NVS, the earlier NuttX build's format, erased, other) |
 | `zephyr_kv_config.h` | The Zephyr build's Kconfig values read before the copied NVS and settings (`CONFIG_SETTINGS_NVS_SECTOR_COUNT` and others; "Key-value store" below) |
-| `kv_store_os.h` | The OS part of `common/imu/kv_store.c`: the `kv wipe` subcommand (the Zephyr build's `common/imu/port/zephyr/kv_store_os.h` is empty) |
 | `zephyr/logging/log.h` | `LOG_MODULE_REGISTER()`, `LOG_ERR()` and the other logging macros. It only includes `app_log.h` (the RAM log of `dmesg`) |
 | `zephyr/net/net_ip.h` | The IPv4 address type `struct in_addr` (`imu_raw_mqtt.h`). It only includes NuttX's `<netinet/in.h>` (the same member `s_addr`, network byte order). In the FreeRTOS and ThreadX builds the header of the same name in `net_offload/include/` takes its place ("Socket layer (`net_offload`)" below) |
 | `zephyr_compat.h` | `zephyr_compat_initialize()` (called by the start-up, "Start-up" below), `K_THREAD_DEFINE_START()` (called by the application's table of threads, `common/imu/app_init.c`) |
@@ -109,7 +108,6 @@ The same place checks that a part's sources read no header of the parts they mus
 | `wifi_credentials.c`, `wifi_credentials_backend_settings.c` | Copies of Zephyr's `subsys/net/lib/wifi_credentials/` (the stored Wi-Fi credentials) with the Zephyr build's local patch 0009 (`zephyr/manifest/zephyr/patches.yml`): an entry with a negative index or an SSID longer than 32 bytes is skipped at loading (it would be written outside the cache of SSIDs), an entry read back with a length larger than its array is refused as corrupted, and a password longer than the caller's buffer with `-ENOBUFS`. Two changes in the backend: the read buffer is aligned to 8 bytes (it is read as a struct; the Cortex-M0+ faults on an unaligned access) and the index formats are `%zu` |
 | `subsys/kvss/nvs/`, `subsys/settings/`, `subsys/crc/crc8_sw.c`, `lib/utils/hex.c` | Unchanged copies of Zephyr v4.5.0's NVS, settings, CRC-8 and hex conversions ("Key-value store" below) |
 | `zephyr_flash_kv.c` | The key-value area's flash device and flash map ("Key-value store" below) |
-| `kv_store_wipe.c` | `kv wipe confirm` (erases the area and initializes the settings again) |
 | `subsys/portability/posix/c_lib_ext/fnmatch.c`, `lib/utils/getopt/` | Unchanged copies of Zephyr's `fnmatch()` and getopt (newlib has no `fnmatch()`; the shell engine keeps a getopt state per session) |
 | `subsys/net/lib/wifi_credentials/wifi_credentials_shell.c` | `wifi cred`: an unchanged copy of Zephyr's `wifi_credentials_shell.c` |
 | `zephyr_wifi_shell.c` | The `wifi` command: `connect`, `disconnect`, `scan` and `status` taken from Zephyr's `wifi_shell.c`, keeping only the options this board can use (the builds on the Pico SDK only) |
@@ -265,7 +263,8 @@ configuration. When the Zephyr tree (`zephyr/zephyr`) is there, a host test (`ze
   | Values | calibration 56 bytes, text, `imu.session` 4 bytes, a credential 224 bytes | `imu_cal_codec.c`, `imu_stream.c` (shared), `struct wifi_credentials_personal` (its layout fixed to the Zephyr build's ELF by `BUILD_ASSERT`s; arm-none-eabi's 1-byte enums) |
 
 - Assumptions kept: the settings' lock (`K_MUTEX_DEFINE(settings_lock)`, a mutex that starts all zero) and NVS's
-  lock are the layer's `k_mutex` (recursive: `kv wipe` initializes the settings again while it holds the
+  lock are the layer's `k_mutex` (recursive: `kv_store_wipe()` of the key-value store,
+  `common/services/kv/port/generic/kv_store_wipe.c`, initializes the settings again while it holds the
   settings' lock). Initialization is, as in Zephyr, the first `settings_subsys_init()` (tried again by the next
   call after a failure).
 - **The flash boundary** (`port/flash_kv_os.h`; each OS implements it; on the RP2040 the NuttX, FreeRTOS and
@@ -510,7 +509,8 @@ include path for `""` includes only (`-iquote`), so the layer's substitutes of Z
 never replace Zephyr's. Details are in "The RAM log" of [`design/zephyr-port.md`](../../design/zephyr-port.md).
 
 Besides, it has only the Zephyr versions of the shared sources' per-OS headers:
-`kv_store_os.h` (empty) and `wifi_profile_os.h` of the application's module (`common/imu/port/zephyr/`), and
+`wifi_profile_os.h` of the application's module (`common/imu/port/zephyr/`), `kv_shell_os.h` of the `kv`
+command (`common/shell/kv/port/zephyr/`: no `kv wipe`), and
 `drivers/sensor/sensor_shell_os.h` of its patched tree (does nothing).
 
 ### NuttX
@@ -533,9 +533,10 @@ on it). The applications with shell commands add the shell's headers (`apps/subc
 `port` and `port/nuttx`; `sensor`, whose build rules are `common/shell/sensor/port/nuttx/`: `common/shell/include`
 and that directory; `nina`, `common/shell/nina/port/nuttx/`, and `apps/wifi`:
 `common/shell/include`). The kernel side (`nuttx/drivers/compat`) and the applications (`apps/imu`, `sensor`,
-`apps/wifi`) name the shared `.c` files by their paths and compile them with the prelude
-(`sensor_shell_stream.c` is built by the `sensor` command's rules, the credentials by `apps/wifi`, NVS, settings, CRC-8, the hex
-conversions, `zephyr_flash_kv.c` and `kv_store_wipe.c` by `apps/imu`). The host tests have a fake kernel (the OS
+`kv`, `apps/wifi`, the key-value store) name the shared `.c` files by their paths and compile them with the prelude
+(`sensor_shell_stream.c` is built by the `sensor` command's rules, the credentials by `apps/wifi`, NVS, settings, CRC-8
+and `zephyr_flash_kv.c` by the key-value store's (`common/services/kv/port/nuttx/`), the hex conversions by the `kv`
+command's (`common/shell/kv/port/nuttx/`)). The host tests have a fake kernel (the OS
 headers and their functions) in `common/tests/zephyr_fakes`, ahead of the NuttX implementation on the include
 path.
 
@@ -565,7 +566,8 @@ path.
   does). The board's bring-up does not include the Zephyr headers, only `zephyr_compat.h`.
 - **Prelude** (`common_prelude.h`): when the NuttX build compiles the sources shared with the Zephyr build and the
   layer's shared `.c` files (the repository's `common/`), its build definitions (the `CMakeLists.txt` of
-  `apps/imu`, `apps/wifi`, `apps/init`, the commands' `common/shell/{sensor,i2c,i2c_dma}/port/nuttx`, `nuttx/drivers/compat` and
+  `apps/imu`, `apps/wifi`, `apps/init`, the key-value store's `common/services/kv/port/nuttx`, the commands'
+  `common/shell/{sensor,i2c,i2c_dma,kv}/port/nuttx`, `nuttx/drivers/compat` and
   `nuttx/drivers/lsm6dso`) include it before each file with `-include` (as the Zephyr build reads its configuration into
   every file with `-imacros autoconf.h`). It holds `<nuttx/config.h>`, the NuttX headers needed before the layer
   (those that `<zephyr/kernel.h>` reads first: `<sys/types.h>`, `<nuttx/irq.h>`, `<nuttx/mutex.h>`,
@@ -607,9 +609,9 @@ path.
   `-EAGAIN` if the board has not read it yet (Zephyr's driver cannot fail).
 - **Shell**: where `sh` sends the text:
   - `sh` is NULL: the calling task's stdout (`shell_print()`, `shell_info()`) and stderr (`shell_warn()`,
-    `shell_error()`). The commands whose tables are written with `common/shell/include/subcmd.h` (`kv`, `nina`
+    `shell_error()`). The commands whose tables are written with `common/shell/include/subcmd.h` (`nina`
     and others) pass NULL.
-  - `sh` is a backend: what a command registered with `SHELL_CMD_REGISTER()` (`sensor`, `imu`, `ntp`) gets. The
+  - `sh` is a backend: what a command registered with `SHELL_CMD_REGISTER()` (`sensor`, `imu`, `ntp`, `kv`) gets. The
     NuttX build's backends (`common/shell/port/nuttx/zshell_os_impl.h`; `struct shell` is in `zephyr_os_shell.h`)
     keep one per terminal that a command's stdout is (`/dev/ttyACM0` for USB, `/dev/telnet0` for Telnet;
     `F_GETPATH`, and since a Telnet session's device passes that on to its socket, a search of `/dev` for the
@@ -621,7 +623,8 @@ path.
     session's device is open only while text is written, so the end of the session (when its last descriptor is
     closed) and the next connection are not held up.
   - `SHELL_CMD_REGISTER()` makes the builtin command's entry. By default the entry is `main()`, and the
-    application's main source (the first of its sources) is the builtin command as it is (`sensor_shell.c`, `imu_stream.c`). A
+    application's main source (the first of its sources) is the builtin command as it is (`sensor_shell.c`, `imu_stream.c`,
+    `kv_shell.c`). A
     file that is not a main source is compiled with `Z_SHELL_CMD_NAMED_MAIN`, which its build definition adds
     for that file only, and the entry is `int z_shell_main_<name>(int argc, char *argv[])`, which the
     application's `main()` calls (`ntp` of `time_sync.c`: `apps/imu/CMakeLists.txt` adds it for `time_sync.c`, and
@@ -692,7 +695,7 @@ on these shared parts.
 | Place | Contents |
 |---|---|
 | `port/generic/` | The parts for an OS without the model of its own: `zephyr/drivers/i2c.h` (Zephyr's I2C API on the driver's device), `zephyr/sys/clock.h`, `zephyr/sys/__assert.h`, the prelude (`common_prelude.h`), `app_log_os.h` (with the RAM log's size `LOG_RAM_SIZE`), the generic kernel part's `zephyr_os.h`, `zephyr_os_spinlock.h` and default `zephyr_os_atomic.h`, the shell engine's `struct shell` (`zephyr_os_shell.h`) |
-| `port/pico_sdk/` | The part on the Pico SDK: the build of the layer, the shell and the RAM log (`compat.cmake`), of the key-value store (`kv.cmake`; the flash operations are `common/chip/rp2040/port/pico_sdk/`), of Wi-Fi (`wifi.cmake`: the NINA core's `common/drivers/nina/nina_wifi.c` with its Zephyr binding `common/drivers/nina/port/zephyr/nina_net.c`, credentials, reconnection; `ifconfig` is `common/shell/net/`'s), of the Telnet shell (`telnet.cmake`) and of `zperf` (`zperf.cmake`); the linker script's part for the socket implementations (`ld/section_extra_post_text.incl`), the wall clock (`zephyr_sys_clock.c`), the port header's part shared by the OSes (`zephyr_os_port_rp2040.h`: `z_os_busy_wait_us()`, `z_os_tick_now_us32()`, `z_os_tick_pend()`), GPIO bank 0 (`gpio_os_rp2040.c`), the chip ID (`zephyr_hwinfo.c`), the console transport for the shell engine (`shell_serial_os_impl.h`: the Pico SDK's USB CDC ACM driver) and the replacement of the Pico SDK's stdio driver (`shell_stdio.c`, `shell_stdio.h`), wrappers of newlib's FILE functions (`stdio_wrap.c`), the RAM log's part (`log_ram_os_impl.h`: the ring's section, the interrupt mask, the TIMER) |
+| `port/pico_sdk/` | The part on the Pico SDK: the build of the layer, the shell and the RAM log (`compat.cmake`), of the settings on the key-value area (`kv.cmake`; the store on them is `common/services/kv/port/pico_sdk/kv_store.cmake`, the flash operations are `common/chip/rp2040/port/pico_sdk/`), of Wi-Fi (`wifi.cmake`: the NINA core's `common/drivers/nina/nina_wifi.c` with its Zephyr binding `common/drivers/nina/port/zephyr/nina_net.c`, credentials, reconnection; `ifconfig` is `common/shell/net/`'s), of the Telnet shell (`telnet.cmake`) and of `zperf` (`zperf.cmake`); the linker script's part for the socket implementations (`ld/section_extra_post_text.incl`), the wall clock (`zephyr_sys_clock.c`), the port header's part shared by the OSes (`zephyr_os_port_rp2040.h`: `z_os_busy_wait_us()`, `z_os_tick_now_us32()`, `z_os_tick_pend()`), GPIO bank 0 (`gpio_os_rp2040.c`), the chip ID (`zephyr_hwinfo.c`), the console transport for the shell engine (`shell_serial_os_impl.h`: the Pico SDK's USB CDC ACM driver) and the replacement of the Pico SDK's stdio driver (`shell_stdio.c`, `shell_stdio.h`), wrappers of newlib's FILE functions (`stdio_wrap.c`), the RAM log's part (`log_ram_os_impl.h`: the ring's section, the interrupt mask, the TIMER) |
 
 - **Time**: `k_uptime_*()`, `k_cycle_*()` and `time_sync_mono_us()` come from the RP2040's TIMER (1 MHz,
   `rp2040_timer_us()`), not from the tick.
@@ -843,9 +846,9 @@ They need no board.
   (`sys_getopt`, with two states parsing two command lines interleaved), the RAM log's ring and the RAM log
   (`log_ring_*`, `log_ram_*`, with the ring sizes of the Zephyr, FreeRTOS and ThreadX builds, 4096, and of the NuttX build, 8192; `log_ring_*` also the time stamp `[HH:MM:SS.uuuuuu]`), the
   CPU load arithmetic (`cpu_load`), the fatal error record (`fault_record`), the hex conversions (`hex`), the
-  key-value area's helpers (`flash_kv`), the key-value store (`kv_settings`: `common/imu/kv_store.c` on the copies
-  of NVS and settings, `zephyr_flash_kv.c` and `kv_store_wipe.c`, on a fake flash: the bytes on the flash, reads,
-  writes, limits, garbage collection, foreign data, the device's refusals, a power loss at every flash operation
+  key-value area's helpers (`flash_kv`), the key-value store (`kv_settings`: `common/services/kv/kv_store.c` with
+  `port/generic/kv_store_wipe.c` on the copies of NVS and settings and `zephyr_flash_kv.c`, on a fake flash: the bytes
+  on the flash, reads, writes, limits, the keys a user may use, garbage collection, foreign data, the device's refusals, a power loss at every flash operation
   of a sequence).
 - **Copies of Zephyr's files** (`zephyr_copies`): when the Zephyr tree (`zephyr/zephyr`, v4.5.0) is there, `cmp`
   checks that the 23 files of NVS, settings, CRC-8, the hex conversions, `fnmatch()`, getopt and

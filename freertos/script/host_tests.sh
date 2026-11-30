@@ -178,18 +178,22 @@ printf 'ok  shell (Tab completion, two sessions, generic commands, serial sessio
 # The key-value store (freertos/tests/kv): the board's flash boundary (the RP2040's shared part,
 # common/chip/rp2040/rp2040_flash_kv.c, on common/chip/rp2040/port/pico_sdk/rp2040_flash_kv_os.c) on fakes of the Pico
 # SDK's flash functions (tests/kv/pico_fake), under the shared store as the
-# board builds it (common/imu/kv_store.c, kv_store_wipe.c, zephyr_flash_kv.c, the copies of
-# Zephyr's settings, NVS and hex.c with their options, common/compat/port/pico_sdk/kv.cmake; the RP2040's part
-# without the prelude, as the board builds it), on the same kernel and layer objects.  Unused parts (the "kv" command's table) are left out by --gc-sections.
+# board builds it (common/services/kv: kv_store.c, port/generic/kv_store_wipe.c,
+# common/services/kv/port/pico_sdk/kv_store.cmake; zephyr_flash_kv.c, the copies of Zephyr's
+# settings and NVS with their options, common/compat/port/pico_sdk/kv.cmake; the RP2040's part
+# without the prelude, as the board builds it) and its "kv" command (common/shell/kv/kv_shell.c
+# with hex.c, common/shell/kv/port/pico_sdk/kv_shell.cmake), on the same kernel and layer
+# objects.
 kvinc=(-D_GNU_SOURCE -DPICO_FLASH_ASSUME_CORE1_SAFE=1 -DZ_SHELL_CMD_ROOT_GLOBAL -Itests/kv/pico_fake
-       -I../common/chip/rp2040/include -I../common/chip/rp2040/port -I../common/compat/port/generic -I../common/imu
+       -I../common/chip/rp2040/include -I../common/chip/rp2040/port -I../common/compat/port/generic
+       -I../common/services/kv/include -I../common/shell/kv/port/generic
        -I../common/compat/subsys/settings/include
        -I../common/compat/subsys/settings/src -ffunction-sections -fdata-sections)
 kvconfig=(-include ../common/compat/include/zephyr_kv_config.h -Wno-undef)
 kvobjs=()
 for src in ../common/chip/rp2040/port/pico_sdk/rp2040_flash_kv_os.c ../common/chip/rp2040/rp2040_flash_kv.c tests/kv/main.c \
-           ../common/imu/kv_store.c \
-           ../common/compat/kv_store_wipe.c ../common/compat/zephyr_flash_kv.c \
+           ../common/services/kv/kv_store.c ../common/services/kv/port/generic/kv_store_wipe.c \
+           ../common/shell/kv/kv_shell.c ../common/compat/zephyr_flash_kv.c \
            ../common/compat/lib/utils/hex.c ../common/compat/subsys/settings/src/settings.c \
            ../common/compat/subsys/settings/src/settings_store.c \
            ../common/compat/subsys/settings/src/settings_init.c \
@@ -595,8 +599,8 @@ wifiinc=(-D_GNU_SOURCE -DZ_SHELL_CMD_ROOT_GLOBAL -DCONFIG_GETOPT_LONG=1 -DCONFIG
          -U_FORTIFY_SOURCE -Itests/shell -I../common/compat/port/generic
          "${shinc_dirs[@]}" -I../common/compat/lib/utils/getopt -I../common/drivers/nina/include
          -I../common/drivers/nina/internal -I../common/drivers/nina/port
-         -I../common/imu -I../common/imu/port/generic -I../common/tests
-         -I../common/compat/subsys/settings/include
+         -I../common/imu -I../common/imu/port/generic -I../common/services/kv/include
+         -I../common/tests -I../common/compat/subsys/settings/include
          -I../common/compat/subsys/settings/src -ffunction-sections -fdata-sections)
 wifiobjs=()
 for src in $noff/zephyr_net_if.c $noff/zephyr_net_init.c ../common/shell/net/ifconfig_shell.c \
@@ -612,9 +616,9 @@ for src in $noff/zephyr_net_if.c $noff/zephyr_net_init.c ../common/shell/net/ifc
            ../common/compat/wifi_credentials.c ../common/compat/wifi_credentials_backend_settings.c \
            ../common/imu/wifi_profile.c ../common/compat/zephyr_wifi_shell.c \
            ../common/compat/subsys/net/lib/wifi_credentials/wifi_credentials_shell.c \
-           ../common/tests/kv_flash_fake.c ../common/imu/kv_store.c \
-           ../common/compat/kv_store_wipe.c ../common/compat/zephyr_flash_kv.c \
-           ../common/compat/lib/utils/hex.c ../common/compat/subsys/settings/src/settings.c \
+           ../common/tests/kv_flash_fake.c ../common/services/kv/kv_store.c \
+           ../common/services/kv/port/generic/kv_store_wipe.c ../common/compat/zephyr_flash_kv.c \
+           ../common/compat/subsys/settings/src/settings.c \
            ../common/compat/subsys/settings/src/settings_store.c \
            ../common/compat/subsys/settings/src/settings_init.c \
            ../common/compat/subsys/settings/src/settings_nvs.c \
@@ -719,7 +723,8 @@ if (( have_stdc )); then
            -I../common/drivers/lsm6dso/port/pico_sdk
            -I../common/drivers/lsm6dso/port/zephyr -I../common/drivers/lsm6dso/include
            -I../common/drivers/lsm6dso/internal -I../common/drivers/lsm6dso/port
-           -I../common/drivers/stmemsc -I$stdc -I../common/imu -ffunction-sections -fdata-sections)
+           -I../common/drivers/stmemsc -I$stdc -I../common/imu -I../common/services/kv/include
+           -ffunction-sections -fdata-sections)
     cc "${flags[@]}" -w -I$stdc -c $stdc/lsm6dso_reg.c -o "$out/sensor_lsm6dso_reg.o"
     ssobjs=("$out/sensor_lsm6dso_reg.o")
     for src in tests/sensor_shell/main.c ../common/compat/zephyr_init.c \

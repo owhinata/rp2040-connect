@@ -31,8 +31,10 @@
 # usb_console.c, the commands' table commands.c, the fatal errors fault.c,
 # the idle pass idle.c, the interrupt stack irq_stack.c) with the
 # application's start shared by the four builds (common/imu/app_main.h:
-# app_main.c, app_init.c), the layer and its shell, the key-value store,
-# Wi-Fi, Telnet and zperf (common/compat/port/pico_sdk/*.cmake), the drivers
+# app_main.c, app_init.c), the layer and its shell, the settings on the
+# key-value area, Wi-Fi, Telnet and zperf
+# (common/compat/port/pico_sdk/*.cmake), the key-value store
+# (common/services/kv/port/pico_sdk/kv_store.cmake), the drivers
 # (common/drivers/<driver>/port/pico_sdk/<driver>.cmake: the NINA, I2C0 and
 # the option I2C1, the LSM6DSOX), the IMU service (imu.cmake here), the
 # shell commands (common/shell/<command>/port/pico_sdk/*.cmake), the code
@@ -44,9 +46,11 @@
 get_filename_component(PICO_SDK_APP_DIR ${CMAKE_CURRENT_LIST_DIR} ABSOLUTE)
 
 include(${COMMON_DIR}/compat/port/pico_sdk/compat.cmake)
-# The key-value store and the "kv" command, on the last 8 KiB of the flash,
-# which the linker script keeps the image out of (kv.cmake there).
+# The settings on the last 8 KiB of the flash, which the linker script keeps
+# the image out of (kv.cmake there), and the key-value store on them
+# (common/services/kv/port/pico_sdk/kv_store.cmake).
 include(${COMMON_DIR}/compat/port/pico_sdk/kv.cmake)
+include(${COMMON_DIR}/services/kv/port/pico_sdk/kv_store.cmake)
 # The SPI link to the NINA-W102 module
 # (common/drivers/nina/port/pico_sdk/nina.cmake).
 include(${COMMON_DIR}/drivers/nina/port/pico_sdk/nina.cmake)
@@ -75,9 +79,10 @@ include(${COMMON_DIR}/compat/port/pico_sdk/zperf.cmake)
 # "uptime", "date", "sleep", "devmem", "fault", "reboot" and "bootsel"
 # (kernel); "nina"; "i2c_dma"; "ifconfig" (net); "sensor", the Zephyr
 # build's sensor shell with its processing thread; "i2c", the Zephyr
-# build's I2C shell.
+# build's I2C shell; "kv", the key-value store's.
 include(${COMMON_DIR}/shell/dmesg/port/pico_sdk/dmesg_shell.cmake)
 include(${COMMON_DIR}/shell/kernel/port/pico_sdk/kernel_shell.cmake)
+include(${COMMON_DIR}/shell/kv/port/pico_sdk/kv_shell.cmake)
 include(${COMMON_DIR}/shell/nina/port/pico_sdk/nina_shell.cmake)
 include(${COMMON_DIR}/shell/i2c_dma/port/pico_sdk/i2c_dma_shell.cmake)
 include(${COMMON_DIR}/shell/net/port/pico_sdk/ifconfig_shell.cmake)
@@ -119,6 +124,8 @@ function(pico_sdk_usb_console target)
   pico_sdk_dmesg_shell(${target})
   pico_sdk_kernel_shell(${target})
   pico_sdk_kv(${target})
+  pico_sdk_kv_store(${target})
+  pico_sdk_kv_shell(${target})
   pico_sdk_nina(${target})
   pico_sdk_nina_shell(${target})
   pico_sdk_i2c_dw(${target} ${i2c_dw_options})

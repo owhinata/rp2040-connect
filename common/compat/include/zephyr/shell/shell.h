@@ -12,7 +12,7 @@
  * Output: shell_fprintf() and shell_print(), shell_info(), shell_warn(),
  * shell_error() (each of the last four adds "\n", as Zephyr's).
  *   - sh == NULL: the console of the task that calls it, where the port's
- *     other commands write (nuttx/apps/kv): stdout for shell_print() and
+ *     other commands write (NuttX's nina_main.c): stdout for shell_print() and
  *     shell_info(), stderr for shell_warn() and shell_error() (Zephyr
  *     prints the last ones in yellow and red).  The commands whose sets are
  *     written with common/shell/include/subcmd.h pass NULL.

@@ -7,9 +7,12 @@
 #
 #   pico_sdk_wifi(<target>)
 #
-# after pico_sdk_zephyr_compat(), pico_sdk_kv() and pico_sdk_nina()
-# (compat.cmake, kv.cmake, common/drivers/nina/port/pico_sdk/nina.cmake: the
-# layer and its shell, the settings on the key-value area, the NINA link).  It adds to the target what the
+# after pico_sdk_zephyr_compat(), pico_sdk_kv(), pico_sdk_kv_store() and
+# pico_sdk_nina() (compat.cmake, kv.cmake,
+# common/services/kv/port/pico_sdk/kv_store.cmake,
+# common/drivers/nina/port/pico_sdk/nina.cmake: the layer and its shell, the
+# settings on the key-value area, the key-value store's kv_store.h, the NINA
+# link).  It adds to the target what the
 # NuttX build has with CONFIG_NINA_NET, CONFIG_WIFI_CREDENTIALS
 # and CONFIG_WIFI_PROFILE (the CMakeLists.txt of nuttx/drivers/nina,
 # nuttx/drivers/compat and nuttx/apps/wifi):
@@ -40,7 +43,7 @@
 #   driver serves; wifi_shell_init() at boot) and "wifi cred" (the unchanged
 #   copy of Zephyr's wifi_credentials_shell.c in
 #   common/compat/subsys/net/lib/wifi_credentials);
-# - the include directories common/imu (wifi_profile.h, kv_store.h) and
+# - the include directories common/imu (wifi_profile.h) and
 #   common/imu/port/generic (wifi_profile_os.h).
 #
 # The application calls zephyr_net_initialize(), wifi_credentials_init() and

@@ -1,0 +1,20 @@
+#
+# For a description of the syntax of this configuration file,
+# see the file kconfig-language.txt in the NuttX tools repository.
+#
+
+config KV_STORE
+	bool "Key-value store (kv_store.c on Zephyr's settings and NVS)"
+	default y
+	depends on RP2040_FLASH_KV
+	---help---
+		kv_store_init/set/get/delete/key_allowed/wipe() of the Zephyr
+		build (common/services/kv, kv_store.h; kv_store_wipe() of
+		port/generic, not in the Zephyr build) on the copies of Zephyr's
+		settings and NVS (common/compat/subsys) in the board's key-value
+		area (RP2040_FLASH_KV), in the Zephyr build's format: what one
+		build stores, the other reads.  The same keys (1-32 characters:
+		letters, digits, '_', '-', '.'), values (1-128 bytes) and error
+		values.  Built into the application library; the "kv" command
+		(APP_KV), the init task, the IMU service (APP_IMU) and
+		the Wi-Fi credentials (WIFI_CREDENTIALS) use it.

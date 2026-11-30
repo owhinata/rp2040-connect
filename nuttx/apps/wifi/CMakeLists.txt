@@ -2,7 +2,8 @@
 # nuttx/apps/wifi/CMakeLists.txt
 #
 # The stored Wi-Fi credentials (the copy of Zephyr's wifi_credentials in
-# common/compat, on the settings of ../imu), the Wi-Fi profile with its
+# common/compat, on the settings of the key-value store,
+# common/services/kv/port/nuttx), the Wi-Fi profile with its
 # reconnection thread (common/imu/wifi_profile.c; its NuttX part is
 # common/imu/port/nuttx/wifi_profile_os.h), all three with the prelude, and
 # the "wifi" command.
@@ -14,7 +15,8 @@ set(WIFI_INCLUDES
     ${COMMON}/shell/include
     ${COMMON}/drivers/nina/include
     ${COMMON}/imu/port/nuttx
-    ${COMMON}/imu)
+    ${COMMON}/imu
+    ${COMMON}/services/kv/include)
 
 if(CONFIG_WIFI_CREDENTIALS)
   nuttx_add_library(wifi_credentials)

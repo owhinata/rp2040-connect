@@ -1,19 +1,21 @@
 /* SPDX-License-Identifier: MIT */
 /* Host test of the key-value store of the builds on the compatibility
- * layer: common/imu/kv_store.c (the Zephyr build's) on the copies of
- * Zephyr's settings and NVS (common/compat/subsys), the flash device and
- * flash map of the key-value area (common/compat/zephyr_flash_kv.c) and
- * "kv wipe" (common/compat/kv_store_wipe.c), on a fake flash
+ * layer: common/services/kv/kv_store.c (the Zephyr build's) with
+ * kv_store_wipe() (common/services/kv/port/generic/kv_store_wipe.c) on the
+ * copies of Zephyr's settings and NVS (common/compat/subsys) and the flash
+ * device and flash map of the key-value area
+ * (common/compat/zephyr_flash_kv.c), on a fake flash
  * (kv_flash_fake.c: 8 KiB, AND programs, sector erases, power loss).
  * Each boot runs in a child process, so the static state of the settings
  * and NVS starts fresh while the flash is kept.
  *
  *  - the geometry and the bytes on the flash, against Zephyr's NVS format
  *    computed here independently (CRC-8 bit by bit),
- *  - reads, writes, deletes, the key and value limits of kv_store.h,
- *    remounts, garbage collection, a full store,
+ *  - reads, writes, deletes, the key and value limits of kv_store.h, the
+ *    keys a user may use (kv_store_key_allowed()), remounts, garbage
+ *    collection, a full store,
  *  - data that is neither Zephyr's NVS nor erased: not used, not
- *    touched, reported; "kv wipe" erases it,
+ *    touched, reported; kv_store_wipe() erases it,
  *  - the flash device's refusals outside the area,
  *  - a power loss at every program and erase of a sequence of writes that
  *    goes through garbage collection: after the next boot every key holds
@@ -38,13 +40,11 @@
 #include <zephyr/drivers/flash.h>
 #include <zephyr/kvss/nvs.h>
 #include <zephyr/settings/settings.h>
-#include <zephyr/shell/shell.h>
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/sys/crc.h>
 
 #include "kv_flash_fake.h"
 #include "kv_store.h"
-#include "kv_store_os.h"
 #include "nvs_priv.h"
 
 extern bool settings_subsys_initialized;
@@ -82,17 +82,6 @@ bool app_log_ratelimit_pass(uint32_t *last_ms, uint32_t *skipped, uint32_t rate_
 	(void)rate_ms;
 	*skipped_out = 0;
 	return true;
-}
-
-/* kv_store.c's z_shell_main_kv() (the commands are tested by
- * nuttx/tests/kv_cmd.c on the shell).
- */
-int z_shell_cmd_main(const struct shell_static_entry *root, int argc, char **argv)
-{
-	(void)root;
-	(void)argc;
-	(void)argv;
-	abort();
 }
 
 /* Boots ------------------------------------------------------------------*/
@@ -300,7 +289,17 @@ static void boot_rw(void)
 		assert(kv_store_set(bad[i], "v", 1) == -EINVAL);
 		assert(kv_store_get(bad[i], buf, sizeof(buf)) == -EINVAL);
 	}
-	/* "sys." is reserved for the shell only (kv_cmd.c): the store takes it. */
+	/* "sys." is reserved for the firmware: a user may not use it
+	 * (kv_store_key_allowed(), which the "kv" command checks,
+	 * nuttx/tests/kv_cmd.c), the store takes it.
+	 */
+	assert(!kv_store_key_allowed("sys.x"));
+	assert(!kv_store_key_allowed("sys."));
+	assert(kv_store_key_allowed("sys"));
+	assert(kv_store_key_allowed("sysx"));
+	assert(kv_store_key_allowed("Sys.x"));
+	assert(kv_store_key_allowed("imu.port"));
+	assert(kv_store_key_allowed("x.sys."));
 	assert(kv_store_set("sys.x", "v", 1) == 0);
 	assert(kv_store_delete("sys.x") == 0);
 

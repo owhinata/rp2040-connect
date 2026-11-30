@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # Format the C sources under freertos/app/, freertos/port/, freertos/tests/,
-# common/*/port/freertos/, common/drivers/*/port/freertos/ and
-# common/shell/*/port/freertos/ (FreeRTOS's part of the layer, the shared
-# drivers' FreeRTOS bindings, the shell commands' FreeRTOS parts),
-# common/*/port/pico_sdk/, common/drivers/*/port/pico_sdk/ and
-# common/shell/*/port/pico_sdk/ (the parts shared by the builds on the Pico
-# SDK), common/compat/net_offload/ and common/compat/libc_net/
+# common/*/port/freertos/, common/drivers/*/port/freertos/,
+# common/services/*/port/freertos/ and common/shell/*/port/freertos/
+# (FreeRTOS's part of the layer, the shared drivers' FreeRTOS bindings, the
+# services' and the shell commands' FreeRTOS parts),
+# common/*/port/pico_sdk/, common/drivers/*/port/pico_sdk/,
+# common/services/*/port/pico_sdk/ and common/shell/*/port/pico_sdk/ (the
+# parts shared by the builds on the Pico SDK), common/compat/net_offload/ and common/compat/libc_net/
 # (the layer's network part and the POSIX network headers, which only the
 # FreeRTOS build uses), common/tests/zephyr_kernel/ (the host test of the layer's kernel),
 # common/compat/shell_engine/ (the shell for an OS without one) and
 # common/compat/kernel_generic/ (the kernel part for an OS that offers only
 # basic primitives) with their headers in common/compat/include, internal
-# and port, common/*/port/generic/ and common/shell/*/port/generic/ (the
-# parts for an OS without its own),
+# and port, common/*/port/generic/, common/services/*/port/generic/ and
+# common/shell/*/port/generic/ (the parts for an OS without its own),
 # which only the FreeRTOS build compiles,
 # with k_heap (common/compat/zephyr_heap.c, include/zephyr_heap.h) and the
 # host check's OS part of that kernel part (common/tests/kernel_generic_host/), and
@@ -39,7 +40,7 @@ check=0
 case "${1:-}" in
   "") ;;
   --check) check=1 ;;
-  -h|--help) sed -n '2,33p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
@@ -56,8 +57,8 @@ net_offload="${compat}/net_offload"
 # The port directories that exist (a part without one is left out).
 shopt -s nullglob
 mapfile -t files < <(find "${root}/app" "${root}/port" "${root}/tests" \
-  "${root}"/../common/{*,drivers/*,shell/*}/port/{freertos,pico_sdk} \
-  "${root}"/../common/{*,shell/*}/port/generic \
+  "${root}"/../common/{*,drivers/*,services/*,shell/*}/port/{freertos,pico_sdk} \
+  "${root}"/../common/{*,services/*,shell/*}/port/generic \
   "${net_offload}" \
   "${root}/../common/compat/libc_net" "${root}/../common/tests/zephyr_kernel" \
   "${root}/../common/compat/shell_engine" "${root}/../common/compat/kernel_generic" \

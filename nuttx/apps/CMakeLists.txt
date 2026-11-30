@@ -3,12 +3,14 @@
 #
 # Applications of the port.  nuttx/nuttx-apps/external is a symlink to this
 # directory (made by script/setup.sh), which nuttx-apps' CMakeLists.txt adds.
-# The applications are the subdirectories here with a CMakeLists.txt and the
-# shell commands of common/shell whose NuttX build rules are in their
-# port/nuttx (APPS_SHELL_COMMANDS).  They are added in the order of their
-# names (the order of their archives on the link line), each with its binary
-# directory named after it, and their Kconfig files are sourced in that
-# order in the menu below.
+# First the services of common/services whose NuttX build rules are in their
+# port/nuttx (APPS_SERVICES), in the order of the list, each with its binary
+# directory services/<name>.  Then the applications: the subdirectories here
+# with a CMakeLists.txt and the shell commands of common/shell whose NuttX
+# build rules are in their port/nuttx (APPS_SHELL_COMMANDS), added in the
+# order of their names (the order of their archives on the link line), each
+# with its binary directory named after it.  The Kconfig files are sourced in
+# the same order in the menu below.
 # ##############################################################################
 
 get_filename_component(COMMON ${NUTTX_DIR}/../../common ABSOLUTE)
@@ -24,9 +26,13 @@ set(PRELUDE -include ${COMMON}/compat/port/nuttx/common_prelude.h)
 set(COMPAT_INCLUDES ${COMMON}/compat/port/nuttx ${COMMON}/compat/include
                     ${COMMON}/compat/port)
 
+# The services of common/services built here: common/services/<name>/port/nuttx.
+
+set(APPS_SERVICES kv)
+
 # The shell commands of common/shell built here: common/shell/<name>/port/nuttx.
 
-set(APPS_SHELL_COMMANDS dmesg i2c i2c_dma nina sensor)
+set(APPS_SHELL_COMMANDS dmesg i2c i2c_dma kv nina sensor)
 
 file(
   GLOB apps_local
@@ -38,6 +44,12 @@ set(apps_names ${apps_local} ${APPS_SHELL_COMMANDS})
 list(SORT apps_names)
 
 set(apps_dirs)
+foreach(service ${APPS_SERVICES})
+  set(apps_dir ${COMMON}/services/${service}/port/nuttx)
+  list(APPEND apps_dirs ${apps_dir})
+  add_subdirectory(${apps_dir} ${CMAKE_CURRENT_BINARY_DIR}/services/${service})
+endforeach()
+
 foreach(apps_name ${apps_names})
   if(apps_name IN_LIST APPS_SHELL_COMMANDS)
     set(apps_dir ${COMMON}/shell/${apps_name}/port/nuttx)

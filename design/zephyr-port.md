@@ -35,7 +35,7 @@ OS-independent RAM log (see "The RAM log" below).
 
 | File | Content |
 |---|---|
-| `CMakeLists.txt` | Lists the parts' Zephyr modules in `ZEPHYR_EXTRA_MODULES` (see "The parts' Zephyr modules" below), builds `src/main.c`, and includes the parts that only add sources (the RAM log's `common/compat/port/zephyr/log_ram.cmake`, see "The RAM log" below, and the shell commands' `common/shell/<command>/port/zephyr/*.cmake`: `i2c_dma`, `dmesg`, `nina`) and `ram_code.cmake` |
+| `CMakeLists.txt` | Lists the parts' Zephyr modules in `ZEPHYR_EXTRA_MODULES` (see "The parts' Zephyr modules" below), builds `src/main.c`, and includes the parts that only add sources (the RAM log's `common/compat/port/zephyr/log_ram.cmake`, see "The RAM log" below, the key-value store's `common/services/kv/port/zephyr/kv_store.cmake`, and the shell commands' `common/shell/<command>/port/zephyr/*.cmake`: `i2c_dma`, `dmesg`, `nina`, `kv`) and `ram_code.cmake` |
 | `prj.conf` | The configuration (only one). The patches' symbols (`CONFIG_RP2040_ROM_MEM_OPS`, `CONFIG_I2C_DW_RP2040_DMA`, `CONFIG_SPI_PL022_DMA_MIN_LEN`), `CONFIG_CODE_DATA_RELOCATION`, `CONFIG_LSM6DSO=n` with `CONFIG_LSM6DSO_LOCAL=y`, `CONFIG_USBD_CDC_ACM_WORKQUEUE` (see "The CDC ACM work queue" below), `CONFIG_LOG_OUTPUT_FORMAT_CUSTOM_TIMESTAMP` (see "The RAM log" below) |
 | `app.overlay` | Additions to the devicetree (see "Devicetree" below) |
 | `ram_code.cmake`, `ram_code_check.py` | The list of the code in RAM and the check after the link (see "Code in RAM" below) |
@@ -56,14 +56,18 @@ as a library of its own, linked whole like Zephyr's libraries; the application o
 | `rp2040` (`rp2040_divider`) | `common/chip/rp2040/port/zephyr/` | hal_rpi_pico's `divider_hardware.S` and the `--wrap` link options (see "The divider" below) | `CONFIG_RP2040_PICO_DIVIDER` |
 | `wifi_nina_local` (`wifi_nina_local`) | `common/drivers/nina/port/zephyr/` | The NINA core and its Zephyr binding and the passthrough mode; the devicetree binding `arduino,nina-spi` (`dts/bindings/`, `dts_root` of `module.yml`) | `CONFIG_WIFI_NINA_LOCAL`, `CONFIG_NINA_TCP_MAX_IO`, `CONFIG_NINA_SEND_RETRY_MS`, `CONFIG_NINA_PASSTHROUGH` |
 | `lsm6dso_local` (`lsm6dso_local`) | `common/drivers/lsm6dso/port/zephyr/` | The LSM6DSO core and its Zephyr binding ([The LSM6DSO driver](../common/drivers/lsm6dso/README.md)) | `CONFIG_LSM6DSO_LOCAL` |
-| `imu` (`imu`) | `common/imu/port/zephyr/` | The application's modules of `common/imu/` (`app_main.c`, the key-value store, the IMU service with the MQTT transport and the time synchronization, the Wi-Fi profile), with the Zephyr build's `kv_store_os.h` and `wifi_profile_os.h` there | `CONFIG_KV_STORE`, `CONFIG_APP_IMU`, `CONFIG_WIFI_PROFILE`, `CONFIG_NINA_NTP_SERVER`, `CONFIG_NINA_NTP_PORT`, `CONFIG_NINA_NTP_INTERVAL_MS` |
+| `imu` (`imu`) | `common/imu/port/zephyr/` | The application's modules of `common/imu/` (`app_main.c`, the key-value store, the IMU service with the MQTT transport and the time synchronization, the Wi-Fi profile; the key-value store and its command are the cmake files below, under its `CONFIG_KV_STORE`), with the Zephyr build's `wifi_profile_os.h` there | `CONFIG_KV_STORE`, `CONFIG_APP_IMU`, `CONFIG_WIFI_PROFILE`, `CONFIG_NINA_NTP_SERVER`, `CONFIG_NINA_NTP_PORT`, `CONFIG_NINA_NTP_INTERVAL_MS` |
 
 The parts that only add sources to the application are cmake files the application includes:
-`common/compat/port/zephyr/log_ram.cmake` and the shell commands' build rules, each in its command's directory
-of `common/shell` (`port/zephyr/`): `i2c_dma/port/zephyr/i2c_dma_shell.cmake` (the `i2c_dma` command, with
+`common/compat/port/zephyr/log_ram.cmake`, the key-value store's `common/services/kv/port/zephyr/kv_store.cmake`
+(`common/services/kv/kv_store.c` on Zephyr's settings, with `CONFIG_KV_STORE`; the Zephyr build has no
+`kv_store_wipe()`) and the shell commands' build rules, each in its command's directory of `common/shell`
+(`port/zephyr/`): `i2c_dma/port/zephyr/i2c_dma_shell.cmake` (the `i2c_dma` command, with
 `CONFIG_I2C_DW_RP2040_DMA` and `CONFIG_SHELL`), `dmesg/port/zephyr/dmesg_shell.cmake` (`dmesg`, with the RAM log's
-`-iquote` directories) and `nina/port/zephyr/nina_shell.cmake` (`nina version` and `nina passthrough`, with
-`CONFIG_WIFI_NINA_LOCAL` and `CONFIG_SHELL`, on the NINA driver's `include/`). Each library has the include paths of what its
+`-iquote` directories), `nina/port/zephyr/nina_shell.cmake` (`nina version` and `nina passthrough`, with
+`CONFIG_WIFI_NINA_LOCAL` and `CONFIG_SHELL`, on the NINA driver's `include/`) and `kv/port/zephyr/kv_shell.cmake`
+(`kv set`, `sethex`, `get` and `delete`, with `CONFIG_KV_STORE` and `CONFIG_SHELL`, on the store's `include/`; its
+`kv_shell_os.h` there has no `kv wipe`). Each library has the include paths of what its
 sources read; the NINA's socket sources and `nina_net.c` also have `port/zephyr/posix/`, and its socket sources
 `NINA_OS_DNS_OFFLOAD`. `main.c` reads `common/imu/app_main.h` and `nina_passthrough.h` of the NINA driver's
 `include/`, which the application puts on its own include path.
