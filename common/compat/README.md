@@ -491,8 +491,9 @@ Boundary headers that the shared `.c` files and headers read:
   the LSM6DSO device; [LSM6DSO driver](../drivers/lsm6dso/README.md)): `sensor_shell_os.h` (included first by
   `sensor_shell.c` and by the layer's `sensor_shell_stream.c`) and `wifi_profile_os.h` (the declaration of the
   reconnection thread's `wifi_reconnect_tid`: `const k_tid_t` in the Zephyr one, `common/imu/port/zephyr/`,
-  as `K_THREAD_DEFINE()` makes it; without `const` in the NuttX one, `nuttx/apps/wifi/`, and in
-  `port/generic/`, because the layer's `K_THREAD_DEFINE()` writes the value when the thread is started).
+  as `K_THREAD_DEFINE()` makes it; without `const` in the NuttX one, `common/imu/port/nuttx/`, and in the
+  FreeRTOS and ThreadX builds' `common/imu/port/generic/`, because the layer's `K_THREAD_DEFINE()` writes
+  the value when the thread is started).
 
 ## Each OS's binding
 
@@ -688,7 +689,7 @@ on these shared parts.
 
 | Place | Contents |
 |---|---|
-| `port/generic/` | The parts for an OS without the model of its own: `zephyr/drivers/i2c.h` (Zephyr's I2C API on the driver's device), `zephyr/sys/clock.h`, `zephyr/sys/__assert.h`, the prelude (`common_prelude.h`), `app_log_os.h` (with the RAM log's size `LOG_RAM_SIZE`), `wifi_profile_os.h`, the generic kernel part's `zephyr_os.h`, `zephyr_os_spinlock.h` and default `zephyr_os_atomic.h`, the shell engine's `struct shell` (`zephyr_os_shell.h`) |
+| `port/generic/` | The parts for an OS without the model of its own: `zephyr/drivers/i2c.h` (Zephyr's I2C API on the driver's device), `zephyr/sys/clock.h`, `zephyr/sys/__assert.h`, the prelude (`common_prelude.h`), `app_log_os.h` (with the RAM log's size `LOG_RAM_SIZE`), the generic kernel part's `zephyr_os.h`, `zephyr_os_spinlock.h` and default `zephyr_os_atomic.h`, the shell engine's `struct shell` (`zephyr_os_shell.h`) |
 | `port/pico_sdk/` | The part on the Pico SDK: the build of the layer, the shell and the RAM log (`compat.cmake`), of the key-value store (`kv.cmake`; the flash operations are `common/chip/rp2040/port/pico_sdk/`), of Wi-Fi (`wifi.cmake`: the NINA core's `common/drivers/nina/nina_wifi.c` with its Zephyr binding `common/drivers/nina/port/zephyr/nina_net.c`, credentials, reconnection, and `ifconfig`, `common/shell/ifconfig_shell.c`), of the Telnet shell (`telnet.cmake`) and of `zperf` (`zperf.cmake`); the linker script's part for the socket implementations (`ld/section_extra_post_text.incl`), the wall clock (`zephyr_sys_clock.c`), the port header's part shared by the OSes (`zephyr_os_port_rp2040.h`: `z_os_busy_wait_us()`, `z_os_tick_now_us32()`, `z_os_tick_pend()`), GPIO bank 0 (`gpio_os_rp2040.c`), the chip ID (`zephyr_hwinfo.c`), the console transport for the shell engine (`shell_serial_os_impl.h`: the Pico SDK's USB CDC ACM driver) and the replacement of the Pico SDK's stdio driver (`shell_stdio.c`, `shell_stdio.h`), wrappers of newlib's FILE functions (`stdio_wrap.c`), the RAM log's part (`log_ram_os_impl.h`: the ring's section, the interrupt mask, the TIMER) |
 
 - **Time**: `k_uptime_*()`, `k_cycle_*()` and `time_sync_mono_us()` come from the RP2040's TIMER (1 MHz,

@@ -32,8 +32,8 @@
 #   room, 30 s connection timeout: the defaults of
 #   <zephyr/net/wifi_credentials.h>);
 # - the Wi-Fi profile (common/imu/wifi_profile.c: the migration of the old
-#   profile, the thread wifi_reconnect_tid; its OS part on the layer
-#   common/compat/port/generic/wifi_profile_os.h);
+#   profile, the thread wifi_reconnect_tid; its part for the OSes on the
+#   layer's generic kernel part, common/imu/port/generic/wifi_profile_os.h);
 # - the "wifi" command: connect, disconnect, scan and status
 #   (common/compat/zephyr_wifi_shell.c, the part of Zephyr's wifi_shell.c the
 #   driver serves; wifi_shell_init() at boot) and "wifi cred" (the unchanged
@@ -41,8 +41,8 @@
 #   common/compat/subsys/net/lib/wifi_credentials);
 # - the "ifconfig" command (common/shell/ifconfig_shell.c: the NuttX build's
 #   lines for wlan0, on the interface's state; without the prelude);
-# - the include directory common/imu (wifi_profile.h, kv_store.h);
-#   wifi_profile_os.h is on the include path through compat.cmake.
+# - the include directories common/imu (wifi_profile.h, kv_store.h) and
+#   common/imu/port/generic (wifi_profile_os.h).
 #
 # The application calls zephyr_net_initialize(), wifi_credentials_init() and
 # wifi_shell_init() in its task "main", starts the threads with
@@ -86,6 +86,7 @@ function(pico_sdk_wifi target)
 
   target_include_directories(${target} PRIVATE
     ${PICO_SDK_COMMON_DIR}/imu
+    ${PICO_SDK_COMMON_DIR}/imu/port/generic
   )
 
   target_compile_definitions(${target} PRIVATE

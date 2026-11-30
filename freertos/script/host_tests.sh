@@ -592,7 +592,8 @@ wifiinc=(-D_GNU_SOURCE -DZ_SHELL_CMD_ROOT_GLOBAL -DCONFIG_GETOPT_LONG=1 -DCONFIG
          -U_FORTIFY_SOURCE -Itests/shell -I../common/compat/port/generic
          "${shinc_dirs[@]}" -I../common/compat/lib/utils/getopt -I../common/drivers/nina/include
          -I../common/drivers/nina/internal -I../common/drivers/nina/port
-         -I../common/imu -I../common/tests -I../common/compat/subsys/settings/include
+         -I../common/imu -I../common/imu/port/generic -I../common/tests
+         -I../common/compat/subsys/settings/include
          -I../common/compat/subsys/settings/src -ffunction-sections -fdata-sections)
 wifiobjs=()
 for src in $noff/zephyr_net_if.c $noff/zephyr_net_init.c ../common/shell/ifconfig_shell.c \

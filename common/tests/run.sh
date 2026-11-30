@@ -142,7 +142,7 @@ part_kernel_generic=(compat/include/zephyr_compat_os.h compat/include/tick_catch
                      compat/port/generic/zephyr_os_atomic.h)
 part_generic=(compat/port/generic/zephyr/drivers/i2c.h compat/port/generic/zephyr/sys/clock.h
               compat/port/generic/zephyr/sys/__assert.h compat/port/generic/app_log_os.h
-              compat/port/generic/wifi_profile_os.h compat/port/generic/common_prelude.h)
+              compat/port/generic/common_prelude.h)
 part_log=(compat/include/app_log.h compat/include/log_ram.h compat/include/fault_record.h
           compat/internal/log_ring.h compat/port/log_ram_os.h)
 part_shell_engine=(compat/include/shell_console.h compat/include/shell_engine.h
@@ -171,6 +171,32 @@ if [[ $listed != "$(sort -u <<<"$listed")" || $listed != "$present" ]]; then
     diff <(printf '%s\n' "$listed") <(printf '%s\n' "$present") || true
     exit 1
 fi
+# The OS parts of the application's boundary (imu/port/<OS>: the headers its shared sources
+# include, as kv_store_os.h of imu/kv_store.c and wifi_profile_os.h of imu/wifi_profile.c, and
+# the boundary of the Pico SDK's part) are common/imu's: they are listed here, and no file of the
+# layer includes one of their names unless the layer has a header of that name itself (the
+# layer's kv_store_os.h, which its kv_store_wipe.c reads, is the layer's, part_layer above).
+part_imu_os=(imu/port/generic/wifi_profile_os.h imu/port/nuttx/wifi_profile_os.h
+             imu/port/pico_sdk/commands_os.h imu/port/zephyr/kv_store_os.h
+             imu/port/zephyr/wifi_profile_os.h)
+imu_os_present=$(git ls-files --cached --others --exclude-standard 'imu/port/*_os.h' | existing |
+                 sort -u)
+if [[ $(printf '%s\n' "${part_imu_os[@]}" | sort -u) != "$imu_os_present" ]]; then
+    printf 'imu: the OS headers of imu/port and the list of run.sh differ:\n'
+    diff <(printf '%s\n' "${part_imu_os[@]}" | sort -u) <(printf '%s\n' "$imu_os_present") || true
+    exit 1
+fi
+compat_names=$(git ls-files --cached --others --exclude-standard 'compat/*.h' | existing |
+               sed 's,.*/,,' | sort -u)
+for h in "${part_imu_os[@]}"; do
+    name=${h##*/}
+    grep -qx "$name" <<<"$compat_names" && continue
+    if git grep -n -E "#[[:space:]]*include[[:space:]]*[\"<]([^\">]*/)?$name[\">]" -- compat; then
+        printf 'compat: includes %s, a header of common/imu (%s)\n' "$name" "$h"
+        exit 1
+    fi
+done
+printf 'ok  imu_os_headers (%d files, none read by the layer)\n' "${#part_imu_os[@]}"
 # resolves_none NAME FILE CC-ARGS... -- FORBIDDEN...: FILE (an #include argument) compiles with
 # CC-ARGS and resolves none of FORBIDDEN (files, or directories ending in /).
 resolves_none() {

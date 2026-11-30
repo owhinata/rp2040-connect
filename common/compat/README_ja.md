@@ -426,7 +426,8 @@ lock し、`mqtt_client_init()` は接続のたびにクライアントごと 0 
   各 OS がそれぞれのものを読みます（LSM6DSO のデバイスの `lsm6dso_instance.h` のほかに。[LSM6DSO のドライバー](../drivers/lsm6dso/README_ja.md)）。
   `sensor_shell_os.h`（`sensor_shell.c` と互換層の `sensor_shell_stream.c` が最初に読む）と `wifi_profile_os.h`（再接続のスレッドの
   `wifi_reconnect_tid` の宣言。Zephyr 版 `common/imu/port/zephyr/` は `K_THREAD_DEFINE()` が作るとおり `const k_tid_t`、NuttX 版
-  `nuttx/apps/wifi/` と `port/generic/` は互換層の `K_THREAD_DEFINE()` がスレッドを始めるときに値を書くので `const` なし）です。
+  `common/imu/port/nuttx/` と、FreeRTOS 版・ThreadX 版の `common/imu/port/generic/` は、互換層の `K_THREAD_DEFINE()` がスレッドを
+  始めるときに値を書くので `const` なし）です。
 
 ## 各 OS のグルーコード
 
@@ -578,7 +579,7 @@ FreeRTOS 版と ThreadX 版は、カーネルの部分に汎用の実装（`kern
 
 | 場所 | 内容 |
 |---|---|
-| `port/generic/` | その仕組みを自分で持たない OS のための部分: `zephyr/drivers/i2c.h`（ドライバーのデバイスの上の Zephyr の I2C の API）、`zephyr/sys/clock.h`、`zephyr/sys/__assert.h`、前置き（`common_prelude.h`）、`app_log_os.h`（RAM ログの大きさ `LOG_RAM_SIZE` も）、`wifi_profile_os.h`、汎用のカーネルの部分の `zephyr_os.h`・`zephyr_os_spinlock.h`・既定の `zephyr_os_atomic.h`、シェルのエンジンの `struct shell`（`zephyr_os_shell.h`） |
+| `port/generic/` | その仕組みを自分で持たない OS のための部分: `zephyr/drivers/i2c.h`（ドライバーのデバイスの上の Zephyr の I2C の API）、`zephyr/sys/clock.h`、`zephyr/sys/__assert.h`、前置き（`common_prelude.h`）、`app_log_os.h`（RAM ログの大きさ `LOG_RAM_SIZE` も）、汎用のカーネルの部分の `zephyr_os.h`・`zephyr_os_spinlock.h`・既定の `zephyr_os_atomic.h`、シェルのエンジンの `struct shell`（`zephyr_os_shell.h`） |
 | `port/pico_sdk/` | Pico SDK の上の部分: 互換層・シェル・RAM ログのビルド（`compat.cmake`）、KV のビルド（`kv.cmake`。フラッシュの操作は `common/chip/rp2040/port/pico_sdk/`）、Wi-Fi の組み込み（`wifi.cmake`: NINA のコアの `common/drivers/nina/nina_wifi.c` と、その Zephyr 向けのグルーコード `common/drivers/nina/port/zephyr/nina_net.c`、資格情報、自動再接続、`ifconfig` の `common/shell/ifconfig_shell.c`）、Telnet のシェルの組み込み（`telnet.cmake`）、`zperf` の組み込み（`zperf.cmake`）、ソケットの実装の登録のためのリンカースクリプトの部分（`ld/section_extra_post_text.incl`）、壁時計（`zephyr_sys_clock.c`）、OS で共通のポートのヘッダーの部分（`zephyr_os_port_rp2040.h`: `z_os_busy_wait_us()`、`z_os_tick_now_us32()`、`z_os_tick_pend()`）、GPIO バンク 0（`gpio_os_rp2040.c`）、チップ ID（`zephyr_hwinfo.c`）、シェルのエンジンに対するコンソールの経路（`shell_serial_os_impl.h`: Pico SDK の USB CDC ACM のドライバー）と Pico SDK の stdio の差し替え（`shell_stdio.c`・`shell_stdio.h`）、newlib の FILE 関数の差し替え（`stdio_wrap.c`）、RAM ログの部分（`log_ram_os_impl.h`: リングのセクション、割り込みの禁止、TIMER） |
 
 - **時計**: `k_uptime_*()`・`k_cycle_*()`・`time_sync_mono_us()` は RP2040 の TIMER（1 MHz、`rp2040_timer_us()`）から作り、tick から作りません。

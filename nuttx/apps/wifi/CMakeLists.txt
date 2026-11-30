@@ -4,7 +4,8 @@
 # The stored Wi-Fi credentials (the copy of Zephyr's wifi_credentials in
 # common/compat, on the settings of ../imu), the Wi-Fi profile with its
 # reconnection thread (common/imu/wifi_profile.c; its NuttX part is
-# ./wifi_profile_os.h), all three with the prelude, and the "wifi" command.
+# common/imu/port/nuttx/wifi_profile_os.h), all three with the prelude, and
+# the "wifi" command.
 # ##############################################################################
 
 set(WIFI_INCLUDES
@@ -12,7 +13,7 @@ set(WIFI_INCLUDES
     ${COMMON}/compat/internal
     ${COMMON}/shell/include
     ${COMMON}/drivers/nina/include
-    ${CMAKE_CURRENT_LIST_DIR}
+    ${COMMON}/imu/port/nuttx
     ${COMMON}/imu)
 
 if(CONFIG_WIFI_CREDENTIALS)
