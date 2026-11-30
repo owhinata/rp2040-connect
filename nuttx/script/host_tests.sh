@@ -292,7 +292,7 @@ run rp2040_timeconv -Iboards/arduino-nano-rp2040-connect/src
 # common/shell/imu/imu_shell.c, ntp/ntp_shell.c and kv/kv_shell.c, built with
 # Z_SHELL_CMD_NAMED_MAIN on common/shell/zshell.c): the same exit status, handler calls and
 # output as the same sets on subcmd_main() (for "kv": the NuttX build's table before, with
-# "wipe" of common/shell/kv/port/generic/kv_shell_os.h), and where they differ.
+# "wipe"), and where they differ.
 sed -n '/^SHELL_STATIC_SUBCMD_SET_CREATE(imu_commands,/,/^SHELL_CMD_REGISTER(imu,/p' \
     "$cshell/imu/imu_shell.c" >"$out/imu_shell.inc"
 sed -n '/^SHELL_STATIC_SUBCMD_SET_CREATE(ntp_commands,/,/^SHELL_CMD_REGISTER(ntp,/p' \
@@ -302,11 +302,11 @@ sed -n '/^SHELL_STATIC_SUBCMD_SET_CREATE($/,/^SHELL_CMD_REGISTER(kv,/p' \
 grep -q '^SHELL_CMD_REGISTER(imu,' "$out/imu_shell.inc"
 grep -q '^SHELL_CMD_REGISTER(ntp,' "$out/ntp_shell.inc"
 grep -q '^SHELL_CMD_REGISTER(kv,' "$out/kv_shell.inc"
-grep -q 'KV_SHELL_OS_COMMANDS' "$out/kv_shell.inc"
+grep -q 'SHELL_CMD_ARG(wipe,' "$out/kv_shell.inc"
 run shell_register -D_DEFAULT_SOURCE -DZ_SHELL_CMD_NAMED_MAIN -DIMU_SHELL_INC="\"$out/imu_shell.inc\"" \
     -DNTP_SHELL_INC="\"$out/ntp_shell.inc\"" -DKV_SHELL_INC="\"$out/kv_shell.inc\"" \
     -I"$cnuttx" -I"$ccompat/include" -I"$ccompat/port" -I"$ccompat/internal" "${shinc[@]}" -I"$shnuttx" \
-    -I"$cshell/kv/port/generic" "$cshell/zshell.c" "$cshell/subcmd.c"
+    "$cshell/zshell.c" "$cshell/subcmd.c"
 # The "i2c_dma" command (common/shell/i2c_dma/i2c_dma_shell.c, shared with the Zephyr and
 # FreeRTOS builds, with the prelude as its port/nuttx/CMakeLists.txt builds it and
 # Z_SHELL_CMD_NAMED_MAIN) on common/shell/zshell.c, with a fake driver side (the I2C0 core's
@@ -393,14 +393,14 @@ for f in "$ccompat/subsys/kvss/nvs/nvs.c" "$ccompat/subsys/settings/src/settings
     kvobjs+=("$o")
 done
 kvobjs+=("$ctests/kv_flash_fake.c" "$ccompat/zephyr_flash_kv.c")
-# The "kv" command (common/shell/kv/kv_shell.c with "kv wipe" of its port/generic, the main()
+# The "kv" command (common/shell/kv/kv_shell.c with "kv wipe", the main()
 # of common/shell/kv/port/nuttx, here z_shell_main_kv() with Z_SHELL_CMD_NAMED_MAIN, on
 # common/shell/zshell.c with the NuttX backends) on the key-value store (common/services/kv:
 # kv_store.c, port/generic/kv_store_wipe.c) on that store: the output of every subcommand (the
 # NuttX build's before it was shared: Saved, Deleted, Reserved key, hex, the errors, the help)
 # on stdout and stderr, the stored bytes, "kv wipe" on foreign data.
 cc "${flags[@]}" -D_GNU_SOURCE -DZ_SHELL_CMD_NAMED_MAIN -Itests/lsm6dso_fakes "${zinc[@]}" \
-    "${kvset[@]}" -I"$ckv/include" "${shinc[@]}" -I"$shnuttx" -I"$cshell/kv/port/generic" \
+    "${kvset[@]}" -I"$ckv/include" "${shinc[@]}" -I"$shnuttx" \
     tests/kv_cmd.c "$cshell/kv/kv_shell.c" "$ckv/kv_store.c" "$ckv/port/generic/kv_store_wipe.c" \
     "$cshell/zshell.c" "$cshell/subcmd.c" "${kvobjs[@]}" "${compat[@]}" "$link" -o "$out/kv_cmd"
 "$out/kv_cmd" >/dev/null

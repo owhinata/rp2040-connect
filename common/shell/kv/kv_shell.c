@@ -1,15 +1,16 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* The "kv" command: set, sethex, get and delete on the key-value store
- * (common/services/kv, kv_store.h) and, in the builds whose store has
- * kv_store_wipe(), "kv wipe confirm" (kv_shell_os.h of port/<OS>).  The keys
- * of the firmware (kv_store_key_allowed()) are refused.
+ * (common/services/kv, kv_store.h) and "kv wipe confirm", which erases the
+ * whole store (kv_store_wipe()).  The word "confirm" is required, so that a
+ * mistyped "kv" line does not erase the calibration and the Wi-Fi
+ * credentials.  The keys of the firmware (kv_store_key_allowed()) are
+ * refused.
  */
 #include <errno.h>
 #include <string.h>
 #include <zephyr/shell/shell.h>
 #include <zephyr/sys/util.h>
 #include "kv_store.h"
-#include "kv_shell_os.h"
 
 static int cmd_set(const struct shell *sh, size_t argc, char **argv)
 {
@@ -98,7 +99,6 @@ static int cmd_delete(const struct shell *sh, size_t argc, char **argv)
 	return ret;
 }
 
-#if KV_SHELL_OS_WIPE
 static int cmd_wipe(const struct shell *sh, size_t argc, char **argv)
 {
 	int ret;
@@ -116,7 +116,6 @@ static int cmd_wipe(const struct shell *sh, size_t argc, char **argv)
 	}
 	return ret;
 }
-#endif
 
 SHELL_STATIC_SUBCMD_SET_CREATE(
 	kv_commands,
@@ -126,6 +125,7 @@ SHELL_STATIC_SUBCMD_SET_CREATE(
 		      3, 0),
 	SHELL_CMD_ARG(get, NULL, "Print a value as hex: <key>", cmd_get, 2, 0),
 	SHELL_CMD_ARG(delete, NULL, "Delete a value: <key>", cmd_delete, 2, 0),
-	KV_SHELL_OS_COMMANDS
+	SHELL_CMD_ARG(wipe, NULL, "Erase the whole store (also Wi-Fi credentials): confirm",
+		      cmd_wipe, 2, 0),
 	SHELL_SUBCMD_SET_END);
 SHELL_CMD_REGISTER(kv, &kv_commands, "Application key-value storage", NULL);

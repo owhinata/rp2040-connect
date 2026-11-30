@@ -33,8 +33,10 @@ bool kv_store_key_allowed(const char *key);
  * something other than Zephyr's NVS (the NuttX build's earlier format, an
  * OpenMV file system, ...), which the builds on the compatibility layer's
  * settings do not erase on their own (<zephyr/storage/flash_map.h>).
- * Only in those builds (port/generic/kv_store_wipe.c); the Zephyr build
- * has no kv_store_wipe().
+ * The Zephyr build's is port/zephyr/kv_store_wipe.c (the settings'
+ * partition through Zephyr's flash map); the NuttX, FreeRTOS and ThreadX
+ * builds' is port/generic/kv_store_wipe.c (the area of the layer's flash
+ * device, flash_kv_wipe()).
  */
 int kv_store_wipe(void);
 

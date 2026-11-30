@@ -278,8 +278,7 @@ errors:
   README (to check the reception: `host/.venv/bin/imu-host check --port <port>`).
 - `kv set <key> <string>`, `kv sethex <key> <hex>`, `kv get <key>` and `kv delete <key>` have the same
   syntax and output as in the Zephyr build (`kv get` prints hexadecimal). `kv wipe confirm` erases
-  the whole key-value area (all keys and the Wi-Fi credentials; not in the Zephyr build, see "Moving
-  the values from the Zephyr build" above). The calibration and the list of credentials read
+  the whole key-value area (all keys and the Wi-Fi credentials). The calibration and the list of credentials read
   before stay in RAM until the next start.
 - `sensor` (`sensor get lsm6dsox accel_xyz` and so on) is the Zephyr build's sensor shell. It refuses
   with `-16` while a measurement runs.
@@ -357,8 +356,7 @@ datagrams at 512 bytes or less, as in `-u -l 500`.
 | `imu start` / `stop` / `status` | Same | |
 | `imu cal` / `imu cal reload` / `imu cal zero` | Same | |
 | `ntp status` | Same | |
-| `kv set` / `sethex` / `get` / `delete` | Same | The storage format is the same too |
-| (none) | `kv wipe confirm` | Erases the key-value area. NuttX build only |
+| `kv set` / `sethex` / `get` / `delete` / `wipe confirm` | Same | The storage format is the same too |
 | `nina version` | Same | |
 | `nina passthrough confirm` | Same | |
 | `bootsel` | Same | The FreeRTOS build has it too |
@@ -446,8 +444,7 @@ credential).
 - **Key-value store and credentials**: the same format (copies of Zephyr's NVS and settings). They
   differ only when the key-value area holds other data. The NuttX build leaves it, returns errors
   and waits for `kv wipe confirm`. The Zephyr build does what Zephyr's NVS does: if the last 8 bytes
-  of both sectors are written, the mount fails and the store cannot be used (there is no command to
-  erase it); if either is erased, it takes the area for an interrupted garbage collection, erases
+  of both sectors are written, the mount fails and the store cannot be used until `kv wipe confirm`; if either is erased, it takes the area for an interrupted garbage collection, erases
   it and starts with an empty store (usually the case for the earlier NuttX build's format, whose
   block being written ends erased).
 - **Log**: formatted in the calling thread (the Zephyr build defers it). The RAM ring is 8 KiB (4 KiB

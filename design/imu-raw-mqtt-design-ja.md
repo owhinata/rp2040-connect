@@ -731,7 +731,7 @@ Zephyr の名前のまま提供する互換層の上でビルドする。ホス�
 |---|---|---|
 | `common/app/` | アプリの起動（`app_main.c`、`app_init.c`、`app_main.h`） | 4 つとも（`app_init.c` は NuttX 版・FreeRTOS 版・ThreadX 版） |
 | `common/services/imu/` | IMU の取得サービス（`imu_stream.c`。API は `include/imu_stream.h` で、`imu_stream_start()`・`imu_stream_stop()`・`imu_stream_is_running()` と、カウンターのコピーを取る `imu_stream_status_get()`）、時刻の対応付け（`imu_raw_time.c`）、校正（`imu_cal.c`・`imu_cal_codec.c`・`include/imu_cal.h`）、MQTT の送信（`imu_raw_mqtt.c`・`imu_raw_status.c`・`include/imu_raw_mqtt.h`・`include/imu_raw_status.h`）と送信の代わりの `imu_raw_mqtt_null.c`。`internal/` にバッチ・ペイロード・キュー・tick の時計と、このポートの最小の MQTT クライアント（`mqtt_min.[ch]`・`mqtt_min_sock.c`）。それとビルドの定義（`port/nuttx/`・`port/pico_sdk/`・`port/zephyr/`） | 4 つとも（MQTT のクライアント `mqtt_min*` は NuttX 版・FreeRTOS 版・ThreadX 版。Zephyr 版は Zephyr の MQTT ライブラリー。代わりのファイルはそのモジュールを持たないビルドだけ） |
-| `common/services/kv/` | KV のストア（Zephyr の settings の上の `kv_store.c`。API は `include/kv_store.h` で、`kv_store_key_allowed()`・`kv_store_wipe()` も。`kv_store_wipe()` は互換層の settings の上のビルドのための `port/generic/kv_store_wipe.c`）と、そのビルドの定義（`port/nuttx/`・`port/pico_sdk/`・`port/zephyr/`） | 4 つとも（`kv_store_wipe()` は NuttX 版・FreeRTOS 版・ThreadX 版） |
+| `common/services/kv/` | KV のストア（Zephyr の settings の上の `kv_store.c`。API は `include/kv_store.h` で、`kv_store_key_allowed()`・`kv_store_wipe()` も。`kv_store_wipe()` は Zephyr 版が `port/zephyr/kv_store_wipe.c`、互換層の settings の上のビルドが `port/generic/kv_store_wipe.c`）と、そのビルドの定義（`port/nuttx/`・`port/pico_sdk/`・`port/zephyr/`） | 4 つとも |
 | `common/services/time_sync/` | 時刻同期（`time_sync.c`。API は `include/time_sync.h` で、状態のコピーを取る `time_sync_status_get()` も。推定は `internal/time_offset.[ch]`、代わりの `time_sync_null.c`）と、そのビルドの定義（`port/nuttx/`・`port/pico_sdk/`・`port/zephyr/`） | 4 つとも（代わりのファイルはそのモジュールを持たないビルドだけ） |
 | `common/services/wifi_profile/` | Wi-Fi のプロファイルと自動再接続（`wifi_profile.c`、`include/wifi_profile.h`。OS ごとの `wifi_profile_os.h` は `port/zephyr/`・`port/nuttx/`・`port/generic/`）と、そのビルドの定義（`port/nuttx/`・`port/pico_sdk/`・`port/zephyr/`） | 4 つとも |
 | `common/drivers/lsm6dso/` | LSM6DSO のドライバー。直下に OS を持たないコア（`lsm6dso.c`・`lsm6dso_stream.c`・`lsm6dso_cal.c`・`lsm6dso_fifo.c`。ヘッダーは `include/`・`internal/`、境界 `lsm6dso_os.h`・`lsm6dso_stream_req.h` は `port/`）、`port/zephyr/` に FIFO のストリームの RTIO 側を含む Zephyr 向けのグルーコード（コアを Zephyr の API につなぐ部分。Zephyr 版では Zephyr のモジュール。拡張 API の `<zephyr/drivers/sensor/lsm6dso.h>` は `include/lsm6dso.h`）、`port/nuttx/` に NuttX 版の、`port/pico_sdk/` に Pico SDK の上のビルド（FreeRTOS 版・ThreadX 版）のデバイス | 4 つとも |
@@ -758,8 +758,7 @@ OS が実装する境界のヘッダーは `port/`、ある OS の実装は `por
   実装はコアのグルーコード `common/drivers/nina/port/zephyr/`・`nuttx/`・`freertos/`・`threadx/` にある）、I2C の
   `i2c_dw_os.h` と DMA 読み出しの `i2c_dw_dma_os.h`（実装はコアのグルーコード `common/drivers/i2c_dw/port/nuttx/`・`pico_sdk/`・`freertos/`・`threadx/` にある）、KV の flash の `flash_kv_os.h`、シェルのバックエンド `zshell_os.h`、ログの `app_log_os.h`・`log_ram.h`・`log_ram_os.h`。
 - OS ごとに違う数行: `sensor_shell_os.h`（`sensor get` の待ち）、`wifi_profile_os.h`、`lsm6dso_instance.h`（デバイスの
-  生成。`lsm6dso_sensor.c` が末尾で読む。Zephyr 版はデバイスツリーのインスタンス化のマクロ、NuttX 版はボードの値を使うデバイス 1 つ）、
-  `kv` コマンドの `kv_shell_os.h`（`kv wipe` の有無）。
+  生成。`lsm6dso_sensor.c` が末尾で読む。Zephyr 版はデバイスツリーのインスタンス化のマクロ、NuttX 版はボードの値を使うデバイス 1 つ）。
 
 #### 互換層
 
@@ -940,7 +939,8 @@ NINA のソケットは Zephyr のソケットのオフロード（`common/drive
 #### 9.2.4 KV
 
 Zephyr の NVS と settings を使う（§9.1）。KV の領域に Zephyr の NVS でも消去済みでもないデータがあるときは、Zephyr の NVS のとおりに動く（両方のセクターの末尾が
-書かれていればマウントに失敗、どちらかが消去済みなら領域を消して空で始める）。
+書かれていればマウントに失敗、どちらかが消去済みなら領域を消して空で始める）。`kv wipe confirm` は settings の区画（NVS のバックエンドと同じ式で
+選ぶ `storage_partition`）を消し、settings を始め直す（`common/services/kv/port/zephyr/kv_store_wipe.c`）。マウントに失敗した領域もこれで使えるようになる。
 
 #### 9.2.5 異常停止とログ
 
@@ -1019,7 +1019,7 @@ NINA-W102 のソケットは NuttX の usrsock（`CONFIG_NET_USRSOCK_CUSTOM`）�
   flash のパラメーター（セクター 4096 バイト × 2、書き込み単位 1 バイト、消去値 0xFF）で動かす。Zephyr 版と NuttX 版のどちらが書いた KV も、もう一方がそのまま読み書きする。
 - KV の領域に Zephyr の NVS でも消去済みでもないデータ（NuttX 版の以前の形式、別のファームウェアの残り）が
   あると、NuttX 版は消さずにエラーを `dmesg` に出し、KV の操作はエラー（`-EILSEQ`）を返す。`kv wipe confirm`
-  （NuttX 版・FreeRTOS 版・ThreadX 版）で消して使い始める。Zephyr 版の動きは §9.2.4。
+  で消して使い始める。Zephyr 版の動きは §9.2.4。
 
 #### 9.3.5 異常停止とログ
 

@@ -11,9 +11,8 @@ config APP_KV
 		"kv set|sethex|get|delete|wipe": the Zephyr build's kv command
 		(common/shell/kv/kv_shell.c, shared with the Zephyr build) with
 		the same syntax and messages, on the key-value store
-		(KV_STORE, common/services/kv).  "kv wipe confirm" (not in the
-		Zephyr build, common/shell/kv/port/generic/kv_shell_os.h) erases
-		the whole key-value area.
+		(KV_STORE, common/services/kv).  "kv wipe confirm" erases the
+		whole key-value area.
 
 if APP_KV
 

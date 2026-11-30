@@ -446,8 +446,9 @@ RAM ログの OS の部分（`log_ram_os_impl.h`: `__noinit`、`irq_lock()`、�
 [`design/zephyr-port-ja.md`](../../design/zephyr-port-ja.md) の「RAM ログ」にあります。
 
 ほかに Zephyr 版が持つのは、共有のソースの OS ごとのヘッダーの Zephyr のものだけです: Wi-Fi のプロファイル
-（`common/services/wifi_profile/port/zephyr/`）の `wifi_profile_os.h`、`kv` コマンド（`common/shell/kv/port/zephyr/`）の `kv_shell_os.h`（`kv wipe` なし）、パッチを当てたツリーの
-`drivers/sensor/sensor_shell_os.h`（何もしない）。
+（`common/services/wifi_profile/port/zephyr/`）の `wifi_profile_os.h`、パッチを当てたツリーの
+`drivers/sensor/sensor_shell_os.h`（何もしない）。KV のストアの `kv_store_wipe()` も Zephyr 版は自分のもの（`common/services/kv/port/zephyr/kv_store_wipe.c`。
+Zephyr の flash map で settings の区画を消す）で、互換層の `flash_kv_wipe()` は使いません。
 
 ### NuttX
 
@@ -708,7 +709,9 @@ ThreadX の内部（`_tx_thread_preempt_disable` など）を使うところの�
   コマンド行を交互に解析する）、RAM ログのリングと RAM ログ（`log_ring_*`・`log_ram_*`。Zephyr 版・FreeRTOS 版・ThreadX 版の 4096 と NuttX 版の 8192 の大きさで。`log_ring_*` は時刻の形式 `[HH:MM:SS.uuuuuu]` も）、
   CPU 負荷の計算（`cpu_load`）、異常停止の記録（`fault_record`）、16 進の変換（`hex`）、KV の領域の補助（`flash_kv`）、KV のストア（`kv_settings`:
   `common/services/kv/kv_store.c` と `port/generic/kv_store_wipe.c` を NVS と settings のコピー、`zephyr_flash_kv.c` と偽の flash の上で。flash の
-  上のバイト列、読み書き、上限、利用者が使えるキー、ガベージコレクション、別のデータ、デバイスの拒否、一連の操作のどの flash の操作で電源が切れても）。
+  上のバイト列、読み書き、上限、利用者が使えるキー、ガベージコレクション、別のデータ、デバイスの拒否、一連の操作のどの flash の操作で電源が切れても）、
+  Zephyr 版の `kv_store_wipe()`（`kv_store_wipe_zephyr`: `port/zephyr/kv_store_wipe.c` を同じ settings・NVS・偽の flash と、テストが持つ Zephyr の
+  flash map の `flash_area_flatten()` の上で。区画全体の消去、消したあとと再起動のあとの空のストア、消去の失敗、区画を開けないとき）。
 - **Zephyr のファイルのコピー**（`zephyr_copies`）: Zephyr のツリー（`zephyr/zephyr`、v4.5.0）があるとき、NVS・settings・CRC-8・16 進の変換・
   `fnmatch()`・getopt・`wifi_credentials_shell.c` とそのヘッダーの 23 ファイルが元と同じことを `cmp` で確かめます。`wifi_credentials.c` と
   `wifi_credentials_backend_settings.c` は変更のあるコピーです（それぞれの先頭に書いてある）。`net_offload/` の縮めたコピーは、ツリーの HEAD に

@@ -57,15 +57,18 @@ Zephyr 版がリンクする `common/` の部品のうち、自分のオプシ�
 | `imu`（`imu`） | `common/app/port/zephyr/` | `common/app/` のアプリの起動（`app_main.c`）と、アプリが持つサービスのオプション（KV のストア、IMU の取得サービス、時刻同期、Wi-Fi のプロファイルとそのコマンドは下の cmake のファイルで、オプションはここ） | `CONFIG_KV_STORE`・`CONFIG_APP_IMU`・`CONFIG_TIME_SYNC`・`CONFIG_WIFI_PROFILE`・`CONFIG_NINA_NTP_SERVER`・`CONFIG_NINA_NTP_PORT`・`CONFIG_NINA_NTP_INTERVAL_MS` |
 
 アプリにソースを足すだけの部品は、アプリが読む cmake のファイルです: `common/compat/port/zephyr/log_ram.cmake`、KV のストアの
-`common/services/kv/port/zephyr/kv_store.cmake`（Zephyr の settings の上の `common/services/kv/kv_store.c`。`CONFIG_KV_STORE` のとき。
-Zephyr 版には `kv_store_wipe()` が無い）、IMU の取得サービスの `common/services/imu/port/zephyr/imu.cmake`（`imu_stream.c`、バッチ、校正、
+`common/services/kv/port/zephyr/kv_store.cmake`（Zephyr の settings の上の `common/services/kv/kv_store.c` と、`kv_store_wipe()` の
+`kv_store_wipe.c`。`CONFIG_KV_STORE` のとき。`kv_store_wipe.c` は settings の区画を NVS のバックエンドと同じ式で選んで flash map で消し、
+Zephyr の内部の settings の非公開のヘッダー `subsys/settings/src/settings_priv.h` のロック（`settings_lock_take()`・`_release()`）と
+`settings_init.c` の `settings_subsys_initialized` を使って settings を始め直す。Zephyr を新しいバージョンにするときは、これらの名前と意味、
+`settings_subsys_init()` をもう一度呼べること（`settings_init()` が一覧を空にし、NVS をマウントし直す）を確かめる）、IMU の取得サービスの `common/services/imu/port/zephyr/imu.cmake`（`imu_stream.c`、バッチ、校正、
 Zephyr の MQTT ライブラリーの上の MQTT の送信。`CONFIG_APP_IMU` のとき）、時刻同期の `common/services/time_sync/port/zephyr/time_sync.cmake`（`time_sync.c` と推定の
 `internal/time_offset.c`。`CONFIG_TIME_SYNC` のとき）、Wi-Fi のプロファイルの `common/services/wifi_profile/port/zephyr/wifi_profile.cmake`
 （`wifi_profile.c`。`CONFIG_WIFI_PROFILE` のとき。Zephyr 版の `wifi_profile_os.h` もそこ）と、シェルのコマンドのビルドの定義（それぞれ `common/shell` のコマンドのディレクトリーの `port/zephyr/`）の `i2c_dma/port/zephyr/i2c_dma_shell.cmake`（`i2c_dma` コマンド。
 `CONFIG_I2C_DW_RP2040_DMA` と `CONFIG_SHELL` のとき）、`dmesg/port/zephyr/dmesg_shell.cmake`（`dmesg`。RAM ログと同じ `-iquote` のディレクトリー）、
 `nina/port/zephyr/nina_shell.cmake`（`nina version`・`nina passthrough`。`CONFIG_WIFI_NINA_LOCAL` と `CONFIG_SHELL` のとき。NINA のドライバーの
-`include/` の上）、`kv/port/zephyr/kv_shell.cmake`（`kv set`・`sethex`・`get`・`delete`。`CONFIG_KV_STORE` と `CONFIG_SHELL` のとき。KV のストアの
-`include/` の上。そこの `kv_shell_os.h` には `kv wipe` が無い）、`imu/port/zephyr/imu_shell.cmake`（`imu start`・`stop`・`status`・`cal`。
+`include/` の上）、`kv/port/zephyr/kv_shell.cmake`（`kv set`・`sethex`・`get`・`delete`・`wipe`。`CONFIG_KV_STORE` と `CONFIG_SHELL` のとき。KV のストアの
+`include/` の上）、`imu/port/zephyr/imu_shell.cmake`（`imu start`・`stop`・`status`・`cal`。
 `CONFIG_APP_IMU` と `CONFIG_SHELL` のとき。サービスの `include/` の上）、`ntp/port/zephyr/ntp_shell.cmake`（`ntp status`。`CONFIG_TIME_SYNC` と
 `CONFIG_SHELL` のとき。時刻同期の `include/` の上）。各ライブラリーの include パスは、そのソースが
 読むものだけです。NINA のソケットのソースと `nina_net.c` には `port/zephyr/posix/` も、ソケットのソースには `NINA_OS_DNS_OFFLOAD` も付きます。

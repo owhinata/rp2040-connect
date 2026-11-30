@@ -255,7 +255,7 @@ errors:
   `host/.venv/bin/imu-host check --port <ポート>`）。
 - `kv set <キー> <文字列>`、`kv sethex <キー> <16 進数>`、`kv get <キー>`、`kv delete <キー>` の構文と出力は
   Zephyr 版と同じです（`kv get` は 16 進で表示）。`kv wipe confirm` は KV の領域全体（すべてのキーと Wi-Fi の
-  資格情報）を消します（Zephyr 版には無い。上の「Zephyr 版からの移し替え」）。読み込み済みの校正値と資格情報の
+  資格情報）を消します。読み込み済みの校正値と資格情報の
   一覧は、次の起動まで RAM に残ります。
 - `sensor`（`sensor get lsm6dsox accel_xyz` など）は Zephyr 版の sensor シェルと同じです。計測中は `-16` で断ります。
 
@@ -329,8 +329,7 @@ iperf -s -B 0.0.0.0
 | `imu start` / `stop` / `status` | 同じ | |
 | `imu cal` / `imu cal reload` / `imu cal zero` | 同じ | |
 | `ntp status` | 同じ | |
-| `kv set` / `sethex` / `get` / `delete` | 同じ | 保存形式も同じ |
-| （なし） | `kv wipe confirm` | KV の領域を消す。NuttX 版だけ |
+| `kv set` / `sethex` / `get` / `delete` / `wipe confirm` | 同じ | 保存形式も同じ |
 | `nina version` | 同じ | |
 | `nina passthrough confirm` | 同じ | |
 | `bootsel` | 同じ | FreeRTOS 版も同じ |
@@ -413,7 +412,7 @@ Zephyr 版の `gpio`、`log`、`device`、`history`、`clear`、`resize`、`shel
 - **エラー番号**: NuttX の値（上の表）。
 - **KV と資格情報**: 形式は同じ（Zephyr の NVS と settings をコピーしたもの）。KV の領域に別のデータがあるときだけ違う。
   NuttX 版は消さずにエラーを返し、`kv wipe confirm` を待つ。Zephyr 版は Zephyr の NVS のとおりに扱う: 2 つの
-  セクターの末尾 8 バイトがどちらも書かれていればマウントに失敗して KV を使えず（消すコマンドは無い）、どちらかが
+  セクターの末尾 8 バイトがどちらも書かれていればマウントに失敗して `kv wipe confirm` まで KV を使えず、どちらかが
   消去済みなら中断したガベージコレクションとみなして領域を消し、空の KV で始める（以前の NuttX 版の形式は、書き込み中の
   ブロックの末尾が消去済みなので、ふつうこちら）。
 - **ログ**: 呼び出したスレッドの中で整形する（Zephyr 版は deferred）。RAM のリングは 8 KiB（Zephyr 版は 4 KiB）。

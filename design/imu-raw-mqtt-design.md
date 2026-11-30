@@ -851,7 +851,7 @@ host tests (`common/tests/run.sh`) run first in the `host_tests.sh` of each of t
 |---|---|---|
 | `common/app/` | The application's start (`app_main.c`, `app_init.c`, `app_main.h`) | All four (`app_init.c` NuttX, FreeRTOS and ThreadX) |
 | `common/services/imu/` | The IMU acquisition service (`imu_stream.c`; its API in `include/imu_stream.h`: `imu_stream_start()`, `imu_stream_stop()`, `imu_stream_is_running()` and the snapshot of its counters `imu_stream_status_get()`), the time assignment (`imu_raw_time.c`), the calibration (`imu_cal.c`, `imu_cal_codec.c`, `include/imu_cal.h`), the MQTT transport (`imu_raw_mqtt.c`, `imu_raw_status.c`, `include/imu_raw_mqtt.h`, `include/imu_raw_status.h`) and its null implementation (`imu_raw_mqtt_null.c`); in `internal/` the batches, payload, queue and tick clock and the port's minimal MQTT client (`mqtt_min.[ch]`, `mqtt_min_sock.c`), with its build rules (`port/nuttx/`, `port/pico_sdk/`, `port/zephyr/`) | All four (the MQTT client `mqtt_min*` NuttX, FreeRTOS and ThreadX; the Zephyr build uses Zephyr's MQTT library; the null implementation only a build without the module) |
-| `common/services/kv/` | The key-value store (`kv_store.c` on Zephyr's settings; its API in `include/kv_store.h`, with `kv_store_key_allowed()` and `kv_store_wipe()`, the latter in `port/generic/kv_store_wipe.c` for the builds on the layer's settings), with its build rules (`port/nuttx/`, `port/pico_sdk/`, `port/zephyr/`) | All four (`kv_store_wipe()` NuttX, FreeRTOS and ThreadX) |
+| `common/services/kv/` | The key-value store (`kv_store.c` on Zephyr's settings; its API in `include/kv_store.h`, with `kv_store_key_allowed()` and `kv_store_wipe()`, the latter in `port/zephyr/kv_store_wipe.c` for the Zephyr build and `port/generic/kv_store_wipe.c` for the builds on the layer's settings), with its build rules (`port/nuttx/`, `port/pico_sdk/`, `port/zephyr/`) | All four |
 | `common/services/time_sync/` | The time synchronization (`time_sync.c`; its API in `include/time_sync.h`, with the snapshot of its state `time_sync_status_get()`; the estimate in `internal/time_offset.[ch]`; the null implementation `time_sync_null.c`), with its build rules (`port/nuttx/`, `port/pico_sdk/`, `port/zephyr/`) | All four (the null implementation only a build without the module) |
 | `common/services/wifi_profile/` | The Wi-Fi profile and automatic reconnection (`wifi_profile.c`, `include/wifi_profile.h`; each build's `wifi_profile_os.h` in `port/zephyr/`, `port/nuttx/`, `port/generic/`), with its build rules (`port/nuttx/`, `port/pico_sdk/`, `port/zephyr/`) | All four |
 | `common/drivers/lsm6dso/` | The LSM6DSO driver: its core with no OS at the top (`lsm6dso.c`, `lsm6dso_stream.c`, `lsm6dso_cal.c`, `lsm6dso_fifo.c`; headers in `include/` and `internal/`, the boundaries `lsm6dso_os.h` and `lsm6dso_stream_req.h` in `port/`), its Zephyr binding with the FIFO stream's RTIO side in `port/zephyr/` (a Zephyr module for the Zephyr build; its extended API `<zephyr/drivers/sensor/lsm6dso.h>` is `include/lsm6dso.h`), the NuttX build's device in `port/nuttx/` and the device of the builds on the Pico SDK (FreeRTOS, ThreadX) in `port/pico_sdk/` | All four |
@@ -882,8 +882,7 @@ headers, in the modules' `port/<os>/` and in each build's directory.
   `zshell_os.h`, the log's `app_log_os.h`, `log_ram.h` and `log_ram_os.h`.
 - A few lines that differ per build: `sensor_shell_os.h` (the wait of `sensor get`), `wifi_profile_os.h`,
   `lsm6dso_instance.h` (the device, which `lsm6dso_sensor.c` includes at its end: the Zephyr build's devicetree
-  instance macros, one device with the board's values on NuttX), the `kv` command's `kv_shell_os.h` (whether there is
-  `kv wipe`).
+  instance macros, one device with the board's values on NuttX).
 
 #### The compatibility layer
 
@@ -1114,7 +1113,9 @@ at the caller's priority and serializes with `nina_lock`. The calling thread ask
 
 Zephyr's NVS and settings (section 9.1). If the area holds data that is neither Zephyr's NVS nor erased, the build
 does what Zephyr's NVS does (the mount fails if the ends of both sectors are
-written; if either is erased, it erases the area and starts empty).
+written; if either is erased, it erases the area and starts empty). `kv wipe confirm` erases the settings' partition
+(`storage_partition`, chosen by the same expression as the NVS backend's) and starts the settings again
+(`common/services/kv/port/zephyr/kv_store_wipe.c`), which also makes an area that does not mount usable.
 
 #### 9.2.5 Fatal errors and the log
 
@@ -1214,7 +1215,7 @@ the SPI at the caller's priority and serializes with `nina_lock`. The lock order
   and writes what the other stored.
 - If the area holds data that is neither Zephyr's NVS nor erased (the NuttX port's earlier format,
   what another firmware left), the NuttX port does not erase it, reports it in `dmesg`, and the
-  KV operations return an error (`-EILSEQ`). `kv wipe confirm` (NuttX, FreeRTOS and ThreadX builds) erases it. What
+  KV operations return an error (`-EILSEQ`). `kv wipe confirm` erases it. What
   the Zephyr build does is in section 9.2.4.
 
 #### 9.3.5 Fatal errors and the log

@@ -215,7 +215,7 @@ kv delete imu.port
 | `nina version` | NINA ファームウェアのバージョンと追加機能のビット |
 | `nina passthrough confirm` | USB のシリアルを NINA の UART に中継するモードで再起動（esptool 用） |
 | `bootsel` | BOOTSEL（`RPI-RP2`）で再起動 |
-| `kv set` / `sethex` / `get` / `delete` | KV ストレージ |
+| `kv set` / `sethex` / `get` / `delete` / `wipe confirm` | KV ストレージ（`wipe confirm` は領域全体を消す。Wi-Fi の資格情報も） |
 | `sensor ...` | センサーの単発取得・ストリーム・属性（Zephyr 標準を拡張） |
 | `i2c_dma mode` / `stats` | I²C 読み出しの DMA 切り替えと統計 |
 | `zperf ...` | iperf3 による速度測定（Zephyr 標準、下記） |

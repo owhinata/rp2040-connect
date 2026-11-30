@@ -219,7 +219,7 @@ A session ID is assigned at every start from the chip's unique ID and a stored c
 | `nina version` | NINA firmware version and capability bits |
 | `nina passthrough confirm` | Restart with the USB serial port relayed to the NINA's UART (for esptool) |
 | `bootsel` | Restart into BOOTSEL (`RPI-RP2`) |
-| `kv set` / `sethex` / `get` / `delete` | Key-value store |
+| `kv set` / `sethex` / `get` / `delete` / `wipe confirm` | Key-value store (`wipe confirm` erases the whole area, the Wi-Fi credentials too) |
 | `sensor ...` | One-shot reads, streaming and attributes (Zephyr, extended) |
 | `i2c_dma mode` / `stats` | DMA for I2C reads: switch and counters |
 | `zperf ...` | Throughput test with iperf3 (Zephyr, see below) |

@@ -513,9 +513,10 @@ include path for `""` includes only (`-iquote`), so the layer's substitutes of Z
 never replace Zephyr's. Details are in "The RAM log" of [`design/zephyr-port.md`](../../design/zephyr-port.md).
 
 Besides, it has only the Zephyr versions of the shared sources' per-OS headers:
-`wifi_profile_os.h` of the Wi-Fi profile (`common/services/wifi_profile/port/zephyr/`), `kv_shell_os.h` of the `kv`
-command (`common/shell/kv/port/zephyr/`: no `kv wipe`), and
-`drivers/sensor/sensor_shell_os.h` of its patched tree (does nothing).
+`wifi_profile_os.h` of the Wi-Fi profile (`common/services/wifi_profile/port/zephyr/`) and
+`drivers/sensor/sensor_shell_os.h` of its patched tree (does nothing). The key-value store's `kv_store_wipe()` is its
+own too (`common/services/kv/port/zephyr/kv_store_wipe.c`, which erases the settings' partition through Zephyr's
+flash map); it does not use the layer's `flash_kv_wipe()`.
 
 ### NuttX
 
@@ -853,7 +854,9 @@ They need no board.
   key-value area's helpers (`flash_kv`), the key-value store (`kv_settings`: `common/services/kv/kv_store.c` with
   `port/generic/kv_store_wipe.c` on the copies of NVS and settings and `zephyr_flash_kv.c`, on a fake flash: the bytes
   on the flash, reads, writes, limits, the keys a user may use, garbage collection, foreign data, the device's refusals, a power loss at every flash operation
-  of a sequence).
+  of a sequence), and the Zephyr build's `kv_store_wipe()` (`kv_store_wipe_zephyr`: `port/zephyr/kv_store_wipe.c` on
+  the same settings, NVS and fake flash, with Zephyr's flash map's `flash_area_flatten()` in the test: the whole
+  partition, an empty store after the wipe and after a restart, a failed erase, a partition that does not open).
 - **Copies of Zephyr's files** (`zephyr_copies`): when the Zephyr tree (`zephyr/zephyr`, v4.5.0) is there, `cmp`
   checks that the 23 files of NVS, settings, CRC-8, the hex conversions, `fnmatch()`, getopt and
   `wifi_credentials_shell.c` with their headers are the originals. `wifi_credentials.c` and

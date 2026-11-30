@@ -60,8 +60,12 @@ as a library of its own, linked whole like Zephyr's libraries; the application o
 
 The parts that only add sources to the application are cmake files the application includes:
 `common/compat/port/zephyr/log_ram.cmake`, the key-value store's `common/services/kv/port/zephyr/kv_store.cmake`
-(`common/services/kv/kv_store.c` on Zephyr's settings, with `CONFIG_KV_STORE`; the Zephyr build has no
-`kv_store_wipe()`), the IMU acquisition service's `common/services/imu/port/zephyr/imu.cmake` (`imu_stream.c`, the
+(`common/services/kv/kv_store.c` on Zephyr's settings and `kv_store_wipe()` of `kv_store_wipe.c`, with
+`CONFIG_KV_STORE`; `kv_store_wipe.c` chooses the settings' partition by the same expression as the NVS backend,
+erases it through the flash map and starts the settings again with Zephyr internals: the lock of the settings' private
+header `subsys/settings/src/settings_priv.h` (`settings_lock_take()`, `_release()`) and `settings_subsys_initialized`
+of `settings_init.c`. When Zephyr is updated, check these names and their meaning, and that `settings_subsys_init()`
+can run again (`settings_init()` empties the lists, NVS mounts again)), the IMU acquisition service's `common/services/imu/port/zephyr/imu.cmake` (`imu_stream.c`, the
 batches, the calibration and the MQTT transport on Zephyr's MQTT library, with `CONFIG_APP_IMU`), the time synchronization's `common/services/time_sync/port/zephyr/time_sync.cmake`
 (`time_sync.c` with its estimate `internal/time_offset.c`, with `CONFIG_TIME_SYNC`), the Wi-Fi profile's
 `common/services/wifi_profile/port/zephyr/wifi_profile.cmake` (`wifi_profile.c` with `CONFIG_WIFI_PROFILE`; the
@@ -70,8 +74,8 @@ Zephyr build's `wifi_profile_os.h` is in that directory) and the shell commands'
 `CONFIG_I2C_DW_RP2040_DMA` and `CONFIG_SHELL`), `dmesg/port/zephyr/dmesg_shell.cmake` (`dmesg`, with the RAM log's
 `-iquote` directories), `nina/port/zephyr/nina_shell.cmake` (`nina version` and `nina passthrough`, with
 `CONFIG_WIFI_NINA_LOCAL` and `CONFIG_SHELL`, on the NINA driver's `include/`) and `kv/port/zephyr/kv_shell.cmake`
-(`kv set`, `sethex`, `get` and `delete`, with `CONFIG_KV_STORE` and `CONFIG_SHELL`, on the store's `include/`; its
-`kv_shell_os.h` there has no `kv wipe`), `imu/port/zephyr/imu_shell.cmake` (`imu start`, `stop`, `status` and `cal`,
+(`kv set`, `sethex`, `get`, `delete` and `wipe`, with `CONFIG_KV_STORE` and `CONFIG_SHELL`, on the store's
+`include/`), `imu/port/zephyr/imu_shell.cmake` (`imu start`, `stop`, `status` and `cal`,
 with `CONFIG_APP_IMU` and `CONFIG_SHELL`, on the service's `include/`) and `ntp/port/zephyr/ntp_shell.cmake` (`ntp status`, with `CONFIG_TIME_SYNC`
 and `CONFIG_SHELL`, on the time synchronization's `include/`). Each library has the include paths of what its
 sources read; the NINA's socket sources and `nina_net.c` also have `port/zephyr/posix/`, and its socket sources

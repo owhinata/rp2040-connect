@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* Host test of the "kv" command of the NuttX build: common/shell/kv/kv_shell.c
- * (the Zephyr build's command, with "kv wipe" of its port/generic), whose
+ * (the Zephyr build's command, with "kv wipe"), whose
  * SHELL_CMD_REGISTER() is the application's main() in the build
  * (common/shell/kv/port/nuttx) and z_shell_main_kv() here
  * (Z_SHELL_CMD_NAMED_MAIN), on common/shell/zshell.c with the NuttX
@@ -11,8 +11,7 @@
  *
  * The expected output is the Zephyr build's text, errors on stderr:
  * "Saved", "Deleted", "Reserved key", the hex value, the error lines, the
- * help and the argument errors of the Zephyr shell; the help also lists
- * "wipe", which only the builds other than Zephyr's have.
+ * help and the argument errors of the Zephyr shell, "wipe" included.
  */
 
 #ifndef _GNU_SOURCE

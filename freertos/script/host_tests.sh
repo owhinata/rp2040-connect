@@ -186,7 +186,7 @@ printf 'ok  shell (Tab completion, two sessions, generic commands, serial sessio
 # objects.
 kvinc=(-D_GNU_SOURCE -DPICO_FLASH_ASSUME_CORE1_SAFE=1 -DZ_SHELL_CMD_ROOT_GLOBAL -Itests/kv/pico_fake
        -I../common/chip/rp2040/include -I../common/chip/rp2040/port -I../common/compat/port/generic
-       -I../common/services/kv/include -I../common/shell/kv/port/generic
+       -I../common/services/kv/include
        -I../common/compat/subsys/settings/include
        -I../common/compat/subsys/settings/src -ffunction-sections -fdata-sections)
 kvconfig=(-include ../common/compat/include/zephyr_kv_config.h -Wno-undef)

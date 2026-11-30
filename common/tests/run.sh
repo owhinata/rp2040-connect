@@ -216,8 +216,7 @@ part_shell_kernel=(shell/kernel/include/ps_interval.h shell/kernel/port/kernel_s
 part_shell_sensor=(shell/sensor/port/generic/sensor_shell_os.h
                    shell/sensor/port/nuttx/sensor_shell_os.h
                    shell/sensor/port/nuttx/sensor_shell_nuttx.h)
-part_shell_kv=(shell/kv/port/generic/kv_shell_os.h shell/kv/port/zephyr/kv_shell_os.h)
-part_shell_commands=("${part_shell_kernel[@]}" "${part_shell_sensor[@]}" "${part_shell_kv[@]}")
+part_shell_commands=("${part_shell_kernel[@]}" "${part_shell_sensor[@]}")
 shell_listed=$(printf '%s\n' "${part_shell[@]}" "${part_shell_commands[@]}" | sort)
 shell_present=$(git ls-files --cached --others --exclude-standard 'shell/*.h' | existing | sort -u)
 if [[ $shell_listed != "$(sort -u <<<"$shell_listed")" || $shell_listed != "$shell_present" ]]; then
@@ -230,9 +229,6 @@ for h in "${part_shell_kernel[@]}"; do
 done
 for h in "${part_shell_sensor[@]}"; do
     [[ $h == shell/sensor/* ]] || { printf 'shell: %s is not in shell/sensor\n' "$h"; exit 1; }
-done
-for h in "${part_shell_kv[@]}"; do
-    [[ $h == shell/kv/* ]] || { printf 'shell: %s is not in shell/kv\n' "$h"; exit 1; }
 done
 if git grep -n -E '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?[^">/]*shell[^">/]*[">]' -- \
        drivers services chip; then
@@ -277,11 +273,10 @@ for f in "${svc_public[@]}"; do
     [[ $f == services/imu/* ]] && deps=(-Itests/fakes -Icompat/include)
     printf '#include "%s"\n' "${f##*/}" | cc "${flags[@]}" -I"${f%/*}" "${deps[@]}" -fsyntax-only -x c -
 done
-# The "kv" command (shell/kv/kv_shell.c, with its OS part of the builds on the layer, port/generic)
-# compiles on the layer's shell (the fake kernel, tests/zephyr_fakes) and reads nothing of the
-# key-value store but its public header.
+# The "kv" command (shell/kv/kv_shell.c) compiles on the layer's shell (the fake kernel,
+# tests/zephyr_fakes) and reads nothing of the key-value store but its public header.
 kvsh_inc=(-D_DEFAULT_SOURCE -I. -Itests/zephyr_fakes -Icompat/port/generic -Icompat/include
-          -Icompat/port -Ishell/kv/port/generic -Iservices/kv/include)
+          -Icompat/port -Iservices/kv/include)
 printf '#include "shell/kv/kv_shell.c"\n' | cc "${flags[@]}" "${kvsh_inc[@]}" -fsyntax-only -x c -
 kvsh_svc=$(printf '#include "shell/kv/kv_shell.c"\n' | cc "${flags[@]}" "${kvsh_inc[@]}" -M -x c - |
            tr ' \\' '\n\n' | grep -v -e '^$' -e ':$' | xargs -r -d '\n' realpath -m --relative-to=. |
@@ -524,6 +519,13 @@ run kv_settings "${flags[@]}" -include compat/include/zephyr_kv_config.h "${kvin
     tests/kv_flash_fake.c compat/zephyr_flash_kv.c services/kv/port/generic/kv_store_wipe.c \
     services/kv/kv_store.c \
     tests/zephyr_fakes/zephyr_kernel_host.c "${kvobjs[@]}"
+# The Zephyr build's kv_store_wipe() (services/kv/port/zephyr/kv_store_wipe.c) on the same
+# settings, NVS and fake flash, with flash_area_flatten() of Zephyr's flash map in the test:
+# the whole partition, an empty store after it and after a restart, a failed erase, a partition
+# that does not open.
+run kv_store_wipe_zephyr "${flags[@]}" -include compat/include/zephyr_kv_config.h "${kvinc[@]}" \
+    -I. tests/kv_store_wipe_zephyr.c tests/kv_flash_fake.c compat/zephyr_flash_kv.c \
+    services/kv/kv_store.c tests/zephyr_fakes/zephyr_kernel_host.c "${kvobjs[@]}"
 
 # The copies of Zephyr's files (v4.5.0) are unchanged: compared with the Zephyr tree when it is
 # there (zephyr/zephyr, "west update").  wifi_credentials.c and

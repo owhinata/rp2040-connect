@@ -3,9 +3,8 @@
  * SHELL_STATIC_SUBCMD_SET_CREATE() ... SHELL_CMD_REGISTER() text of
  * common/shell/imu/imu_shell.c, common/shell/ntp/ntp_shell.c and
  * common/shell/kv/kv_shell.c (cut out of the files by script/host_tests.sh,
- * IMU_SHELL_INC, NTP_SHELL_INC and KV_SHELL_INC; "kv" with the "wipe" entry
- * of common/shell/kv/port/generic/kv_shell_os.h), compiled with
- * the compatibility layer's <zephyr/shell/shell.h> and
+ * IMU_SHELL_INC, NTP_SHELL_INC and KV_SHELL_INC; "kv" with the "wipe"
+ * entry), compiled with the compatibility layer's <zephyr/shell/shell.h> and
  * Z_SHELL_CMD_NAMED_MAIN and run on common/shell/zshell.c (with the NuttX
  * backends, common/shell/port/nuttx/zshell_os_impl.h), against the same sets written
  * as common/shell/include/subcmd.h tables (subcmd_main(), as the NuttX
@@ -40,7 +39,6 @@
 
 #include <zephyr/shell/shell.h>
 
-#include "kv_shell_os.h"
 #include "subcmd.h"
 
 /* Handler calls ----------------------------------------------------------*/
