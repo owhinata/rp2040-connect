@@ -30,7 +30,7 @@ Below, `src/` is `threadx/app/usb-console/src/`.
 | `threadx/app/usb-console/` | the build (`CMakeLists.txt`: the settings and sources given to the shared `common/imu/port/pico_sdk/usb-console.cmake`, `RAM_CODE_OS_SOURCES`; `threadx_kernel.cmake`: ThreadX's kernel, port and execution profile kit as sources of the firmware, plus the board's part, the vectors and the Pico SDK's locks), the kernel configuration (`tx_user.h`), `src/`: the entry of the start (`main.c`: `main()`, the kernel's set-up, the thread "main", the scheduler), SysTick and the exception priorities (`tx_initialize_low_level.c`), the tick (`tick.c`), the ThreadX parts of the shared application's boundaries (idle `idle_os.h`, fatal errors `fault_os.c`, `ps` and the version `commands_os.c`), each thread's run time (`run_time.[ch]`) |
 | `common/compat/port/threadx/` | the layer's ThreadX part: the primitives of the generic kernel part (`zephyr_kernel_os_impl.h`), the lock's variables (`zephyr_kernel_os.c`), priorities and time slices (`priorities_os.h`), the board's port header (`rp2040/zephyr_os_port.h`) |
 | `common/shell/port/threadx/` | the OS part of the generic commands (`kernel_shell_os_impl.h`) |
-| `threadx/drivers/pico_sdk_interop/` | the waits of the Pico SDK's mutexes, semaphores and sleeps on ThreadX's threads (`pico_sdk_interop.[ch]`, `pico_sdk_interop.cmake`; "The Pico SDK's locks" below) |
+| `threadx/port/pico_sdk_interop/` | the waits of the Pico SDK's mutexes, semaphores and sleeps on ThreadX's threads (`pico_sdk_interop.[ch]`, `pico_sdk_interop.cmake`; "The Pico SDK's locks" below) |
 | `common/drivers/i2c_dw/port/threadx/` | the I2C core's waits, clock and sleeps (`i2c_dw_os_impl.h`) |
 | `common/drivers/nina/port/threadx/` | the NINA core's binding to ThreadX (`nina_os.c`) and the SPI DMA's wait (`nina_bus_dma_os_impl.h`) |
 | `threadx/tests/` | host tests (`compat/`, `i2c_dw/`, `nina/`) and the board test firmware (`board_kernel/`) |
@@ -124,7 +124,7 @@ kit's idle time, the `(idle)` row of `ps`. `cpu_active` is not that idle time bu
 
 By default the Pico SDK's `mutex_t`, `semaphore_t` and `sleep_ms()` take the core number for the owner and
 wait spinning on WFE. With several threads on one core, a second thread takes a held mutex for its own
-(a "deadlock"), and `stdio_usb` silently drops the output or the input. `threadx/drivers/pico_sdk_interop/` is the
+(a "deadlock"), and `stdio_usb` silently drops the output or the input. `threadx/port/pico_sdk_interop/` is the
 SDK's RTOS adapter header (`PICO_CONFIG_RTOS_ADAPTER_HEADER`, read by every source) that overrides the hooks
 of `pico/lock_core.h`, as FreeRTOS's RP2040 port does with `configSUPPORT_PICO_SYNC_INTEROP`.
 
@@ -164,7 +164,7 @@ drivers' bindings are listed here too.
 
 | What | Where | Why |
 |---|---|---|
-| `_tx_thread_preempt_disable` | `common/compat/port/threadx/zephyr_kernel_os_impl.h` (`z_os_task_lock()`), `threadx/drivers/pico_sdk_interop/pico_sdk_interop.c` (whether a thread may block) | no switch inside the lock (the thread's lock in [`common/compat/README.md`](../common/compat/README.md)) |
+| `_tx_thread_preempt_disable` | `common/compat/port/threadx/zephyr_kernel_os_impl.h` (`z_os_task_lock()`), `threadx/port/pico_sdk_interop/pico_sdk_interop.c` (whether a thread may block) | no switch inside the lock (the thread's lock in [`common/compat/README.md`](../common/compat/README.md)) |
 | `_tx_thread_system_preempt_check()` | `zephyr_kernel_os_impl.h` (`z_os_task_unlock()`) | the switch the services inside the lock left, at the unlock |
 | `_tx_thread_current_ptr` | `zephyr_kernel_os_impl.h`, `src/fault_os.c`, `src/commands_os.c`, `pico_sdk_interop.c` | the calling thread (without a call) |
 | `_tx_thread_system_state` | `zephyr_kernel_os_impl.h` (`z_os_pre_kernel()`) | before the kernel (without a call; whether in an ISR, the port header `common/compat/port/threadx/rp2040/zephyr_os_port.h` reads from IPSR) |

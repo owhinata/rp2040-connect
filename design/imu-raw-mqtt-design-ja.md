@@ -1104,7 +1104,7 @@ NuttX 版にはこの割り込みが無い）。`ps` の CPU 列は前回の `ps
   （`common/compat/port/threadx/zephyr_kernel_os_impl.h`）。ネットワークは互換層のソケット層（`common/compat/net_offload/`）、シェルは共有のシェルのエンジン
   （`common/compat/shell_engine/`）。
 - I2C と NINA のドライバーの待ちとロックは、互換層を通さず ThreadX と Pico SDK で直接書く（`TX_SEMAPHORE`、`TX_MUTEX`）。Pico SDK のミューテックス・セマフォ・
-  スリープの待ちは、`threadx/drivers/pico_sdk_interop/` が ThreadX のスレッドにつなぐ（これが無いと、2 本目のスレッドが `stdio_usb` のミューテックスを
+  スリープの待ちは、`threadx/port/pico_sdk_interop/` が ThreadX のスレッドにつなぐ（これが無いと、2 本目のスレッドが `stdio_usb` のミューテックスを
   自分のものと見て、出力や入力が黙って捨てられる）。
 - 優先度は `ThreadX = Zephyr + 16` で対応させる（ThreadX では 0 が最優先）。Zephyr の 32 段（−16〜15）が ThreadX の 32 段（0〜31）に 1 対 1 で対応する。
   カーネル自身のスレッド（アイドルスレッド、タイマーのスレッド）は無い。Zephyr の優先度 0 以上のスレッドには ThreadX の時分割 20 tick を付ける。

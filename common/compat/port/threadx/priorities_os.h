@@ -44,7 +44,7 @@
  * when no thread is ready, in PendSV on the main stack) and, with
  * TX_TIMER_PROCESS_IN_ISR, no timer thread.  The FreeRTOS build's timer task
  * wakes the threads that wait on the Pico SDK's locks and sleeps; here an
- * interrupt handler wakes them itself (threadx/drivers/pico_sdk_interop).
+ * interrupt handler wakes them itself (threadx/port/pico_sdk_interop).
  *
  * Interrupts have a stack of their own (the main stack, MSP: PICO_STACK_SIZE
  * 0x800 = 2048 bytes, Zephyr's CONFIG_ISR_STACK_SIZE=2048; the

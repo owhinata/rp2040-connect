@@ -76,7 +76,7 @@ declares each, is in [`os-boundary.md`](os-boundary.md)):
 - `common/shell/port/<os>/`: the OS part of the generic commands (`kernel_shell_os_impl.h`);
 - `common/drivers/i2c_dw/port/<os>/` and `common/drivers/nina/port/<os>/`: the drivers' waits and locks;
 - `<os>/script/` and `<os>/tests/`; and, if the OS's port has no interop of the SDK's locks with its threads,
-  that too (the ThreadX build's `threadx/drivers/pico_sdk_interop/`).
+  that too (the ThreadX build's `threadx/port/pico_sdk_interop/`).
 
 ### Start-up
 

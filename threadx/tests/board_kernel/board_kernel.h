@@ -36,7 +36,7 @@ void board_lock_test(int *passed, int *failed);
  *                (common/imu/port/pico_sdk/idle.c and
  *                threadx/app/usb-console/src/run_time.c)
  *   sdk_test.c   the Pico SDK's mutexes, sleeps and stdio on ThreadX
- *                (threadx/drivers/pico_sdk_interop)
+ *                (threadx/port/pico_sdk_interop)
  *
  * board_sdk_pre_kernel() runs in main() before ThreadX is set up (its
  * result is printed by board_sdk_test()).

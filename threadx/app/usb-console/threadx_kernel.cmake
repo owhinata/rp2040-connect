@@ -31,7 +31,7 @@
 #   as ThreadX's handlers, so the vector table holds ThreadX's own
 #   addresses);
 # - the include directories of ThreadX and tx_user.h, and the Pico SDK's
-#   locks and sleeps on ThreadX (threadx/drivers/pico_sdk_interop).
+#   locks and sleeps on ThreadX (threadx/port/pico_sdk_interop).
 #
 # The idle wait's hooks (the halves of common/imu/port/pico_sdk/
 # idle.c named by src/idle_os.h) and the threads' run time (src/run_time.c)
@@ -58,7 +58,7 @@ set(THREADX_KERNEL_SOURCES
   ${THREADX_PROFILE_DIR}/tx_execution_profile.c
 )
 
-include(${THREADX_REPO_DIR}/threadx/drivers/pico_sdk_interop/pico_sdk_interop.cmake)
+include(${THREADX_REPO_DIR}/threadx/port/pico_sdk_interop/pico_sdk_interop.cmake)
 
 function(threadx_kernel target)
   target_sources(${target} PRIVATE

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* The checks of the Pico SDK's locks and sleeps on ThreadX
- * (threadx/drivers/pico_sdk_interop):
+ * (threadx/port/pico_sdk_interop):
  *
  *   sdk_pre_kernel     sleep_ms(2) and an SDK mutex in main() before ThreadX
  *                      is set up (the SDK's own waits): 2.0 to 2.2 ms, and

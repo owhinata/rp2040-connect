@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Format the C sources under threadx/app/, threadx/drivers/, threadx/tests/,
+# Format the C sources under threadx/app/, threadx/port/, threadx/tests/,
 # common/*/port/threadx/ and common/drivers/*/port/threadx/ (ThreadX's part
 # of the layer, the shared drivers' ThreadX bindings), which only the
 # ThreadX build compiles, with clang-format and threadx/.clang-format (the
@@ -34,7 +34,7 @@ set -eu
 
 # The port directories that exist (a part without one is left out).
 shopt -s nullglob
-mapfile -t files < <(find "${root}/app" "${root}/drivers" "${root}/tests" \
+mapfile -t files < <(find "${root}/app" "${root}/port" "${root}/tests" \
   "${root}"/../common/{*,drivers/*}/port/threadx -type f \
   \( -name '*.c' -o -name '*.h' \) | sort)
 (( ${#files[@]} )) || { printf 'format.sh: no sources under %s\n' "${root}" >&2; exit 1; }

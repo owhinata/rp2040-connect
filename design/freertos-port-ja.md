@@ -64,7 +64,7 @@ Pico SDK の上の OS のファームウェアは、上の共有の部分に、�
 - `common/compat/port/<OS>/`: 互換層のカーネルの部分の基本の操作、優先度、ポートのヘッダー（[`common/compat/README_ja.md`](../common/compat/README_ja.md)）
 - `common/shell/port/<OS>/`: 汎用のコマンドの OS の部分（`kernel_shell_os_impl.h`）
 - `common/drivers/i2c_dw/port/<OS>/`・`common/drivers/nina/port/<OS>/`: ドライバーの待ちとロック
-- `<OS>/script/`・`<OS>/tests/`。SDK のロックとスレッドの連携が OS のポートに無ければ、それも（ThreadX 版の `threadx/drivers/pico_sdk_interop/`）
+- `<OS>/script/`・`<OS>/tests/`。SDK のロックとスレッドの連携が OS のポートに無ければ、それも（ThreadX 版の `threadx/port/pico_sdk_interop/`）
 
 ### 起動
 

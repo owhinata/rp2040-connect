@@ -26,7 +26,7 @@ Pico SDK の上の部分（`common/` の各モジュールの `port/pico_sdk/` �
 | `threadx/app/usb-console/` | ビルド（`CMakeLists.txt`: 共有の `common/imu/port/pico_sdk/usb-console.cmake` に渡す設定とソース、`RAM_CODE_OS_SOURCES`。`threadx_kernel.cmake`: ThreadX のカーネル・ポート・実行時間のキットをファームウェアのソースとして加え、ボードの部分、ベクター、Pico SDK のロックの連携を足す）、カーネルの設定（`tx_user.h`）、`src/`: 起動の入口（`main.c`: `main()`、カーネルの準備、スレッド "main"、スケジューラー）、SysTick と例外の優先度（`tx_initialize_low_level.c`）、tick（`tick.c`）、共有のアプリの境界の ThreadX の部分（アイドル `idle_os.h`、異常停止 `fault_os.c`、`ps` とバージョン `commands_os.c`）、スレッドごとの実行時間（`run_time.[ch]`） |
 | `common/compat/port/threadx/` | 互換層の ThreadX の部分: 汎用のカーネルの部分の基本の操作（`zephyr_kernel_os_impl.h`）、そのロックの変数（`zephyr_kernel_os.c`）、優先度と時分割（`priorities_os.h`）、ボードのポートのヘッダー（`rp2040/zephyr_os_port.h`） |
 | `common/shell/port/threadx/` | 汎用のコマンドの OS の部分（`kernel_shell_os_impl.h`） |
-| `threadx/drivers/pico_sdk_interop/` | Pico SDK のミューテックス・セマフォ・スリープの待ちを ThreadX のスレッドにつなぐもの（`pico_sdk_interop.[ch]`、`pico_sdk_interop.cmake`。下の「Pico SDK のロックの連携」） |
+| `threadx/port/pico_sdk_interop/` | Pico SDK のミューテックス・セマフォ・スリープの待ちを ThreadX のスレッドにつなぐもの（`pico_sdk_interop.[ch]`、`pico_sdk_interop.cmake`。下の「Pico SDK のロックの連携」） |
 | `common/drivers/i2c_dw/port/threadx/` | I2C のコアの待ち・時計・スリープ（`i2c_dw_os_impl.h`） |
 | `common/drivers/nina/port/threadx/` | NINA のコアの ThreadX へのつなぎ（`nina_os.c`）と SPI の DMA の待ち（`nina_bus_dma_os_impl.h`） |
 | `threadx/tests/` | ホストテスト（`compat/`、`i2c_dw/`、`nina/`）と実機の試験用ファームウェア（`board_kernel/`） |
@@ -102,7 +102,7 @@ ThreadX 付属の実行時間のキット（`utility/execution_profile_kit`、`T
 
 Pico SDK の `mutex_t`・`semaphore_t`・`sleep_ms()` は、既定ではコアの番号を持ち主とし、WFE で回って待ちます。1 つのコアに複数のスレッドがあると、
 2 本目のスレッドが持たれているミューテックスを自分のものと見て（「デッドロック」と判断し）、`stdio_usb` は出力や入力を黙って捨てます。
-`threadx/drivers/pico_sdk_interop/` は SDK の RTOS のアダプターのヘッダー（`PICO_CONFIG_RTOS_ADAPTER_HEADER`。全ソースに読ませる）で `pico/lock_core.h` の
+`threadx/port/pico_sdk_interop/` は SDK の RTOS のアダプターのヘッダー（`PICO_CONFIG_RTOS_ADAPTER_HEADER`。全ソースに読ませる）で `pico/lock_core.h` の
 フックを差し替えます（FreeRTOS の RP2040 のポートの `configSUPPORT_PICO_SYNC_INTEROP` と同じ作り）。
 
 - 持ち主の ID は呼んだスレッドの `TX_THREAD`（割り込みの中では例外の番号の 2 倍、スケジューラーの前は 0）。
@@ -133,7 +133,7 @@ Pico SDK の `mutex_t`・`semaphore_t`・`sleep_ms()` は、既定ではコア�
 
 | 使うもの | 場所 | 理由 |
 |---|---|---|
-| `_tx_thread_preempt_disable` | `common/compat/port/threadx/zephyr_kernel_os_impl.h`（`z_os_task_lock()`）、`threadx/drivers/pico_sdk_interop/pico_sdk_interop.c`（待てるかの判定） | ロックの中で切り替えないため（[`common/compat/README_ja.md`](../common/compat/README_ja.md) のスレッドのロック） |
+| `_tx_thread_preempt_disable` | `common/compat/port/threadx/zephyr_kernel_os_impl.h`（`z_os_task_lock()`）、`threadx/port/pico_sdk_interop/pico_sdk_interop.c`（待てるかの判定） | ロックの中で切り替えないため（[`common/compat/README_ja.md`](../common/compat/README_ja.md) のスレッドのロック） |
 | `_tx_thread_system_preempt_check()` | `zephyr_kernel_os_impl.h`（`z_os_task_unlock()`） | ロックの中のサービスが残した切り替えを解除で行う |
 | `_tx_thread_current_ptr` | `zephyr_kernel_os_impl.h`、`src/fault_os.c`、`src/commands_os.c`、`pico_sdk_interop.c` | 呼んだスレッド（呼び出しなしで） |
 | `_tx_thread_system_state` | `zephyr_kernel_os_impl.h`（`z_os_pre_kernel()`） | カーネルの前か（呼び出しなしで。ISR の中かは、ポートのヘッダー `common/compat/port/threadx/rp2040/zephyr_os_port.h` が IPSR で見る） |
