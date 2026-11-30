@@ -180,7 +180,6 @@ The console is the USB CDC ACM port (UART0 is not used). Opening a terminal show
 | `../common/drivers/<driver>/port/freertos/` | The drivers' waits and locks |
 | `tests/` | Host tests |
 | `script/` | `setup.sh`, `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
-| `PORTING_PLAN.md`, `PORTING_STATUS.md` | The plan of the port, and the record of its progress and of what was checked (in Japanese) |
 
 The internals (the tasks, the differences from the Zephyr and NuttX builds) are in
 [`design/freertos-port.md`](../design/freertos-port.md), the compatibility layer in [`common/compat/README.md`](../common/compat/README.md). The key-value store is saved and restored with `script/kv_transfer.py`

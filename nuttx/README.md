@@ -23,9 +23,6 @@ Further reading:
 - The design summary: [§9.3](../design/imu-raw-mqtt-design.md) of the design document ("9.3 The NuttX build")
 - Performance compared with the other builds: "Performance of the four builds" in the
   top-level [`README.md`](../README.md)
-- The plan, history and verified facts of the port (work logs, in Japanese):
-  [`PORTING_PLAN.md`](PORTING_PLAN.md), [`PORTING_STATUS.md`](PORTING_STATUS.md),
-  [`PORTING_NOTES.md`](PORTING_NOTES.md)
 
 ## Requirements
 

@@ -161,7 +161,7 @@ NINA の SPI は、64 バイト以上の転送を DMA で行って呼んだス�
 
 #### ThreadX 版
 
-確認した範囲（2026-11-24、実機。各 1 回。記録は `threadx/PORTING_STATUS.md`）:
+確認した範囲（2026-11-24、実機。各 1 回）:
 
 - ホスト: 互換層のカーネルの試験 22 項目、I2C と NINA のドライバーの待ちを、ThreadX の Linux ポートの上で（`threadx/script/host_tests.sh`）。
 - 実機の試験用のファームウェア（`threadx/tests/board_kernel`）: 互換層のカーネルの試験 22 項目（ホストで飛ばす割り込みからの起こし・tick の追いつき・

@@ -204,7 +204,7 @@ Not verified:
 
 #### The ThreadX build
 
-Verified on the board (2026-11-24, once each; the records are in `threadx/PORTING_STATUS.md`):
+Verified on the board (2026-11-24, once each):
 
 - On the host: the compatibility layer's kernel test (22 items) and the waits of the I2C and NINA drivers, on
   ThreadX's Linux port (`threadx/script/host_tests.sh`).

@@ -90,4 +90,3 @@ The USB CDC ACM port is the console. A terminal shows the prompt `threadx:~$ `. 
 | `../common/drivers/<driver>/port/threadx/` | The drivers' waits and locks |
 | `tests/` | The host tests and the board test firmware `board_kernel` ([`design/threadx-port.md`](../design/threadx-port.md)) |
 | `script/` | `setup.sh`, `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
-| `PORTING_PLAN.md`, `PORTING_STATUS.md` | The plan of the port and the record of progress and of what was checked |

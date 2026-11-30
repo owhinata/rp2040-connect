@@ -51,7 +51,7 @@ int flash_kv_os_read(uint32_t offset, void *buf, uint32_t len);
 /* Program the 256-byte flash page at PAGE_OFFSET (a multiple of 256 inside
  * the area) with PAGE (256 bytes; 0xff where nothing is to be written:
  * programming only clears bits).  Interrupts are off while the flash is
- * out of XIP mode (about 0.4-0.5 ms, nuttx/PORTING_STATUS.md); the code
+ * out of XIP mode (about 0.4-0.5 ms for a page); the code
  * that runs then must not be in the flash.
  */
 

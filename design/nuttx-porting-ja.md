@@ -5,8 +5,7 @@
 このリポジトリーのファームウェアは、Zephyr・NuttX・Pico SDK + FreeRTOS・Pico SDK + ThreadX の 4 つの OS の上でそれぞれビルドでき、それぞれを
 Zephyr 版・NuttX 版・FreeRTOS 版・ThreadX 版と呼びます。この文書は、NuttX 版の各機能の動作の詳しい説明です。使い方は `nuttx/README_ja.md`、
 共有のドライバーと互換層（ほかの OS の上で Zephyr の API を提供する層）はそれぞれの説明（`common/drivers/nina/README_ja.md`・`common/drivers/i2c_dw/README_ja.md`・
-`common/drivers/lsm6dso/README_ja.md`・`common/compat/README_ja.md`）、移植の経緯と判断は `nuttx/PORTING_STATUS.md`・
-`nuttx/PORTING_NOTES.md`・`nuttx/PORTING_PLAN.md` にあります。文中の「〜の節」は、この文書の節です
+`common/drivers/lsm6dso/README_ja.md`・`common/compat/README_ja.md`）にあります。文中の「〜の節」は、この文書の節です
 （「Zephyr 版とのコマンドの対応」「エラー番号（errno）」は `nuttx/README_ja.md` の節）。
 
 ## 環境構築（`setup.sh`）の動作

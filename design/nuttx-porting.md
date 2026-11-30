@@ -7,9 +7,7 @@ with ThreadX: the Zephyr, NuttX, FreeRTOS and ThreadX builds.
 How each part of the NuttX build works in detail. Usage is in
 `nuttx/README.md`, the shared drivers and the compatibility layer (the layer that provides Zephyr's APIs on the
 other OSes) in their own documents (`common/drivers/nina/README.md`, `common/drivers/i2c_dw/README.md`,
-`common/drivers/lsm6dso/README.md`, `common/compat/README.md`), and the
-history and the reasons for the decisions in `nuttx/PORTING_STATUS.md`, `nuttx/PORTING_NOTES.md`
-and `nuttx/PORTING_PLAN.md` (in Japanese). A section named in quotes is a section of this document
+`common/drivers/lsm6dso/README.md`, `common/compat/README.md`). A section named in quotes is a section of this document
 ("Commands of the Zephyr build and of the NuttX build" and "Error numbers (errno)" are in
 `nuttx/README.md`).
 
