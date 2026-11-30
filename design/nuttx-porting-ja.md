@@ -1207,7 +1207,7 @@ Zephyr 版の `CMakeLists.txt` と NuttX 版のもの（`apps/imu`、`apps/nina`
 `common/imu/` の取得サービス・時刻同期・校正・MQTT・Wi-Fi のプロファイル）は、NuttX 版では互換層の上で動きます。NuttX 版は `common/` の
 各ファイル（NINA のコア、I2C のコア、`common/chip/` を除く）に前置きヘッダー（`common/compat/port/nuttx/common_prelude.h`）を付けてコンパイルし、OS のファームウェアごとに違う数行は
 OS ごとのヘッダー（`sensor_shell_os.h`、`wifi_profile_os.h`、`lsm6dso_instance.h`。Zephyr 版はパッチを当てたツリーの
-`drivers/sensor/`・`zephyr/app/usb-console/src/`・`common/drivers/lsm6dso/port/zephyr/` の下、NuttX 版は `common/shell/port/nuttx/`・`nuttx/apps/wifi/`・`common/drivers/lsm6dso/port/nuttx/` の下）に出しています（`common/compat/README_ja.md`）。互換層のうち OS に依存しない部分も `common/compat/` に置き、NuttX 版はそれと NuttX の
+`drivers/sensor/`・`common/imu/port/zephyr/`・`common/drivers/lsm6dso/port/zephyr/` の下、NuttX 版は `common/shell/port/nuttx/`・`nuttx/apps/wifi/`・`common/drivers/lsm6dso/port/nuttx/` の下）に出しています（`common/compat/README_ja.md`）。互換層のうち OS に依存しない部分も `common/compat/` に置き、NuttX 版はそれと NuttX の
 実装（`common/compat/port/nuttx/`）を使います（Zephyr 版は使わない）。
 
 | 置き場所 | 内容 |

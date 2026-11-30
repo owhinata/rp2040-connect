@@ -1,0 +1,7 @@
+# The Zephyr part of the RP2040's code that no OS owns (common/chip/rp2040/port/zephyr) as a
+# Zephyr module, which the application lists in ZEPHYR_EXTRA_MODULES: its build rules and its
+# options.
+name: rp2040
+build:
+  cmake: .
+  kconfig: Kconfig

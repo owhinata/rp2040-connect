@@ -1,5 +1,6 @@
-# The NINA-W102's Zephyr binding (common/drivers/nina/port/zephyr): the driver and
-# its options, sourced by the application's Kconfig.
+# The NINA-W102's Zephyr binding (common/drivers/nina/port/zephyr), the options of its
+# Zephyr module (zephyr/module.yml): the driver and its NINA passthrough mode.  Built by
+# CMakeLists.txt of this directory.
 
 config WIFI_NINA_LOCAL
 	bool "NINA SPI Wi-Fi offload"
@@ -24,3 +25,16 @@ config NINA_SEND_RETRY_MS
 	default 1
 	range 1 1000
 	depends on WIFI_NINA_LOCAL
+
+config NINA_PASSTHROUGH
+	bool "NINA passthrough mode for esptool"
+	default y
+	depends on WIFI_NINA_LOCAL && SOC_RP2040 && SHELL
+	depends on USBD_CDC_ACM_CLASS && CDC_ACM_SERIAL_INITIALIZE_AT_BOOT && UART_LINE_CTRL
+	help
+	  The "nina passthrough confirm" command: a restart into a mode that
+	  relays the USB CDC ACM port to the NINA-W102's UART (UART1 on
+	  GPIO8 and GPIO9, the pins of the NINA's SPI link), with DTR and RTS
+	  on the module's GPIO0 and RESETN, so that esptool on the PC reads
+	  and writes the module's flash (common/drivers/nina/nina_passthrough.c).
+	  Closing the port at 300 bps or the RESET button ends it.

@@ -365,7 +365,7 @@ summary (missing batches, valid and reversed times) and at the errors in `imu st
 
 | Path | Content |
 |---|---|
-| `zephyr/app/usb-console/src/` | Application sources of the Zephyr build only (key-value store, start-up) |
+| `zephyr/app/usb-console/src/` | The Zephyr build's entry (`main()`, `kernel ps`, `bootsel`) |
 | `zephyr/app/usb-console/tests/` | Host tests of the Zephyr build only |
 | `zephyr/app/blink/` | LED blink sample |
 | `zephyr/script/` | Setup, host tests |

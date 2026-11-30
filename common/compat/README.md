@@ -83,7 +83,7 @@ The same place checks that a part's sources read no header of the parts they mus
 | `zephyr/sys/crc.h`, `zephyr/toolchain.h` | Declarations of `crc8_ccitt()` and others (implemented by the copy of `subsys/crc/crc8_sw.c`), `__packed`, `__weak` |
 | `flash_kv.h`, `port/flash_kv_os.h` | The key-value area's constants (8 KiB from `0xffe000`, 256-byte pages, 4 KiB sectors), the OS boundary (`flash_kv_os.h`, "Key-value store" below), the range checks, the split into pages and the check of what the area holds (Zephyr's NVS, the earlier NuttX build's format, erased, other) |
 | `zephyr_kv_config.h` | The Zephyr build's Kconfig values read before the copied NVS and settings (`CONFIG_SETTINGS_NVS_SECTOR_COUNT` and others; "Key-value store" below) |
-| `kv_store_os.h` | The OS part of `common/imu/kv_store.c`: the `kv wipe` subcommand (the Zephyr build's `zephyr/app/usb-console/src/kv_store_os.h` is empty) |
+| `kv_store_os.h` | The OS part of `common/imu/kv_store.c`: the `kv wipe` subcommand (the Zephyr build's `common/imu/port/zephyr/kv_store_os.h` is empty) |
 | `zephyr/logging/log.h` | `LOG_MODULE_REGISTER()`, `LOG_ERR()` and the other logging macros. It only includes `app_log.h` (the RAM log of `dmesg`) |
 | `zephyr/net/net_ip.h` | The IPv4 address type `struct in_addr` (`imu_raw_mqtt.h`). It only includes NuttX's `<netinet/in.h>` (the same member `s_addr`, network byte order). In the FreeRTOS and ThreadX builds the header of the same name in `net_offload/include/` takes its place ("Socket layer (`net_offload`)" below) |
 | `zephyr_compat.h` | `zephyr_compat_initialize()` (called by the start-up, "Start-up" below), `K_THREAD_DEFINE_START()` (called by the application's table of threads, `common/imu/app_init.c`) |
@@ -490,7 +490,7 @@ Boundary headers that the shared `.c` files and headers read:
   builds are in a small header of the same name, of which each OS has its own (besides `lsm6dso_instance.h`,
   the LSM6DSO device; [LSM6DSO driver](../drivers/lsm6dso/README.md)): `sensor_shell_os.h` (included first by
   `sensor_shell.c` and by the layer's `sensor_shell_stream.c`) and `wifi_profile_os.h` (the declaration of the
-  reconnection thread's `wifi_reconnect_tid`: `const k_tid_t` in the Zephyr one, `zephyr/app/usb-console/src/`,
+  reconnection thread's `wifi_reconnect_tid`: `const k_tid_t` in the Zephyr one, `common/imu/port/zephyr/`,
   as `K_THREAD_DEFINE()` makes it; without `const` in the NuttX one, `nuttx/apps/wifi/`, and in
   `port/generic/`, because the layer's `K_THREAD_DEFINE()` writes the value when the thread is started).
 
@@ -503,12 +503,12 @@ its ring and front end (`log/log_ring.c`, `log/log_ram.c`) and `dmesg` (`common/
 Zephyr part in `port/zephyr/`: a Zephyr log backend that stores the lines of Zephyr's log_output with
 `log_ram_store()` and gives log_output the shared time stamp (`log_ram_backend.c`), the OS part of the RAM log
 (`log_ram_os_impl.h`: `__noinit`, `irq_lock()`, the cycle counter), the ring's size (`app_log_os.h`) and the build
-(`log_ram.cmake`, included by `zephyr/app/usb-console/CMakeLists.txt`). It puts the layer's directories on the
+(`log_ram.cmake`, included by the application's `zephyr/app/usb-console/CMakeLists.txt`). It puts the layer's directories on the
 include path for `""` includes only (`-iquote`), so the layer's substitutes of Zephyr's headers (`include/zephyr/`)
 never replace Zephyr's. Details are in "The RAM log" of [`design/zephyr-port.md`](../../design/zephyr-port.md).
 
 Besides, it has only the Zephyr versions of the shared sources' per-OS headers:
-`zephyr/app/usb-console/src/kv_store_os.h` (empty), `zephyr/app/usb-console/src/wifi_profile_os.h`, and
+`kv_store_os.h` (empty) and `wifi_profile_os.h` of the application's module (`common/imu/port/zephyr/`), and
 `drivers/sensor/sensor_shell_os.h` of its patched tree (does nothing).
 
 ### NuttX

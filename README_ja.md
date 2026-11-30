@@ -353,7 +353,7 @@ OS に依存しない部分のテスト（`common/tests/run.sh`）を先に実�
 
 | 場所 | 内容 |
 |---|---|
-| `zephyr/app/usb-console/src/` | Zephyr 版だけのアプリのソース（KV、起動処理） |
+| `zephyr/app/usb-console/src/` | Zephyr 版の入口（`main()`、`kernel ps`、`bootsel`） |
 | `zephyr/app/usb-console/tests/` | Zephyr 版だけのホストテスト |
 | `zephyr/app/blink/` | LED 点滅のサンプル |
 | `zephyr/script/` | 環境構築、ホストテスト |

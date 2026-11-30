@@ -25,9 +25,12 @@
 # copies it with .data in z_prep_c(), before the kernel starts.  NOKEEP:
 # the functions that nothing calls are still left out of the image.
 #
-# The list names the sources; the generator finds their objects in the
-# build directory (patch 0008, manifest/zephyr/patches, for objects named
-# after a path relative to a module's directory).  A listed source that
+# The list names the sources, of Zephyr's libraries and of the libraries of
+# the parts' modules (ZEPHYR_EXTRA_MODULES in CMakeLists.txt: the NINA
+# driver's wifi_nina_local, the LSM6DSO driver's lsm6dso_local, the
+# application's imu); the generator finds their objects in the build
+# directory (patch 0008, manifest/zephyr/patches, for objects named after a
+# path relative to a module's directory).  A listed source that
 # does not exist stops the configuration; after the link, a check
 # (ram_code_check.py, on compile_commands.json, the objects and the map)
 # stops the build when a listed object's code is not in RAM (a source no

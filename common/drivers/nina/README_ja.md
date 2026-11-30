@@ -31,7 +31,7 @@ NINA 側は Arduino の NINA ファームウェア 3.0.2 にパッチ 0001〜000
 | `internal/` | `nina_sock.h` | `nina_sock.c` の宣言（グルーコード向け） |
 | `internal/` | `nina_wait.c`・`nina_wait.h` | ソケットの待ちのループの、パスの間の待ち（間隔、または IRQ の線のエッジ） |
 | `port/` | `nina_os.h`、`nina_bus.h`、`nina_passthrough_os.h`、`nina_passthrough_bus.h` | OS とボードが実装する境界（下の「OS が実装する境界」） |
-| `port/zephyr/` | `nina_os.c`、`nina_bus.c`、`nina_net.c`、`nina_socket.c`、`nina_passthrough_os.c`、`nina_passthrough_bus_rp2040.c`、`posix/`、`Kconfig`、`dts/bindings/wifi/arduino,nina-spi.yaml` | Zephyr の API 向けのグルーコード。`nina_net.c`・`nina_socket.c` は FreeRTOS 版・ThreadX 版も互換層の上でビルドする |
+| `port/zephyr/` | `nina_os.c`、`nina_bus.c`、`nina_net.c`、`nina_socket.c`、`nina_passthrough_os.c`、`nina_passthrough_bus_rp2040.c`、`posix/`、`Kconfig`、`dts/bindings/wifi/arduino,nina-spi.yaml`、`zephyr/module.yml`、`CMakeLists.txt` | Zephyr の API 向けのグルーコード（Zephyr のモジュール）。`nina_net.c`・`nina_socket.c` は FreeRTOS 版・ThreadX 版も互換層の上でビルドする |
 | `port/nuttx/` | `nina_os.c`、`nina_bus_rp2040.c`、`nina_usrsock.c`・`nina_usrsock.h`、`nina_poller.c`、`nina_netdev.c`、`nina_wifi_mgmt.c`・`nina_wifi_mgmt.h`、`nina_net.h`、`nina_passthrough_os.c`、`nina_passthrough_bus_rp2040.c` | NuttX の API 向けのグルーコード |
 | `port/pico_sdk/` | `nina.cmake`、`nina_bus_rp2040.c`、`nina_bus_dma_rp2040.c`・`nina_bus_dma_rp2040.h`、`nina_bus_dma_os.h`、`nina_board_rp2040.h`、`nina_passthrough_os.c`、`nina_passthrough_bus_rp2040.c` | Pico SDK の上の OS（FreeRTOS 版・ThreadX 版）が共有するグルーコード |
 | `port/freertos/` | `nina_os.c`、`nina_bus_dma_os_impl.h` | FreeRTOS の部分（ロックと待ち） |
@@ -242,8 +242,11 @@ Pico SDK の上の OS は、このほかに長い転送の DMA の待ち `port/p
 
 ### Zephyr
 
-コアの Zephyr の API 向けのグルーコードは `port/zephyr/` です。アプリの `CMakeLists.txt` がそこからビルドし、グルーコードの devicetree binding は
-`DTS_ROOT` で、オプションはアプリの `Kconfig`（`rsource`）で読み込みます。
+コアの Zephyr の API 向けのグルーコードは `port/zephyr/` で、アプリが `ZEPHYR_EXTRA_MODULES` に並べる Zephyr のモジュール（`zephyr/module.yml`、
+モジュール `wifi_nina_local`）です。その `CMakeLists.txt` が、コア・グルーコード・`nina` コマンド（`common/shell/nina_shell.c`。`CONFIG_SHELL` のとき）を
+別のライブラリー（`wifi_nina_local`）としてビルドします。include パスは `include/`・`internal/`・`port/`・`common/chip/rp2040/include` で、
+ソケットのソースにだけ `posix/` と `NINA_OS_DNS_OFFLOAD` を付けます。オプションはその `Kconfig`、devicetree binding は `module.yml` の
+`dts_root` で読み込まれます。
 
 | ファイル | 役割 |
 |---|---|
@@ -254,7 +257,8 @@ Pico SDK の上の OS は、このほかに長い転送の DMA の待ち `port/p
 | `nina_passthrough_os.c` | 中継の境界 `nina_passthrough_os.h` の Zephyr 版：CDC ACM のポートと USB スタックの通知、1 ms の tick、起動（`SYS_INIT`）と `main()` での出口 |
 | `nina_passthrough_bus_rp2040.c` | 中継のモジュール側（`nina_passthrough_bus.h`）を RP2040 のレジスターで：watchdog の scratch レジスターと再起動、UART1 とその割り込み、GPIO2・GPIO3・GPIO8、LED |
 | `posix/` | コアが使う POSIX のソケットの名前（`struct sockaddr_in`、`AF_INET`、`POLLIN` など）を Zephyr の名前に対応させるヘッダー（コアと `nina_socket.c` だけが読む） |
-| `Kconfig`、`dts/bindings/wifi/arduino,nina-spi.yaml` | ドライバーのオプション（`CONFIG_WIFI_NINA_LOCAL`、`CONFIG_NINA_SPI_FREQUENCY`、`CONFIG_NINA_TCP_MAX_IO`、`CONFIG_NINA_SEND_RETRY_MS`）と `nina_w102` のノードの devicetree binding。`CONFIG_NINA_PASSTHROUGH` はアプリの `Kconfig` |
+| `zephyr/module.yml`、`CMakeLists.txt` | モジュールとそのビルドの定義 |
+| `Kconfig`、`dts/bindings/wifi/arduino,nina-spi.yaml` | ドライバーのオプション（`CONFIG_WIFI_NINA_LOCAL`、`CONFIG_NINA_TCP_MAX_IO`、`CONFIG_NINA_SEND_RETRY_MS`、`CONFIG_NINA_PASSTHROUGH`）と `nina_w102` のノードの devicetree binding |
 
 Zephyr の標準機能のうち、Telnet シェル、MQTT クライアント、zperf がこのソケットの上で動きます。
 

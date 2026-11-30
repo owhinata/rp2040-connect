@@ -124,8 +124,8 @@ function(pico_sdk_nina target)
     COMPILE_OPTIONS "-include;${PICO_SDK_PRELUDE}"
   )
   # The resolver registered as the offload's, its results on the binding's
-  # heap (nina_os.h), as in the Zephyr build (zephyr/app/usb-console/
-  # CMakeLists.txt).
+  # heap (nina_os.h), as in the Zephyr build (common/drivers/nina/port/
+  # zephyr/CMakeLists.txt).
   set_source_files_properties(
     ${PICO_SDK_COMMON_DIR}/drivers/nina/nina_sock.c
     ${PICO_SDK_COMMON_DIR}/drivers/nina/nina_dns.c

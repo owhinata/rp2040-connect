@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* The part of common/imu/kv_store.c for the builds on the Zephyr
  * compatibility layer (NuttX, FreeRTOS; the Zephyr build's is
- * zephyr/app/usb-console/src/kv_store_os.h): the subcommand
+ * common/imu/port/zephyr/kv_store_os.h): the subcommand
  *
  *   kv wipe confirm
  *

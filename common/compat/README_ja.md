@@ -77,7 +77,7 @@ FreeRTOS 版と ThreadX 版は、汎用の実装（`kernel_generic/`）が使う
 | `zephyr/sys/crc.h`、`zephyr/toolchain.h` | `crc8_ccitt()` などの宣言（実装は `subsys/crc/crc8_sw.c` のコピー）、`__packed`・`__weak` |
 | `flash_kv.h`、`port/flash_kv_os.h` | KV の領域の定数（`0xffe000` から 8 KiB、256 バイトのページ、4 KiB のセクター）、OS の境界（`flash_kv_os.h`。下の「KV」）、範囲の検査・ページへの分割・領域の中身の判定（Zephyr の NVS、以前の NuttX 版の形式、消去済み、それ以外） |
 | `zephyr_kv_config.h` | コピーした NVS と settings の前に読む Zephyr 版の Kconfig の値（`CONFIG_SETTINGS_NVS_SECTOR_COUNT` など。下の「KV」） |
-| `kv_store_os.h` | `common/imu/kv_store.c` の OS の部分: `kv wipe` のサブコマンド（Zephyr 版の `zephyr/app/usb-console/src/kv_store_os.h` は空） |
+| `kv_store_os.h` | `common/imu/kv_store.c` の OS の部分: `kv wipe` のサブコマンド（Zephyr 版の `common/imu/port/zephyr/kv_store_os.h` は空） |
 | `zephyr/logging/log.h` | `LOG_MODULE_REGISTER()`、`LOG_ERR()` などのログのマクロ。`app_log.h`（`dmesg` の RAM ログ）を読むだけ |
 | `zephyr/net/net_ip.h` | IPv4 のアドレスの型 `struct in_addr`（`imu_raw_mqtt.h`）。NuttX の `<netinet/in.h>` を読むだけ（同じメンバー `s_addr`、ネットワークバイト順）。FreeRTOS 版と ThreadX 版では `net_offload/include/` の同名のヘッダーがこれに代わる（下の「ソケット層（`net_offload`）」） |
 | `zephyr_compat.h` | `zephyr_compat_initialize()`（起動の処理が呼ぶ。下の「起動」）、`K_THREAD_DEFINE_START()`（アプリのスレッドの表、`common/imu/app_init.c` が呼ぶ） |
@@ -425,7 +425,7 @@ lock し、`mqtt_client_init()` は接続のたびにクライアントごと 0 
 - **OS ごとのヘッダー**（共有するソースの）: 共有するソースのうち OS のファームウェアごとに違う数行は、同じ名前の小さなヘッダーに出し、
   各 OS がそれぞれのものを読みます（LSM6DSO のデバイスの `lsm6dso_instance.h` のほかに。[LSM6DSO のドライバー](../drivers/lsm6dso/README_ja.md)）。
   `sensor_shell_os.h`（`sensor_shell.c` と互換層の `sensor_shell_stream.c` が最初に読む）と `wifi_profile_os.h`（再接続のスレッドの
-  `wifi_reconnect_tid` の宣言。Zephyr 版 `zephyr/app/usb-console/src/` は `K_THREAD_DEFINE()` が作るとおり `const k_tid_t`、NuttX 版
+  `wifi_reconnect_tid` の宣言。Zephyr 版 `common/imu/port/zephyr/` は `K_THREAD_DEFINE()` が作るとおり `const k_tid_t`、NuttX 版
   `nuttx/apps/wifi/` と `port/generic/` は互換層の `K_THREAD_DEFINE()` がスレッドを始めるときに値を書くので `const` なし）です。
 
 ## 各 OS のグルーコード
@@ -436,12 +436,12 @@ lock し、`mqtt_client_init()` は接続のたびにクライアントごと 0 
 `log/log_ram.c`）と `dmesg`（`common/shell/dmesg_shell.c`）を使います。Zephyr の部分は `port/zephyr/` にあります: Zephyr の log_output が
 整形した行を `log_ram_store()` で保存し、log_output に共有の時刻の形式を渡す Zephyr のログのバックエンド（`log_ram_backend.c`）、
 RAM ログの OS の部分（`log_ram_os_impl.h`: `__noinit`、`irq_lock()`、サイクルカウンター）、リングの大きさ（`app_log_os.h`）、ビルド
-（`log_ram.cmake`。`zephyr/app/usb-console/CMakeLists.txt` が読む）。互換層のディレクトリーは `""` の include だけに使い（`-iquote`）、
+（`log_ram.cmake`。アプリの `zephyr/app/usb-console/CMakeLists.txt` が読む）。互換層のディレクトリーは `""` の include だけに使い（`-iquote`）、
 互換層の Zephyr のヘッダーの代わり（`include/zephyr/`）が Zephyr のヘッダーを置き換えないようにしています。詳しくは
 [`design/zephyr-port-ja.md`](../../design/zephyr-port-ja.md) の「RAM ログ」にあります。
 
-ほかに Zephyr 版が持つのは、共有のソースの OS ごとのヘッダーの Zephyr のものだけです: `zephyr/app/usb-console/src/kv_store_os.h`（空）、
-`zephyr/app/usb-console/src/wifi_profile_os.h`、パッチを当てたツリーの `drivers/sensor/sensor_shell_os.h`（何もしない）。
+ほかに Zephyr 版が持つのは、共有のソースの OS ごとのヘッダーの Zephyr のものだけです: アプリのモジュール（`common/imu/port/zephyr/`）の
+`kv_store_os.h`（空）と `wifi_profile_os.h`、パッチを当てたツリーの `drivers/sensor/sensor_shell_os.h`（何もしない）。
 
 ### NuttX
 

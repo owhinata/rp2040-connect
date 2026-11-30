@@ -1,0 +1,9 @@
+# The NINA-W102 driver's Zephyr binding as a Zephyr module (common/drivers/nina/port/zephyr),
+# which the application lists in ZEPHYR_EXTRA_MODULES: its build rules, its options and its
+# devicetree binding (dts/bindings, arduino,nina-spi).
+name: wifi_nina_local
+build:
+  cmake: .
+  kconfig: Kconfig
+  settings:
+    dts_root: .

@@ -35,14 +35,40 @@ OS-independent RAM log (see "The RAM log" below).
 
 | File | Content |
 |---|---|
-| `CMakeLists.txt` | Builds the application's sources of `common/imu/`, the NINA core with its Zephyr binding (`common/drivers/nina/port/zephyr/`), and `nina_shell.c` and `i2c_dma_shell.c` of `common/shell/`. Adds the NINA binding's devicetree binding to `DTS_ROOT` and the LSM6DSO binding (`common/drivers/lsm6dso/port/zephyr/`, a Zephyr module) to `ZEPHYR_EXTRA_MODULES`. Has the divider (see "The divider" below) and includes `ram_code.cmake` and the RAM log's `common/compat/port/zephyr/log_ram.cmake` (see "The RAM log" below) |
-| `Kconfig` | `CONFIG_RP2040_PICO_DIVIDER`, the NINA binding's `Kconfig` (`rsource`), `CONFIG_NINA_PASSTHROUGH`, the NTP settings, the application modules' symbols (`CONFIG_KV_STORE`, `CONFIG_APP_IMU`, `CONFIG_WIFI_PROFILE`) |
+| `CMakeLists.txt` | Lists the parts' Zephyr modules in `ZEPHYR_EXTRA_MODULES` (see "The parts' Zephyr modules" below), builds `src/main.c`, and includes the parts that only add sources (`common/shell/port/zephyr/i2c_dma_shell.cmake`, the RAM log's `common/compat/port/zephyr/log_ram.cmake`, see "The RAM log" below) and `ram_code.cmake` |
 | `prj.conf` | The configuration (only one). The patches' symbols (`CONFIG_RP2040_ROM_MEM_OPS`, `CONFIG_I2C_DW_RP2040_DMA`, `CONFIG_SPI_PL022_DMA_MIN_LEN`), `CONFIG_CODE_DATA_RELOCATION`, `CONFIG_LSM6DSO=n` with `CONFIG_LSM6DSO_LOCAL=y`, `CONFIG_USBD_CDC_ACM_WORKQUEUE` (see "The CDC ACM work queue" below), `CONFIG_LOG_OUTPUT_FORMAT_CUSTOM_TIMESTAMP` (see "The RAM log" below) |
 | `app.overlay` | Additions to the devicetree (see "Devicetree" below) |
 | `ram_code.cmake`, `ram_code_check.py` | The list of the code in RAM and the check after the link (see "Code in RAM" below) |
 | `src/main.c` | The entry `main()` (calls `app_main()` of the shared start, `common/imu/app_main.c`), `kernel ps`, `bootsel` |
-| `src/kv_store_os.h`, `src/wifi_profile_os.h` | The Zephyr build's headers read by shared sources (`common/imu/kv_store.c`, `wifi_profile.c`) |
 | `tests/` | The fakes and tests of the host tests of the Zephyr build only (see "Tests" below) |
+
+The application has no `Kconfig` of its own: the options are those of the parts' modules.
+
+### The parts' Zephyr modules
+
+Each part of `common/` that the Zephyr build links and that has options or a devicetree binding of its own is a
+Zephyr module next to the part (`zephyr/module.yml`, `CMakeLists.txt` and `Kconfig` in the part's
+`port/zephyr/`). Zephyr sources each module's `Kconfig` in the menu of the module and builds its `CMakeLists.txt`
+as a library of its own, linked whole like Zephyr's libraries; the application only lists the directories.
+
+| Module (library) | Directory | Sources | Options |
+|---|---|---|---|
+| `rp2040` (`rp2040_divider`) | `common/chip/rp2040/port/zephyr/` | hal_rpi_pico's `divider_hardware.S` and the `--wrap` link options (see "The divider" below) | `CONFIG_RP2040_PICO_DIVIDER` |
+| `wifi_nina_local` (`wifi_nina_local`) | `common/drivers/nina/port/zephyr/` | The NINA core and its Zephyr binding, the `nina` command (`common/shell/nina_shell.c`, with `CONFIG_SHELL`) and the passthrough mode; the devicetree binding `arduino,nina-spi` (`dts/bindings/`, `dts_root` of `module.yml`) | `CONFIG_WIFI_NINA_LOCAL`, `CONFIG_NINA_TCP_MAX_IO`, `CONFIG_NINA_SEND_RETRY_MS`, `CONFIG_NINA_PASSTHROUGH` |
+| `lsm6dso_local` (`lsm6dso_local`) | `common/drivers/lsm6dso/port/zephyr/` | The LSM6DSO core and its Zephyr binding ([The LSM6DSO driver](../common/drivers/lsm6dso/README.md)) | `CONFIG_LSM6DSO_LOCAL` |
+| `imu` (`imu`) | `common/imu/port/zephyr/` | The application's modules of `common/imu/` (`app_main.c`, the key-value store, the IMU service with the MQTT transport and the time synchronization, the Wi-Fi profile), with the Zephyr build's `kv_store_os.h` and `wifi_profile_os.h` there | `CONFIG_KV_STORE`, `CONFIG_APP_IMU`, `CONFIG_WIFI_PROFILE`, `CONFIG_NINA_NTP_SERVER`, `CONFIG_NINA_NTP_PORT`, `CONFIG_NINA_NTP_INTERVAL_MS` |
+
+The parts that only add sources to the application are cmake files the application includes:
+`common/shell/port/zephyr/i2c_dma_shell.cmake` (the `i2c_dma` command, with `CONFIG_I2C_DW_RP2040_DMA` and
+`CONFIG_SHELL`) and `common/compat/port/zephyr/log_ram.cmake`. Each library has the include paths of what its
+sources read; the NINA's socket sources and `nina_net.c` also have `port/zephyr/posix/`, and its socket sources
+`NINA_OS_DNS_OFFLOAD`. `main.c` reads `common/imu/app_main.h` and `nina_passthrough.h` of the NINA driver's
+`include/`, which the application puts on its own include path.
+
+The `SYS_INIT()` functions of a module run, within the same level and priority, in the order of the link, which puts
+the modules' libraries after Zephyr's: the passthrough mode's `pt_check()` (`POST_KERNEL` 0) runs after the
+logging's and RTIO's functions of that priority, and its `pt_start()` (`POST_KERNEL` 99) after
+`sensor_decoders_init()`. Neither depends on them.
 
 ### Devicetree
 
@@ -136,14 +162,15 @@ saturate) and read them about 15 s later (the hits and the accesses).
   RAM, loaded from the flash. `arch_data_copy()` copies it with `.data` in `z_prep_c()`, before the
   interrupts are set up and the kernel starts; what runs before (`z_arm_reset`, `relocate_vector_table()`,
   `arch_bss_zero()`, the copy with `arch_early_memcpy()`) is not in the list. With `NOKEEP` the functions
-  that nothing calls are still left out. Patch 0008 lets the generator find the objects of the LSM6DSO
-  module's library (`lsm6dso_local`, whose name is not its directory's).
-- **Cost**: 57,320 bytes of RAM (`.ram_text_reloc`): 55,546 bytes of code and 106 long-branch stubs from
-  RAM to the flash (16 bytes each). The flash's `.text` has 130 stubs to RAM (4 of them for the flash's
-  write routines). The RAM comes from what is left after
+  that nothing calls are still left out. Patch 0008 lets the generator find the objects of the sources
+  in the directories of the NINA and LSM6DSO modules (libraries `wifi_nina_local` and `lsm6dso_local`, whose
+  names are not their directories'). The list is in one place for all the build's libraries.
+- **Cost**: 57,936 bytes of RAM (`.ram_text_reloc`): 56,172 bytes of code in 51 objects and 105
+  long-branch stubs from RAM to the flash (16 bytes each). The flash's `.text` has 130 stubs to RAM (4 of
+  them for the flash's write routines). The RAM comes from what is left after
   the image (`_image_ram_end`), which is picolibc's `malloc()` arena
   (`CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE=-1`); its one user is the NINA passthrough mode's 16 KiB buffer,
-  taken in the mode only (the stacks and the other buffers are static). 63,960 bytes are left.
+  taken in the mode only (the stacks and the other buffers are static). 63,928 bytes are left.
 - **Check**: `ram_code.cmake` stops the configuration when a listed source does not exist. After the link,
   `ram_code_check.py` (the target `ram_code_check`, on `compile_commands.json`, the objects and the map)
   stops the build when a listed object's code is not in RAM or part of it is in the flash (a source no
@@ -172,7 +199,7 @@ Some changes to Zephyr and its modules are local patches for Zephyr's `west patc
 | `zephyr/0004-i2c-shell-scan-read-probe.patch` | zephyr | The shell's `i2c scan` (`drivers/i2c/i2c_shell.c`): when a probe (a write of no bytes) returns `-ENOTSUP`, that address and the rest are probed with a read of one byte, and a line after the table says so, instead of showing `--` everywhere and "0 devices found". Any error of a probe shows `--` |
 | `zephyr/0006-sensor-shell-fifo-attributes.patch` | zephyr | The sensor shell (`drivers/sensor/sensor_shell.c`): the LSM6DSO's FIFO attributes and the fixes ([The LSM6DSO driver](../common/drivers/lsm6dso/README.md)), with `drivers/sensor/sensor_shell_os.h`. Needs the LSM6DSO driver of `common/drivers/lsm6dso/` (its `<zephyr/drivers/sensor/lsm6dso.h>`) |
 | `zephyr/0007-spi-pl022-dma-min-len.patch` | zephyr | The PL022 SPI driver (`drivers/spi/spi_pl022.c`, `Kconfig.pl022`): `CONFIG_SPI_PL022_DMA_MIN_LEN` (default 0, as upstream): in the DMA mode a transfer shorter than that many bytes takes the polled path (a transfer of no bytes takes the context lock and moves nothing); after a DMA transfer SSPDMACR's request enables are cleared, and after one that failed or timed out its channels are stopped ("The PL022 SPI's DMA mode") |
-| `zephyr/0008-code-relocation-module-objects.patch` | zephyr | The code relocation's generator (`scripts/build/gen_relocate_app.py`): when its two searches for a source's object find nothing, it takes the object of the source's name if no other object has that name. A library whose name is not its directory's (the LSM6DSO module's `lsm6dso_local`) names the object of a source in that directory `<library>.dir/<name>.obj`, which the searches do not find without the patch; the source then stays in the flash without a message ("Code in RAM") |
+| `zephyr/0008-code-relocation-module-objects.patch` | zephyr | The code relocation's generator (`scripts/build/gen_relocate_app.py`): when its two searches for a source's object find nothing, it takes the object of the source's name if no other object has that name. A library whose name is not its directory's (the NINA and LSM6DSO modules' `wifi_nina_local` and `lsm6dso_local`) names the object of a source in that directory `<library>.dir/<name>.obj`, which the searches do not find without the patch; the source then stays in the flash without a message ("Code in RAM") |
 | `zephyr/0009-wifi-credentials-entry-checks.patch` | zephyr | The stored Wi-Fi credentials (`subsys/net/lib/wifi_credentials/`): loading the SSID cache skips (logs) an entry whose key has a negative index or whose SSID is longer than 32 bytes, which would be written outside the cache; an entry read back with a length larger than its array is refused as corrupted (`-EPROTO`), and a password longer than the caller's buffer with `-ENOBUFS`. The copies in `common/compat` have the same checks |
 | `zephyr/0010-zperf-iperf3-client-timeouts.patch` | zephyr | zperf's iperf3 client (`subsys/net/lib/zperf/zperf_iperf3_client.c`): a TCP block still going out when the test's time is up is left unfinished (its bytes are counted, the block is not), a send that the socket layer gives up on (`EAGAIN`; the NINA's after 10 s without progress) ends the test with `-ETIMEDOUT`, and each message of the server on the control connection has to arrive within 10 s as a whole, instead of a timeout that every partial read restarts. `common/compat/zperf_iperf3.c` does the same |
 | `zephyr/0011-zvfs-sockets-lock-before-lookup.patch` | zephyr | The descriptor table and the socket layer (`lib/os/zvfs/zvfs_fdtable.c`, `zvfs_poll.c`, `include/zephyr/sys/fdtable.h`, `subsys/net/lib/sockets/sockets.c`): a call (the socket calls, `shutdown`, `fcntl`, `ioctl`, `poll`, `close`) looks the descriptor up with its lock taken (`zvfs_lock_fd_obj_and_vtable()`), and one that another thread's close overtook gets `EBADF`, also when a new socket has taken the same number and object (each entry counts its opens); a close frees the entry under its lock; the entries' locks and condition variables are initialized once at `PRE_KERNEL_1` instead of at each reserve. The copies in `common/compat/net_offload` are the same text (checked by `zephyr_copies`) |
@@ -207,9 +234,10 @@ boot2). On the board, `devmem 0x18000014` (the SSI's BAUDR) reads 2.
 
 ### The divider (`CONFIG_RP2040_PICO_DIVIDER`)
 
-The application's `CONFIG_RP2040_PICO_DIVIDER` (on by default) builds the Pico SDK's `divider_hardware.S` from
-hal_rpi_pico and wraps `__aeabi_idiv`, `__aeabi_idivmod`, `__aeabi_uidiv`, `__aeabi_uidivmod`,
-`__aeabi_ldivmod` and `__aeabi_uldivmod` to it (the linker's `--wrap`, `CMakeLists.txt`). Without it they
+`CONFIG_RP2040_PICO_DIVIDER` (on by default) of the RP2040 part's module (`common/chip/rp2040/port/zephyr/`) builds
+the Pico SDK's `divider_hardware.S` from hal_rpi_pico and wraps `__aeabi_idiv`, `__aeabi_idivmod`, `__aeabi_uidiv`,
+`__aeabi_uidivmod`, `__aeabi_ldivmod` and `__aeabi_uldivmod` to it (the linker's `--wrap`, the module's
+`CMakeLists.txt`). Without it they
 are libgcc's shift-and-subtract loops.
 
 - The routines do not lock interrupts (`PICO_DIVIDER_DISABLE_INTERRUPTS=0`). When an interrupt handler

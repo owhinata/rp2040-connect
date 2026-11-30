@@ -30,7 +30,7 @@
 /* The time synchronization (common/imu/time_sync.c): the NTP server (empty:
  * the default gateway), its UDP port and the interval between queries, the
  * Zephyr build's CONFIG_NINA_NTP_SERVER, CONFIG_NINA_NTP_PORT and
- * CONFIG_NINA_NTP_INTERVAL_MS (zephyr/app/usb-console/Kconfig; the NuttX
+ * CONFIG_NINA_NTP_INTERVAL_MS (common/imu/port/zephyr/Kconfig; the NuttX
  * build has options of the same names).  The same values in the three
  * builds.
  */
@@ -52,7 +52,7 @@
 #define CONFIG_NET_SOCKETS_OFFLOAD_PRIORITY 40
 
 /* The NINA passthrough mode (common/drivers/nina/nina_passthrough.c, the
- * Zephyr build's CONFIG_NINA_PASSTHROUGH, zephyr/app/usb-console/Kconfig):
+ * Zephyr build's CONFIG_NINA_PASSTHROUGH, port/zephyr/Kconfig of the driver):
  * "nina passthrough" of the shared "nina" command
  * (common/shell/nina_shell.c).  The builds on the Pico SDK always have the
  * mode (common/drivers/nina/port/pico_sdk/nina.cmake).

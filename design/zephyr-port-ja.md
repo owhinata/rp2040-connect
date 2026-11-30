@@ -33,14 +33,37 @@ Zephyr の API で書いたもの（シェル、ソケット、カーネル）�
 
 | ファイル | 内容 |
 |---|---|
-| `CMakeLists.txt` | `common/imu/` のアプリのソース、NINA のコアと Zephyr 向けのグルーコード（コアを Zephyr の API につなぐ部分。`common/drivers/nina/port/zephyr/`）、`common/shell/` の `nina_shell.c`・`i2c_dma_shell.c` をビルドする。NINA のグルーコードの devicetree binding を `DTS_ROOT` に、LSM6DSO のグルーコード（`common/drivers/lsm6dso/port/zephyr/`、Zephyr のモジュール）を `ZEPHYR_EXTRA_MODULES` に足す。除算器（下の「除算器」）と `ram_code.cmake`、RAM ログの `common/compat/port/zephyr/log_ram.cmake`（下の「RAM ログ」）を読む |
-| `Kconfig` | `CONFIG_RP2040_PICO_DIVIDER`、NINA のグルーコードの `Kconfig` の読み込み（`rsource`）、`CONFIG_NINA_PASSTHROUGH`、NTP の設定、アプリのモジュールの記号（`CONFIG_KV_STORE`・`CONFIG_APP_IMU`・`CONFIG_WIFI_PROFILE`） |
+| `CMakeLists.txt` | 部品の Zephyr のモジュールを `ZEPHYR_EXTRA_MODULES` に並べ（下の「部品の Zephyr のモジュール」）、`src/main.c` をビルドし、ソースを足すだけの部品（`common/shell/port/zephyr/i2c_dma_shell.cmake`、RAM ログの `common/compat/port/zephyr/log_ram.cmake`。下の「RAM ログ」）と `ram_code.cmake` を読む |
 | `prj.conf` | 構成（1 つだけ）。パッチの記号（`CONFIG_RP2040_ROM_MEM_OPS`・`CONFIG_I2C_DW_RP2040_DMA`・`CONFIG_SPI_PL022_DMA_MIN_LEN`）、`CONFIG_CODE_DATA_RELOCATION`、`CONFIG_LSM6DSO=n` と `CONFIG_LSM6DSO_LOCAL=y`、`CONFIG_USBD_CDC_ACM_WORKQUEUE`（下の「CDC ACM の専用のワークキュー」）、`CONFIG_LOG_OUTPUT_FORMAT_CUSTOM_TIMESTAMP`（下の「RAM ログ」） |
 | `app.overlay` | devicetree の追加（下の「devicetree」） |
 | `ram_code.cmake`・`ram_code_check.py` | RAM に置くコードの一覧と、リンクのあとの検査（下の「RAM に置くコード」） |
 | `src/main.c` | 入口の `main()`（共有の起動 `common/imu/app_main.c` の `app_main()` を呼ぶ）、`kernel ps`、`bootsel` |
-| `src/kv_store_os.h`・`src/wifi_profile_os.h` | 共有のソース（`common/imu/kv_store.c`・`wifi_profile.c`）が読む Zephyr 版のヘッダー |
 | `tests/` | Zephyr 版だけのホストテストの偽物とテスト（下の「テスト」） |
+
+アプリは自分の `Kconfig` を持ちません。オプションはどれも部品のモジュールのものです。
+
+### 部品の Zephyr のモジュール
+
+Zephyr 版がリンクする `common/` の部品のうち、自分のオプションか devicetree binding を持つものは、部品の隣の Zephyr のモジュール
+（部品の `port/zephyr/` の `zephyr/module.yml`・`CMakeLists.txt`・`Kconfig`）です。Zephyr は各モジュールの `Kconfig` をそのモジュールの
+メニューの中で読み、`CMakeLists.txt` を別のライブラリーとしてビルドし、Zephyr のライブラリーと同じく丸ごとリンクします。アプリはディレクトリーを
+並べるだけです。
+
+| モジュール（ライブラリー） | ディレクトリー | ソース | オプション |
+|---|---|---|---|
+| `rp2040`（`rp2040_divider`） | `common/chip/rp2040/port/zephyr/` | hal_rpi_pico の `divider_hardware.S` とリンクの `--wrap`（下の「除算器」） | `CONFIG_RP2040_PICO_DIVIDER` |
+| `wifi_nina_local`（`wifi_nina_local`） | `common/drivers/nina/port/zephyr/` | NINA のコアと Zephyr 向けのグルーコード（コアを Zephyr の API につなぐ部分）、`nina` コマンド（`common/shell/nina_shell.c`。`CONFIG_SHELL` のとき）、中継モード。devicetree binding の `arduino,nina-spi`（`dts/bindings/`。`module.yml` の `dts_root`） | `CONFIG_WIFI_NINA_LOCAL`・`CONFIG_NINA_TCP_MAX_IO`・`CONFIG_NINA_SEND_RETRY_MS`・`CONFIG_NINA_PASSTHROUGH` |
+| `lsm6dso_local`（`lsm6dso_local`） | `common/drivers/lsm6dso/port/zephyr/` | LSM6DSO のコアと Zephyr 向けのグルーコード（[LSM6DSO のドライバー](../common/drivers/lsm6dso/README_ja.md)） | `CONFIG_LSM6DSO_LOCAL` |
+| `imu`（`imu`） | `common/imu/port/zephyr/` | `common/imu/` のアプリのモジュール（`app_main.c`、KV、MQTT の送信と時刻同期を含む IMU の取得、Wi-Fi のプロファイル）。Zephyr 版の `kv_store_os.h`・`wifi_profile_os.h` もここ | `CONFIG_KV_STORE`・`CONFIG_APP_IMU`・`CONFIG_WIFI_PROFILE`・`CONFIG_NINA_NTP_SERVER`・`CONFIG_NINA_NTP_PORT`・`CONFIG_NINA_NTP_INTERVAL_MS` |
+
+アプリにソースを足すだけの部品は、アプリが読む cmake のファイルです: `common/shell/port/zephyr/i2c_dma_shell.cmake`（`i2c_dma` コマンド。
+`CONFIG_I2C_DW_RP2040_DMA` と `CONFIG_SHELL` のとき）と `common/compat/port/zephyr/log_ram.cmake`。各ライブラリーの include パスは、そのソースが
+読むものだけです。NINA のソケットのソースと `nina_net.c` には `port/zephyr/posix/` も、ソケットのソースには `NINA_OS_DNS_OFFLOAD` も付きます。
+`main.c` は `common/imu/app_main.h` と NINA のドライバーの `include/` の `nina_passthrough.h` を読むので、アプリが自分の include パスに足します。
+
+モジュールの `SYS_INIT()` の関数は、同じレベル・同じ優先度の中ではリンクの順に走り、リンクはモジュールのライブラリーを Zephyr のものの後ろに
+置きます。中継モードの `pt_check()`（`POST_KERNEL` の 0）はログと RTIO の同じ優先度の関数のあと、`pt_start()`（`POST_KERNEL` の 99）は
+`sensor_decoders_init()` のあとです。どちらもそれらには依存しません。
 
 ### devicetree
 
@@ -124,13 +147,14 @@ RAM ログのバックエンドが唯一なので（`CONFIG_SHELL_LOG_BACKEND=n`
   フラッシュの `.text` より前に置きます（RAM の先頭。中身はフラッシュから読む）。`z_prep_c()` の `arch_data_copy()` が、
   割り込みの設定とカーネルの起動の前に `.data` と一緒にコピーします。その前に走るもの（`z_arm_reset`・`relocate_vector_table()`・
   `arch_bss_zero()`、`arch_early_memcpy()` によるコピー）は一覧にありません。`NOKEEP` なので、どこからも呼ばれない関数は
-  これまでどおり捨てられます。パッチ 0008 は、生成器が LSM6DSO のモジュールのライブラリー（ディレクトリーの名前を含まない
-  `lsm6dso_local`）のオブジェクトを見つけられるようにします。
-- **費用**: RAM 57,320 バイト（`.ram_text_reloc`）。コード 55,546 バイトと、RAM からフラッシュへの長い分岐の中継 106 個
+  これまでどおり捨てられます。パッチ 0008 は、生成器が NINA と LSM6DSO のモジュールのディレクトリーのソースの
+  オブジェクト（ディレクトリーの名前を含まないライブラリー `wifi_nina_local`・`lsm6dso_local`）を見つけられるようにします。
+  一覧はビルドのすべてのライブラリーについて 1 か所です。
+- **費用**: RAM 57,936 バイト（`.ram_text_reloc`）。51 のオブジェクトのコード 56,172 バイトと、RAM からフラッシュへの長い分岐の中継 105 個
   （1 個 16 バイト）です。フラッシュの `.text` には RAM への中継が 130 個（うち 4 個はフラッシュの書き込みのルーチンへのもの）
   あります。RAM はイメージの後ろ（`_image_ram_end` から）の残りから取ります。そこは picolibc の `malloc()` の領域
   （`CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE=-1`）で、使うのは NINA の中継モードの 16 KiB のバッファだけです（中継モードの
-  ときだけ確保。スタックとほかのバッファは静的）。残りは 63,960 バイトです。
+  ときだけ確保。スタックとほかのバッファは静的）。残りは 63,928 バイトです。
 - **検査**: 並べたソースが無ければ `ram_code.cmake` が構成の段階で止めます。リンクのあと、`ram_code_check.py`（ターゲット
   `ram_code_check`。`compile_commands.json`、オブジェクト、マップを読む）が、並べたオブジェクトのコードが RAM に無いか一部が
   フラッシュにあるとき（ビルドされなくなったソースや、生成器が見つけられなかったソース）、並べていないオブジェクトのコードが
@@ -157,7 +181,7 @@ Zephyr 本体とモジュールの一部の変更は、Zephyr の `west patch` �
 | `zephyr/0004-i2c-shell-scan-read-probe.patch` | zephyr | シェルの `i2c scan`（`drivers/i2c/i2c_shell.c`）: 確かめの書き込み（0 バイト）が `-ENOTSUP` を返したら、どこも `--` で「0 devices found」とする代わりに、そのアドレスと残りを 1 バイトの読み出しで確かめ、表のあとにそのことを 1 行表示する。確かめのエラーはどれも `--` |
 | `zephyr/0006-sensor-shell-fifo-attributes.patch` | zephyr | sensor シェル（`drivers/sensor/sensor_shell.c`）: LSM6DSO の FIFO の属性と修正（[LSM6DSO のドライバー](../common/drivers/lsm6dso/README_ja.md)）、`drivers/sensor/sensor_shell_os.h`。`common/drivers/lsm6dso/` の LSM6DSO のドライバー（その `<zephyr/drivers/sensor/lsm6dso.h>`）が要る |
 | `zephyr/0007-spi-pl022-dma-min-len.patch` | zephyr | PL022 の SPI のドライバー（`drivers/spi/spi_pl022.c`・`Kconfig.pl022`）: `CONFIG_SPI_PL022_DMA_MIN_LEN`（既定 0 で上流と同じ）。DMA のモードで、そのバイト数より短い転送はポーリングの経路を通る（0 バイトの転送はコンテキストのロックを取って何も送らない）。DMA の転送のあとは SSPDMACR の要求を戻し、失敗か時間切れの転送のあとはそのチャネルを止める（「PL022 の SPI の DMA のモード」） |
-| `zephyr/0008-code-relocation-module-objects.patch` | zephyr | コードの再配置の生成器（`scripts/build/gen_relocate_app.py`）: ソースのオブジェクトを探す 2 つの方法で見つからないとき、その名前のオブジェクトがほかに無ければそれを使う。名前がディレクトリーの名前を含まないライブラリー（LSM6DSO のモジュールの `lsm6dso_local`）は、そのディレクトリーのソースのオブジェクトを `<ライブラリー>.dir/<名前>.obj` とするので、このパッチが無いと見つからず、そのソースは何も表示されずにフラッシュに残る（「RAM に置くコード」） |
+| `zephyr/0008-code-relocation-module-objects.patch` | zephyr | コードの再配置の生成器（`scripts/build/gen_relocate_app.py`）: ソースのオブジェクトを探す 2 つの方法で見つからないとき、その名前のオブジェクトがほかに無ければそれを使う。名前がディレクトリーの名前を含まないライブラリー（NINA と LSM6DSO のモジュールの `wifi_nina_local`・`lsm6dso_local`）は、そのディレクトリーのソースのオブジェクトを `<ライブラリー>.dir/<名前>.obj` とするので、このパッチが無いと見つからず、そのソースは何も表示されずにフラッシュに残る（「RAM に置くコード」） |
 | `zephyr/0009-wifi-credentials-entry-checks.patch` | zephyr | 保存した Wi-Fi の資格情報（`subsys/net/lib/wifi_credentials/`）: SSID のキャッシュを読み込むとき、キーの番号が負の項目と SSID が 32 バイトより長い項目を（ログに書いて）飛ばす（キャッシュの外に書くため）。読み出した長さが配列より大きい項目を壊れたものとして断り（`-EPROTO`）、呼び出し側のバッファーより長いパスワードを `-ENOBUFS` で断る。`common/compat` のコピーも同じ検査をする |
 | `zephyr/0010-zperf-iperf3-client-timeouts.patch` | zephyr | zperf の iperf3 のクライアント（`subsys/net/lib/zperf/zperf_iperf3_client.c`）: 試験の時間が過ぎたときに送っている途中の TCP のブロックは送り終えずに打ち切る（送ったバイトは数え、ブロックは数えない）。ソケットの層が諦めた送信（`EAGAIN`。NINA では 10 秒進まないとき）は試験を `-ETIMEDOUT` で終える。制御の接続のサーバーからのメッセージは、部分的に読むたびに時間切れを数え直す代わりに、メッセージ全体が 10 秒以内に届くことを求める。`common/compat/zperf_iperf3.c` も同じ |
 | `zephyr/0011-zvfs-sockets-lock-before-lookup.patch` | zephyr | fd の表とソケットの層（`lib/os/zvfs/zvfs_fdtable.c`・`zvfs_poll.c`・`include/zephyr/sys/fdtable.h`・`subsys/net/lib/sockets/sockets.c`）: 呼び出し（ソケットの呼び出し、`shutdown`・`fcntl`・`ioctl`・`poll`・`close`）は fd のロックを取ってから fd を引き（`zvfs_lock_fd_obj_and_vtable()`）、ほかのスレッドの close に先を越された呼び出しは、同じ番号とオブジェクトを新しいソケットが取っていても `EBADF` になる（各項目が開いた回数を数える）。close はロックを持ったまま項目を解放する。項目のロックと条件変数は、確保のたびではなく `PRE_KERNEL_1` で一度だけ初期化する。`common/compat/net_offload` のコピーは同じ文（`zephyr_copies` が確かめる） |
@@ -186,9 +210,9 @@ boot2 が使う読み出し（EBh）の最高周波数は、AT25SF128A のデー
 
 ### 除算器（`CONFIG_RP2040_PICO_DIVIDER`）
 
-アプリの `CONFIG_RP2040_PICO_DIVIDER`（既定で有効）が、hal_rpi_pico の Pico SDK の `divider_hardware.S` をビルドし、
+RP2040 の部品のモジュール（`common/chip/rp2040/port/zephyr/`）の `CONFIG_RP2040_PICO_DIVIDER`（既定で有効）が、hal_rpi_pico の Pico SDK の `divider_hardware.S` をビルドし、
 `__aeabi_idiv`・`__aeabi_idivmod`・`__aeabi_uidiv`・`__aeabi_uidivmod`・`__aeabi_ldivmod`・`__aeabi_uldivmod` をリンカーの `--wrap` で
-そこへ回します（`CMakeLists.txt`）。無効にすると libgcc のシフトと減算のループです。
+そこへ回します（モジュールの `CMakeLists.txt`）。無効にすると libgcc のシフトと減算のループです。
 
 - ルーチンは割り込みを止めません（`PICO_DIVIDER_DISABLE_INTERRUPTS=0`）。割り込みハンドラーが割り算の途中に入った場合は、
   ルーチン自身が DIRTY を見て退避します。スレッドが割り算の途中で切り替わる場合は、パッチの `CONFIG_ARM_RP2040_DIVIDER_SAVE`

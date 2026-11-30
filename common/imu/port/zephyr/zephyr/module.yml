@@ -1,0 +1,7 @@
+# The Zephyr part of the measurement application (common/imu) as a Zephyr module
+# (common/imu/port/zephyr), which the application lists in ZEPHYR_EXTRA_MODULES: its build
+# rules and its options.
+name: imu
+build:
+  cmake: .
+  kconfig: Kconfig

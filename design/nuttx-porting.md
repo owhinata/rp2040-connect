@@ -1405,7 +1405,7 @@ the calibration, MQTT and the Wi-Fi profile) run on
 the compatibility layer in the NuttX build. The NuttX build compiles each file of `common/` (but the NINA core, the I2C core and `common/chip/`) with
 the prelude (`common/compat/port/nuttx/common_prelude.h`), and the few lines that differ between the
 builds are in headers of each OS (`sensor_shell_os.h`, `wifi_profile_os.h`, `lsm6dso_instance.h`;
-the Zephyr build's under `drivers/sensor/` of the patched tree, `zephyr/app/usb-console/src/` and
+the Zephyr build's under `drivers/sensor/` of the patched tree, `common/imu/port/zephyr/` and
 `common/drivers/lsm6dso/port/zephyr/`, the NuttX
 build's under `common/shell/port/nuttx/`, `nuttx/apps/wifi/` and `common/drivers/lsm6dso/port/nuttx/`) (`common/compat/README.md`). The
 OS-independent part of the compatibility layer is in `common/compat/` too; the NuttX build uses it

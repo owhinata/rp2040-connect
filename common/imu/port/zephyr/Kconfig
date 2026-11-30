@@ -1,0 +1,50 @@
+# The Zephyr part of the measurement application (common/imu/port/zephyr), the options of its
+# Zephyr module (zephyr/module.yml).  Built by CMakeLists.txt of this directory.
+#
+# The application's modules, which this build always has.  The NuttX build has the same
+# symbols as options; the application's start (common/imu/app_main.c, common/imu/app_main.h)
+# starts only the modules whose symbol is set.
+
+config KV_STORE
+	def_bool y
+	help
+	  The key-value store (common/imu/kv_store.c).
+
+config APP_IMU
+	def_bool y
+	help
+	  The IMU acquisition service with its calibration and the time
+	  synchronization (common/imu/imu_stream.c, imu_cal.c, time_sync.c).
+
+config WIFI_PROFILE
+	def_bool y
+	depends on WIFI_CREDENTIALS
+	help
+	  The Wi-Fi profile and its automatic connection
+	  (common/imu/wifi_profile.c).
+
+# The time synchronization's server (common/imu/time_sync.c); the NuttX build's options of the
+# same names are under its TIME_SYNC.
+
+config NINA_NTP_SERVER
+	string "NTP server hostname or IPv4 address"
+	default ""
+	depends on WIFI_NINA_LOCAL
+	help
+	  Empty uses the default gateway, normally the PC that provides the
+	  Wi-Fi network and runs an NTP server for the board.
+
+config NINA_NTP_PORT
+	int "NTP server UDP port"
+	default 123
+	range 1 65535
+	depends on WIFI_NINA_LOCAL
+
+config NINA_NTP_INTERVAL_MS
+	int "Interval between NTP queries in milliseconds"
+	default 2000
+	range 250 3600000
+	depends on WIFI_NINA_LOCAL
+	help
+	  Queries go to a server on the local network. Do not point short
+	  intervals at public servers.

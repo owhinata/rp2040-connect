@@ -33,7 +33,7 @@ firmware's additions").
 | `internal/` | `nina_sock.h` | The declarations of `nina_sock.c` (for the bindings) |
 | `internal/` | `nina_wait.c`, `nina_wait.h` | The waits between the passes of the socket loops (an interval, or the IRQ line's edge) |
 | `port/` | `nina_os.h`, `nina_bus.h`, `nina_passthrough_os.h`, `nina_passthrough_bus.h` | The boundaries the OS and the board implement ("The boundaries the OS implements" below) |
-| `port/zephyr/` | `nina_os.c`, `nina_bus.c`, `nina_net.c`, `nina_socket.c`, `nina_passthrough_os.c`, `nina_passthrough_bus_rp2040.c`, `posix/`, `Kconfig`, `dts/bindings/wifi/arduino,nina-spi.yaml` | The binding to Zephyr's APIs. The FreeRTOS and ThreadX builds compile `nina_net.c` and `nina_socket.c` too, on the compatibility layer |
+| `port/zephyr/` | `nina_os.c`, `nina_bus.c`, `nina_net.c`, `nina_socket.c`, `nina_passthrough_os.c`, `nina_passthrough_bus_rp2040.c`, `posix/`, `Kconfig`, `dts/bindings/wifi/arduino,nina-spi.yaml`, `zephyr/module.yml`, `CMakeLists.txt` | The binding to Zephyr's APIs (a Zephyr module). The FreeRTOS and ThreadX builds compile `nina_net.c` and `nina_socket.c` too, on the compatibility layer |
 | `port/nuttx/` | `nina_os.c`, `nina_bus_rp2040.c`, `nina_usrsock.c` and `nina_usrsock.h`, `nina_poller.c`, `nina_netdev.c`, `nina_wifi_mgmt.c` and `nina_wifi_mgmt.h`, `nina_net.h`, `nina_passthrough_os.c`, `nina_passthrough_bus_rp2040.c` | The binding to NuttX's APIs |
 | `port/pico_sdk/` | `nina.cmake`, `nina_bus_rp2040.c`, `nina_bus_dma_rp2040.c` and `nina_bus_dma_rp2040.h`, `nina_bus_dma_os.h`, `nina_board_rp2040.h`, `nina_passthrough_os.c`, `nina_passthrough_bus_rp2040.c` | The binding shared by the OSes on the Pico SDK (the FreeRTOS and ThreadX builds) |
 | `port/freertos/` | `nina_os.c`, `nina_bus_dma_os_impl.h` | FreeRTOS's part (locks and waits) |
@@ -261,8 +261,12 @@ The OSes on the Pico SDK also implement the wait of the long transfers by DMA, `
 
 ### Zephyr
 
-The core's binding to Zephyr's APIs is `port/zephyr/`. The application's `CMakeLists.txt` builds it from there; the
-binding's devicetree binding is found through `DTS_ROOT` and its options through the application's `Kconfig` (`rsource`).
+The core's binding to Zephyr's APIs is `port/zephyr/`, a Zephyr module (`zephyr/module.yml`, module `wifi_nina_local`) that
+the application lists in `ZEPHYR_EXTRA_MODULES`. Its `CMakeLists.txt` builds a library of its own (`wifi_nina_local`)
+from the core, the binding and the `nina` command (`common/shell/nina_shell.c`, with `CONFIG_SHELL`), with the include
+paths `include/`, `internal/`, `port/` and `common/chip/rp2040/include`, and `posix/` and `NINA_OS_DNS_OFFLOAD` for the
+socket sources only; its `Kconfig` has the options, and the devicetree binding is found through `dts_root` of
+`module.yml`.
 
 | File | Role |
 |---|---|
@@ -273,7 +277,8 @@ binding's devicetree binding is found through `DTS_ROOT` and its options through
 | `nina_passthrough_os.c` | Zephyr's side of the passthrough's `nina_passthrough_os.h`: the CDC ACM port and the USB stack's messages, the 1 ms tick, the start (`SYS_INIT`) and `main()`'s way out |
 | `nina_passthrough_bus_rp2040.c` | The passthrough's module side (`nina_passthrough_bus.h`) on the RP2040's registers: the watchdog's scratch registers and restart, UART1 with its interrupt, GPIO2, GPIO3, GPIO8, the LED |
 | `posix/` | Headers that map the POSIX socket names the core uses (`struct sockaddr_in`, `AF_INET`, `POLLIN`, ...) to Zephyr's (read by the core and `nina_socket.c` only) |
-| `Kconfig`, `dts/bindings/wifi/arduino,nina-spi.yaml` | The driver's options (`CONFIG_WIFI_NINA_LOCAL`, `CONFIG_NINA_SPI_FREQUENCY`, `CONFIG_NINA_TCP_MAX_IO`, `CONFIG_NINA_SEND_RETRY_MS`) and the devicetree binding of the `nina_w102` node. `CONFIG_NINA_PASSTHROUGH` is in the application's `Kconfig` |
+| `zephyr/module.yml`, `CMakeLists.txt` | The module and its build rules |
+| `Kconfig`, `dts/bindings/wifi/arduino,nina-spi.yaml` | The driver's options (`CONFIG_WIFI_NINA_LOCAL`, `CONFIG_NINA_TCP_MAX_IO`, `CONFIG_NINA_SEND_RETRY_MS`, `CONFIG_NINA_PASSTHROUGH`) and the devicetree binding of the `nina_w102` node |
 
 Zephyr's Telnet shell, MQTT client and zperf run on these sockets.
 
