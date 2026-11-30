@@ -28,7 +28,7 @@ Pico SDK の上の部分（`common/` の各モジュールの `port/pico_sdk/` �
 | `common/compat/port/threadx/` | 互換層の ThreadX の部分: 汎用のカーネルの部分の基本の操作（`zephyr_kernel_os_impl.h`）、そのロックの変数（`zephyr_kernel_os.c`）、優先度と時分割（`priorities_os.h`）、ボードのポートのヘッダー（`rp2040/zephyr_os_port.h`） |
 | `common/shell/port/threadx/` | 汎用のコマンドの OS の部分（`kernel_shell_os_impl.h`） |
 | `common/drivers/i2c_dw/port/threadx/` | I2C のコアの待ち・時計・スリープ（`i2c_dw_os_impl.h`） |
-| `common/drivers/nina/port/threadx/` | NINA のコアの ThreadX へのつなぎ（`nina_os.c`）と SPI の DMA の待ち（`nina_bus_dma_os_impl.h`） |
+| `common/drivers/nina/port/threadx/` | NINA のコアの ThreadX 向けのグルーコード（コアを ThreadX につなぐ部分。`nina_os.c`）と SPI の DMA の待ち（`nina_bus_dma_os_impl.h`） |
 | `threadx/tests/` | ホストテスト（`compat/`、`i2c_dw/`、`nina/`）と実機の試験用ファームウェア（`board_kernel/`） |
 | `threadx/script/` | `setup.sh`（ThreadX、Pico SDK、ツールチェーン、picotool、clang-format の取得）、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
 
@@ -39,7 +39,7 @@ ThreadX のソースは変更せずにビルドします。
 
 互換層のカーネルの部分の基本の操作（スレッドのロック、起こしの印とスタックのあとの領域、スレッドの開始と終わり、ミューテックス、
 優先度と時分割、時計、アサーション）は `common/compat/port/threadx/zephyr_kernel_os_impl.h` にあり、作りは
-[`common/compat/README_ja.md`](../common/compat/README_ja.md) にあります。I2C と NINA のつなぎは互換層を通さず ThreadX と Pico SDK で
+[`common/compat/README_ja.md`](../common/compat/README_ja.md) にあります。I2C と NINA のグルーコードは互換層を通さず ThreadX と Pico SDK で
 直接書いてあり、待ちのオブジェクトはドライバーが持つ `TX_SEMAPHORE` です（[`common/drivers/i2c_dw/README_ja.md`](../common/drivers/i2c_dw/README_ja.md)、
 [`common/drivers/nina/README_ja.md`](../common/drivers/nina/README_ja.md)）。
 
@@ -124,12 +124,12 @@ Pico SDK の `mutex_t`・`semaphore_t`・`sleep_ms()` は、既定ではコア�
 
 よく通るコード（センサーの読み出しと送信の経路のドライバーとアプリ）はフラッシュではなく RAM から実行します
 （共有の一覧 `common/imu/port/pico_sdk/ram_code.cmake`。[`freertos-port-ja.md` の「RAM に置くコード」](freertos-port-ja.md#ram-に置くコード)）。OS の分として足すのは、FreeRTOS 版と同じく NINA のコアの
-つなぎだけです（`threadx/app/usb-console/CMakeLists.txt` の `RAM_CODE_OS_SOURCES`: `common/drivers/nina/port/threadx/nina_os.c`）。ThreadX のカーネルはフラッシュに置きます。
+グルーコードだけです（`threadx/app/usb-console/CMakeLists.txt` の `RAM_CODE_OS_SOURCES`: `common/drivers/nina/port/threadx/nina_os.c`）。ThreadX のカーネルはフラッシュに置きます。
 
 ## ThreadX の内部を使うところ
 
 公開の API に無いものを使うのは次のところだけです。ThreadX を新しいバージョンにするときは、これらの名前と意味が変わっていないことを確かめます。
-互換層の ThreadX の部分（`common/compat/port/threadx/`）とドライバーのつなぎの分も、ここにまとめます。
+互換層の ThreadX の部分（`common/compat/port/threadx/`）とドライバーのグルーコードの分も、ここにまとめます。
 
 | 使うもの | 場所 | 理由 |
 |---|---|---|

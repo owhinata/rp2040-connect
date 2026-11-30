@@ -203,8 +203,8 @@ syslog のチャネル `common/compat/port/nuttx/log_ram_syslog.c`。`LOG_*` マ
 - 構成: `kv_store.c` → Zephyr の settings（`settings_save_one()`・`settings_load_one()`・`settings_delete()`）→
   Zephyr の NVS → 互換層の flash デバイスと flash map（`common/compat/zephyr_flash_kv.c`）→ OS の境界
   （`common/compat/port/flash_kv_os.h` の 5 関数。RP2040 では FreeRTOS 版・ThreadX 版と共有の `common/chip/rp2040/rp2040_flash_kv.c` が、NuttX 版のブート ROM での flash の操作 `common/chip/rp2040/port/nuttx/rp2040_flash_kv_os.c` の上で実装）。settings と NVS は
-  Zephyr v4.5.0 のソースを改変せずに写したもの（`common/compat/subsys/` ほか。一覧は[互換層の説明](../common/compat/README_ja.md#kv-zephyr-の-nvs-と-settings-の写し)の
-  「KV: Zephyr の NVS と settings の写し」）で、Zephyr 版の Kconfig の値（`common/compat/include/zephyr_kv_config.h`）でビルドします。
+  Zephyr v4.5.0 のソースを改変せずにコピーしたもの（`common/compat/subsys/` ほか。一覧は[互換層の説明](../common/compat/README_ja.md#kv-zephyr-の-nvs-と-settings-のコピー)の
+  「KV: Zephyr の NVS と settings のコピー」）で、Zephyr 版の Kconfig の値（`common/compat/include/zephyr_kv_config.h`）でビルドします。
 - 形式（Zephyr 版の `.config` とデバイスツリーと同じ値）: NVS のセクターは 4096 バイト × 2
   （`CONFIG_SETTINGS_NVS_SECTOR_SIZE_MULT=1`、`CONFIG_SETTINGS_NVS_SECTOR_COUNT=8` のうち 8 KiB に収まる 2）、
   書き込み単位は 1 バイト、消去値は 0xFF。NVS の索引（ATE）は 8 バイト（id、offset、len、part、CRC-8）で、
@@ -222,7 +222,7 @@ syslog のチャネル `common/compat/port/nuttx/log_ram_syslog.c`。`LOG_*` マ
   何もせずエラーにします（`dmesg` に `<err> flash_kv: Refused flash ...`）。Zephyr 版の flash ドライバーは
   flash 全体を受け付けますが、NVS が触れるのはこの範囲だけです。
 - 起動: ボードの起動処理（`rp2040_bringup()`、LSM6DSOX と NINA の後）は flash の操作の準備（リンカー
-  スクリプトの確認、ブート ROM の関数、boot2 の写し）だけをします。NVS のマウントは、Zephyr 版と同じく
+  スクリプトの確認、ブート ROM の関数、boot2 のコピー）だけをします。NVS のマウントは、Zephyr 版と同じく
   settings の最初の呼び出し、つまり init が Zephyr の `SYS_INIT()` と同じ位置で呼ぶ資格情報の初期化の中です。
   そのとき `dmesg` に Zephyr 版と同じ 3 行が出ます（`<inf> fs_nvs: 2 Sectors of 4096 bytes`、
   `alloc wra: <セクター>, <位置>`、`data wra: <セクター>, <位置>`）。続いて init が Zephyr 版の `main()` と同じ
@@ -273,7 +273,7 @@ syslog のチャネル `common/compat/port/nuttx/log_ram_syslog.c`。`LOG_*` マ
   込みません（NVS が比べる）。Wi-Fi の資格情報は 1 件が 11 + 8 + 224 + 8 = 251 バイトで、2 件まで同じ領域を
   使います。
 - 書き換えと整理: 書き換えは新しい項目（値の索引）を足すだけで、古い項目には触れません。書き込み中の
-  セクターが埋まると、それを閉じ、もう 1 つのセクターの生きている項目を写してから、そのセクターを消去します
+  セクターが埋まると、それを閉じ、もう 1 つのセクターの生きている項目をコピーしてから、そのセクターを消去します
   （NVS のガベージコレクション。消去は 1 回の書き換えの中で同期して行う）。flash を消去・書き込みする間は
   XIP が止まるので、RAM 上のコードで割り込みを禁止して行います。割り込みを禁止するのは、4 KiB の消去 1 回
   （実測 34〜40 ms）と 256 バイトのページの書き込み 1 回（0.4〜0.5 ms）のそれぞれの間です。既存のキーを
@@ -404,8 +404,8 @@ NINA の UART に繋がります（確認の語がなければ断ります）。
 ### Wi-Fi（`wapi`、`ifconfig`）
 
 NINA は NuttX のネットワークデバイス `wlan0` です。Zephyr 版の `wifi` のコマンドの代わりに、NuttX 標準の
-`wapi`（`CONFIG_WIRELESS_WAPI_CMDTOOL`、優先度 104、スタック 3072）と `ifconfig` を使います。ioctl は、コアの NuttX への
-つなぎ（`common/drivers/nina/port/nuttx/nina_netdev.c`）から NINA のコアの Wi-Fi の操作（Zephyr 版・FreeRTOS 版・ThreadX 版と共有する
+`wapi`（`CONFIG_WIRELESS_WAPI_CMDTOOL`、優先度 104、スタック 3072）と `ifconfig` を使います。ioctl は、コアの NuttX 向けの
+グルーコード（コアを NuttX につなぐ部分。`common/drivers/nina/port/nuttx/nina_netdev.c`）から NINA のコアの Wi-Fi の操作（Zephyr 版・FreeRTOS 版・ThreadX 版と共有する
 `common/drivers/nina/nina_wifi.c`）を呼びます（`common/drivers/nina/README_ja.md` の「NuttX」）。
 
 | Zephyr 版 | NuttX 版 |
@@ -444,8 +444,8 @@ NINA は NuttX のネットワークデバイス `wlan0` です。Zephyr 版の 
 ### Wi-Fi の資格情報と自動再接続（`wifi cred`）
 
 接続先の資格情報を保存し、起動時と接続が切れたときに自動で繋ぎ直します。資格情報の扱いは Zephyr の
-ライブラリ（`subsys/net/lib/wifi_credentials/` と settings のバックエンド）の写し、コマンドは
-`wifi_credentials_shell.c` の写し（`nuttx/apps/wifi/`）、自動再接続は Zephyr 版と同じファイル
+ライブラリ（`subsys/net/lib/wifi_credentials/` と settings のバックエンド）のコピー、コマンドは
+`wifi_credentials_shell.c` のコピー（`nuttx/apps/wifi/`）、自動再接続は Zephyr 版と同じファイル
 `common/imu/wifi_profile.c` です。構文・出力・エラーの文・戻り値は Zephyr 版と同じです。
 
 ```
@@ -479,7 +479,7 @@ nsh$ wifi cred list
   後ろへ回しません（オプションでない語より後のオプションは読まない）。知らないオプションのときに Zephyr 版が
   ログ（`<wrn> sys_getopt`）に出す行もありません。
 - 保存: 1 件ずつ settings の `wifi_cred/<番号>`（番号は空いている最小のもの）に、Zephyr の
-  `struct wifi_credentials_personal` のまま書きます（Zephyr のライブラリの settings のバックエンドの写し。
+  `struct wifi_credentials_personal` のまま書きます（Zephyr のライブラリの settings のバックエンドのコピー。
   読み出しも Zephyr と同じく `settings_load_subtree_direct()`）。`add`・`delete` のたびにすぐ書きます。起動時に
   init が保存された SSID を読み込みます（Zephyr のライブラリの `SYS_INIT()` と同じ位置、スレッドを始める前）。
   `kv` のキーは `app_kv/` で始まるので、`kv` からは資格情報を読めず、消せません（`wifi_cred/0` は `/` を含むので
@@ -593,9 +593,9 @@ I2C0 には LSM6DSOX（0x6A）と ATECC608A（0x60）が載っています。互
 
 ドライバーは、FreeRTOS 版・ThreadX 版と共有する I2C のコア（`common/drivers/i2c_dw/`）です。Zephyr 版が使う DesignWare I2C の
 ドライバー（Zephyr の `drivers/i2c/i2c_dw.c` にローカルのパッチ
-`zephyr/manifest/zephyr/patches/zephyr/0003-i2c-dw-rp2040-fifo-and-dma.patch` を当てたもの）のコントローラーの部分の写しで、
+`zephyr/manifest/zephyr/patches/zephyr/0003-i2c-dw-rp2040-fifo-and-dma.patch` を当てたもの）のコントローラーの部分のコピーで、
 NuttX の `rp2040_i2c.c`（`CONFIG_RP2040_I2C`）は使いません。コアの説明は[設計書](imu-raw-mqtt-design-ja.md)の §9.1、NuttX の
-部分（`common/drivers/i2c_dw/port/nuttx/` にあるコアの NuttX へのつなぎと境界の表）は `common/drivers/i2c_dw/README_ja.md` の
+部分（`common/drivers/i2c_dw/port/nuttx/` にあるコアの NuttX 向けのグルーコードと境界の表）は `common/drivers/i2c_dw/README_ja.md` の
 「NuttX」にあります。
 
 ```
@@ -675,11 +675,11 @@ Output: 0x6c
 ## LSM6DSOX（IMU）
 
 ドライバーは Zephyr 版と同じ `common/drivers/lsm6dso/` です（FIFO・校正・ゼロ点の変更を含む Zephyr の LSM6DSO ドライバーを、
-OS を持たないコア `lsm6dso.c`・`lsm6dso_stream.c`（FIFO のストリーム）・`lsm6dso_cal.c`・`lsm6dso_fifo.c` と、Zephyr へのつなぎ
+OS を持たないコア `lsm6dso.c`・`lsm6dso_stream.c`（FIFO のストリーム）・`lsm6dso_cal.c`・`lsm6dso_fifo.c` と、Zephyr 向けのグルーコード
 `port/zephyr/lsm6dso_sensor.c`・`lsm6dso_sensor.h` に分けたもの）。コアは `port/lsm6dso_os.h` を通して OS に、`port/lsm6dso_stream_req.h`
-を通してストリームを使う側につながり、その実装は Zephyr へのつなぎの `lsm6dso_os_impl.h` と `lsm6dso_os.c`、`lsm6dso_stream_req_impl.h`
+を通してストリームを使う側につながり、その実装は Zephyr 向けのグルーコードの `lsm6dso_os_impl.h` と `lsm6dso_os.c`、`lsm6dso_stream_req_impl.h`
 （RTIO）です。それと
-つなぎが呼ぶものは Zephyr の名前のまま互換層が提供し、NuttX 版のものはつなぎの末尾のデバイスだけです
+グルーコードが呼ぶものは Zephyr の名前のまま互換層が提供し、NuttX 版のものはグルーコードの末尾のデバイスだけです
 （`common/drivers/lsm6dso/port/nuttx/lsm6dso_instance.h`。ボードの値を使う `DEVICE_DT_DEFINE()` 1 つで、Zephyr 版の
 `port/zephyr/lsm6dso_instance.h` のデバイスツリーのインスタンス化のマクロの代わり）。レジスターの操作は ST の
 `lsm6dso_reg.c`（lsm6dso-pid v3.2.2。ビルドの構成のときにドライバーの `lsm6dso_STdC.cmake` が
@@ -706,7 +706,7 @@ OS を持たないコア `lsm6dso.c`・`lsm6dso_stream.c`（FIFO のストリー
   初期化後のレジスターは `CTRL1_XL`=0x0c、`CTRL2_G`=0x0c、`CTRL3_C`=0x44、`CTRL9_XL`=0xe2、
   `FIFO_CTRL1`〜`4`・`COUNTER_BDR_REG1`/`2`・`INT1_CTRL`・`INT2_CTRL`・`CTRL4_C`〜`CTRL8_XL`・`CTRL10_C` が 0 です
   （`i2c read i2c@40044000 6a 00 20` で確認できます）。
-- **I2C**: 起動時の速さは Zephyr 版のデバイスツリーと同じ 1 MHz（`board.h` の `BOARD_I2C0_FREQUENCY`）で、`i2c_configure()`（Zephyr の API の写し）で
+- **I2C**: 起動時の速さは Zephyr 版のデバイスツリーと同じ 1 MHz（`board.h` の `BOARD_I2C0_FREQUENCY`）で、`i2c_configure()`（Zephyr の API のコピー）で
   100 kHz・400 kHz に変えられます。NuttX の I2C はメッセージごとに周波数を持つので、
   この速さは I2C0 のデバイス（互換層の NuttX の実装、`common/compat/port/nuttx`）が覚えていて、互換層を通る転送に使います。
   `i2c speed` もこの速さを変えます（Zephyr 版と同じ）。レジスターの読み出しは 1 回の転送（レジスター番号の書き込み → RESTART → 読み出し）、書き込みは
@@ -718,14 +718,14 @@ OS を持たないコア `lsm6dso.c`・`lsm6dso_stream.c`（FIFO のストリー
   段（12、26、52、104、208、417、833、1667、3333、6667 Hz）、加速度のフルスケールは m/s² を g に四捨五入して
   2・4・8・16 g、ジャイロは rad/s を dps に四捨五入して 125・250・500・1000・2000 dps だけを受け付けます
   （ほかは `-EINVAL`）。FIFO を使っている間の単発取得と属性の変更は `-EBUSY` です。
-- **FIFO のストリーム**: コアの `lsm6dso_stream.c` とつなぎの `lsm6dso_rtio_stream.c`・`lsm6dso_os.c`（INT1 を含む）・`lsm6dso_rtio.c`
+- **FIFO のストリーム**: コアの `lsm6dso_stream.c` とグルーコードの `lsm6dso_rtio_stream.c`・`lsm6dso_os.c`（INT1 を含む）・`lsm6dso_rtio.c`
   は Zephyr 版と同じファイル（`common/drivers/lsm6dso/`。コアの FIFO の呼び出しを使う）で、Zephyr 版と同じく `sensor_stream()` で始まり、INT1（GPIO24）の立ち上がりエッジの割り込み →
   システムワークキュー（`sysworkq`）→ FIFO のワーカー（`imu_fifo_worker`）が FIFO を読んで RTIO の完了に
   します。ウォーターマークに届かないときは 20 ms ごとに見直し、`lsm6dso_fifo_request_stop()` で残りを最後の
   端数のバッチとして渡してから `-ECANCELED` で終えます。動かすための Zephyr のカーネル（ワークキュー、
   セマフォ、`k_poll()`）、RTIO、GPIO、センサーの非同期の API は互換層（`common/compat/` とその NuttX の部分 `common/compat/port/nuttx/`）にあり、
   ボードの起動処理が `zephyr_compat_initialize()` で `sysworkq` と `RTIO WQ 0` を始めます。
-- 呼ぶ側のための Zephyr の API の写し（`struct device`、`struct sensor_value`、チャネル・属性の列挙、
+- 呼ぶ側のための Zephyr の API のコピー（`struct device`、`struct sensor_value`、チャネル・属性の列挙、
   `sensor_*()`、I2C の一部、カーネル、RTIO、GPIO）は互換層にあります（OS に依存しない部分は `common/compat/`、NuttX の
   実装は `common/compat/port/nuttx/`）。詳しくは
   `common/drivers/lsm6dso/README_ja.md` と `common/compat/README_ja.md` の「NuttX」を見てください。
@@ -734,7 +734,7 @@ OS を持たないコア `lsm6dso.c`・`lsm6dso_stream.c`（FIFO のストリー
 
 コマンドの本体は Zephyr 版の sensor シェルと同じファイル `common/shell/sensor_shell.c`（Zephyr v4.5.0 の
 `drivers/sensor/sensor_shell.c` に修正と LSM6DSO の FIFO の属性を加えたもの。Zephyr 版のローカルのパッチ 0006）です。Zephyr の
-`drivers/sensor/sensor_shell_stream.c`・`sensor_shell.h` の写しは互換層の共通の部分（`common/compat/`。Zephyr 版は
+`drivers/sensor/sensor_shell_stream.c`・`sensor_shell.h` のコピーは互換層の共通の部分（`common/compat/`。Zephyr 版は
 Zephyr のものを使う）、NuttX 版の部分は `common/shell/port/nuttx/`（ビルドは `nuttx/apps/sensor`）にあります。
 
 - `sensor_shell.c` は最初に OS ごとのヘッダー `sensor_shell_os.h` を読みます。NuttX 版（`common/shell/port/nuttx/`）は
@@ -743,10 +743,10 @@ Zephyr のものを使う）、NuttX 版の部分は `common/shell/port/nuttx/`�
   `sensor_shell_nuttx.c` の関数にします。Zephyr 版（パッチを当てたツリーの `drivers/sensor/sensor_shell_os.h`）の同名の
   ヘッダーでは、この 2 行は何もしません。ログのレベル `CONFIG_SENSOR_LOG_LEVEL` は前置きヘッダーにあります
   （`common/compat/README_ja.md`）。
-- `sensor_shell_stream.c`（写し）: 先頭の説明と OS ごとのヘッダー `sensor_shell_os.h` のインクルード、処理スレッドが呼ぶ
+- `sensor_shell_stream.c`（コピー）: 先頭の説明と OS ごとのヘッダー `sensor_shell_os.h` のインクルード、処理スレッドが呼ぶ
   コールバックを OS のもの（`sensor_shell_os_processing_callback()`。NuttX 版は、元のコールバックの後で待っている
   `sensor get` に知らせる `sensor_shell_nuttx.c` の関数）にした 1 行。
-- `sensor_shell.h` は無変更の写しです。
+- `sensor_shell.h` は無変更のコピーです。
 
 コマンドの表（`SHELL_STATIC_SUBCMD_SET_CREATE()`、`SHELL_DYNAMIC_CMD_CREATE()`、`SHELL_CMD_REGISTER()`）も
 Zephyr 版の文のままで、互換層の `<zephyr/shell/shell.h>` と `common/shell/zshell.c`（端末のバックエンドは NuttX の部分
@@ -785,7 +785,7 @@ channel type=3(accel_xyz) index=0 shift=4 num_samples=1 value=<時刻>ns, (<x>, 
   止まっているので、`sensor stream` は `sampling_frequency` を設定するまで `Read failed: -22` で終わります
   （Zephyr 版と同じ）。
 - `imu start` とは同時に使えません。ストリーム中の `imu start` は `The IMU FIFO is in use (sensor stream?)`、
-  計測中の `sensor stream` と `sensor get` は `Read failed: -16` です（ドライバーは Zephyr 版の写しで、`imu_stream.c` は Zephyr 版と同じファイル）。
+  計測中の `sensor stream` と `sensor get` は `Read failed: -16` です（ドライバーは Zephyr 版のコピーで、`imu_stream.c` は Zephyr 版と同じファイル）。
 - 校正値は `sensor get` と `sensor stream` の物理量に掛かります。`sensor stream` の間は、静止しているたびに
   角速度のバイアスが自動で更新されます（`imu cal` の `tracked at rest`）。
 - `trig` は、Zephyr 版の構成と同じくドライバーにトリガーが無いので（`CONFIG_LSM6DSO_TRIGGER_NONE`）、
@@ -881,7 +881,7 @@ status は 0、info は 1 で retain）、クライアント ID（`imu-<device>`
 
 - スレッド `imu_raw_mqtt_tid`（Zephyr の優先度 11 → 107、スタック 2048 の静的な配列）。init が起動処理の
   最初に始め、`imu start` を待ちます。
-- MQTT のクライアントは、Zephyr の MQTT ライブラリ（`subsys/net/lib/mqtt/`）のうち使う部分の写し
+- MQTT のクライアントは、Zephyr の MQTT ライブラリ（`subsys/net/lib/mqtt/`）のうち使う部分のコピー
   （`common/imu/mqtt_min.c`、API は互換層の `<zephyr/net/mqtt.h>`。ソケットの層は `common/imu/mqtt_min_sock.c`）です。MQTT 3.1.1、TCP だけで、
   送るバイト列、既定値、受信の分け方は Zephyr のライブラリと同じです（ホストテスト `mqtt_min` は同じ
   テストを Zephyr の本物のライブラリでも動かします）。PUBLISH は固定ヘッダーと本体を 2 つのベクターの
@@ -912,7 +912,7 @@ status は 0、info は 1 で retain）、クライアント ID（`imu-<device>`
 コマンドの登録は、互換層が `z_shell_main_ntp()` にし、組み込みコマンド `ntp`（`nuttx/apps/ntp/`）の `main()` が
 それを呼びます（「コマンドのサブコマンド」）。NTP の
 パケットと応答の検査、t1（送信の直前）と t4（応答を受け取った直後）を読む位置、推定（`time_offset.c`。
-無変更の写し。直近 8 回のうち往復が最短の応答を使う）、60 秒応答が無ければ無効、±500 ppm で寄せる逆行しない
+無変更のコピー。直近 8 回のうち往復が最短の応答を使う）、60 秒応答が無ければ無効、±500 ppm で寄せる逆行しない
 時計、実時間時計を前にだけ進めること、問い合わせの周期・待ち・再試行、カウンター、`ntp status` の出力は
 Zephyr 版と同じです。`CONFIG_TIME_SYNC`（既定で有効）で入り、無ければ代わりの `common/imu/time_sync_null.c`
 （`time_sync_mono_us()` だけ本物で、同期は取れない）になります。
@@ -1137,25 +1137,25 @@ SIO のハードウェアの除算器で行います。Pico SDK の `pico_divide
 フラッシュに残す）は、FreeRTOS 版・ThreadX 版と同じく RAM で動きます。
 
 - 互換層のカーネルの部分（`zephyr_kernel.c`・`zephyr_mutex.c`）、ワークキュー、RTIO とそのワークキュー、メモリーブロック、
-  センサーの時計、`gpio0` とその GPIO のつなぎ（`common/compat/port/nuttx/rp2040_gpio_os.c`。ボードがビルドし `libboard.a` の中）、
+  センサーの時計、`gpio0` とその GPIO のグルーコード（`common/compat/port/nuttx/rp2040_gpio_os.c`。ボードがビルドし `libboard.a` の中）、
   LSM6DSOX の読み出しが通る I2C の API（`zephyr_i2c.c`）
 - I2C0（`i2c_dw.c`。I2C1 をビルドしたときはそれも）と DMA の部分、NuttX の DMA のドライバー（`rp2040_dmac.c`。NINA の SPI も使う）
-- LSM6DSOX のドライバーと stmemsc のつなぎ（設定にだけ使う ST の `lsm6dso_reg.c` は除く）
+- LSM6DSOX のドライバーと stmemsc のグルーコード（設定にだけ使う ST の `lsm6dso_reg.c` は除く）
 - IMU のサービスのストリーム、バッチ、キュー、時刻付け（NTP のやり取りと校正は除く）
-- MQTT とそのソケットの呼び出し、NINA の usrsock のつなぎ（`nina_usrsock.c`）とイベントのスレッド（`nina_poller.c`）、ソケット・
-  プロトコル・待ち・NuttX のつなぎ・SPI、NuttX の SPI のドライバー（`arch/arm/src/rp2040/rp2040_spi.c`）とボードのチップセレクト
+- MQTT とそのソケットの呼び出し、NINA の usrsock のグルーコード（`nina_usrsock.c`）とイベントのスレッド（`nina_poller.c`）、ソケット・
+  プロトコル・待ち・NuttX のグルーコード・SPI、NuttX の SPI のドライバー（`arch/arm/src/rp2040/rp2040_spi.c`）とボードのチップセレクト
   （NuttX の RP2040 のボードで共通の `boards/arm/rp2040/common/src/rp2040_spi.c`。`libboard.a` の中）
 
 NuttX 自身のコード（スケジューラー、セマフォ、タイマー、ソケットの層と usrsock、ファイル記述子と `poll()`）はフラッシュに
 残ります。並べたオブジェクトは `.text` の `EXCLUDE_FILE` でコードを `.data` に回し、`.data` の `*(.text .text.*)` が `.text` の
-残したものを受け取り、`__start()` が `.data` のほかの部分と一緒に RAM へ写します（`_eronly` から `_sdata`〜`_edata` へ）。
+残したものを受け取り、`__start()` が `.data` のほかの部分と一緒に RAM へコピーします（`_eronly` から `_sdata`〜`_edata` へ）。
 パッチもオプションもありません。リンカースクリプトの一覧がそのまま配置です。一覧の項目は CMake のビルドのアーカイブと
 オブジェクトの名前なので（`*libdrivers_platform.a:nina_proto.c.o`。ほかに `libboard.a`、`libarch.a`、`imu` アプリの
 `libapps_imu.a`）、`CMakeLists.txt` のライブラリーの名前も配置の一部です。
 
 フラッシュに残さなければならないコードがあり、後の検査が確かめます。
 
-- `__start()` が `.data` を写す前に動くもの: `rp2040_clockconfig()`、`rp2040_boardearlyinitialize()`、`rp2040_lowsetup()` と、
+- `__start()` が `.data` をコピーする前に動くもの: `rp2040_clockconfig()`、`rp2040_boardearlyinitialize()`、`rp2040_lowsetup()` と、
   それらが呼ぶもの。NuttX の GPIO のドライバー（`rp2040_gpio.c`。GPIO の割り込みハンドラーを含む。
   `rp2040_common_earlyinitialize()` がこれでピンを設定する）と除算器のルーチン（`divider_hardware.S`。クロックの設定が使う）は
   そのためフラッシュに残ります。
@@ -1167,7 +1167,7 @@ NuttX 自身のコード（スケジューラー、セマフォ、タイマー�
   libgcc の補助の関数（switch の表、64 ビットの乗算）も、報告の整形が使うのでフラッシュに残ります。
 
 KV のフラッシュの処理は、これとは別に RAM に置いてあります（`.ram_code.kv_flash_op`、`common/chip/rp2040/port/nuttx/rp2040_flash_kv_os.c`）。XIP が止まっている
-間は割り込みを止めて動き、ブート ROM と RAM に写した boot2 だけを呼びます。NINA の中継モードの UART の割り込みはフラッシュに
+間は割り込みを止めて動き、ブート ROM と RAM にコピーした boot2 だけを呼びます。NINA の中継モードの UART の割り込みはフラッシュに
 残ります。
 
 RAM の費用は、コード（約 44 KiB）と、そこからフラッシュを呼ぶために ld が RAM に置く長い分岐の中継（16 バイトが 123 個、
@@ -1213,14 +1213,14 @@ OS ごとのヘッダー（`sensor_shell_os.h`、`wifi_profile_os.h`、`lsm6dso_
 | 置き場所 | 内容 |
 |---|---|
 | `common/imu/` | `imu_stream.c`、`imu_raw_{batch,packet,queue,status,time}`、`imu_tick_clock`、`time_sync.[ch]`、`time_offset`、`imu_cal_codec.c`、`imu_cal.[ch]`、`imu_raw_mqtt.[ch]`、`wifi_profile.[ch]`、`kv_store.[ch]`、`mqtt_min.[ch]`・`mqtt_min_sock.c`（互換層の上でビルドする NuttX 版・FreeRTOS 版・ThreadX 版の MQTT クライアントとそのソケットの層。Zephyr 版は使わない）、`imu_raw_mqtt_null.c`・`time_sync_null.c`（`CONFIG_IMU_RAW_MQTT`・`CONFIG_TIME_SYNC` が無いときの代わり） |
-| `common/drivers/lsm6dso/` | ドライバー。直下にコア `lsm6dso.c`・`lsm6dso_stream.c`・`lsm6dso_cal.c`・`lsm6dso_fifo.c`（OS を持たない。`internal/` に `lsm6dso_core.h`・`lsm6dso_stream.h`・`lsm6dso_fifo_packet.h`、`port/` に境界 `lsm6dso_os.h`・`lsm6dso_stream_req.h`）、`include/` に使う側のヘッダー `lsm6dso_cal.h`・`lsm6dso_fifo.h` と拡張 API `lsm6dso.h`（`common/compat` を通して `<zephyr/drivers/sensor/lsm6dso.h>`）、`port/zephyr/` に Zephyr へのつなぎ（`lsm6dso_sensor.[ch]`・`lsm6dso_decoder.[ch]`・`lsm6dso_rtio.c`・`lsm6dso_rtio_stream.c`・`lsm6dso_os_impl.h`・`lsm6dso_os.c`・`lsm6dso_stream_req_impl.h`。Zephyr 版のモジュール）、`port/nuttx/`・`port/freertos/` に OS ごとの `lsm6dso_instance.h` |
-| `common/drivers/nina/` | NINA のコア: 直下（ヘッダーは `include/`）に `nina_wifi.[ch]`・`nina_sock.[ch]`・`nina_dns.[ch]`・esptool の中継 `nina_passthrough.[ch]`、`internal/` に `nina_proto.[ch]`・`nina_wait.[ch]`、`port/` にコアの境界のヘッダー `nina_os.h`・`nina_bus.h`（中継のものは `nina_passthrough_bus.h`・`nina_passthrough_os.h`）（4 つの OS のファームウェアが使う。Zephyr の API を使わず、NuttX 版では前置きヘッダーなしでコンパイルする。境界は `common/drivers/nina/README_ja.md`）。コアのつなぎは `port/zephyr/`（Zephyr 版・FreeRTOS 版・ThreadX 版）と `port/nuttx/`（NuttX 版: `wlan0`、アプリの Wi-Fi 管理、`nina_os.c`、usrsock、中継のホスト側 `nina_passthrough_os.c`、RP2040 の SPI と線 `nina_bus_rp2040.c`、中継のモジュール側 `nina_passthrough_bus_rp2040.c`） |
-| `common/drivers/stmemsc/` | `stmemsc.h`、`stmemsc_i2c.c`、`stmemsc_mdelay.c`（Zephyr の stmemsc の I2C の部分の写し。NuttX 版・FreeRTOS 版・ThreadX 版が使い、前置きヘッダーなしでコンパイルする。Zephyr 版は Zephyr のものを使う） |
-| `common/drivers/i2c_dw/` | I2C のコア: 直下に `i2c_dw.c`（I2C0 と、`CONFIG_I2C_DW_I2C1`（既定で無効）のとき I2C1）、`internal/` にその定義 `i2c_dw.h`・`i2c_dw_registers.h`・`i2c_dw_rp2040.h` と DMA での読み出し `i2c_dw_rp2040_dma_priv.h`（DMA のコマンド語を含む。Zephyr 版はパッチ 0003 に同じ関数を持つ）（ファイル名はパッチ後の Zephyr のドライバーに合わせる）、`include/` に `i2c_dma` の関数の宣言 `i2c_dw_rp2040_dma.h`、`port/` に境界のヘッダー `i2c_dw_os.h` と DMA 読み出しの `i2c_dw_dma_os.h`（NuttX 版・FreeRTOS 版・ThreadX 版が使う。前置きヘッダーなしでコンパイルする。境界は `common/drivers/i2c_dw/README_ja.md`）。コアのつなぎは `port/nuttx/`（NuttX 版: `i2c_dw_os_impl.h`・`i2c_dw_instance.h`、起動の `i2c_dw_controllers_rp2040.h`、DMA の部分 `i2c_dw_dma_os_rp2040.c`。`nuttx/drivers/i2c_dw` がビルドする）と `port/freertos/`（FreeRTOS 版） |
+| `common/drivers/lsm6dso/` | ドライバー。直下にコア `lsm6dso.c`・`lsm6dso_stream.c`・`lsm6dso_cal.c`・`lsm6dso_fifo.c`（OS を持たない。`internal/` に `lsm6dso_core.h`・`lsm6dso_stream.h`・`lsm6dso_fifo_packet.h`、`port/` に境界 `lsm6dso_os.h`・`lsm6dso_stream_req.h`）、`include/` に使う側のヘッダー `lsm6dso_cal.h`・`lsm6dso_fifo.h` と拡張 API `lsm6dso.h`（`common/compat` を通して `<zephyr/drivers/sensor/lsm6dso.h>`）、`port/zephyr/` に Zephyr 向けのグルーコード（`lsm6dso_sensor.[ch]`・`lsm6dso_decoder.[ch]`・`lsm6dso_rtio.c`・`lsm6dso_rtio_stream.c`・`lsm6dso_os_impl.h`・`lsm6dso_os.c`・`lsm6dso_stream_req_impl.h`。Zephyr 版のモジュール）、`port/nuttx/`・`port/freertos/` に OS ごとの `lsm6dso_instance.h` |
+| `common/drivers/nina/` | NINA のコア: 直下（ヘッダーは `include/`）に `nina_wifi.[ch]`・`nina_sock.[ch]`・`nina_dns.[ch]`・esptool の中継 `nina_passthrough.[ch]`、`internal/` に `nina_proto.[ch]`・`nina_wait.[ch]`、`port/` にコアの境界のヘッダー `nina_os.h`・`nina_bus.h`（中継のものは `nina_passthrough_bus.h`・`nina_passthrough_os.h`）（4 つの OS のファームウェアが使う。Zephyr の API を使わず、NuttX 版では前置きヘッダーなしでコンパイルする。境界は `common/drivers/nina/README_ja.md`）。コアのグルーコードは `port/zephyr/`（Zephyr 版・FreeRTOS 版・ThreadX 版）と `port/nuttx/`（NuttX 版: `wlan0`、アプリの Wi-Fi 管理、`nina_os.c`、usrsock、中継のホスト側 `nina_passthrough_os.c`、RP2040 の SPI と線 `nina_bus_rp2040.c`、中継のモジュール側 `nina_passthrough_bus_rp2040.c`） |
+| `common/drivers/stmemsc/` | `stmemsc.h`、`stmemsc_i2c.c`、`stmemsc_mdelay.c`（Zephyr の stmemsc の I2C の部分のコピー。NuttX 版・FreeRTOS 版・ThreadX 版が使い、前置きヘッダーなしでコンパイルする。Zephyr 版は Zephyr のものを使う） |
+| `common/drivers/i2c_dw/` | I2C のコア: 直下に `i2c_dw.c`（I2C0 と、`CONFIG_I2C_DW_I2C1`（既定で無効）のとき I2C1）、`internal/` にその定義 `i2c_dw.h`・`i2c_dw_registers.h`・`i2c_dw_rp2040.h` と DMA での読み出し `i2c_dw_rp2040_dma_priv.h`（DMA のコマンド語を含む。Zephyr 版はパッチ 0003 に同じ関数を持つ）（ファイル名はパッチ後の Zephyr のドライバーに合わせる）、`include/` に `i2c_dma` の関数の宣言 `i2c_dw_rp2040_dma.h`、`port/` に境界のヘッダー `i2c_dw_os.h` と DMA 読み出しの `i2c_dw_dma_os.h`（NuttX 版・FreeRTOS 版・ThreadX 版が使う。前置きヘッダーなしでコンパイルする。境界は `common/drivers/i2c_dw/README_ja.md`）。コアのグルーコードは `port/nuttx/`（NuttX 版: `i2c_dw_os_impl.h`・`i2c_dw_instance.h`、起動の `i2c_dw_controllers_rp2040.h`、DMA の部分 `i2c_dw_dma_os_rp2040.c`。`nuttx/drivers/i2c_dw` がビルドする）と `port/freertos/`（FreeRTOS 版） |
 | `common/chip/rp2040/` | どの OS も持たない RP2040 のコード: `include/rp2040_timer_us.h`（TIMER の読み出し）、`include/rp2040_watchdog_reboot.h`、KV の領域の flash の境界 `rp2040_flash_kv.c`（`include/rp2040_flash_kv.h`。OS の側の flash の操作は `port/rp2040_flash_kv_os.h` で宣言し、NuttX 版のものは `port/nuttx/rp2040_flash_kv_os.c`）。FreeRTOS 版・ThreadX 版と共有し、ボードの `src/CMakeLists.txt` が前置きヘッダーなしでコンパイルする |
-| `common/compat/` | 互換層の OS に依存しない部分（Zephyr の API のヘッダー `zephyr/...`。`i2c_dma` の状態 `zephyr/drivers/i2c/i2c_dw_rp2040_dma.h` は I2C のコアの `common/drivers/i2c_dw/include/i2c_dw_rp2040_dma.h` を読む。`zephyr_compat.h`、ワーク、RTIO、ブロックのプール、デバイスの一覧、`gpio0`、`net_mgmt`、Wi-Fi の要求、sensor の既定の iodev）と、互換層の上でビルドする NuttX 版・FreeRTOS 版・ThreadX 版が使う Zephyr のライブラリーの写し（`sensor_shell_stream.c`・`sensor_shell.h`、`wifi_credentials.c`・`wifi_credentials_backend_settings.c`・`wifi_credentials_internal.h`）、境界のヘッダー（`priorities.h`、`cpu_load.h`、`gpio_os.h`）。Zephyr 版は使わない |
+| `common/compat/` | 互換層の OS に依存しない部分（Zephyr の API のヘッダー `zephyr/...`。`i2c_dma` の状態 `zephyr/drivers/i2c/i2c_dw_rp2040_dma.h` は I2C のコアの `common/drivers/i2c_dw/include/i2c_dw_rp2040_dma.h` を読む。`zephyr_compat.h`、ワーク、RTIO、ブロックのプール、デバイスの一覧、`gpio0`、`net_mgmt`、Wi-Fi の要求、sensor の既定の iodev）と、互換層の上でビルドする NuttX 版・FreeRTOS 版・ThreadX 版が使う Zephyr のライブラリーのコピー（`sensor_shell_stream.c`・`sensor_shell.h`、`wifi_credentials.c`・`wifi_credentials_backend_settings.c`・`wifi_credentials_internal.h`）、境界のヘッダー（`priorities.h`、`cpu_load.h`、`gpio_os.h`）。Zephyr 版は使わない |
 | `common/shell/` | `sensor_shell.c`（Zephyr 版のツリーにパッチ 0006 を当てたファイル）、`i2c_shell.c`（Zephyr 版のツリーにパッチ 0004 を当てたファイル。`nuttx/apps/i2c` がビルドする）、`subcmd.c` と `include/subcmd.h`（サブコマンドの表の処理）、`zshell.c`（`<zephyr/shell/shell.h>` で書いたコマンドの処理: 語の照合、ワイルドカード、引数の数の検査、ヘルプ）とその OS との境界 `port/zshell_os.h`（NuttX 版の部分は `port/nuttx/zshell_os_impl.h`。sensor シェルの NuttX 版の部分は `port/nuttx/sensor_shell_os.h`・`sensor_shell_nuttx.[ch]`）。前置きヘッダーなしでコンパイルする。Zephyr 版は使わない。ほかに `i2c_dma_shell.c`（3 つの OS のファームウェアの `i2c_dma` コマンド。Zephyr のシェルの API で書いてあり、NuttX 版では `nuttx/apps/i2c_dma` が前置きヘッダー付きでビルドする）と `nina_shell.c`（Zephyr 版と FreeRTOS 版の `nina` コマンド。NuttX 版は自前の `nuttx/apps/nina`） |
-| `common/compat/log/`（ヘッダーは `common/compat/include/`・`internal/`・`port/`） | `log_ring.c` と `internal/log_ring.h`（RAM ログのリング、行の前置き、頻度制限）、`app_log.h`（`LOG_*` マクロ。NuttX の部分は `common/compat/port/nuttx/app_log_os.h`）、`log_ram.c`・`log_ram.h`・`port/log_ram_os.h`（RAM ログと `LOG_*` マクロの関数。FreeRTOS 版・ThreadX 版と共有。NuttX の部分は `common/compat/port/nuttx/log_ram_os_impl.h`、syslog のチャネルは `common/compat/port/nuttx/log_ram_syslog.c`）、`fault_record.c`・`fault_record.h`（異常停止の記録の形式、CRC-32、watchdog の scratch への写し、表示の行。FreeRTOS 版だけが使う）。Zephyr 版は使わない |
+| `common/compat/log/`（ヘッダーは `common/compat/include/`・`internal/`・`port/`） | `log_ring.c` と `internal/log_ring.h`（RAM ログのリング、行の前置き、頻度制限）、`app_log.h`（`LOG_*` マクロ。NuttX の部分は `common/compat/port/nuttx/app_log_os.h`）、`log_ram.c`・`log_ram.h`・`port/log_ram_os.h`（RAM ログと `LOG_*` マクロの関数。FreeRTOS 版・ThreadX 版と共有。NuttX の部分は `common/compat/port/nuttx/log_ram_os_impl.h`、syslog のチャネルは `common/compat/port/nuttx/log_ram_syslog.c`）、`fault_record.c`・`fault_record.h`（異常停止の記録の形式、CRC-32、watchdog の scratch へのコピー、表示の行。FreeRTOS 版だけが使う）。Zephyr 版は使わない |
 | `common/tests/` | 上のファイルを対象にするテスト 37 本と、Zephyr のツリーとの照合 `zephyr_copies`・`zephyr_sensor_shell_patched`（`common/tests/run.sh` が実行し、4 つの OS のファームウェアの `host_tests.sh` が最初に呼ぶ。互換層の `zephyr_rtio`・`zephyr_work`・`mqtt_min` は偽のカーネルの上、NINA のコアの `nina_proto`・`nina_sock`・`nina_wifi`・`nina_dns`・`nina_passthrough` はテストが定義する境界の偽物の上。`nina_core_independent` はコアの各ファイルを C ライブラリーと自分のヘッダーだけでコンパイルし、`i2c_dw_public_headers` は I2C のコアの `include/` をそのディレクトリーだけでコンパイルし、LSM6DSO の `lsm6dso_core_independent`・`lsm6dso_public_headers` はそのコアと `include/` に同じことをする）。`lsm6dso_stream` はコアのストリーム `lsm6dso_stream.c` を、境界のホストでの実装（`common/tests/lsm6dso_os_host/`）とコアの FIFO の呼び出しの偽物の上で動かす |
 | `common/tests/fakes/` | テスト用の Zephyr のヘッダーと ST のヘッダーの代わり（`zephyr/drivers/sensor.h`、`zephyr/drivers/sensor_clock.h`、`zephyr/drivers/i2c.h`、`zephyr/rtio/rtio.h`、`lsm6dso_reg.h`） |
 | `common/tests/zephyr_fakes/` | 互換層の偽のカーネル: OS ごとのヘッダー（`zephyr_os.h`・`zephyr_os_spinlock.h`・`zephyr_os_atomic.h`・`priorities_os.h`、`zephyr/sys/__assert.h`）とその関数（`zephyr_kernel_host.[ch]`。1 スレッドで、ワークキューとタイマーはテストが回す）。NuttX 版のテストも使う |
@@ -1231,8 +1231,8 @@ OS ごとのヘッダー（`sensor_shell_os.h`、`wifi_profile_os.h`、`lsm6dso_
 ヘッダーを付けてビルドします。`common/tests/mqtt_min.c` を Zephyr の MQTT ライブラリーの上で動かすもの（Zephyr の
 ツリーと NuttX 版の `<zephyr/net/socket.h>` が要る）も `nuttx/script/host_tests.sh` がビルドします。
 
-次のファイルは Zephyr の写しです。Zephyr 版を直したときは、写しにも同じ変更を入れます。
-`common/compat/sensor_shell_stream.c`・`sensor_shell.h` は Zephyr の写しで、違いは「センサーのコマンド（`sensor`）」の節に
+次のファイルは Zephyr のコピーです。Zephyr 版を直したときは、コピーにも同じ変更を入れます。
+`common/compat/sensor_shell_stream.c`・`sensor_shell.h` は Zephyr のコピーで、違いは「センサーのコマンド（`sensor`）」の節に
 書いたものだけです。
 
 `nuttx/tests/fakes/nuttx/config.h`（空）は NuttX 版だけのもので、`<nuttx/config.h>` を読む `nuttx/apps` の
@@ -1265,12 +1265,12 @@ Wi-Fi の操作のロックと、Wi-Fi のスレッドを起こす待ちです�
 すべての読み書きが割り込みの禁止の中にあることを確かめます。
 
 KV のテストは `common/tests/` にあります（`common/tests/run.sh`）。`kv_settings` は `common/imu/kv_store.c` を、
-写した Zephyr の settings と NVS（警告を出さずにそのままビルド）、互換層の flash デバイスと `kv wipe` と一緒に、
+コピーした Zephyr の settings と NVS（警告を出さずにそのままビルド）、互換層の flash デバイスと `kv wipe` と一緒に、
 偽の flash（`common/tests/kv_flash_fake.c`: 8 KiB の RAM、書き込みはビットを落とすだけ、4 KiB 単位の消去、
 範囲の外や揃っていない要求はテストを止める）の上で動かします。起動のたびに子プロセスで動かし、flash だけを
 引き継ぎます。確かめること: NVS の大きさと位置が Zephyr 版と同じこと、flash の上のバイト列（空の領域に
 Zephyr の NVS が書く最初の索引、`app_kv/imu.port` と `app_kv/imu.session` の名前・値・最大の名前の ID の索引と
-データ。CRC はテストの中で 1 ビットずつ計算し、写した `crc8_ccitt()` とも比べる）、読み書きと削除、キーと値の
+データ。CRC はテストの中で 1 ビットずつ計算し、コピーした `crc8_ccitt()` とも比べる）、読み書きと削除、キーと値の
 上限、再起動の後、整理（消去 10 回以上）、満杯（`-ENOSPC`、削除はできる）、別のデータ（乱数、1 バイトだけ
 書かれた領域、以前の NuttX 版の形式: 使わず、触れず、ログが 1 回、`kv wipe` の後に使える）、flash デバイスが
 領域の外を断ること、Zephyr の NVS そのものが両方のセクターの末尾が書かれた領域で `-EDEADLK` になること、
@@ -1278,8 +1278,8 @@ Zephyr の NVS が書く最初の索引、`app_kv/imu.port` と `app_kv/imu.sess
 flash の先頭と末尾 1 MiB のすべてのページ・消去単位で確かめ、ページ単位の書き込みを、ページ境界の前後の
 さまざまな位置と長さで、書いたバイトだけが変わることで確かめます。起動時の判定は、Zephyr の NVS の索引と
 NuttX の NVS の索引をそれぞれ受け付け、相手の形式の索引の並び（CRC がたまたま合うものを含む、それぞれ
-20 万通り）を受け付けないことを確かめます。`hex` は Zephyr の `lib/utils/hex.c` の写しを確かめます。
-`zephyr_copies` は、Zephyr のツリー（`zephyr/zephyr`）があるとき、写した 23 本（KV の NVS と settings、fnmatch、getopt、`wifi cred` のシェルなど）が v4.5.0 の元と同じことを
+20 万通り）を受け付けないことを確かめます。`hex` は Zephyr の `lib/utils/hex.c` のコピーを確かめます。
+`zephyr_copies` は、Zephyr のツリー（`zephyr/zephyr`）があるとき、コピーした 23 本（KV の NVS と settings、fnmatch、getopt、`wifi cred` のシェルなど）が v4.5.0 の元と同じことを
 `cmp` で確かめます。`nuttx/tests/kv_cmd.c` は `kv` のコマンドを `z_shell_main_kv()` から上の KV の上で動かし、
 すべてのサブコマンドの出力（以前の NuttX 版と同じ文）、`sys.` の拒否、上限、`kv wipe`、別のデータがあるときの
 `-EILSEQ` を確かめます。`nuttx/tests/wifi_cred.c` は資格情報を同じ KV の上で確かめます。
@@ -1301,8 +1301,8 @@ NuttX の NVS の索引をそれぞれ受け付け、相手の形式の索引の
 `zshell.c` の上で動かし、2026-11-18 までの NuttX 版のコマンド（同じ表を `subcmd` で書いたもの）と比べ、出力の文と
 違う場合を確かめます（I2C0 のコアの側は偽物）。
 
-`nuttx/tests/wifi_cred.c` は `common/compat/` の Zephyr のライブラリの写し（`wifi_credentials.c`、settings の
-バックエンド）と `wifi cred` のコマンド（`wifi_credentials_shell.c` の写し、`subcmd`、互換層の
+`nuttx/tests/wifi_cred.c` は `common/compat/` の Zephyr のライブラリのコピー（`wifi_credentials.c`、settings の
+バックエンド）と `wifi cred` のコマンド（`wifi_credentials_shell.c` のコピー、`subcmd`、互換層の
 `zephyr_wifi_utils.c`）を、名前付きの項目を持つ偽の settings で確かめます: 起動時の読み込み、保存する名前
 （`wifi_cred/<番号>`。`app_kv/` と重ならない）と中身、長さの境界（SSID 32/33、パスフレーズ 7/8/64/65）、
 3 件目の `-105` とログ、同じ SSID の置き換えと番号の順の一覧、各オプションとエラーの文、長さの違う保存値、
@@ -1320,7 +1320,7 @@ Zephyr のフラグへの変換、`IC_DATA_CMD` に書く語の列（`i2c` ツ�
 センサーのレジスターの読み書き、3 つのメッセージなど。前の転送の向きが次の転送の最初の RESTART に効くことを
 含めて、転送を続けて流す）、`IC_CON` の値とレジスターの配置を確かめます。
 
-`nuttx/tests/lsm6dso_driver.c` も NuttX 版だけのテストです。LSM6DSO のドライバー（`common/drivers/lsm6dso/` のコアとつなぎの
+`nuttx/tests/lsm6dso_driver.c` も NuttX 版だけのテストです。LSM6DSO のドライバー（`common/drivers/lsm6dso/` のコアとグルーコードの
 `port/zephyr/lsm6dso_sensor.c`。NuttX 版の `lsm6dso_instance.h` と）を、ST の本物の `lsm6dso_reg.c`、stmemsc の層、互換層（`common/compat` と `common/compat/port/nuttx`）、ボードの `src/rp2040_lsm6dso.c` と一緒にビルドし、
 偽の I2C マスターの先の偽の LSM6DSOX（レジスターのバンク、アドレスの自動増加、ソフトウェアリセット、FIFO、
 タイムスタンプ）に対して動かします。偽物のヘッダーは `nuttx/tests/lsm6dso_fakes/`（ボードの `board.h` は本物を
@@ -1334,7 +1334,7 @@ Zephyr のフラグへの変換、`IC_DATA_CMD` に書く語の列（`i2c` ツ�
 タイムスタンプの読み取り、`lsm6dso_cal_zero()` です。ドライバーの待ち（`k_busy_wait()`、`k_msleep()`、`k_usleep()`）とサイクル
 カウンター（`k_cycle_get_32()`）はテストの偽物で、待ちをレジスターの書き込みの列の中に記録し、眠った時間を
 足し上げます。ミューテックスとスピンロックは偽のカーネルのものです。FIFO のストリームも、コアの `lsm6dso_stream.c`、
-つなぎの `lsm6dso_rtio_stream.c`・`lsm6dso_os.c`・`lsm6dso_rtio.c`・デコーダーと互換層（ワーク、RTIO、`gpio0`、既定の iodev とデコーダー）を、偽のカーネル
+グルーコードの `lsm6dso_rtio_stream.c`・`lsm6dso_os.c`・`lsm6dso_rtio.c`・デコーダーと互換層（ワーク、RTIO、`gpio0`、既定の iodev とデコーダー）を、偽のカーネル
 （`common/tests/zephyr_fakes/`。1 スレッドで、ワークキューとタイマーはテストが回す）と、偽のセンサーの
 ウォーターマークに従う偽の INT1 で動かし、ストリームの開始（レジスター、INT1 の割り込み）、INT1 のエッジと
 20 ms の見直しでのバッチ、2 本目（`-EBUSY`）とほかのトリガー（`-ENOTSUP`）、穏やかな停止（一時停止、最後の
@@ -1399,7 +1399,7 @@ setsockopt、`nina_event` が何を問い合わせ、何をイベントにする
 既定値と受け付けないフラグ・ファミリー・ソケットの種類、サービス（ポート番号）、数値のアドレス（NINA に問い合わせ
 ない）、名前（ロックを持ったまま命令 0x34 と 0x35）、失敗ごとの `EAI_*`。
 
-`common/tests/nina_wifi.c` は、コアの Wi-Fi の操作（`common/drivers/nina/nina_wifi.c`）を、モジュール・`nina_os.h`・つなぎの
+`common/tests/nina_wifi.c` は、コアの Wi-Fi の操作（`common/drivers/nina/nina_wifi.c`）を、モジュール・`nina_os.h`・グルーコードの
 偽物の上で確かめます（接続とその確認とスレッド、切断、監視、スキャン、状態）。`nuttx/tests/nina_netdev.c` は `wlan0`
 （`common/drivers/nina/port/nuttx/nina_netdev.c`）を、NuttX の `<nuttx/wireless/wireless.h>` と、デバイス・コア・管理の偽物の上で
 確かめます（起動、コアの結果のデバイスへの反映、wapi の ioctl、スレッド）。`nuttx/tests/nina_wifi_mgmt.c` は、アプリの

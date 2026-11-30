@@ -411,7 +411,7 @@ Zephyr 版の `gpio`、`log`、`device`、`history`、`clear`、`resize`、`shel
 - **コマンド**: Zephyr 標準のコマンドは NuttX 標準のものになる（上の表）。`wapi` は失敗の値を表示しない。
   速度の測定は iperf 2。
 - **エラー番号**: NuttX の値（上の表）。
-- **KV と資格情報**: 形式は同じ（Zephyr の NVS と settings を写したもの）。KV の領域に別のデータがあるときだけ違う。
+- **KV と資格情報**: 形式は同じ（Zephyr の NVS と settings をコピーしたもの）。KV の領域に別のデータがあるときだけ違う。
   NuttX 版は消さずにエラーを返し、`kv wipe confirm` を待つ。Zephyr 版は Zephyr の NVS のとおりに扱う: 2 つの
   セクターの末尾 8 バイトがどちらも書かれていればマウントに失敗して KV を使えず（消すコマンドは無い）、どちらかが
   消去済みなら中断したガベージコレクションとみなして領域を消し、空の KV で始める（以前の NuttX 版の形式は、書き込み中の
@@ -457,11 +457,11 @@ nuttx/script/host_tests.sh
 ```
 
 OS に依存しない部分のホストテスト 73 本を PC 上でビルドして実行します。最初の 53 本は 4 つの OS のファームウェアで共有する
-ソースと、互換層・シェル・RAM ログのリング・KV の共通部分のテスト（最後の `zephyr_copies` は、写した Zephyr の
+ソースと、互換層・シェル・RAM ログのリング・KV の共通部分のテスト（最後の `zephyr_copies` は、コピーした Zephyr の
 ファイルが元と同じことの照合）で、`common/tests/run.sh` が実行します。ボードは不要で、ホストの `cc`（C17）だけを
 使います。ST の `lsm6dso_reg.c` を使う 3 本（`lsm6dso_driver`、`imu_cal`、`sensor_shell`）は、それが無ければビルドと
 同じように先に取得し、取得できないときだけ `skip` になります。失敗したところで止まります。各テストの内容と、Zephyr 版から変更せずに
-写したファイルの一覧（Zephyr 版を直したときに置き換えるもの）は [`design/nuttx-porting-ja.md`](../design/nuttx-porting-ja.md) の
+コピーしたファイルの一覧（Zephyr 版を直したときに置き換えるもの）は [`design/nuttx-porting-ja.md`](../design/nuttx-porting-ja.md) の
 「ホストテストの詳細」です。
 
 ## ディレクトリ構成
@@ -469,7 +469,7 @@ OS に依存しない部分のホストテスト 73 本を PC 上でビルドし
 | 置き場所 | 内容 |
 |---|---|
 | `boards/arduino-nano-rp2040-connect/` | ボード定義（`configs/imu/defconfig`、`include/board.h`、リンカースクリプト、`src/` の起動処理・時計・I2C0 と DMA の NuttX の部分・KV の flash など） |
-| `drivers/` | カーネル側のコード（`libdrivers_platform.a` になる）: NINA（`nina/`: オプションとビルドの規則。ドライバーは `../common/drivers/nina/` と、その NuttX へのつなぎ `port/nuttx/`）、I2C（`i2c_dw/`: オプションとビルドの規則。ドライバーは `../common/drivers/i2c_dw/` と `port/nuttx/`）、LSM6DSOX（`lsm6dso/`）、RAM ログ（`log/`: ビルドの規則。ソースは `../common/compat/log/` と `../common/compat/port/nuttx/`）、Zephyr の API の互換層のビルドの規則（`compat/`。NuttX の実装は `../common/compat/port/nuttx/`） |
+| `drivers/` | カーネル側のコード（`libdrivers_platform.a` になる）: NINA（`nina/`: オプションとビルドの規則。ドライバーは `../common/drivers/nina/` と、コアを NuttX につなぐグルーコード `port/nuttx/`）、I2C（`i2c_dw/`: オプションとビルドの規則。ドライバーは `../common/drivers/i2c_dw/` と `port/nuttx/`）、LSM6DSOX（`lsm6dso/`）、RAM ログ（`log/`: ビルドの規則。ソースは `../common/compat/log/` と `../common/compat/port/nuttx/`）、Zephyr の API の互換層のビルドの規則（`compat/`。NuttX の実装は `../common/compat/port/nuttx/`） |
 | `apps/` | アプリ: `init`（起動処理と Telnet）、`imu`（取得・MQTT・時刻同期・校正・KV）、`kv`、`nina`、`ntp`、`wifi`、`sensor`、`i2c_dma`、`dmesg`、`irqstack`、`bootsel`、`subcmd`（Zephyr のシェルのコマンド処理とサブコマンドの処理。ソースは `../common/shell/`、ここには NuttX のシェルのバックエンド） |
 | `patches/` | NuttX と nuttx-apps へのパッチ |
 | `script/` | `setup.sh`、`build.sh`、`flash.sh`、`host_tests.sh`、`bin2uf2.py` |

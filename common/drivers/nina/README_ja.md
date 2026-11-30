@@ -8,8 +8,8 @@
 
 ドライバーは NINA-W102 を、SPI 経由の Wi-Fi・ソケット・名前解決として使えるようにし、PC の esptool で NINA のフラッシュを
 読み書きするための中継モードも持ちます。中身は OS の定義を持たないコア（このディレクトリーの直下と `include/`・`internal/`）で、
-各 OS の側は `port/` の狭い境界を実装するつなぎ（`port/<OS>/`、`port/pico_sdk/`）だけを書きます。Zephyr のソケットと
-Wi-Fi 管理の API へのつなぎ（`port/zephyr/` の一部）は、FreeRTOS 版・ThreadX 版も互換層（Zephyr の API を Zephyr と同じ名前で
+各 OS の側は `port/` の狭い境界を実装するグルーコード（コアをその OS につなぐ部分。`port/<OS>/`、`port/pico_sdk/`）だけを書きます。Zephyr のソケットと
+Wi-Fi 管理の API 向けのグルーコード（`port/zephyr/` の一部）は、FreeRTOS 版・ThreadX 版も互換層（Zephyr の API を Zephyr と同じ名前で
 提供する層。[`common/compat/`](../../compat/README_ja.md)）の上でビルドして使います。
 
 NINA 側は Arduino の NINA ファームウェア 3.0.2 にパッチ 0001〜0007 を当てたものを前提にします
@@ -21,24 +21,24 @@ NINA 側は Arduino の NINA ファームウェア 3.0.2 にパッチ 0001〜000
 
 | 場所 | ファイル | 役割 |
 |---|---|---|
-| 直下 | `nina_wifi.c` | Wi-Fi の操作: 接続（接続と DHCP の結果の待ちを含む）・切断・スキャン・状態・接続の監視。これらを 1 つずつ行うスレッド `nina_wifi_tid` の本体（2 秒ごとの監視の確認は、スキャン中や接続の試み中にも行う）。起きたことはつなぎのコールバック（`struct nina_wifi_ops`）に渡す |
+| 直下 | `nina_wifi.c` | Wi-Fi の操作: 接続（接続と DHCP の結果の待ちを含む）・切断・スキャン・状態・接続の監視。これらを 1 つずつ行うスレッド `nina_wifi_tid` の本体（2 秒ごとの監視の確認は、スキャン中や接続の試み中にも行う）。起きたことはグルーコードのコールバック（`struct nina_wifi_ops`）に渡す |
 | 直下 | `nina_sock.c` | ソケットの表（10 個）と NINA のソケット命令: `nina_socket_create()`・`do_bind()`・`do_listen()`・`do_accept()`・`do_connect()`・`do_close()`・`do_setsockopt()` と、送受信の `udp_send()`・`do_send()`・`do_sendmsg()`・`udp_recv()`・`do_recv()`（送受信の待ちのループは要求 1 回で 1 周）。`nina_sock_poll_revents()`（ソケット 1 つ分の `do_poll()`）は Zephyr 版・FreeRTOS 版・ThreadX 版だけが使う |
 | 直下 | `nina_dns.c` | 名前解決（モジュールのリゾルバー） |
 | 直下 | `nina_passthrough.c` | esptool の中継: 再起動の印、DTR・RTS とモジュールの線の対応、レート、16 KiB のバッファーを通した両方向のデータ、出口、数、LED。2 つの境界 `nina_passthrough_bus.h`（モジュール側）と `nina_passthrough_os.h`（ホスト側）の上 |
 | `include/` | `nina_wifi.h`、`nina_dns.h`、`nina_passthrough.h` | ドライバーを使う側のヘッダー |
 | `internal/` | `nina_proto.c` | SPI のコマンド・応答のフレーミング（`nina_proto_request()`、`nina_proto_ip_config()`）、モジュールのリセット、READY の待ち |
 | `internal/` | `nina_proto.h` | プロトコルのバイトの名前（フレーミング、ドライバーが送るコマンド、その応答の値）と、`nina_proto.c` の要求の関数・モジュールの機能ビットの宣言 |
-| `internal/` | `nina_sock.h` | `nina_sock.c` の宣言（つなぎ向け） |
+| `internal/` | `nina_sock.h` | `nina_sock.c` の宣言（グルーコード向け） |
 | `internal/` | `nina_wait.c`・`nina_wait.h` | ソケットの待ちのループの、パスの間の待ち（間隔、または IRQ の線のエッジ） |
 | `port/` | `nina_os.h`、`nina_bus.h`、`nina_passthrough_os.h`、`nina_passthrough_bus.h` | OS とボードが実装する境界（下の「OS が実装する境界」） |
-| `port/zephyr/` | `nina_os.c`、`nina_bus.c`、`nina_net.c`、`nina_socket.c`、`nina_passthrough_os.c`、`nina_passthrough_bus_rp2040.c`、`posix/`、`Kconfig`、`dts/bindings/wifi/arduino,nina-spi.yaml` | Zephyr の API へのつなぎ。`nina_net.c`・`nina_socket.c` は FreeRTOS 版・ThreadX 版も互換層の上でビルドする |
-| `port/nuttx/` | `nina_os.c`、`nina_bus_rp2040.c`、`nina_usrsock.c`・`nina_usrsock.h`、`nina_poller.c`、`nina_netdev.c`、`nina_wifi_mgmt.c`・`nina_wifi_mgmt.h`、`nina_net.h`、`nina_passthrough_os.c`、`nina_passthrough_bus_rp2040.c` | NuttX の API へのつなぎ |
-| `port/pico_sdk/` | `nina.cmake`、`nina_bus_rp2040.c`、`nina_bus_dma_rp2040.c`・`nina_bus_dma_rp2040.h`、`nina_bus_dma_os.h`、`nina_board_rp2040.h`、`nina_passthrough_os.c`、`nina_passthrough_bus_rp2040.c` | Pico SDK の上の OS（FreeRTOS 版・ThreadX 版）が共有するつなぎ |
+| `port/zephyr/` | `nina_os.c`、`nina_bus.c`、`nina_net.c`、`nina_socket.c`、`nina_passthrough_os.c`、`nina_passthrough_bus_rp2040.c`、`posix/`、`Kconfig`、`dts/bindings/wifi/arduino,nina-spi.yaml` | Zephyr の API 向けのグルーコード。`nina_net.c`・`nina_socket.c` は FreeRTOS 版・ThreadX 版も互換層の上でビルドする |
+| `port/nuttx/` | `nina_os.c`、`nina_bus_rp2040.c`、`nina_usrsock.c`・`nina_usrsock.h`、`nina_poller.c`、`nina_netdev.c`、`nina_wifi_mgmt.c`・`nina_wifi_mgmt.h`、`nina_net.h`、`nina_passthrough_os.c`、`nina_passthrough_bus_rp2040.c` | NuttX の API 向けのグルーコード |
+| `port/pico_sdk/` | `nina.cmake`、`nina_bus_rp2040.c`、`nina_bus_dma_rp2040.c`・`nina_bus_dma_rp2040.h`、`nina_bus_dma_os.h`、`nina_board_rp2040.h`、`nina_passthrough_os.c`、`nina_passthrough_bus_rp2040.c` | Pico SDK の上の OS（FreeRTOS 版・ThreadX 版）が共有するグルーコード |
 | `port/freertos/` | `nina_os.c`、`nina_bus_dma_os_impl.h` | FreeRTOS の部分（ロックと待ち） |
 | `port/threadx/` | `nina_os.c`、`nina_bus_dma_os_impl.h` | ThreadX の部分（ロックと待ち） |
 
 `nina` コマンド（`nina version`・`nina passthrough`）は `common/shell/nina_shell.c` で、Zephyr 版・FreeRTOS 版・ThreadX 版が使います
-（NuttX 版は同じ構文と出力の `nuttx/apps/nina`）。チップとボードに固有のものは、つなぎと同じ場所に `_rp2040` の付いた名前で
+（NuttX 版は同じ構文と出力の `nuttx/apps/nina`）。チップとボードに固有のものは、グルーコードと同じ場所に `_rp2040` の付いた名前で
 置きます（SPI と線の `nina_bus_rp2040.c`、中継のモジュール側の `nina_passthrough_bus_rp2040.c`。Zephyr 版の SPI と線は devicetree から
 引くので、その `nina_bus.c` はチップに依存しません）。
 
@@ -54,13 +54,13 @@ Wi-Fi と TCP/IP は NINA のファームウェア（lwIP）が処理します�
 - コマンドは 1 つずつ処理されます。要求は呼び出したスレッドの文脈で同期して処理し、NINA のロック（`nina_os_lock()`。
   再帰可能で優先度継承あり）で直列化します。CS を下げてから応答を読み終えるまで（READY を待つ間も）CS を保持します。
   バスは `nina_bus_select()`〜`nina_bus_deselect()` のあいだだけ取ります。
-- NINA のリセットは最初の要求のときに 1 回だけ行います（10 ms、750 ms）。起動時にはつなぎが SPI1 とそのピンを設定し、
+- NINA のリセットは最初の要求のときに 1 回だけ行います（10 ms、750 ms）。起動時にはグルーコードが SPI1 とそのピンを設定し、
   CS を非アクティブにするだけです（`nina_bus_initialize()` はコアが最初の要求のときに呼びます）。
 - SPI はモード 0・8 ビット・MSB first で、`CONFIG_NINA_SPI_FREQUENCY`（既定 8 MHz）です。PL022 は clk_peri（125 MHz）を偶数で
   割るので、実際は 7.8125 MHz です。
 - 64 バイト以上の転送（128 バイトずつの長い読み出し、ソケットの書き込みのパラメーター）は DMA で行い、そのあいだ呼んだスレッドは
   眠ります。それより短い転送（コアの 1 バイトの転送など）はポーリングです。4 つの OS のファームウェアとも同じ境目です（実装は
-  下の「各 OS のつなぎ」）。
+  下の「各 OS のグルーコード」）。
 - NINA の READY（GPIO10）の変化は、GPIO のエッジ割り込みで待ちます。待つ前に割り込みを有効にしてから READY を読むので、
   読んだあとの変化を取りこぼしません。転送中は割り込みを止めます。期限（コマンドの前 2 秒、応答まで 10 秒
   （`nina_proto_ip_config()` は 2 秒）、CS を有効にしたあと 20 ms）を過ぎると `-ETIMEDOUT` です。
@@ -73,7 +73,7 @@ Wi-Fi と TCP/IP は NINA のファームウェア（lwIP）が処理します�
 
 すべてのソケットを、ファームウェア 3.0.2 の BSD ソケット相当の命令（0x70〜0x7F：socket、close、bind、listen、accept、connect、
 send、recv、sendto、recvfrom、ioctl、poll、setsockopt、getsockopt）で扱います。各命令は NINA 内の lwIP のソケット関数を 1 回呼ぶだけで、
-ソケット同士は独立しています。ソケットの表と命令は `nina_sock.c` で、それを OS のソケットの呼び出しにするのはつなぎです
+ソケット同士は独立しています。ソケットの表と命令は `nina_sock.c` で、それを OS のソケットの呼び出しにするのはグルーコードです
 （Zephyr 版・FreeRTOS 版・ThreadX 版は Zephyr のソケットのオフロード `port/zephyr/nina_socket.c`、NuttX 版は usrsock）。
 
 - **枠は 10 個**です。NINA の lwIP の上限（`CONFIG_LWIP_MAX_SOCKETS=10`）に合わせています。Telnet の待ち受け、MQTT、NTP、
@@ -156,7 +156,7 @@ NuttX 版は専用の関数で使います（下の「NuttX」）。
 - ファームウェアの規則どおり、イベントを登録しうる命令（poll、recv、accept、send、connect）の前にエッジの数を控え、「まだ」の
   答えのあとは、数が変わるか 100 ms たつまで待って尋ね直します。命令の前のエッジは 1 回余分に尋ねるだけで、取りこぼしたエッジは
   最長 100 ms の遅れになるだけです（正しさは尋ね直しが保ちます）。
-- 線はすべてのソケットで共通なので、エッジのたびに待っているすべてのスレッドが起きます（つなぎがエッジを数え、待っている全
+- 線はすべてのソケットで共通なので、エッジのたびに待っているすべてのスレッドが起きます（グルーコードがエッジを数え、待っている全
   スレッドを起こす）。起きても何も見つからないことが続いたスレッドは、次に待つ前に少し休みます（1、2、4、8、16 ms、以後 20 ms）。
 - 送信は、データを送って 0 バイトだったパスのあとはビット 2 が無いときと同じく 1 ms 待ち、poll だけをしたパス（書き込み可能で
   なかった）のあとにエッジを待ちます。待ちは呼び出しの期限（受信の `SO_RCVTIMEO`、`poll` の timeout、connect と送信の 10 秒）を
@@ -170,7 +170,7 @@ NuttX 版は専用の関数で使います（下の「NuttX」）。
 モードで再起動します。PC の esptool で NINA のフラッシュを読み書きするためのもので、Arduino の SerialNINAPassthrough スケッチの
 代わりです（RP2040 のファームウェアは書き換えません）。中継そのもの（要求の印、線の対応、レート、バッファーを通した両方向の
 データ、出口、数、LED）は `nina_passthrough.c` で、ホスト側（USB のシリアル、時刻）とモジュール側（UART1、モジュールの線、
-watchdog の scratch レジスター）は各 OS のつなぎです。`CONFIG_NINA_PASSTHROUGH`（既定で有効）。
+watchdog の scratch レジスター）は各 OS のグルーコードです。`CONFIG_NINA_PASSTHROUGH`（既定で有効）。
 
 | RP2040 | 中継モード | 通常のファームウェア |
 |---|---|---|
@@ -226,7 +226,7 @@ TLS には対応していません。次の点が未解決です。
 |---|---|
 | `port/nina_os.h` | `nina_os_lock()`・`nina_os_unlock()`: 再帰可能で優先度継承のあるロック（Zephyr 版の `K_MUTEX_DEFINE(nina_lock)`）。`nina_os_lock()` は 0 か負の errno を返し、失敗は `nina_proto_request()`・`nina_proto_ip_config()` がそのまま返す。`nina_os_wifi_lock()`・`nina_os_wifi_unlock()`: Wi-Fi の操作のロック。`nina_os_wifi_post()`・`nina_os_wifi_wait()`: Wi-Fi のスレッドを起こす（数は最大 1。待ちは post か、tick に切り上げて 1 tick 足した時間で終わる。要求はコアが自分で持つ）。`nina_os_dns_lock()`・`nina_os_dns_unlock()`: 名前解決の 2 つの命令の間に持つ、優先度継承のあるロック。`nina_os_sleep_us()`・`nina_os_sleep_ms()`: Zephyr の `k_sleep()` と同じく tick に切り上げて 1 tick 足した時間眠る（シグナルでは終わらない）。`nina_os_uptime_ms()`: ms の時計（切り捨て。`k_uptime_get()`）。`nina_os_ready_start()`・`nina_os_ready_arm()`・`nina_os_ready_wait()`・`nina_os_ready_disarm()`: READY の変化を割り込みで待つ（`nina_os_ready_start()` がコールバックを登録し、失敗したらコアは 100 µs ごとに読む）。`nina_os_event_start()`・`nina_os_event_seq()`・`nina_os_event_wait()`: IRQ の線（GPIO2）の立ち上がりのエッジを数え、待っている全スレッドを起こす（`nina_os_event_start()` が失敗したらビット 2 が無いときの間隔で待つ） |
 | `port/nina_bus.h` | `nina_bus_initialize()`: コアが最初の要求のときに呼ぶ。SPI とそのピンを設定して CS を非アクティブにする（READY・RESET・IRQ には触れない。2 回目からは何もしない）。使えないとき（中継モードのあいだ）は `-ENODEV`。`nina_bus_pin_configure()`・`nina_bus_pin_set()`・`nina_bus_pin_get()`: 論理値（1 がアクティブ）。極性とプルはボードが知る（CS GPIO9 アクティブ low、READY GPIO10 アクティブ low・プルアップ、RESET GPIO3 アクティブ low、IRQ GPIO2 アクティブ high・プルダウン）。`nina_bus_select()`・`nina_bus_deselect()`: 要求の 1 つの段階（コマンド、応答）のあいだ、OS にほかの利用者がいればバスを取り（Zephyr と NuttX のバスのロック）、モジュールのモードとレートにして CS をアクティブにする。`nina_bus_deselect()` で CS を非アクティブにしてバスを返す。そのあいだバスはモジュールのもの。`nina_bus_transceive()`: モード 0・8 ビット・MSB first の同期転送（RX が NULL なら書くだけ）、CS には触れない |
-| `port/nina_passthrough_os.h` | 中継のホスト側: OS とその USB のシリアル（時計、ホストへの書き込み、ログ）。つなぎは `nina_passthrough_run()` も実装し、そのイベントでコアを呼ぶ（`nina_passthrough.h`） |
+| `port/nina_passthrough_os.h` | 中継のホスト側: OS とその USB のシリアル（時計、ホストへの書き込み、ログ）。グルーコードは `nina_passthrough_run()` も実装し、そのイベントでコアを呼ぶ（`nina_passthrough.h`） |
 | `port/nina_passthrough_bus.h` | 中継のモジュール側: 要求の語と再起動、モジュールの RESETN と GPIO0、モジュールの UART0 への UART、LED。チップとボードのものなので、各 OS がチップごとに（RP2040 のレジスターか SDK の上で）実装する。受信側の関数は UART の割り込みからも呼ばれる |
 | 構成 | `CONFIG_NINA_TCP_MAX_IO`（既定 3584）と `CONFIG_NINA_SEND_RETRY_MS`（既定 1）。`nina_sock.h` が読み、無ければ既定値を使う |
 | C ライブラリ | `nina_sock.[ch]`・`nina_dns.[ch]` は POSIX の `<sys/socket.h>`・`<sys/types.h>`・`<sys/uio.h>`・`<netinet/in.h>`・`<netinet/tcp.h>`・`<arpa/inet.h>`・`<poll.h>`・`<netdb.h>` の型と定数（`struct sockaddr_in`、`struct iovec`、`struct addrinfo`、`AF_INET`、`MSG_DONTWAIT`、`POLLIN`、`EAI_*` など）と、`inet_pton()`・`htons()`・`malloc()`・`free()` を使う。`nina_sock_poll_revents()` が返す `POLL*` と `EAI_*` の値は、呼び出す側と同じヘッダーのもの |
@@ -234,11 +234,11 @@ TLS には対応していません。次の点が未解決です。
 Pico SDK の上の OS は、このほかに長い転送の DMA の待ち `port/pico_sdk/nina_bus_dma_os.h` を `port/<OS>/nina_bus_dma_os_impl.h` で
 実装します（下の「Pico SDK」）。
 
-## 各 OS のつなぎ
+## 各 OS のグルーコード
 
 ### Zephyr
 
-コアの Zephyr の API へのつなぎは `port/zephyr/` です。アプリの `CMakeLists.txt` がそこからビルドし、つなぎの devicetree binding は
+コアの Zephyr の API 向けのグルーコードは `port/zephyr/` です。アプリの `CMakeLists.txt` がそこからビルドし、グルーコードの devicetree binding は
 `DTS_ROOT` で、オプションはアプリの `Kconfig`（`rsource`）で読み込みます。
 
 | ファイル | 役割 |
@@ -294,11 +294,11 @@ Zephyr の標準機能のうち、Telnet シェル、MQTT クライアント、z
 
 ### NuttX
 
-コアの NuttX の API へのつなぎは `port/nuttx/` です（RP2040 の SPI と線の `nina_bus_rp2040.c` もここ）。`nuttx/drivers/nina/` には
+コアの NuttX の API 向けのグルーコードは `port/nuttx/` です（RP2040 の SPI と線の `nina_bus_rp2040.c` もここ）。`nuttx/drivers/nina/` には
 `Kconfig` と `CMakeLists.txt` だけが残ります。NuttX は `nuttx/drivers` をボードのプラットフォームのドライバーとしてビルドし
 （`nuttx/boards/drivers` は `script/setup.sh` が作るそこへの symlink）、その `CMakeLists.txt` が `nina/` を加え、`Kconfig` が
-`nina/Kconfig` を読むからです。コアとつなぎの `.c` は `nina/CMakeLists.txt` がパスで指定してドライバーのライブラリーに加えます。どちらにも前置きヘッダーを付けません（構成の値は、NuttX のヘッダーが読む `<nuttx/config.h>` から入ります）。
-コアのヘッダーは `include/`・`internal/`・`port/`、つなぎのヘッダーは `port/nuttx/` にあり、カーネル側（`nina/CMakeLists.txt`）、ボード、
+`nina/Kconfig` を読むからです。コアとグルーコードの `.c` は `nina/CMakeLists.txt` がパスで指定してドライバーのライブラリーに加えます。どちらにも前置きヘッダーを付けません（構成の値は、NuttX のヘッダーが読む `<nuttx/config.h>` から入ります）。
+コアのヘッダーは `include/`・`internal/`・`port/`、グルーコードのヘッダーは `port/nuttx/` にあり、カーネル側（`nina/CMakeLists.txt`）、ボード、
 `nina`・`imu`・`init` のアプリがインクルードパスに足します。
 
 | 境界 | NuttX 版の実装 |
@@ -436,7 +436,7 @@ SPI の失敗 `EAI_AGAIN`、アドレスの長さが違う `EAI_FAIL`、ヒン�
   （`CONFIG_NET_ARP`・`CONFIG_NET_ICMP`）。`CONFIG_NET_ETHERNET` は、`NET_LL_IEEE80211` の登録（`netdev_register()` が
   `CONFIG_NET_ETH_PKTSIZE` を使う）と MAC アドレスの欄（`d_mac.ether`）に要るので残します。
 - 資格情報の保存と自動再接続（`nuttx/apps/wifi/`。Zephyr 版と同じファイル `common/imu/wifi_profile.c` と、Zephyr の
-  `subsys/net/lib/wifi_credentials/` の写し、`wifi cred`。[`design/nuttx-porting-ja.md`](../../../design/nuttx-porting-ja.md) の
+  `subsys/net/lib/wifi_credentials/` のコピー、`wifi cred`。[`design/nuttx-porting-ja.md`](../../../design/nuttx-porting-ja.md) の
   「Wi-Fi の資格情報と自動再接続（`wifi cred`）」）は、互換層の `net_mgmt()`（`NET_REQUEST_WIFI_CONNECT_STORED`）、
   `net_mgmt_add_event_callback()`（`NET_EVENT_WIFI_CONNECT_RESULT`）、`net_if_get_wifi_sta()`、`net_if_ipv4_get_global_addr()`、
   `k_current_get()` を Zephyr 版と同じ形で使い、`nina_wifi_mgmt.c` がそれをコアの上で受けます。
@@ -507,15 +507,15 @@ FreeRTOS 版と ThreadX 版は、Pico SDK の上の部分 `port/pico_sdk/` を�
   `SPI1 DMA bus error ...`。それぞれ 5 秒に 1 行まで、抑えた数を添える）。中断しても止まらないチャネルと、起動時に空きが 2 つ無い
   ときは 1 回だけ記録し、以後の転送はすべてポーリングです。短い転送とスケジューラーが動く前の転送はポーリングです。
 - **READY と IRQ の線の割り込み**: コアの READY の待ちは、READY のエッジ割り込み（GPIO10）で眠り、最長 10 ms ごとに READY を読み
-  直します（割り込みを止めている間は tick が止まり、あとで TIMER に追いつくので、10 ms ごとに区切ります）。つなぎは GPIO10 と GPIO2 の
+  直します（割り込みを止めている間は tick が止まり、あとで TIMER に追いつくので、10 ms ごとに区切ります）。グルーコードは GPIO10 と GPIO2 の
   ための `IO_IRQ_BANK0` の raw ハンドラーを自分で持ちます（`gpio_add_raw_irq_handler_masked()`。GPIO24 のための GPIO バンク 0
   （`common/compat/port/pico_sdk/gpio_os_rp2040.c`）のハンドラーと並び、それぞれ自分のピンだけを確認・クリアする）。この 2 つと DMA の
   ハンドラーは Pico SDK の共有の割り込みハンドラーの枠を使います（枠の数と割り込みの優先度は
-  [FreeRTOS 版のポートの「割り込み」](../../../design/freertos-port-ja.md#割り込み)）。FreeRTOS と ThreadX のつなぎの `nina_os_ready_start()` は失敗しません。
-- **ソケットと Wi-Fi**: Zephyr へのつなぎの `port/zephyr/nina_socket.c`（ソケットのオフロード、優先度 40）と `port/zephyr/nina_net.c`
+  [FreeRTOS 版のポートの「割り込み」](../../../design/freertos-port-ja.md#割り込み)）。FreeRTOS と ThreadX のグルーコードの `nina_os_ready_start()` は失敗しません。
+- **ソケットと Wi-Fi**: Zephyr 向けのグルーコードの `port/zephyr/nina_socket.c`（ソケットのオフロード、優先度 40）と `port/zephyr/nina_net.c`
   （Zephyr の Wi-Fi 管理とインターフェース、スレッド `nina_wifi_tid`）を変えずに、互換層の上でビルドします。Zephyr 版と同じく、呼んだスレッドで NINA に問い合わせて待ちます（NuttX 版の usrsock と `nina_event` のような、
   イベントのスレッドはありません）。互換層のソケット層・fd の表・`net_if`・`net_mgmt`・`wifi` コマンドは
-  [互換層の説明](../../compat/README_ja.md)にあります。コアの POSIX の名前は互換層の `common/compat/libc_net/include/` で、つなぎの
+  [互換層の説明](../../compat/README_ja.md)にあります。コアの POSIX の名前は互換層の `common/compat/libc_net/include/` で、グルーコードの
   `net_*` の名前は互換層の `<zephyr/net/net_ip.h>` です（Zephyr 版の `port/zephyr/posix/` は逆向きの対応）。`CONFIG_NINA_TCP_MAX_IO`
   （3584）・`CONFIG_NINA_SEND_RETRY_MS`（1）・`CONFIG_NET_SOCKETS_OFFLOAD_PRIORITY`（40）は Zephyr 版の値で、共有ソースの前置き
   （`common_prelude.h`）にあります。名前解決の結果は 2048 バイトのヒープから取ります（解放されていない結果が約 36 個になると
@@ -523,7 +523,7 @@ FreeRTOS 版と ThreadX 版は、Pico SDK の上の部分 `port/pico_sdk/` を�
 - **中継モード**: `main()` は何より先に印を見て、タスク（スレッド）もスケジューラーも SPI1・NINA・I2C・KV も起こさずに、1 つのループで
   TinyUSB（`tud_task()`）と UART1 を中継します。モジュール → PC の UART1 の受信割り込みとコアのその部分は RAM で動きます
   （`NINA_PASSTHROUGH_ISR_SECTION`）。LED は 5 Hz で点滅します。
-- NINA のコアのつなぎ（`nina_os.c`）は RAM に置くコードの一覧に入っています（[FreeRTOS 版のポートの説明](../../../design/freertos-port-ja.md)）。
+- NINA のコアのグルーコード（`nina_os.c`）は RAM に置くコードの一覧に入っています（[FreeRTOS 版のポートの説明](../../../design/freertos-port-ja.md)）。
 
 ### FreeRTOS
 
@@ -532,11 +532,11 @@ FreeRTOS 版と ThreadX 版は、Pico SDK の上の部分 `port/pico_sdk/` を�
 - NINA のロック・名前解決のロック・Wi-Fi の操作のロックは、優先度継承のある FreeRTOS の再帰ミューテックスです。
 - Wi-Fi のスレッドを起こすのはそのタスク通知 2 です（要求はコアが自分で持つ）。
 - READY の待ちは、READY のエッジ割り込みが与える 2 値セマフォで眠ります。
-- ソケットのイベント: IRQ の線（GPIO2）の立ち上がりのエッジの割り込みで、つなぎが数を数え、待っている全タスクを起こします
+- ソケットのイベント: IRQ の線（GPIO2）の立ち上がりのエッジの割り込みで、グルーコードが数を数え、待っている全タスクを起こします
   （待つタスクを並べた表から、それぞれのタスク通知 2 で）。
 - SPI の DMA の待ちは、呼んだタスクの NINA のタスク通知（番号 2）です。
 - sleep は「切り上げ + 1 tick」、時計は TIMER の ms です。
-- つなぎのオブジェクトは静的で、どれかを最初に使うときに作ります。
+- グルーコードのオブジェクトは静的で、どれかを最初に使うときに作ります。
 
 ### ThreadX
 
@@ -555,7 +555,7 @@ FreeRTOS 版と ThreadX 版は、Pico SDK の上の部分 `port/pico_sdk/` を�
 
 ## テスト
 
-コアのテストは `common/tests/run.sh` が実行し、各 OS の `host_tests.sh` がそれに続けて自分のつなぎのテストを実行します。どれもボードは
+コアのテストは `common/tests/run.sh` が実行し、各 OS の `host_tests.sh` がそれに続けて自分のグルーコードのテストを実行します。どれもボードは
 要りません。
 
 | テスト | 場所 | 対象 |
@@ -565,7 +565,7 @@ FreeRTOS 版と ThreadX 版は、Pico SDK の上の部分 `port/pico_sdk/` を�
 | `nina_proto` | `common/tests/nina_proto.c` | SPI のフレーミング、応答の解析（ファームウェアのエラーの応答 0xEF を含む）、READY の期限、リセットの手順、CS の順、追加機能の問い合わせ（0x6A）（偽の境界と時計）。どれも READY の割り込み待ちを始められたときと始められなかったとき（100 µs ごとに読む）の両方で |
 | `nina_wait` | `common/tests/nina_wait.c` | ソケットの待ち（`nina_wait.c`）：間隔（イベントを始める前と、始められなかったあと）、IRQ の線のエッジ、100 ms の時間切れ、期限、休み（偽の時計と線） |
 | `nina_sock` | `common/tests/nina_sock.c` | ソケットの表と命令、受け付けた接続の keepalive（ビット 3 があるときの setsockopt 4 回とそのパラメーター、失敗しても接続を返すこと、ビットが無いときとほかの呼び出しでは送らないこと）（偽の `nina_proto_request()`・追加機能と時計） |
-| `nina_wifi` | `common/tests/nina_wifi.c` | Wi-Fi の操作（`nina_wifi.c`）を偽の境界とつなぎで：接続とその確認、そのスレッド（500 ms ごとの確認、省電力の設定、アドレス、60 回、試行中の切断）、切断、監視（2 回で切れたとみなす）、3.0.2 とパッチを当てたファームウェアのスキャンとその終わり方、状態。1 つのスレッドの状態の組み合わせ（スキャン中と接続の試み中の、期限どおりの監視の確認、スキャン中に見つかる切断、結果の取得中に断る要求、期限ちょうどの要求、確認を挟んだ 10 秒と 30 秒の上限） |
+| `nina_wifi` | `common/tests/nina_wifi.c` | Wi-Fi の操作（`nina_wifi.c`）を偽の境界とグルーコードで：接続とその確認、そのスレッド（500 ms ごとの確認、省電力の設定、アドレス、60 回、試行中の切断）、切断、監視（2 回で切れたとみなす）、3.0.2 とパッチを当てたファームウェアのスキャンとその終わり方、状態。1 つのスレッドの状態の組み合わせ（スキャン中と接続の試み中の、期限どおりの監視の確認、スキャン中に見つかる切断、結果の取得中に断る要求、期限ちょうどの要求、確認を挟んだ 10 秒と 30 秒の上限） |
 | `nina_dns`、`nina_dns_offload` | `common/tests/nina_dns.c` | 名前解決（`nina_dns_offload` は Zephyr 版・FreeRTOS 版・ThreadX 版と同じ `NINA_OS_DNS_OFFLOAD` の形） |
 | `nina_passthrough` | `common/tests/nina_passthrough.c` | 中継のコア（`nina_passthrough.c`）を偽の境界で：再起動の印と異常停止の記録の区別、DTR・RTS とモジュールの線の対応、レートと出口、バッファー（2 つのスレッドでも）、起動、両方向のデータとその数（ブレーク、オーバーラン、バッファーの満杯、ホストが無いとき）、tick（GPIO0 を離す時刻、LED）、出口の手順 |
 | `nina_boundary` | `zephyr/script/host_tests.sh` | 共有の `nina_proto.c` を `port/zephyr/` の `nina_bus.c`・`nina_os.c`（Wi-Fi の操作のロックと、Wi-Fi のスレッドを起こす待ちも）に載せたもの：フレーミング、線と設定の対応、リセットの手順、READY の割り込み待ち（コールバックの登録、セマフォのリセット、エッジの向き、転送前の無効化、10 ms の上限）と、コールバックを登録できなかったときのポーリング。IRQ の線のエッジの待ち（始められないとき、GPIO2 のコールバックと立ち上がりのエッジ、エッジの数、エッジで終わる待ち、時間切れ、待つ直前のエッジ） |
@@ -573,12 +573,12 @@ FreeRTOS 版と ThreadX 版は、Pico SDK の上の部分 `port/pico_sdk/` を�
 | `nina_boundary_spi_dma`・`nina_bus_spi_dma_threshold` | `zephyr/script/host_tests.sh` | 上と同じものを `prj.conf` のバスの構成（PL022 の DMA のモードと `CONFIG_SPI_PL022_DMA_MIN_LEN` 64）で。しきい値の無い DMA のモードでは `nina_bus.c` がビルドできないこと |
 | `passthrough` | `zephyr/script/host_tests.sh` | 中継の Zephyr 側 `port/zephyr/nina_passthrough_os.c` と `nina_shell.c` の `nina passthrough` を本物のコアと、偽の Zephyr と偽のモジュール側で：起動時の印の扱い、USB の通知と tick での線とレート、両方向のデータと割り込みの受け渡し、USB が無い間の破棄、出口の手順、コマンド |
 | `nina_socket` | `zephyr/script/host_tests.sh` | ソケットのオフロード `port/zephyr/nina_socket.c` を共有のコアに載せたもの：ファイル記述子、待ちのループと sleep（イベントを始められなかったあと）、オプション、accept、sendmsg、データグラム、poll、リゾルバーの登録。イベントを始めたあとの IRQ の線のエッジの待ち（パスの間のエッジ、時間切れ、期限、送信の待ち方、NINA 以外の記述子を含む `poll`） |
-| `nina_net` | `zephyr/script/host_tests.sh` | Zephyr へのつなぎ `port/zephyr/nina_net.c` を、偽の Zephyr の宣言と偽のコアで：デバイス、インターフェースの初期化、スキャンのパラメーターと結果、接続・切断・状態、コアのコールバックのインターフェースと Zephyr のイベントへの反映、プロファイルのフック、スレッドのスタックと優先度（1 つ） |
+| `nina_net` | `zephyr/script/host_tests.sh` | Zephyr 向けのグルーコード `port/zephyr/nina_net.c` を、偽の Zephyr の宣言と偽のコアで：デバイス、インターフェースの初期化、スキャンのパラメーターと結果、接続・切断・状態、コアのコールバックのインターフェースと Zephyr のイベントへの反映、プロファイルのフック、スレッドのスタックと優先度（1 つ） |
 | `nina_os` | `nuttx/tests/nina_os.c` | `port/nuttx/nina_os.c` の READY の割り込み待ち（コアの `wait_ready()` と）、GPIO2 の割り込みと待ち、Wi-Fi の操作のロックと Wi-Fi のスレッドを起こす待ち（偽の GPIO バンクとカーネル）。`nina_event` のエッジでの周は確かめていない |
 | `nina_netdev` | `nuttx/tests/nina_netdev.c` | `wlan0` と wapi の ioctl をコアの上で |
 | `nina_wifi_mgmt` | `nuttx/tests/nina_wifi_mgmt.c` | アプリの Wi-Fi 管理 |
 | `nina_passthrough` | `nuttx/tests/nina_passthrough.c` | `nina passthrough` の確認の語と引数とメッセージ。NuttX 側（割り込み・スレッド・cdcacm との組み合わせ）は確かめていない |
-| `nina` | `freertos/tests/nina/` | NINA の SPI と線の境界（偽の DMA の上で長い転送の DMA も: しきい値、SPI1 の終わりの状態、共有の DMA_IRQ_1、時間切れと中断、失われたバイト、バスのエラー、それぞれのあとの転送、止まらないチャネル、空きの無いチャネル、記録するメッセージ）と、`nina_os.h` の FreeRTOS へのつなぎ（互換層なし。tick 1 ms と 4 ms で 2 回ビルド）: READY の割り込み待ち、IRQ の線のエッジの待ち（2 つのタスクを 1 つのエッジで起こす、時間切れ）、共有のバンクの割り込み、ロック、Wi-Fi のスレッドを起こす待ち、sleep の tick 数、tick の一周をまたぐ時計 |
+| `nina` | `freertos/tests/nina/` | NINA の SPI と線の境界（偽の DMA の上で長い転送の DMA も: しきい値、SPI1 の終わりの状態、共有の DMA_IRQ_1、時間切れと中断、失われたバイト、バスのエラー、それぞれのあとの転送、止まらないチャネル、空きの無いチャネル、記録するメッセージ）と、`nina_os.h` の FreeRTOS 向けのグルーコード（互換層なし。tick 1 ms と 4 ms で 2 回ビルド）: READY の割り込み待ち、IRQ の線のエッジの待ち（2 つのタスクを 1 つのエッジで起こす、時間切れ）、共有のバンクの割り込み、ロック、Wi-Fi のスレッドを起こす待ち、sleep の tick 数、tick の一周をまたぐ時計 |
 | `socket` | `freertos/tests/socket/` | 互換層の上の NINA のソケット: fd、待ちのループ、オプション、poll、fd のロック、名前解決 |
 | `wifi` | `freertos/tests/wifi/` | インターフェース、イベント、資格情報、再接続、`wifi`・`ifconfig`、ファームウェアのビットによるスキャン（接続を保つ、非同期、失敗、終わらない、スキャン中の切断、3.0.2） |
 | `nina` | `threadx/tests/nina/` | FreeRTOS 版のテストの本体（`freertos/tests/nina/main.c`）を `threadx/tests/nina/nina_test_os.c` と一緒に（ThreadX の Linux ポートの上）。SPI と線の境界と DMA、READY とイベントの割り込み、ロック、スリープ、時計。加えて、カーネルの前の呼び出し、最初の待ちの前の Wi-Fi の post、2 つのミューテックスにまたがる優先度継承、待つ直前の窓 |

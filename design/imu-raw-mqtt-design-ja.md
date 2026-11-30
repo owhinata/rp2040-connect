@@ -84,7 +84,7 @@ I²C0 は起動時からこの設定で、FIFO のストリーム（`imu start`�
 |---|---|---|---|
 | 約 21.4% | 約 23.5〜24.7% | 約 19.3〜19.7% | 約 18.4% |
 
-NINA の SPI は、64 バイト以上の転送を DMA で行って呼んだスレッドを待たせ、短い転送はポーリングする（[NINA-W102 のドライバー](../common/drivers/nina/README_ja.md#各-os-のつなぎ)の各 OS の節）。
+NINA の SPI は、64 バイト以上の転送を DMA で行って呼んだスレッドを待たせ、短い転送はポーリングする（[NINA-W102 のドライバー](../common/drivers/nina/README_ja.md#各-os-のグルーコード)の各 OS の節）。
 全バイトを決まった値にして PC 側で照合する確認では、Zephyr 版・NuttX 版・FreeRTOS 版とも約 1800〜2050 万バイトで不一致は 0 だった。
 よく通るコードを RAM で動かす配置は §9.1 の「RAM に置くコード」に書く。
 
@@ -729,13 +729,13 @@ Zephyr の名前のまま提供する互換層の上でビルドする。ホス�
 | 場所 | 中身 | 使うファームウェア |
 |---|---|---|
 | `common/imu/` | 取得サービスと `imu`、バッチ・ペイロード・キュー・status、時刻の対応付けと時刻同期・`ntp`、校正と `imu cal`、MQTT の送信、Wi-Fi のプロファイルと自動再接続、KV の API と `kv`、送信と時刻同期の代わりの `imu_raw_mqtt_null.c`・`time_sync_null.c` | 4 つとも（MQTT のクライアント `mqtt_min*` は NuttX 版・FreeRTOS 版・ThreadX 版。Zephyr 版は Zephyr の MQTT ライブラリー。代わりのファイルはそのモジュールを持たないビルドだけ） |
-| `common/drivers/lsm6dso/` | LSM6DSO のドライバー。直下に OS を持たないコア（`lsm6dso.c`・`lsm6dso_stream.c`・`lsm6dso_cal.c`・`lsm6dso_fifo.c`。ヘッダーは `include/`・`internal/`、境界 `lsm6dso_os.h`・`lsm6dso_stream_req.h` は `port/`）、`port/zephyr/` に FIFO のストリームの RTIO 側を含む Zephyr へのつなぎ（Zephyr 版では Zephyr のモジュール。拡張 API の `<zephyr/drivers/sensor/lsm6dso.h>` は `include/lsm6dso.h`）、`port/nuttx/` に NuttX 版の、`port/pico_sdk/` に Pico SDK の上のビルド（FreeRTOS 版・ThreadX 版）のデバイス | 4 つとも |
+| `common/drivers/lsm6dso/` | LSM6DSO のドライバー。直下に OS を持たないコア（`lsm6dso.c`・`lsm6dso_stream.c`・`lsm6dso_cal.c`・`lsm6dso_fifo.c`。ヘッダーは `include/`・`internal/`、境界 `lsm6dso_os.h`・`lsm6dso_stream_req.h` は `port/`）、`port/zephyr/` に FIFO のストリームの RTIO 側を含む Zephyr 向けのグルーコード（コアを Zephyr の API につなぐ部分。Zephyr 版では Zephyr のモジュール。拡張 API の `<zephyr/drivers/sensor/lsm6dso.h>` は `include/lsm6dso.h`）、`port/nuttx/` に NuttX 版の、`port/pico_sdk/` に Pico SDK の上のビルド（FreeRTOS 版・ThreadX 版）のデバイス | 4 つとも |
 | `common/shell/sensor_shell.c` | sensor シェル。OS ごとの `sensor_shell_os.h` を除き、Zephyr 版のパッチを当てたツリーのファイル（パッチ 0006、下） | 4 つとも |
 | `common/drivers/nina/` | NINA のコア（SPI の転送層、ソケット、名前解決、Wi-Fi の操作 `nina_wifi.[ch]`、ソケットの待ち `nina_wait.[ch]`、宣言 `nina_proto.h`）と esptool の中継 `nina_passthrough.[ch]`（境界 `nina_passthrough_bus.h`・`nina_passthrough_os.h`）。OS の定義を持たない | 4 つとも |
-| `common/drivers/nina/port/zephyr/`、`nuttx/`、`pico_sdk/`、`freertos/`、`threadx/` | コアの Zephyr の API へのつなぎ（Wi-Fi 管理とインターフェース、カーネルの機能、ソケットのオフロード、devicetree binding とオプション）、NuttX の API へのつなぎ（`wlan0` と wapi、アプリが使う Zephyr の Wi-Fi 管理、カーネルの機能、usrsock）、Pico SDK へのつなぎ（SPI・DMA・線、中継のモジュール側）、FreeRTOS と ThreadX へのつなぎ（カーネルの機能 `nina_os.c`: ロック、要求、sleep、時計、READY と IRQ の線のエッジ割り込みでの待ち。DMA の完了の待ち `nina_bus_dma_os_impl.h`）。`zephyr/`・`nuttx/`・`pico_sdk/` に中継のホスト側 `nina_passthrough_os.c`（Zephyr の CDC ACM、cdcacm、TinyUSB） | `zephyr/` は Zephyr 版と FreeRTOS 版・ThreadX 版（Wi-Fi とソケットのつなぎを互換層の上で）、`nuttx/` は NuttX 版、`pico_sdk/` は FreeRTOS 版と ThreadX 版、`freertos/` は FreeRTOS 版、`threadx/` は ThreadX 版 |
-| `common/drivers/i2c_dw/` | I2C のコア（I2C0 と I2C1。ファイル名は Zephyr のものに合わせる: 直下に `i2c_dw.c`、`internal/` に `i2c_dw.h`・`i2c_dw_registers.h`・`i2c_dw_rp2040.h`・`i2c_dw_rp2040_dma_priv.h`（DMA 読み出しとそのコマンド語））、`i2c_dma` の関数の宣言 `include/i2c_dw_rp2040_dma.h`、`port/` に境界 `i2c_dw_os.h`・`i2c_dw_dma_os.h`、`port/nuttx/`・`port/pico_sdk/`・`port/freertos/`・`port/threadx/` にコアのつなぎ | NuttX 版・FreeRTOS 版・ThreadX 版（Zephyr 版はパッチ 0003 の同じドライバー。下） |
-| `common/drivers/stmemsc/` | ST のドライバーと Zephyr の I2C の API のつなぎ | NuttX 版・FreeRTOS 版・ThreadX 版 |
-| `common/compat/` | 互換層の OS に依存しない部分と、Zephyr のライブラリーの写し（KV の NVS と settings、Wi-Fi の資格情報、getopt など） | NuttX 版・FreeRTOS 版・ThreadX 版 |
+| `common/drivers/nina/port/zephyr/`、`nuttx/`、`pico_sdk/`、`freertos/`、`threadx/` | コアの Zephyr の API 向けのグルーコード（Wi-Fi 管理とインターフェース、カーネルの機能、ソケットのオフロード、devicetree binding とオプション）、NuttX の API 向けのグルーコード（`wlan0` と wapi、アプリが使う Zephyr の Wi-Fi 管理、カーネルの機能、usrsock）、Pico SDK 向けのグルーコード（SPI・DMA・線、中継のモジュール側）、FreeRTOS と ThreadX 向けのグルーコード（カーネルの機能 `nina_os.c`: ロック、要求、sleep、時計、READY と IRQ の線のエッジ割り込みでの待ち。DMA の完了の待ち `nina_bus_dma_os_impl.h`）。`zephyr/`・`nuttx/`・`pico_sdk/` に中継のホスト側 `nina_passthrough_os.c`（Zephyr の CDC ACM、cdcacm、TinyUSB） | `zephyr/` は Zephyr 版と FreeRTOS 版・ThreadX 版（Wi-Fi とソケットのグルーコードを互換層の上で）、`nuttx/` は NuttX 版、`pico_sdk/` は FreeRTOS 版と ThreadX 版、`freertos/` は FreeRTOS 版、`threadx/` は ThreadX 版 |
+| `common/drivers/i2c_dw/` | I2C のコア（I2C0 と I2C1。ファイル名は Zephyr のものに合わせる: 直下に `i2c_dw.c`、`internal/` に `i2c_dw.h`・`i2c_dw_registers.h`・`i2c_dw_rp2040.h`・`i2c_dw_rp2040_dma_priv.h`（DMA 読み出しとそのコマンド語））、`i2c_dma` の関数の宣言 `include/i2c_dw_rp2040_dma.h`、`port/` に境界 `i2c_dw_os.h`・`i2c_dw_dma_os.h`、`port/nuttx/`・`port/pico_sdk/`・`port/freertos/`・`port/threadx/` にコアのグルーコード | NuttX 版・FreeRTOS 版・ThreadX 版（Zephyr 版はパッチ 0003 の同じドライバー。下） |
+| `common/drivers/stmemsc/` | ST のドライバーと Zephyr の I2C の API をつなぐグルーコード | NuttX 版・FreeRTOS 版・ThreadX 版 |
+| `common/compat/` | 互換層の OS に依存しない部分と、Zephyr のライブラリーのコピー（KV の NVS と settings、Wi-Fi の資格情報、getopt など） | NuttX 版・FreeRTOS 版・ThreadX 版 |
 | `common/shell/`、`common/compat/log/` | Zephyr のシェルのコマンド処理の再現、`i2c_dma`・`nina` コマンド、`LOG_*` と RAM ログのリング | NuttX 版・FreeRTOS 版・ThreadX 版（`i2c_dma` は 4 つとも、`nina` は Zephyr 版・FreeRTOS 版・ThreadX 版） |
 | `common/chip/rp2040/` | どの OS も持たない RP2040 のコード（TIMER の読み出し、watchdog での再起動、KV の領域の flash の境界） | 4 つとも（flash の境界は NuttX 版・FreeRTOS 版・ThreadX 版） |
 | `common/imu/port/pico_sdk/` | Pico SDK の上のアプリの部分（起動の共有の段階、`version`・`free`、アイドルの区間、異常停止、ビルド） | FreeRTOS 版・ThreadX 版 |
@@ -748,8 +748,8 @@ OS が実装する境界のヘッダーは `port/`、ある OS の実装は `por
 - 互換層のカーネルの部分（`k_mutex`、`k_sem`、スレッド、時計など。一覧は `common/compat/include/zephyr/kernel.h` の先頭）:
   `common/compat/port/nuttx/`、`common/compat/port/freertos/`、`common/compat/port/threadx/`。
 - 優先度の対応 `priorities_os.h`（`common/compat/include/priorities.h` が読む）、NINA の `nina_os.h`・`nina_bus.h`（`nina_os.h` の OS ごとの
-  実装はコアのつなぎ `common/drivers/nina/port/zephyr/`・`nuttx/`・`freertos/`・`threadx/` にある）、I2C の
-  `i2c_dw_os.h` と DMA 読み出しの `i2c_dw_dma_os.h`（実装はコアのつなぎ `common/drivers/i2c_dw/port/nuttx/`・`pico_sdk/`・`freertos/`・`threadx/` にある）、KV の flash の `flash_kv_os.h`、シェルのバックエンド `zshell_os.h`、ログの `app_log_os.h`・`log_ram.h`・`log_ram_os.h`。
+  実装はコアのグルーコード `common/drivers/nina/port/zephyr/`・`nuttx/`・`freertos/`・`threadx/` にある）、I2C の
+  `i2c_dw_os.h` と DMA 読み出しの `i2c_dw_dma_os.h`（実装はコアのグルーコード `common/drivers/i2c_dw/port/nuttx/`・`pico_sdk/`・`freertos/`・`threadx/` にある）、KV の flash の `flash_kv_os.h`、シェルのバックエンド `zshell_os.h`、ログの `app_log_os.h`・`log_ram.h`・`log_ram_os.h`。
 - OS ごとに違う数行: `sensor_shell_os.h`（`sensor get` の待ち）、`wifi_profile_os.h`、`lsm6dso_instance.h`（デバイスの
   生成。`lsm6dso_sensor.c` が末尾で読む。Zephyr 版はデバイスツリーのインスタンス化のマクロ、NuttX 版はボードの値を使うデバイス 1 つ）、
   `kv_store_os.h`（`kv wipe` の有無）。
@@ -760,17 +760,17 @@ OS が実装する境界のヘッダーは `port/`、ある OS の実装は `por
 `common/compat/`、OS ごとの実装は `common/compat/port/<OS>/`）の上で動かす。互換層は、移したソースが使う部分だけを持つ（`struct device`、
 センサーの API、RTIO、ワークキュー、`k_sem`・`k_mutex`・`k_poll` の一部、`net_mgmt` のイベント、`zsock_*()`、シェルのコマンドの表）。
 定数、分岐、順序、待ち時間、カウンター、出力の文は Zephyr 版のソースのものがそのまま使われる。OS を呼ぶソースのうち `imu_stream.c`、`time_sync.c`、
-`imu_raw_mqtt.c`、`imu_cal.c`、`wifi_profile.c`、LSM6DSO のドライバーの Zephyr へのつなぎ（`port/zephyr/` の `lsm6dso_sensor.[ch]`、`lsm6dso_rtio.c`、ストリームの RTIO 側）、
+`imu_raw_mqtt.c`、`imu_cal.c`、`wifi_profile.c`、LSM6DSO のドライバーの Zephyr 向けのグルーコード（`port/zephyr/` の `lsm6dso_sensor.[ch]`、`lsm6dso_rtio.c`、ストリームの RTIO 側）、
 sensor シェルの `sensor_shell.c` と、ヘッダーの `kv_store.h` も `common/` の 1 本を使う（コマンドの登録も Zephyr 版の文のまま）。
 
 #### LSM6DSO のドライバーと sensor シェル
 
-**LSM6DSO のドライバー（`common/drivers/lsm6dso/`）** は、Zephyr 版でも NINA と同じく `common/` から使う。Zephyr へのつなぎ
+**LSM6DSO のドライバー（`common/drivers/lsm6dso/`）** は、Zephyr 版でも NINA と同じく `common/` から使う。Zephyr 向けのグルーコード
 `port/zephyr/` は Zephyr のモジュール（`zephyr/module.yml`。アプリの `ZEPHYR_EXTRA_MODULES` に入れる）で、そのオプション
 `CONFIG_LSM6DSO_LOCAL` が同じデバイスツリーのノードの Zephyr のドライバーに代わり（`prj.conf` で `CONFIG_LSM6DSO=n`）、
-そのライブラリーがコアとつなぎを持ち、`<zephyr/drivers/sensor/lsm6dso.h>` を公開する。NuttX 版・FreeRTOS 版・ThreadX 版は同じコアと
-つなぎを互換層の上でビルドし、互換層が `<zephyr/drivers/sensor/lsm6dso.h>` も提供する（`common/compat/include/zephyr/drivers/sensor/`）。
-`lsm6dso_instance.h` は OS ごとに持つ（`port/nuttx/`、Pico SDK の上のビルドは `port/pico_sdk/`）。LSM6DSO のドライバーのコア（`lsm6dso.c`、FIFO のストリームの状態機械の `lsm6dso_stream.c`、`lsm6dso_cal.c`、`lsm6dso_fifo.c`）は OS を持たず、境界 `port/lsm6dso_os.h` を通して OS に、`port/lsm6dso_stream_req.h` を通してストリームを使う側につながる。その実装は 4 つの OS のファームウェアとも Zephyr へのつなぎの `port/zephyr/lsm6dso_os_impl.h` と `lsm6dso_os.c`、`lsm6dso_stream_req_impl.h`（RTIO。NuttX 版・FreeRTOS 版・ThreadX 版では互換層の上）で、互換層を持つほかの OS はこのドライバーのために何も書かない。
+そのライブラリーがコアとグルーコードを持ち、`<zephyr/drivers/sensor/lsm6dso.h>` を公開する。NuttX 版・FreeRTOS 版・ThreadX 版は同じコアと
+グルーコードを互換層の上でビルドし、互換層が `<zephyr/drivers/sensor/lsm6dso.h>` も提供する（`common/compat/include/zephyr/drivers/sensor/`）。
+`lsm6dso_instance.h` は OS ごとに持つ（`port/nuttx/`、Pico SDK の上のビルドは `port/pico_sdk/`）。LSM6DSO のドライバーのコア（`lsm6dso.c`、FIFO のストリームの状態機械の `lsm6dso_stream.c`、`lsm6dso_cal.c`、`lsm6dso_fifo.c`）は OS を持たず、境界 `port/lsm6dso_os.h` を通して OS に、`port/lsm6dso_stream_req.h` を通してストリームを使う側につながる。その実装は 4 つの OS のファームウェアとも Zephyr 向けのグルーコードの `port/zephyr/lsm6dso_os_impl.h` と `lsm6dso_os.c`、`lsm6dso_stream_req_impl.h`（RTIO。NuttX 版・FreeRTOS 版・ThreadX 版では互換層の上）で、互換層を持つほかの OS はこのドライバーのために何も書かない。
 
 **sensor シェル（`common/shell/sensor_shell.c`）** は、
 Zephyr 版では Zephyr の `drivers/sensor/sensor_shell.c` にローカルのパッチ 0006（`zephyr/manifest/zephyr/patches/zephyr/`）を
@@ -784,22 +784,22 @@ NINA の OS に依存しないコアは `common/drivers/nina/` にあり、4 つ
 `internal/` はコアの内側の部品（プロトコルのバイトと SPI の転送層 `nina_proto.[ch]`、ソケットのループの
 待ち `nina_wait.[ch]`）、`port/` は各 OS の側が実装する狭い境界のヘッダー（`nina_os.h`・`nina_bus.h`、中継の `nina_passthrough_os.h`・
 `nina_passthrough_bus.h`）とその実装。`nina version` の
-`common/shell/nina_shell.c` は Zephyr 版・FreeRTOS 版・ThreadX 版が使う（NuttX 版は同じ構文と出力の `nuttx/apps/nina`）。コアの各 OS の API へのつなぎは `port/` の下の OS の名前のサブディレクトリーにある:
+`common/shell/nina_shell.c` は Zephyr 版・FreeRTOS 版・ThreadX 版が使う（NuttX 版は同じ構文と出力の `nuttx/apps/nina`）。コアの各 OS の API 向けのグルーコードは `port/` の下の OS の名前のサブディレクトリーにある:
 `common/drivers/nina/port/zephyr/`（Zephyr の Wi-Fi 管理とネットワークインターフェース `nina_net.c`、`nina_os.c`、ソケットの
 オフロード `nina_socket.c`。FreeRTOS 版と ThreadX 版は、Zephyr のソケット層をソケットの実装の一覧のところまで持つ互換層の上で、1 つ目と最後をビルドする）、`common/drivers/nina/port/nuttx/`（wapi の ioctl を
 コアの上で受けるネットワークデバイス `wlan0`、アプリが使う Zephyr の Wi-Fi 管理をコアの上で、`nina_os.c`、usrsock）、
 `common/drivers/nina/port/freertos/`・`threadx/`（FreeRTOS 版・ThreadX 版の `nina_os.c`。その OS と Pico SDK の上）、
-`common/drivers/nina/port/pico_sdk/`（Pico SDK の上の 2 つのビルドが共有する SPI・DMA・線と中継）。Zephyr・NuttX・Pico SDK のどのつなぎにも esptool の中継のホスト側
+`common/drivers/nina/port/pico_sdk/`（Pico SDK の上の 2 つのビルドが共有する SPI・DMA・線と中継）。Zephyr・NuttX・Pico SDK のどのグルーコードにも esptool の中継のホスト側
 （`nina_passthrough_os.c`）がある。チップとボードのものも同じ場所にあり、名前に `_rp2040` が付く（SPI と線 `nina_bus_rp2040.c`、中継のモジュール側 `nina_passthrough_bus_rp2040.c`。RP2040 の
 レジスターか SDK の上。Zephyr 版の SPI と線は devicetree から引くので、その `nina_bus.c` はチップに依存しない）。
 
 #### I2C のコア
 
 **I2C のコア（`common/drivers/i2c_dw/`）** は、NuttX 版・FreeRTOS 版・ThreadX 版の I2C のドライバーである（OS の部分の細部は、
-[DesignWare I2C のコア](../common/drivers/i2c_dw/README_ja.md#各-os-のつなぎ)の各 OS の節）。
+[DesignWare I2C のコア](../common/drivers/i2c_dw/README_ja.md#各-os-のグルーコード)の各 OS の節）。
 
 - **何か**: Zephyr 版のドライバー（Zephyr の `drivers/i2c/i2c_dw.c` にローカルのパッチ
-  `zephyr/manifest/zephyr/patches/zephyr/0003-i2c-dw-rp2040-fifo-and-dma.patch` を当てたもの）の写し。意図した違い（OS の
+  `zephyr/manifest/zephyr/patches/zephyr/0003-i2c-dw-rp2040-fifo-and-dma.patch` を当てたもの）のコピー。意図した違い（OS の
   呼び出し、Zephyr 版で使わない機能の省略など）は `i2c_dw.c` の冒頭の一覧に限る。Zephyr 版はこのコアに載せず、パッチ後の
   ドライバーを使う（NINA のドライバーは 4 つの OS のファームウェアとも共有のコア）。
 - **I2C0 と I2C1**: パッチ後のドライバーと同じく、コアはビルドしたコントローラーごとにインスタンスを持つ。i2c0 は
@@ -807,8 +807,8 @@ NINA の OS に依存しないコアは `common/drivers/nina/` にあり、4 つ
   `CONFIG_I2C_DW_I2C1`、FreeRTOS 版・ThreadX 版の `-DI2C_DW_I2C1=ON`（どれも既定で無効）のときだけ。i2c1 はビルドとホストテストで
   確かめただけで、実際のデバイスで使ったことはない。
 - **OS の部分**: 境界 `port/i2c_dw_os.h`（セマフォ、時計、割り込みの登録、リセットとピン、OS のドライバーモデルへの接続）を
-  NuttX 版・FreeRTOS 版・ThreadX 版が、その OS へのコアのつなぎ（`port/nuttx/`、`port/freertos/`・`port/threadx/` と、Pico SDK の上のビルドが共有する
-  `port/pico_sdk/`）で、その OS 自身の機能の上に実装する（FreeRTOS へのつなぎは FreeRTOS のセマフォと遅延、ThreadX へのつなぎは ThreadX のセマフォ、
+  NuttX 版・FreeRTOS 版・ThreadX 版が、その OS 向けのコアのグルーコード（`port/nuttx/`、`port/freertos/`・`port/threadx/` と、Pico SDK の上のビルドが共有する
+  `port/pico_sdk/`）で、その OS 自身の機能の上に実装する（FreeRTOS 向けのグルーコードは FreeRTOS のセマフォと遅延、ThreadX 向けのグルーコードは ThreadX のセマフォ、
   どちらも Pico SDK の上。互換層のものは、使う側の API である Zephyr の I2C の API だけ）。
 - **DMA 読み出し**（`CONFIG_I2C_DW_RP2040_DMA`）: i2c0 だけ。条件、コマンド語、しきい値、停止、隔離、カウンターはパッチと
   同じ。パッチが Zephyr の DMA API（と、停止の中の Pico SDK のレジスターの関数）を呼ぶところで、コアは DMA の境界
@@ -819,7 +819,7 @@ NINA の OS に依存しないコアは `common/drivers/nina/` にあり、4 つ
   レジスターに触れず、境界の関数はどれも DMA のほかの利用者を待たない。
 - **DMA を使うほかのコード**: 同じプログラムのほかのコードも、OS の DMA を通常どおり使える。読み出しが持つ 2 つの
   チャネルに触れない、DMA のブロックをリセットしない、チャネルが共有するレジスター（割り込みの有効・状態、CHAN_ABORT）を
-  丸ごと書かない（自分のチャネルのビットだけにする）。割り込みの線の扱いなど、OS ごとの規則は [DesignWare I2C のコア](../common/drivers/i2c_dw/README_ja.md#各-os-のつなぎ)の各 OS の節にある。
+  丸ごと書かない（自分のチャネルのビットだけにする）。割り込みの線の扱いなど、OS ごとの規則は [DesignWare I2C のコア](../common/drivers/i2c_dw/README_ja.md#各-os-のグルーコード)の各 OS の節にある。
 - **`i2c_dma` コマンド**: 4 つの OS のファームウェアとも `common/shell/i2c_dma_shell.c`（NuttX 版は `zshell.c` の上）。パッチ後のドライバーと
   コアが同じ 3 つの関数を定義し、コマンドはその宣言を `<zephyr/drivers/i2c/i2c_dw_rp2040_dma.h>` で読む。Zephyr 版では
   パッチが Zephyr のツリーに足すヘッダー、NuttX 版・FreeRTOS 版・ThreadX 版では `common/compat` の同名のヘッダーで、後者はコアの
@@ -859,9 +859,9 @@ RP2040 の低い層の 3 つは `common/` に置かず、各 OS への変更と�
 
 センサーの 6667 Hz の経路と送信の経路のコードは RP2040 の 16 KiB の XIP キャッシュに収まらないので、各 OS のファームウェアは
 それを RAM で動かす（定数はフラッシュに残す）。Zephyr 版は `zephyr/app/usb-console/ram_code.cmake` にソースを並べる（Zephyr の
-コードの再配置。RAM 約 56 KiB、残り 約 64.7 kB）。NuttX 版はボードのリンカースクリプトにオブジェクトを並べ、`.data` の写しが
+コードの再配置。RAM 約 56 KiB、残り 約 64.7 kB）。NuttX 版はボードのリンカースクリプトにオブジェクトを並べ、`.data` のコピーが
 運ぶ（約 44 KiB。ヒープは約 112 KiB 残る）。FreeRTOS 版と ThreadX 版は `common/imu/port/pico_sdk/ram_code.cmake` で、OS の分として足すのは
-NINA のコアのつなぎ（`nina_os.c`）だけ。FreeRTOS 版の RAM は newlib の `malloc()`（使うのはシェル、`zperf`、NINA の
+NINA のコアのグルーコード（`nina_os.c`）だけ。FreeRTOS 版の RAM は newlib の `malloc()`（使うのはシェル、`zperf`、NINA の
 中継モード）の領域から約 49 KiB を取り、約 89 kB が残る（[FreeRTOS 版のポート](freertos-port-ja.md#ram-に置くコード)）。どれも、並べた
 オブジェクトのコードが RAM に無いときと RAM の残りが足りないときに、リンクのあとの検査がビルドを止める（[Zephyr 版](zephyr-port-ja.md#ram-に置くコード)・[NuttX 版](nuttx-porting-ja.md#ram-に置くコード)・[FreeRTOS 版](freertos-port-ja.md#ram-に置くコード)のポートの説明）。
 カーネルは 4 つの OS ともフラッシュに置く。
@@ -870,8 +870,8 @@ NINA のコアのつなぎ（`nina_os.c`）だけ。FreeRTOS 版の RAM は newl
 
 `nina passthrough confirm`（4 つの OS のファームウェアとも）は、USB の CDC ACM を NINA の UART に中継するモードで再起動する（PC の esptool で NINA の
 flash を読み書きする）。中継（再起動の印、DTR・RTS とモジュールの線、レート、両方向のデータ、出口）は NINA のドライバーの共有の
-`nina_passthrough.c` で、ホスト側（USB のシリアル、時刻）は各 OS のつなぎ、モジュール側（UART1、モジュールの線、watchdog の
-scratch レジスター）は各 OS のつなぎ（`common/drivers/nina/port/<OS>/nina_passthrough_bus_rp2040.c`）にある（Pico SDK の上のビルドは、どちらも `port/pico_sdk/`）。どの OS のファームウェアも通常の起動とは別の起動で、NINA の SPI を起こさない（UART と SPI がピンを共有するため）。
+`nina_passthrough.c` で、ホスト側（USB のシリアル、時刻）は各 OS のグルーコード、モジュール側（UART1、モジュールの線、watchdog の
+scratch レジスター）は各 OS のグルーコード（`common/drivers/nina/port/<OS>/nina_passthrough_bus_rp2040.c`）にある（Pico SDK の上のビルドは、どちらも `port/pico_sdk/`）。どの OS のファームウェアも通常の起動とは別の起動で、NINA の SPI を起こさない（UART と SPI がピンを共有するため）。
 
 #### NINA のファームウェアの追加機能
 
@@ -894,7 +894,7 @@ NINA のファームウェアの追加機能（`firmware/nina-fw/` のパッチ 
 #### KV
 
 - 場所（flash の末尾 8 KiB、4 KiB の消去単位 2 つ）も形式も 4 つの OS のファームウェアで同じ。Zephyr 版は Zephyr の NVS と settings をそのまま使う。
-  NuttX 版・FreeRTOS 版・ThreadX 版は Zephyr v4.5.0 の NVS と settings のソースを改変せずに写したもの（`common/compat/subsys/` ほか）を使い、
+  NuttX 版・FreeRTOS 版・ThreadX 版は Zephyr v4.5.0 の NVS と settings のソースを改変せずにコピーしたもの（`common/compat/subsys/` ほか）を使い、
   `kv` のコマンドと API も Zephyr 版の `kv_store.c`（`common/imu/kv_store.c`）をそのまま使う。名前は `app_kv/<キー>`、Wi-Fi の
   資格情報は `wifi_cred/<番号>`。
 - flash の操作（読み出し、256 バイトのページの書き込み、4 KiB のセクターの消去）は OS ごとの小さな境界
@@ -914,8 +914,8 @@ NINA のファームウェアの追加機能（`firmware/nina-fw/` のパッチ 
 #### 9.2.1 方針
 
 - `common/` を Zephyr 本体の上でビルドし、互換層を使わない（§9.1）。NINA と LSM6DSO のドライバーは `common/drivers` のコアと
-  Zephyr へのつなぎ（`port/zephyr/`）を使い、I2C のドライバーと sensor シェルは Zephyr のものにローカルのパッチ（0003、0006）を当てて使う（§9.1）。
-- スレッドの優先度は §2 の Zephyr の値で、ほかの OS のファームウェアはこれを対応の式で写す（§9.3.1、§9.4.1、§9.5.1）。
+  Zephyr 向けのグルーコード（`port/zephyr/`）を使い、I2C のドライバーと sensor シェルは Zephyr のものにローカルのパッチ（0003、0006）を当てて使う（§9.1）。
+- スレッドの優先度は §2 の Zephyr の値で、ほかの OS のファームウェアはこれを対応の式で換算する（§9.3.1、§9.4.1、§9.5.1）。
 - Zephyr 版の
   パッチは `zephyr/manifest/zephyr/patches.yml` にあり、`source zephyr/script/setup.sh` が `west patch` で当てる（仕組みは
   [`zephyr-port-ja.md`](zephyr-port-ja.md#zephyr-へのローカルのパッチ)の「Zephyr へのローカルのパッチ」）。
@@ -999,14 +999,14 @@ NINA-W102 のソケットは NuttX の usrsock（`CONFIG_NET_USRSOCK_CUSTOM`）�
   `nina_event` が伝えたとき（ソケットのイベントがあれば IRQ の線のエッジ、無ければ最大 20 ms 遅れる）。
 - Zephyr 版の「待つ TCP 送信は 10 秒で `EAGAIN`」「NINA が受け取らなかったデータグラムはすぐ `EAGAIN`」を
   作るため、NuttX の usrsock に小さなパッチを当てる（`nuttx/patches/nuttx/0005`）。
-- NINA は NuttX のネットワークデバイス `wlan0` としても登録し、`wapi`・`ifconfig` の要求は NuttX へのつなぎ
+- NINA は NuttX のネットワークデバイス `wlan0` としても登録し、`wapi`・`ifconfig` の要求は NuttX 向けのグルーコード
   （`common/drivers/nina/port/nuttx/nina_netdev.c`）からコアの Wi-Fi の操作（Zephyr 版・FreeRTOS 版・ThreadX 版と共有する `common/drivers/nina/nina_wifi.c`）を
   呼ぶ。アプリが使う Zephyr の Wi-Fi 管理（保存したネットワークへの接続、接続のイベント、インターフェースのアドレス）は
   `common/drivers/nina/port/nuttx/nina_wifi_mgmt.c` がコアの上で提供する。
 
 #### 9.3.4 KV
 
-- 場所と形式は §9.1 の「KV」のとおり。NuttX 版は Zephyr の NVS と settings の写しを、Zephyr 版と同じ Kconfig の値と
+- 場所と形式は §9.1 の「KV」のとおり。NuttX 版は Zephyr の NVS と settings のコピーを、Zephyr 版と同じ Kconfig の値と
   flash のパラメーター（セクター 4096 バイト × 2、書き込み単位 1 バイト、消去値 0xFF）で動かす。Zephyr 版と NuttX 版のどちらが書いた KV も、もう一方がそのまま読み書きする。
 - KV の領域に Zephyr の NVS でも消去済みでもないデータ（NuttX 版の以前の形式、別のファームウェアの残り）が
   あると、NuttX 版は消さずにエラーを `dmesg` に出し、KV の操作はエラー（`-EILSEQ`）を返す。`kv wipe confirm`
@@ -1074,7 +1074,7 @@ Zephyr 版は前回の `kernel ps` からの区間の割合（最初は起動か
 
 #### 9.4.4 KV
 
-§9.1 の「KV」と同じ場所・同じ形式で、Zephyr の NVS と settings の写しを使う。flash の境界は NuttX 版と共有の RP2040 の部分で、
+§9.1 の「KV」と同じ場所・同じ形式で、Zephyr の NVS と settings のコピーを使う。flash の境界は NuttX 版と共有の RP2040 の部分で、
 その下の FreeRTOS 版の flash の操作が Pico SDK の `flash_range_program()`・`flash_range_erase()` を、このコアの割り込みを止めて呼ぶ。リンカースクリプトでイメージを領域の
 外に置き、書き込みと消去の要求を 3 か所で範囲の検査をする。NuttX 版が書いた KV をそのまま読めることを確かめた。
 

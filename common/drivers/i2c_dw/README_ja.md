@@ -7,7 +7,7 @@
 ほかの OS の上で提供する層です（[`common/compat/README_ja.md`](../../compat/README_ja.md)）。
 
 `common/drivers/i2c_dw/` は、RP2040 の I2C0 と I2C1 のドライバーです。Zephyr 版のドライバー（Zephyr の `drivers/i2c/i2c_dw.c` に
-ローカルのパッチ `zephyr/manifest/zephyr/patches/zephyr/0003-i2c-dw-rp2040-fifo-and-dma.patch` を当てたもの）の写しで、
+ローカルのパッチ `zephyr/manifest/zephyr/patches/zephyr/0003-i2c-dw-rp2040-fifo-and-dma.patch` を当てたもの）のコピーで、
 NuttX 版・FreeRTOS 版・ThreadX 版が使います。Zephyr 版はこのコアに載せず、パッチを当てた上流のドライバーを使います（下の「Zephyr」）。
 I2C0 では、条件に合う読み出しを DMA で行います。`i2c` コマンドと `i2c_dma` コマンドも、この文書で説明します。
 共有ソースの全体の中での位置付けは[設計書](../../../design/imu-raw-mqtt-design-ja.md)の §9.1、センサーを読む経路の中での位置は
@@ -16,20 +16,20 @@ I2C0 では、条件に合う読み出しを DMA で行います。`i2c` コマ�
 ## ディレクトリー
 
 NINA のドライバーと同じ 3 層です。直下に `i2c_dw.c`、ドライバーを使う側のヘッダーは `include/`、コアの内側のヘッダーは
-`internal/`、2 つの境界は `port/`、各 OS のつなぎは `port/<OS>/` と、Pico SDK の上の OS で共有する `port/pico_sdk/` にあります。
+`internal/`、2 つの境界は `port/`、各 OS のグルーコード（コアをその OS につなぐ部分）は `port/<OS>/` と、Pico SDK の上の OS で共有する `port/pico_sdk/` にあります。
 
 | ファイル | 役割 |
 |---|---|
-| `i2c_dw.c` | I2C0 と I2C1 のコントローラーのコア。Zephyr のドライバーが有効なノードごとに作るのと同じく、それぞれ 1 つのインスタンス（`i2c_0_runtime`・`i2c_1_runtime`。`CONFIG_I2C_DW_I2C0`・`CONFIG_I2C_DW_I2C1` で作る）を持ち、両者で違う値は `I2C_DW_INST()` で選ぶ。Zephyr 版の `i2c_dw.c`（パッチ 0003 を当てたもの）のコントローラーの部分（転送の状態機械、割り込みハンドラーの本体、`i2c_dw_data_ask()`・`_read()`・`_send()`、`i2c_dw_setup()`、`i2c_dw_configure()`、初期化のレジスター操作）と DMA での読み出し（`i2c_dw_rp2040_dma_read()` など）と `i2c_dma` のカウンターを、関数・分岐・順序・レジスター値・期限・エラー値を合わせて写したもの。意図した違いは冒頭の一覧に限る。先頭で境界 `port/i2c_dw_os.h` を、末尾でつなぎの `i2c_dw_instance.h` を読む |
+| `i2c_dw.c` | I2C0 と I2C1 のコントローラーのコア。Zephyr のドライバーが有効なノードごとに作るのと同じく、それぞれ 1 つのインスタンス（`i2c_0_runtime`・`i2c_1_runtime`。`CONFIG_I2C_DW_I2C0`・`CONFIG_I2C_DW_I2C1` で作る）を持ち、両者で違う値は `I2C_DW_INST()` で選ぶ。Zephyr 版の `i2c_dw.c`（パッチ 0003 を当てたもの）のコントローラーの部分（転送の状態機械、割り込みハンドラーの本体、`i2c_dw_data_ask()`・`_read()`・`_send()`、`i2c_dw_setup()`、`i2c_dw_configure()`、初期化のレジスター操作）と DMA での読み出し（`i2c_dw_rp2040_dma_read()` など）と `i2c_dma` のカウンターを、関数・分岐・順序・レジスター値・期限・エラー値を合わせてコピーしたもの。意図した違いは冒頭の一覧に限る。先頭で境界 `port/i2c_dw_os.h` を、末尾でグルーコードの `i2c_dw_instance.h` を読む |
 | `include/i2c_dw_rp2040_dma.h` | `i2c_dma` コマンドが読み書きする状態: DMA の有効・無効と 4 つのカウンター（`i2c_dw_rp2040_dma_get_stats()`・`_enabled()`・`_set_enabled()`）。宣言はパッチ 0003 が Zephyr のツリーに足すヘッダーと同じ（`i2c_dw_sync` が確かめる）。`include/` のヘッダーはこれだけで、そのディレクトリーだけでコンパイルできる（`i2c_dw_public_headers`） |
 | `internal/i2c_dw.h` | OS に依存しない定義と純粋な関数: Zephyr 版の `i2c_dw.h` の定義、SCL のカウント、周波数から速さの区分、NuttX のフラグ（`I2C_M_*`）から Zephyr のフラグ（`I2C_MSG_*`）への変換、`IC_DATA_CMD` に書く語 |
-| `internal/i2c_dw_registers.h` | Zephyr 版の `i2c_dw_registers.h` の写し（アクセス関数は 32 ビットの volatile のアクセスで定義。番地の型は Zephyr の `mm_reg_t` の代わりに `uintptr_t`） |
+| `internal/i2c_dw_registers.h` | Zephyr 版の `i2c_dw_registers.h` のコピー（アクセス関数は 32 ビットの volatile のアクセスで定義。番地の型は Zephyr の `mm_reg_t` の代わりに `uintptr_t`） |
 | `internal/i2c_dw_rp2040.h` | RP2040 の FIFO の深さ（16）と RX のまとめ数（4）。パッチの `drivers/i2c/i2c_dw_rp2040.h` と同じ。`i2c_dw.c` が 1 回だけ読む |
-| `internal/i2c_dw_rp2040_dma_priv.h` | DMA での読み出しとそのコマンド語（`i2c_dw_rp2040_read_commands()`）。パッチの同名のファイルを同じ分岐・順序・値で写したもの。`i2c_dw.c` が 1 回だけ読む |
-| `port/i2c_dw_os.h` | 境界: コアが OS に求めるもの（下の「OS が実装する境界」）。先頭でつなぎの `i2c_dw_os_impl.h` を読み、その実装が満たすべき関数を宣言する |
+| `internal/i2c_dw_rp2040_dma_priv.h` | DMA での読み出しとそのコマンド語（`i2c_dw_rp2040_read_commands()`）。パッチの同名のファイルを同じ分岐・順序・値でコピーしたもの。`i2c_dw.c` が 1 回だけ読む |
+| `port/i2c_dw_os.h` | 境界: コアが OS に求めるもの（下の「OS が実装する境界」）。先頭でグルーコードの `i2c_dw_os_impl.h` を読み、その実装が満たすべき関数を宣言する |
 | `port/i2c_dw_dma_os.h` | DMA 読み出しの DMA の境界: OS 自身の DMA ドライバーに求めるもの。パッチを当てたドライバーの Zephyr の DMA API の呼び出しに 1 つずつ対応する。OS の名前を含まず、コアは DMA のレジスターに触れない |
-| `port/nuttx/` | NuttX へのつなぎ: `i2c_dw_os_impl.h`、`i2c_dw_instance.h`、`i2c_dw_dma_os_rp2040.c`、`i2c_dw_controllers_rp2040.h`（下の「NuttX」） |
-| `port/pico_sdk/` | Pico SDK の上の OS で共有するつなぎ: `i2c_dw.cmake`、`i2c_dw_instance.h`、`i2c_dw_controllers_rp2040.h`、`i2c_dw_dma_os_rp2040.c`（下の「Pico SDK」） |
+| `port/nuttx/` | NuttX 向けのグルーコード: `i2c_dw_os_impl.h`、`i2c_dw_instance.h`、`i2c_dw_dma_os_rp2040.c`、`i2c_dw_controllers_rp2040.h`（下の「NuttX」） |
+| `port/pico_sdk/` | Pico SDK の上の OS で共有するグルーコード: `i2c_dw.cmake`、`i2c_dw_instance.h`、`i2c_dw_controllers_rp2040.h`、`i2c_dw_dma_os_rp2040.c`（下の「Pico SDK」） |
 | `port/freertos/i2c_dw_os_impl.h` | 境界の FreeRTOS の実装（下の「FreeRTOS」） |
 | `port/threadx/i2c_dw_os_impl.h` | 境界の ThreadX の実装（下の「ThreadX」） |
 
@@ -37,7 +37,7 @@ NINA のドライバーと同じ 3 層です。直下に `i2c_dw.c`、ドライ�
 
 | ファイル | 役割 |
 |---|---|
-| `common/shell/i2c_shell.c` | `i2c` コマンド。Zephyr の `drivers/i2c/i2c_shell.c` にローカルのパッチ 0004 を当てたものとバイト単位で同じ写し（下の「`i2c` コマンドと `i2c_dma` コマンド」） |
+| `common/shell/i2c_shell.c` | `i2c` コマンド。Zephyr の `drivers/i2c/i2c_shell.c` にローカルのパッチ 0004 を当てたものとバイト単位で同じコピー（下の「`i2c` コマンドと `i2c_dma` コマンド」） |
 | `common/shell/i2c_dma_shell.c` | `i2c_dma` コマンド。4 つの OS のファームウェアで共有 |
 | `common/compat/include/zephyr/drivers/i2c/i2c_dw_rp2040_dma.h` | 互換層の `<zephyr/drivers/i2c/i2c_dw_rp2040_dma.h>`。`include/i2c_dw_rp2040_dma.h` を読む |
 | `common/tests/i2c_dw.c`、`i2c_dw_sync.py`、`i2c_dw_sync.expected` | ホストテスト（下の「テスト」） |
@@ -112,7 +112,7 @@ TX_EMPTY 割り込みを抑えます。
 
 どれも static inline の関数かマクロで、OS の割り込みハンドラーと転送の入口はコアの static inline の関数を呼ぶので、コンパイラーが
 それぞれを 1 つの関数にします（転送と割り込みの経路に呼び出しが増えない）。「割り込み」の印のものは割り込みハンドラーから呼ばれます。
-各 OS の実装は下の「各 OS のつなぎ」にあります。
+各 OS の実装は下の「各 OS のグルーコード」にあります。
 
 | 境界 | 意味（Zephyr） |
 |---|---|
@@ -158,7 +158,7 @@ Pico SDK の上の OS が、OS 自身の DMA ドライバーの上に持ちま�
 リセットしない、チャネルが共有するレジスター（割り込みの有効・状態、CHAN_ABORT）を丸ごと書かない（自分のチャネルのビットだけにする）。
 割り込みの線の扱いなど、OS ごとの規則は下の各 OS の節にあります。
 
-## 各 OS のつなぎ
+## 各 OS のグルーコード
 
 ### Zephyr
 
@@ -270,7 +270,7 @@ INTE0（セットとクリアのエイリアス経由）、INTS0、CHAN_ABORT �
 - `rp2040_dmastop()` は CHAN_ABORT を期限なしに待つので、停止は `i2c_dw_dma_os_rp2040.c` が自分で CHAN_ABORT を書き、コアが上限付き（100 ms）で
   待ちます。
 - NuttX のハンドラーは失敗したチャネルのエラーのフラグをトリガーのレジスターである CTRL_TRIG に書き戻すので、チャネルが止まったところから
-  再び動き出すことがあり、つなぎのコールバックがそのチャネルをすぐ abort します。
+  再び動き出すことがあり、グルーコードのコールバックがそのチャネルをすぐ abort します。
 - 同じ割り込みで先に処理したチャネルの状態があとのチャネルにも残るので、ほかの利用者のバスエラーが同じ割り込みで処理されると、この読み出しも
   失敗します（`-EIO`、`dma_errors` が 1）。
 
@@ -285,8 +285,8 @@ INTE0（セットとクリアのエイリアス経由）、INTS0、CHAN_ABORT �
 
 ### Pico SDK（FreeRTOS・ThreadX で共有）
 
-FreeRTOS 版と ThreadX 版は、コアのつなぎのうち Pico SDK の部分を共有し、OS の部分（`port/freertos/`・`port/threadx/` の
-`i2c_dw_os_impl.h`: セマフォ、時計、スリープ、割り込み禁止）だけをそれぞれが持ちます。つなぎのカーネルの機能は互換層ではなく
+FreeRTOS 版と ThreadX 版は、コアのグルーコードのうち Pico SDK の部分を共有し、OS の部分（`port/freertos/`・`port/threadx/` の
+`i2c_dw_os_impl.h`: セマフォ、時計、スリープ、割り込み禁止）だけをそれぞれが持ちます。グルーコードのカーネルの機能は互換層ではなく
 その OS 自身のもので、Zephyr のものとして残るのは使う側の API（互換層のデバイスと `<zephyr/drivers/i2c.h>`）だけです。
 
 | ファイル | 役割 |
@@ -352,7 +352,7 @@ FreeRTOS 版と ThreadX 版は、コアのつなぎのうち Pico SDK の部分�
 ## `i2c` コマンドと `i2c_dma` コマンド
 
 **`i2c` コマンド**（`common/shell/i2c_shell.c`）は、Zephyr の `drivers/i2c/i2c_shell.c` にローカルのパッチ
-`zephyr/0004-i2c-shell-scan-read-probe.patch` を当てたものとバイト単位で同じ写しです（`zephyr_i2c_shell_patched` が照合する）。Zephyr 版はツリーの中の
+`zephyr/0004-i2c-shell-scan-read-probe.patch` を当てたものとバイト単位で同じコピーです（`zephyr_i2c_shell_patched` が照合する）。Zephyr 版はツリーの中の
 もとのファイルを、NuttX 版は `nuttx/apps/i2c`、FreeRTOS 版・ThreadX 版は `common/shell/port/pico_sdk/i2c_shell.cmake` でこのファイルをビルドします。
 デバイスは I2C0 の `i2c@40044000` です。
 
@@ -409,9 +409,9 @@ i2c_dma stats         DMA 転送数、バイト数、エラー、割り込み方
 
 | テスト | 対象 |
 |---|---|
-| NuttX: `i2c_dw_instance` | NuttX へのつなぎ（`i2c_dw_os_impl.h`、`i2c_dw_instance.h`）を共有のコアの下で、NuttX のヘッダーの偽物（`nuttx/tests/i2c_dw_instance_fakes`）、ボードの `include/board.h`、コントローラーのレジスターと DMA の境界の偽物の上で。I2C0 だけ、I2C1 付き（`CONFIG_I2C_DW_I2C1`）、DMA の境界の起動に失敗したとき（I2C0 は割り込みで起動する）の 3 回（`nuttx/tests/i2c_dw_instance.c`） |
+| NuttX: `i2c_dw_instance` | NuttX 向けのグルーコード（`i2c_dw_os_impl.h`、`i2c_dw_instance.h`）を共有のコアの下で、NuttX のヘッダーの偽物（`nuttx/tests/i2c_dw_instance_fakes`）、ボードの `include/board.h`、コントローラーのレジスターと DMA の境界の偽物の上で。I2C0 だけ、I2C1 付き（`CONFIG_I2C_DW_I2C1`）、DMA の境界の起動に失敗したとき（I2C0 は割り込みで起動する）の 3 回（`nuttx/tests/i2c_dw_instance.c`） |
 | NuttX: `i2c_dw_dma_os` | DMA の部分（`port/nuttx/i2c_dw_dma_os_rp2040.c`）を、NuttX の `rp2040_dmac.c` と DMA のレジスターの偽物の上で: チャネル、その設定、開始、割り込み、停止、返却（`nuttx/tests/i2c_dw_dma_os.c`） |
 | NuttX: `i2c_shell` | `i2c` コマンドを `zshell.c` と互換層の I2C のバスのデバイス（`common/compat/port/nuttx/zephyr_i2c.c`）の上で、NuttX の I2C マスターの偽物と |
 | NuttX: `i2c_dma_app` | `i2c_dma` コマンドを `zshell.c` の上で、ドライバー側の偽物と |
-| FreeRTOS: `i2c_dw` | I2C0 の境界とデバイス、Zephyr の I2C の API、その上の `i2c` コマンド（引数のデバイスの候補、`speed` とそのあとの転送の速さ、`read_byte`・`write_byte`・`read` の 16 進の表示、無いデバイス、`scan` が断ること、`recover`）（2 回作る: i2c0 だけと、`CONFIG_I2C_DW_I2C1` 付き。後者は i2c1 の起動、ピン、転送、応答の無いアドレス、DMA を使わない長い読み出し、影響を受けない i2c0、2 つのタスクからの両バスの転送を加える）。つなぎのセマフォ、待ちの tick、スリープ、時計。Pico SDK の DMA の偽物の上の DMA の部分（`i2c_dw_dma_os_rp2040.c`）: チャネルの取得、設定、開始、共有のハンドラー（終了、バスエラー、ほかの利用者のチャネル）、停止、返却。その上のコアの DMA 読み出し: 読み出し、32 バイトの下限、フォールバック、TX と RX のバスエラー、タイムアウト、DMA 読み出しの無効、終わらない停止（隔離）、カウンター。コアの DMA のコマンド語（`freertos/tests/i2c_dw/`） |
+| FreeRTOS: `i2c_dw` | I2C0 の境界とデバイス、Zephyr の I2C の API、その上の `i2c` コマンド（引数のデバイスの候補、`speed` とそのあとの転送の速さ、`read_byte`・`write_byte`・`read` の 16 進の表示、無いデバイス、`scan` が断ること、`recover`）（2 回作る: i2c0 だけと、`CONFIG_I2C_DW_I2C1` 付き。後者は i2c1 の起動、ピン、転送、応答の無いアドレス、DMA を使わない長い読み出し、影響を受けない i2c0、2 つのタスクからの両バスの転送を加える）。グルーコードのセマフォ、待ちの tick、スリープ、時計。Pico SDK の DMA の偽物の上の DMA の部分（`i2c_dw_dma_os_rp2040.c`）: チャネルの取得、設定、開始、共有のハンドラー（終了、バスエラー、ほかの利用者のチャネル）、停止、返却。その上のコアの DMA 読み出し: 読み出し、32 バイトの下限、フォールバック、TX と RX のバスエラー、タイムアウト、DMA 読み出しの無効、終わらない停止（隔離）、カウンター。コアの DMA のコマンド語（`freertos/tests/i2c_dw/`） |
 | ThreadX: `i2c_dw` | FreeRTOS 版のテストの本体（`freertos/tests/i2c_dw/main.c`）を ThreadX の部分（`threadx/tests/i2c_dw/i2c_dw_test_os.c`）と一緒に。I2C0 と I2C1 の境界とデバイス、DMA 読み出し、Zephyr の I2C の API、`i2c` コマンド。加えて、互換層の起こしや別のセマフォで待ちが終わらないこと、待つ直前の give が失われないこと、tick の一周をまたぐ期限、2 回目の `i2c_dw_os_sem_init()`、カーネルの前と ISR の中の呼び出し。割り込みは、ThreadX のコンテキストの保存と復元に包んだ Linux のスレッド 1 本（`threadx/tests/i2c_dw/tx_test_isr.c`） |

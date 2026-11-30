@@ -50,7 +50,7 @@ Pico SDK の上の FreeRTOS 版と ThreadX 版だけがビルドする共有フ�
 `common/shell/port/kernel_shell_os.h`）、`common/shell/ifconfig_shell.c`（`ifconfig`）。RAM ログ `common/compat/log/log_ram.c`（リングは
 `log_ring.c`）は NuttX 版とも共有する。`i2c_dma` の `common/shell/i2c_dma_shell.c` と `nina` の
 `common/shell/nina_shell.c`（`nina version`・`nina passthrough`）は Zephyr 版もビルドする。`i2c` の
-`common/shell/i2c_shell.c` は、Zephyr の `drivers/i2c/i2c_shell.c` にローカルのパッチ 0004 を当てたものとバイト単位で同じ写しで
+`common/shell/i2c_shell.c` は、Zephyr の `drivers/i2c/i2c_shell.c` にローカルのパッチ 0004 を当てたものとバイト単位で同じコピーで
 （`common/tests/run.sh` の `zephyr_i2c_shell_patched` が照合する）、NuttX 版もビルドする（Zephyr 版はツリーの中のもとのファイルをビルドする）。
 
 ### OS の側が書くもの
@@ -125,15 +125,15 @@ OS と Pico SDK だけが答えられるコマンドは、`common/imu/port/pico_
   `fault_os.c`。FreeRTOS 版はスタックのあふれのフック、ThreadX 版はスタックの検査のハンドラー）、`_exit()` が 1 つの出口に入り、
   記録（理由、PC、LR、SP、例外のフレーム、スレッド、時刻）を RAM と watchdog の scratch レジスター 0〜3 に残して watchdog で
   再起動します。次の起動で記録を `dmesg` に書き、`fault` とコンソールのバナーで表示します。記録の形式、HardFault の例外のフレームの読み取り
-  （フレームが RAM の中にあるときだけ）、次の起動での RAM の記録と scratch レジスターの写しの選び方は `common/compat/log/fault_record.c`・`common/compat/include/fault_record.h`。
+  （フレームが RAM の中にあるときだけ）、次の起動での RAM の記録と scratch レジスターのコピーの選び方は `common/compat/log/fault_record.c`・`common/compat/include/fault_record.h`。
   `fault.c` に残るのは入口、ハンドラーの入口（`isr_hardfault`）、watchdog のレジスターと再起動です。OS が書くのは、動いている
   スレッドの名前（`fault_os_thread_name()`）と、`fault.h` の `fault_begin()`・`fault_finish()` を呼ぶ OS 自身の入口です。
 
 ### KV のフラッシュ
 
 KV は Zephyr 版・NuttX 版と同じく、フラッシュの末尾 8 KiB（`0xffe000`〜`0xffffff`、4 KiB のセクター 2 つ）に
-Zephyr の NVS と settings の形式で置きます（写しは `common/compat/subsys/`、形式の説明は [`common/compat/README_ja.md`](../common/compat/README_ja.md) の「KV: Zephyr の NVS と settings の写し」）。
-flash の境界（`common/compat/port/flash_kv_os.h` の 5 つの関数）は、NuttX 版と共有の RP2040 の部分（`common/chip/rp2040/rp2040_flash_kv.c`: 検査、読み出し、ページの写し）が、
+Zephyr の NVS と settings の形式で置きます（コピーは `common/compat/subsys/`、形式の説明は [`common/compat/README_ja.md`](../common/compat/README_ja.md) の「KV: Zephyr の NVS と settings のコピー」）。
+flash の境界（`common/compat/port/flash_kv_os.h` の 5 つの関数）は、NuttX 版と共有の RP2040 の部分（`common/chip/rp2040/rp2040_flash_kv.c`: 検査、読み出し、ページのコピー）が、
 Pico SDK の上の flash の操作（`common/chip/rp2040/port/rp2040_flash_kv_os.h`。`common/chip/rp2040/port/pico_sdk/rp2040_flash_kv_os.c`: Pico SDK の `flash_range_program()`・`flash_range_erase()` を `flash_safe_execute()` で）の上で実装します。
 
 - リンカースクリプト（`common/chip/rp2040/port/pico_sdk/ld/`、`common/compat/port/pico_sdk/kv.cmake`）が FLASH の長さを `0xffe000` にしてイメージを領域の外に置き、
@@ -161,15 +161,15 @@ Pico SDK の既定のままです。整数の割り算は `pico_divider` のハ�
 
 - 互換層のカーネルの部分、ワークキュー、RTIO、メモリーブロック、センサーの時計、壁時計、`gpio0` と Pico SDK の `hardware_gpio`
 - I2C0（`i2c_dw.c`。I2C1 をビルドしたときはそれも）と DMA の部分、Pico SDK の `hardware_dma`
-- LSM6DSOX のドライバーと stmemsc のつなぎ（設定にだけ使う ST の `lsm6dso_reg.c` は除く）
+- LSM6DSOX のドライバーと stmemsc のグルーコード（ST のドライバーを Zephyr の I2C の API につなぐ部分。設定にだけ使う ST の `lsm6dso_reg.c` は除く）
 - IMU のサービスのストリーム、バッチ、キュー、時刻付け（NTP のやり取りと校正は除く）
 - MQTT、互換層のソケット、NINA のソケット・プロトコル・待ち（SPI と DMA を含む）、Pico SDK の `hardware_spi`
 
-OS の部分は、OS の `CMakeLists.txt` が `RAM_CODE_OS_SOURCES` に足します（FreeRTOS 版・ThreadX 版とも、NINA のコアのつなぎ
+OS の部分は、OS の `CMakeLists.txt` が `RAM_CODE_OS_SOURCES` に足します（FreeRTOS 版・ThreadX 版とも、NINA のコアのグルーコード
 `common/drivers/nina/port/<OS>/nina_os.c` だけ）。カーネルはフラッシュに置きます。
 
-`ram_code.cmake` は Pico SDK の `default_text_excludes.incl` を、これらのオブジェクトをフラッシュの `.text` から外す写し
-（ビルドディレクトリーに作る）で置き換えます。外したコードは SDK の `.data` に入り、crt0 がほかの何よりも先に RAM へ写します。
+`ram_code.cmake` は Pico SDK の `default_text_excludes.incl` を、これらのオブジェクトをフラッシュの `.text` から外すコピー
+（ビルドディレクトリーに作る）で置き換えます。外したコードは SDK の `.data` に入り、crt0 がほかの何よりも先に RAM へコピーします。
 配置を確かめるときは、送信中にキャッシュのカウンターをクリアし（`devmem 0x1400000c 32 0`、
 `devmem 0x14000010 32 0`。飽和するので必ずクリアする）、15 秒ほどあとに読みます（当たりとアクセスの数）。
 
@@ -223,15 +223,15 @@ FreeRTOS 版が自分で持つファイルは `freertos/` にあり、FreeRTOS �
 | `common/compat/port/freertos/` | 互換層の FreeRTOS の部分: 汎用のカーネルの部分の基本の操作（`zephyr_kernel_os_impl.h`）、優先度の対応（`priorities_os.h`）、ポートのヘッダー（`rp2040/zephyr_os_port.h`） |
 | `common/shell/port/freertos/` | 汎用のコマンドの OS の部分（`kernel_shell_os_impl.h`。`uptime` の tick の数も） |
 | `common/drivers/i2c_dw/port/freertos/` | I2C のコアの待ち・時計・スリープ・割り込み禁止（`i2c_dw_os_impl.h`） |
-| `common/drivers/nina/port/freertos/` | NINA のコアの FreeRTOS へのつなぎ（`nina_os.c`）と SPI の DMA の待ち（`nina_bus_dma_os_impl.h`） |
+| `common/drivers/nina/port/freertos/` | NINA のコアの FreeRTOS 向けのグルーコード（`nina_os.c`）と SPI の DMA の待ち（`nina_bus_dma_os_impl.h`） |
 | `freertos/tests/` | ホストテスト（下の「ホストテスト」） |
 | `freertos/script/` | `setup.sh`、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
 
-### 互換層とドライバーのつなぎ
+### 互換層とドライバーのグルーコード
 
 互換層のカーネルの部分は、FreeRTOS が用意する基本の操作（`common/compat/port/freertos/zephyr_kernel_os_impl.h`）の上の汎用の実装
 （`common/compat/kernel_generic/`）です。再現している Zephyr の前提と近似のまま残しているもの（優先度、協調スレッド、優先度継承、
-同じ優先度の選び方）は [`common/compat/README_ja.md`](../common/compat/README_ja.md) にあります。I2C と NINA のつなぎは互換層を
+同じ優先度の選び方）は [`common/compat/README_ja.md`](../common/compat/README_ja.md) にあります。I2C と NINA のグルーコードは互換層を
 使わず、FreeRTOS（タスク通知）と Pico SDK で直接書いてあります（[`common/drivers/i2c_dw/README_ja.md`](../common/drivers/i2c_dw/README_ja.md)、
 [`common/drivers/nina/README_ja.md`](../common/drivers/nina/README_ja.md)）。
 
@@ -304,8 +304,8 @@ tick の割り込みは負荷に入ります（Zephyr 版・NuttX 版にはこ�
 | `compat` | 互換層のカーネル（`common/tests/zephyr_kernel/zephyr_kernel_test.c`。22 項目: ミューテックス、セマフォ、sleep、時計、`k_poll`、ワーク、spinlock、atomic、静的なスレッド、時分割、tick の割り込みからの起床。このポートでは、実時間の確認、ハードウェアの割り込みからの起床、tick の追いつきは飛ばす） |
 | `shell` | 2 つのセッションのシェル、コマンドの Tab 補完、出力先、`help` と汎用のコマンドとその出力 |
 | `kv` | フラッシュの境界と KV（Pico SDK のフラッシュ関数の偽物の上） |
-| `nina` | NINA の SPI と線の境界（長い転送の DMA も）と、`nina_os.h` の FreeRTOS へのつなぎ（tick 1 ms と 4 ms で 2 回ビルド）。項目は [NINA-W102 のドライバー](../common/drivers/nina/README_ja.md#テスト) |
-| `i2c_dw` | I2C0 の境界とデバイス、Zephyr の I2C の API、`i2c` コマンド、つなぎ、DMA の部分とコアの DMA 読み出し（i2c0 だけと、`CONFIG_I2C_DW_I2C1` 付きの 2 回）。項目は [DesignWare I2C のコア](../common/drivers/i2c_dw/README_ja.md#テスト) |
+| `nina` | NINA の SPI と線の境界（長い転送の DMA も）と、`nina_os.h` の FreeRTOS 向けのグルーコード（tick 1 ms と 4 ms で 2 回ビルド）。項目は [NINA-W102 のドライバー](../common/drivers/nina/README_ja.md#テスト) |
+| `i2c_dw` | I2C0 の境界とデバイス、Zephyr の I2C の API、`i2c` コマンド、グルーコード、DMA の部分とコアの DMA 読み出し（i2c0 だけと、`CONFIG_I2C_DW_I2C1` 付きの 2 回）。項目は [DesignWare I2C のコア](../common/drivers/i2c_dw/README_ja.md#テスト) |
 | `gpio` | GPIO バンク 0 の境界、`gpio0`、FIFO の割り込み |
 | `imu` | アドレスの変換、`hwinfo` |
 | `mqtt` | MQTT の送信（偽のブローカー）。続けて、ホストの `imu-host check` を相手にする回（`host/.venv` が無ければ skip） |
