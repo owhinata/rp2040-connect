@@ -112,10 +112,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "console-line"
-version = "0.1.0"
-
-[[package]]
 name = "cordyceps"
 version = "0.3.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1185,6 +1181,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "shell"
+version = "0.1.0"
+dependencies = [
+ "embassy-futures",
+]
+
+[[package]]
+name = "shell-ref"
+version = "0.1.0"
+dependencies = [
+ "embassy-futures",
+ "shell",
+]
+
+[[package]]
 name = "siphasher"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1385,15 +1396,16 @@ checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
 name = "usb-console"
 version = "0.1.0"
 dependencies = [
- "console-line",
  "cortex-m",
  "cortex-m-rt",
  "embassy-executor",
  "embassy-futures",
  "embassy-rp",
+ "embassy-sync",
  "embassy-time",
  "embassy-usb",
  "portable-atomic",
+ "shell",
  "static_cell",
 ]
 

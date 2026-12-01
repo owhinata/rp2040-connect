@@ -33,5 +33,5 @@ cargo fmt --all --check || status=1
 host="$(rustc -vV | sed -n 's/^host: //p')"
 export CARGO_TARGET_DIR="${root}/build/target"
 cargo clippy --locked --release -p usb-console -- -D warnings || status=1
-cargo clippy --locked --target "$host" --all-targets -p console-line -p elf2uf2 -- -D warnings || status=1
+cargo clippy --locked --target "$host" --all-targets -p shell -p shell-ref -p elf2uf2 -- -D warnings || status=1
 exit "$status"

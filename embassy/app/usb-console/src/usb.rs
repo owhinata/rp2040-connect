@@ -6,14 +6,21 @@
 //! manufacturer, device release and maximum power, and the flash's unique
 //! ID as the serial number. The product string is the name under
 //! /dev/serial/by-id that script/flash_uf2.sh looks for.
+//!
+//! As the Pico SDK's USB reset support (pico_usb_reset/usb_reset.c,
+//! PICO_ENABLE_USB_RESET_VIA_BAUD_RATE), a host that sets the port's line
+//! coding to 1200 baud restarts the board into BOOTSEL at once, whatever
+//! the console is doing.
 
-use embassy_rp::flash::{Blocking, Flash};
-use embassy_rp::peripherals::{FLASH, USB};
+use embassy_rp::peripherals::USB;
 use embassy_rp::usb::{Driver, InterruptHandler};
 use embassy_rp::{Peri, bind_interrupts};
 use embassy_usb::class::cdc_acm::{CdcAcmClass, State};
-use embassy_usb::{Builder, Config, UsbDevice};
+use embassy_usb::control::{OutResponse, Recipient, Request, RequestType};
+use embassy_usb::{Builder, Config, Handler, UsbDevice};
 use static_cell::StaticCell;
+
+use crate::restart;
 
 bind_interrupts!(struct Irqs {
     USBCTRL_IRQ => InterruptHandler<USB>;
@@ -32,32 +39,31 @@ const MAX_POWER_MA: u16 = 250;
 /// The size of the bulk packets (full speed).
 pub const MAX_PACKET_SIZE: u16 = 64;
 
-const FLASH_SIZE: usize = 16 * 1024 * 1024;
-/// The flash's unique ID (command 0x4B): 8 bytes, 16 hexadecimal digits.
-const UNIQUE_ID_LEN: usize = 8;
+/// CDC's SET_LINE_CODING request.
+const SET_LINE_CODING: u8 = 0x20;
+/// PICO_USB_RESET_MAGIC_BAUD_RATE
+const MAGIC_BAUD_RATE: u32 = 1200;
 
-/// The flash's unique ID in upper-case hexadecimal, the first byte first,
-/// as the Pico SDK's pico_get_unique_board_id_string().
-pub fn serial_number(flash: Peri<'static, FLASH>) -> &'static str {
-    static SERIAL: StaticCell<[u8; UNIQUE_ID_LEN * 2]> = StaticCell::new();
+/// Watches the CDC class requests: a line coding of 1200 baud restarts
+/// into BOOTSEL, as the Pico SDK's tud_cdc_line_coding_cb() does with
+/// rom_reset_usb_boot_extra(-1, 0, false) (no activity LED, both of the
+/// boot ROM's interfaces), from the request's data stage, before its
+/// status stage. It is registered before the CDC ACM class, sees the
+/// request first and leaves it to the class otherwise (the device has no
+/// other class, so the request is the console's).
+struct BaudReset;
 
-    let mut id = [0u8; UNIQUE_ID_LEN];
-    let mut flash = Flash::<_, Blocking, FLASH_SIZE>::new_blocking(flash);
-    // It fails only off core 0; the serial number is then all zeros.
-    let _ = flash.blocking_unique_id(&mut id);
-
-    let text = SERIAL.init([0; UNIQUE_ID_LEN * 2]);
-    for (i, b) in id.iter().enumerate() {
-        text[2 * i] = hex_digit(b >> 4);
-        text[2 * i + 1] = hex_digit(b & 0xf);
-    }
-    core::str::from_utf8(text).unwrap_or("")
-}
-
-fn hex_digit(n: u8) -> u8 {
-    match n {
-        0..=9 => b'0' + n,
-        _ => b'A' + n - 10,
+impl Handler for BaudReset {
+    fn control_out(&mut self, req: Request, data: &[u8]) -> Option<OutResponse> {
+        if req.request_type == RequestType::Class
+            && req.recipient == Recipient::Interface
+            && req.request == SET_LINE_CODING
+            && data.len() >= 7
+            && u32::from_le_bytes([data[0], data[1], data[2], data[3]]) == MAGIC_BAUD_RATE
+        {
+            restart::bootsel();
+        }
+        None
     }
 }
 
@@ -73,6 +79,7 @@ pub fn init(
     static BOS_DESCRIPTOR: StaticCell<[u8; 32]> = StaticCell::new();
     static CONTROL_BUF: StaticCell<[u8; 64]> = StaticCell::new();
     static STATE: StaticCell<State> = StaticCell::new();
+    static BAUD_RESET: StaticCell<BaudReset> = StaticCell::new();
 
     let driver = Driver::new(usb, Irqs);
 
@@ -91,6 +98,7 @@ pub fn init(
         &mut [],
         CONTROL_BUF.init([0; 64]),
     );
+    builder.handler(BAUD_RESET.init(BaudReset));
     let class = CdcAcmClass::new(&mut builder, STATE.init(State::new()), MAX_PACKET_SIZE);
     (builder.build(), class)
 }

@@ -2,5 +2,6 @@
 [toolchain]
 channel = "1.100.1"
 targets = ["thumbv6m-none-eabi"]
-components = ["rustfmt", "clippy"]
+# rust-src and rust-analyzer are for the editor (go to definition).
+components = ["rustfmt", "clippy", "rust-src", "rust-analyzer"]
 profile = "minimal"

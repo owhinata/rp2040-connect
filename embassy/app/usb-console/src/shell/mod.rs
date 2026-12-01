@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: MIT
+//! The shell's commands: the root table (common/app/port/pico_sdk/
+//! commands.c), sorted by name as Zephyr's "help" lists them, and the
+//! dispatch of the handler ids.
+//!
+//! One module per directory of common/shell/<command>/ (kernel: "bootsel",
+//! "devmem", "id", "reboot", "sleep", "uptime", "version"); "help" is the
+//! shell's own (crates/shell). A module defines its `Id` (the handlers it
+//! has), its root entries (naming handlers as `Cmd::<Variant>(Id::...)`)
+//! and `run(id, sh, argv)`. Registering a root command is one line of
+//! [`root_table!`] below: `Variant => module::ENTRY`, which makes the
+//! variant of [`Cmd`], its arm in the dispatch and its place in the table.
+
+mod help;
+mod kernel;
+
+use shell::{Entry, Handler};
+
+use crate::console::UsbTerminal;
+
+/// A command's session handle.
+pub type Sh = shell::Shell<UsbTerminal, Cmd>;
+
+macro_rules! root_table {
+    ($($variant:ident => $module:ident :: $entry:ident),* $(,)?) => {
+        /// The handler ids: one variant per root command, with the id of
+        /// the handler in its module.
+        #[derive(Clone, Copy)]
+        pub enum Cmd {
+            $($variant($module::Id),)*
+        }
+
+        impl Handler<UsbTerminal> for Cmd {
+            async fn run(self, sh: &mut Sh, argv: &[&[u8]]) -> i32 {
+                match self {
+                    $(Cmd::$variant(id) => $module::run(id, sh, argv).await,)*
+                }
+            }
+        }
+
+        /// The root commands, sorted by name.
+        pub static ROOT: [Entry<Cmd>; [$(stringify!($variant)),*].len()] =
+            [$($module::$entry),*];
+    };
+}
+
+root_table! {
+    Bootsel => kernel::BOOTSEL,
+    Devmem => kernel::DEVMEM,
+    Help => help::HELP,
+    Id => kernel::ID,
+    Reboot => kernel::REBOOT,
+    Sleep => kernel::SLEEP,
+    Uptime => kernel::UPTIME,
+    Version => kernel::VERSION,
+}
+
+const _: () = assert!(
+    shell::names_sorted(&ROOT),
+    "the root table is sorted by name"
+);

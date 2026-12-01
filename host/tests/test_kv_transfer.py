@@ -13,8 +13,8 @@ from unittest import mock
 
 from imu_host import board
 
-from test_board import (FREERTOS_BY_ID, FREERTOS_PROMPT, NUTTX_BY_ID, THREADX_BY_ID, THREADX_PROMPT,
-                        ZEPHYR_BY_ID, FakeLink)
+from test_board import (EMBASSY_BY_ID, EMBASSY_PROMPT, FREERTOS_BY_ID, FREERTOS_PROMPT, NUTTX_BY_ID,
+                        THREADX_BY_ID, THREADX_PROMPT, ZEPHYR_BY_ID, FakeLink)
 
 _PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                      'script', 'kv_transfer.py')
@@ -33,6 +33,8 @@ FREERTOS_VERSION = b'FreeRTOS kernel V11.3.3, Pico SDK 2.3.1, GCC 15.2.1 2025120
 # common/shell/kernel/port/threadx/kernel_shell_pico_sdk_os.c の "%d.%d.%d.%d%c"
 # （tx_api.h の 6、5、2、202603、'b'）。
 THREADX_VERSION = b'ThreadX kernel 6.5.2.202603b, Pico SDK 2.3.1, GCC 15.2.1 20251203\r\n'
+# embassy/app/usb-console/src/shell/kernel.rs の version（版数はビルドのときの Cargo.lock と rustc -V）。
+EMBASSY_VERSION = b'Embassy executor 0.10.0, embassy-rp 0.10.0, rustc 1.100.1\r\n'
 
 
 def zephyr_telnet():
@@ -62,6 +64,11 @@ def freertos(usb):
 
 def threadx(usb):
     return pico_sdk(THREADX_PROMPT, THREADX_VERSION, usb)
+
+
+def embassy():
+    """Embassy 版の USB（シェルの振る舞いは FreeRTOS 版の USB と同じ）。"""
+    return pico_sdk(EMBASSY_PROMPT, EMBASSY_VERSION, usb=True)
 
 
 def detect(link, **kw):
@@ -111,9 +118,24 @@ class DetectFirmwareTest(unittest.TestCase):
         self.assertEqual(detect(link, usb=THREADX_BY_ID)['kind'], 'threadx')
         self.assertEqual(link.sent, ['version'])
 
+    def test_embassy_usb_by_name(self):
+        link = embassy()
+        fw = detect(link, usb=EMBASSY_BY_ID)
+        self.assertEqual(fw, {'kind': 'embassy',
+                              'version': 'Embassy executor 0.10.0, embassy-rp 0.10.0, rustc 1.100.1'})
+        self.assertEqual(link.sent, ['version'])
+
+    def test_embassy_after_the_prompt(self):
+        # by-id 名で分からなくても、kernel version の応答のプロンプトで Embassy 版と分かる。
+        link = embassy()
+        fw = detect(link, usb='/dev/serial/by-id/usb-other-if00')
+        self.assertEqual(fw['kind'], 'embassy')
+        self.assertEqual(link.sent, ['kernel version', 'version'])
+
     def test_one_version_tells_freertos_from_threadx(self):
-        # FreeRTOS 版・ThreadX 版と分かっていないときも、version の 1 回の応答で見分ける（2 度送らない）。
-        for version, kind in ((FREERTOS_VERSION, 'freertos'), (THREADX_VERSION, 'threadx')):
+        # FreeRTOS 版・ThreadX 版・Embassy 版と分かっていないときも、version の 1 回の応答で見分ける（2 度送らない）。
+        for version, kind in ((FREERTOS_VERSION, 'freertos'), (THREADX_VERSION, 'threadx'),
+                              (EMBASSY_VERSION, 'embassy')):
             link = FakeLink(b'', lambda line, v=version: b'\r\n' + (v if line == 'version' else b'?\r\n')
                             + b'$ ')
             self.assertEqual(detect(link, usb=ZEPHYR_BY_ID)['kind'], kind)
@@ -132,8 +154,8 @@ class DetectFirmwareTest(unittest.TestCase):
 
 
 class FirmwareDifferencesTest(unittest.TestCase):
-    def test_freertos_and_threadx_quote_as_zephyr(self):
-        for kind in ('freertos', 'threadx'):
+    def test_freertos_threadx_and_embassy_quote_as_zephyr(self):
+        for kind in ('freertos', 'threadx', 'embassy'):
             for ssid, pw in (('rp2040-test', 'pass word$1'), ('a"b', 'x\\y"z$12')):
                 self.assertEqual(kv_transfer.wifi_add_command(ssid, pw, kind),
                                  kv_transfer.wifi_add_command(ssid, pw, 'zephyr'))
@@ -157,6 +179,10 @@ class FirmwareDifferencesTest(unittest.TestCase):
     def test_usb_search_includes_threadx(self):
         self.assertIn('/dev/serial/by-id/usb-*ThreadX_USB_Console*', kv_transfer.USB_GLOBS)
         self.assertTrue(any(fnmatch.fnmatchcase(THREADX_BY_ID, g) for g in kv_transfer.USB_GLOBS))
+
+    def test_usb_search_includes_embassy(self):
+        self.assertIn('/dev/serial/by-id/usb-*Embassy_USB_Console*', kv_transfer.USB_GLOBS)
+        self.assertTrue(any(fnmatch.fnmatchcase(EMBASSY_BY_ID, g) for g in kv_transfer.USB_GLOBS))
 
     def test_dry_run_with_freertos(self):
         args = kv_transfer.parse_args(['restore', '--dry-run', '--no-kv', '--firmware', 'freertos'])

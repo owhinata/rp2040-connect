@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "shell"
+description = "The shell: line editor, command tree, help, completion, as the RTOS builds' shell engine (no_std, no allocation)"
+version = "0.1.0"
+edition.workspace = true
+# Parts are translated from Zephyr's shell (Apache-2.0) and NetBSD's
+# fnmatch (BSD-3-Clause); each file says which.
+license = "MIT AND Apache-2.0 AND BSD-3-Clause"
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+embassy-futures.workspace = true

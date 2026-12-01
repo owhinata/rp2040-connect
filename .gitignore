@@ -65,3 +65,7 @@
 # The Embassy (Rust) build: cargo's target directory and the outputs of
 # embassy/script/build.sh.
 /embassy/build/
+# cargo's default target directory (rust-analyzer in an editor, a plain
+# "cargo build" in embassy/).
+/embassy/target/
+/embassy/crates/*/target/

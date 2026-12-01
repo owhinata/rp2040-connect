@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! Restarting the board: "reboot" and "bootsel", as the FreeRTOS build's
-//! (common/shell/kernel/port/freertos/kernel_shell_os_impl.h).
+//! (common/shell/kernel/port/freertos/kernel_shell_os_impl.h), and at once
+//! after a fatal error, as its fault handler does
+//! (common/compat/port/pico_sdk/fault.c).
+//!
+//! This module is the only user of the watchdog: it takes the peripheral
+//! where it needs it (also from the HardFault handler, which cannot be
+//! given it).
 
+use embassy_rp::peripherals::WATCHDOG;
 use embassy_rp::watchdog::Watchdog;
 use embassy_time::Duration;
 
@@ -9,16 +16,35 @@ use embassy_time::Duration;
 /// restart (RESTART_DELAY_MS of common/shell/kernel/kernel_shell.c).
 pub const RESTART_DELAY: Duration = Duration::from_millis(100);
 
+fn watchdog() -> Watchdog {
+    // SAFETY: nothing else in the firmware takes the WATCHDOG peripheral
+    // (main() leaves it in the Peripherals); the restarts below are its
+    // only users and each one ends in a restart.
+    Watchdog::new(unsafe { WATCHDOG::steal() })
+}
+
 /// Starts the watchdog so that it restarts the board RESTART_DELAY later,
 /// as the Pico SDK's watchdog_reboot(0, 0, delay_ms): scratch register 4
 /// is 0 (the boot ROM then boots normally from the flash), the watchdog
 /// resets everything but the oscillators, and it runs while a debugger
 /// halts the core.
-pub fn reboot(watchdog: &mut Watchdog) {
+pub fn reboot() {
+    let mut watchdog = watchdog();
     watchdog.stop();
     watchdog.set_scratch(4, 0);
     watchdog.pause_on_debug(false);
     watchdog.start(RESTART_DELAY);
+}
+
+/// Restarts at once through the watchdog, as watchdog_reboot(0, 0, 0)
+/// (the end of a fatal error: a panic, a HardFault).
+pub fn restart_now() -> ! {
+    let mut watchdog = watchdog();
+    watchdog.set_scratch(4, 0);
+    watchdog.trigger_reset();
+    loop {
+        cortex_m::asm::wfi();
+    }
 }
 
 /// Restarts into the boot ROM's USB loader (the RPI-RP2 drive and

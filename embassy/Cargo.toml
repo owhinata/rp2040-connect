@@ -5,11 +5,12 @@
 #   app/usb-console   the firmware (thumbv6m-none-eabi)
 #   crates/           libraries, built for the firmware and, for their tests,
 #                     for the host
-#   tools/            programs that run on the host (elf2uf2)
+#   tools/            programs that run on the host (elf2uf2) and host-only
+#                     test crates (shell-ref: the shell against the C one)
 
 [workspace]
 resolver = "3"
-members = ["app/usb-console", "crates/console-line", "tools/elf2uf2"]
+members = ["app/usb-console", "crates/shell", "tools/elf2uf2", "tools/shell-ref"]
 # A plain "cargo build" builds the firmware (the target in .cargo/config.toml).
 default-members = ["app/usb-console"]
 
@@ -19,13 +20,14 @@ license = "MIT"
 rust-version = "1.100"
 
 [workspace.dependencies]
-console-line = { path = "crates/console-line" }
+shell = { path = "crates/shell" }
 
 cortex-m = "0.7.7"
 cortex-m-rt = "0.7.7"
 embassy-executor = "0.10.0"
 embassy-futures = "0.1.2"
 embassy-rp = { version = "0.10.0", features = ["rp2040", "time-driver", "critical-section-impl", "boot2-w25q080"] }
+embassy-sync = "0.8.0"
 embassy-time = "0.5.1"
 embassy-usb = { version = "0.6.0", default-features = false }
 # The Cortex-M0+ has no compare-and-swap: static_cell's atomics take a
