@@ -72,6 +72,50 @@ pub fn strtoul(s: &[u8], base: u32) -> Parsed {
     }
 }
 
+/// The result of [`strtol`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ParsedSigned {
+    /// The value; `i32::MAX` or `i32::MIN` on overflow.
+    pub value: i32,
+    /// Where the parse stopped, as [`Parsed::end`].
+    pub end: usize,
+    /// The value did not fit (C: `errno == ERANGE`).
+    pub overflow: bool,
+}
+
+/// C's `strtol(s, &end, base)` for `base` 10 or 16 (newlib, 32-bit
+/// `long`): as [`strtoul`], but the value is signed and an overflow gives
+/// `LONG_MAX` or, with '-', `LONG_MIN`.
+pub fn strtol(s: &[u8], base: u32) -> ParsedSigned {
+    let at = |i: usize| s.get(i).copied().unwrap_or(0);
+    let mut i = 0;
+    while crate::argv::is_space(at(i)) {
+        i += 1;
+    }
+    let neg = at(i) == b'-';
+    let u = strtoul(s, base);
+    // The magnitude without the sign (strtoul() negates it modulo 2^32).
+    let magnitude = if neg { u.value.wrapping_neg() } else { u.value };
+    let (value, overflow) = if u.overflow {
+        (if neg { i32::MIN } else { i32::MAX }, true)
+    } else if neg {
+        if magnitude > 1 << 31 {
+            (i32::MIN, true)
+        } else {
+            ((magnitude as i32).wrapping_neg(), false)
+        }
+    } else if magnitude > i32::MAX as u32 {
+        (i32::MAX, true)
+    } else {
+        (magnitude as i32, false)
+    };
+    ParsedSigned {
+        value,
+        end: u.end,
+        overflow,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -92,6 +136,27 @@ mod tests {
         assert_eq!(p("", 10), (0, 0, false));
         assert_eq!(p(" -", 10), (0, 0, false));
         assert_eq!(p("abc", 10), (0, 0, false));
+    }
+
+    fn l(s: &str, base: u32) -> (i32, usize, bool) {
+        let r = strtol(s.as_bytes(), base);
+        (r.value, r.end, r.overflow)
+    }
+
+    #[test]
+    fn signed() {
+        assert_eq!(l("6a", 16), (0x6a, 2, false));
+        assert_eq!(l("0x0F", 16), (0x0f, 4, false));
+        assert_eq!(l(" -1", 16), (-1, 3, false));
+        assert_eq!(l("7fffffff", 16), (i32::MAX, 8, false));
+        assert_eq!(l("80000000", 16), (i32::MAX, 8, true));
+        assert_eq!(l("-80000000", 16), (i32::MIN, 9, false));
+        assert_eq!(l("-80000001", 16), (i32::MIN, 9, true));
+        assert_eq!(l("ffffffffff", 16), (i32::MAX, 10, true));
+        assert_eq!(l("-ffffffffff", 16), (i32::MIN, 11, true));
+        assert_eq!(l("3", 10), (3, 1, false));
+        assert_eq!(l("zz", 16), (0, 0, false));
+        assert_eq!(l("", 10), (0, 0, false));
     }
 
     #[test]

@@ -690,6 +690,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "i2c-dw"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "embassy-futures",
+ "embassy-rp",
+ "embassy-sync",
+ "embassy-time",
+ "log-ram",
+ "rp-pac",
+]
+
+[[package]]
+name = "i2c-dw-ref"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "critical-section",
+ "embassy-futures",
+ "i2c-dw",
+ "log-ram",
+ "rp-pac",
+ "shell",
+]
+
+[[package]]
 name = "ident_case"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1501,6 +1527,7 @@ dependencies = [
  "embassy-sync",
  "embassy-time",
  "embassy-usb",
+ "i2c-dw",
  "kv",
  "log-ram",
  "portable-atomic",

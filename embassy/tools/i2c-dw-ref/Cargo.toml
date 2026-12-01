@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "i2c-dw-ref"
+description = "Differential tests of crates/i2c-dw against the RTOS builds' C I2C core (common/drivers/i2c_dw/i2c_dw.c), both on one simulated controller and DMA, built for the host"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+critical-section = { workspace = true, features = ["std"] }
+embassy-futures.workspace = true
+i2c-dw.workspace = true
+log-ram.workspace = true
+
+[dev-dependencies]
+# The register addresses of the firmware's PAC, to check the driver's
+# constants (without its "rt": nothing is linked for the RP2040 here).
+rp-pac = { version = "7.0.0", features = ["rp2040"] }
+# The "i2c" command's pure parts (the firmware's src/shell/i2c/args.rs).
+shell.workspace = true
+
+[build-dependencies]
+cc.workspace = true

@@ -22,6 +22,18 @@
 # - tools/log-ram-ref: the RAM log against the RTOS builds' C
 #   (common/compat/log: log_ring.c, log_ram.c): the same ring contents,
 #   time stamps, lines and "dmesg" output.
+# - crates/i2c-dw: the I2C core's definitions (SCL counts, command words,
+#   RESTART on a change of direction, register layout), as
+#   common/tests/i2c_dw.c.
+# - tools/i2c-dw-ref: the I2C core against the RTOS builds' C core
+#   (common/drivers/i2c_dw/i2c_dw.c), which its build script compiles,
+#   both on one simulated I2C0 and DMA: the same register accesses in the
+#   same order and at the same times, bus traffic, results, bytes, DMA
+#   counters, quarantine and log lines for the transfers, faults (NACKs,
+#   timeouts, aborts that do not finish, stuck or failing DMA channels,
+#   late completions) and random scenarios; a transfer dropped while it
+#   runs (Rust only); the RP2040 DMA part's register writes and the
+#   register constants against rp-pac; the "i2c" command's pure parts.
 # - crates/lsm6dso, crates/imu, crates/time-sync with tools/lsm6dso-ref,
 #   tools/imu-ref, tools/imu-mqtt-ref and tools/time-sync-ref: the logic
 #   of the streaming path (FIFO words, calibration, gyro bias, batches,
@@ -43,7 +55,7 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
 case "${1:-}" in
   "") ;;
-  -h|--help) sed -n '3,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '3,50p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 

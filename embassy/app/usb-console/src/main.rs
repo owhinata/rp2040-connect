@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! The Embassy build of the firmware for the Arduino Nano RP2040 Connect:
 //! a shell on the USB CDC ACM console (crates/shell, with the commands of
-//! src/shell), the key-value store (crates/kv, src/kv_store.rs) and the
-//! RAM log (crates/log-ram, "dmesg").
+//! src/shell), the key-value store (crates/kv, src/kv_store.rs), the
+//! RAM log (crates/log-ram, "dmesg") and I2C0 (crates/i2c-dw, "i2c",
+//! "i2c_dma").
 //!
 //! The start follows the RTOS builds' (common/app/port/pico_sdk/
 //! usb_console.c): first the RAM log kept across the restart, then the
 //! board's flash (the unique ID, the key-value area's bounds from the
-//! linker script, no flash access), USB; then the tasks, the start task
+//! linker script, no flash access), USB, I2C0; then the tasks, the start task
 //! "main" first (as the RTOS builds' thread "main" runs before the
 //! console's), which logs "USB console started" and mounts the store
 //! (app_main() of common/app/app_main.c).
@@ -20,6 +21,7 @@
 
 mod console;
 mod flash_kv;
+mod irq;
 mod kv_store;
 mod restart;
 mod shell;
@@ -55,6 +57,21 @@ fn main() -> ! {
     unique_id::init(&mut flash);
     kv_store::initialize(flash);
     let (device, class) = usb::init(p.USB, unique_id::text());
+
+    // I2C0 (its DMA's interrupt line, then reset, pins, controller
+    // registers for 100 kHz, interrupt; the device i2c0; no transfer), as
+    // the RTOS builds start it after USB. A failure leaves i2c0 not ready
+    // (its calls return -ENODEV) and does not stop the start.
+    if let Err(e) = i2c_dw::port::rp2040::i2c0_initialize(
+        p.I2C0,
+        p.PIN_12,
+        p.PIN_13,
+        p.DMA_CH0,
+        p.DMA_CH1,
+        irq::DEVICE_IRQ_PRIORITY,
+    ) {
+        log_err!("Could not set up I2C0: {}", e.neg());
+    }
 
     let executor: &'static Executor = EXECUTOR.init(Executor::new(ptr::null_mut()));
     let spawner = executor.spawner();

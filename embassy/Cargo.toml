@@ -8,13 +8,15 @@
 #   tools/            programs that run on the host (elf2uf2) and host-only
 #                     test crates against the C of common/ (shell-ref: the
 #                     shell, kv-ref: the key-value store, log-ram-ref: the
-#                     RAM log, lsm6dso-ref, imu-ref, imu-mqtt-ref and
-#                     time-sync-ref: the logic of the streaming path)
+#                     RAM log, i2c-dw-ref: the I2C driver, lsm6dso-ref,
+#                     imu-ref, imu-mqtt-ref and time-sync-ref: the logic of
+#                     the streaming path)
 
 [workspace]
 resolver = "3"
 members = [
   "app/usb-console",
+  "crates/i2c-dw",
   "crates/imu",
   "crates/kv",
   "crates/log-ram",
@@ -22,6 +24,7 @@ members = [
   "crates/shell",
   "crates/time-sync",
   "tools/elf2uf2",
+  "tools/i2c-dw-ref",
   "tools/imu-mqtt-ref",
   "tools/imu-ref",
   "tools/kv-ref",
@@ -39,6 +42,7 @@ license = "MIT"
 rust-version = "1.100"
 
 [workspace.dependencies]
+i2c-dw = { path = "crates/i2c-dw" }
 imu = { path = "crates/imu" }
 kv = { path = "crates/kv" }
 log-ram = { path = "crates/log-ram" }
@@ -60,6 +64,8 @@ embassy-usb = { version = "0.6.0", default-features = false }
 # The Cortex-M0+ has no compare-and-swap: static_cell's atomics take a
 # critical section (embassy-rp's) instead.
 portable-atomic = { version = "1.15.0", features = ["critical-section"] }
+# The register blocks' addresses, as embassy-rp resolves it (rp2040, rt).
+rp-pac = { version = "7.0.0", features = ["rp2040", "rt"] }
 static_cell = "2.1.1"
 
 # The firmware is built in release (build.sh); -Os as in the RTOS builds,

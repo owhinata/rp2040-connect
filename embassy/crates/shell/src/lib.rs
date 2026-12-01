@@ -30,6 +30,7 @@ mod exec;
 mod fnmatch;
 mod help;
 pub mod hex;
+pub mod hexdump;
 pub mod num;
 mod session;
 mod tree;
