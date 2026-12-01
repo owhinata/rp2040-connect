@@ -116,14 +116,18 @@ fn main() -> ! {
     // registers for 100 kHz, interrupt; the device i2c0; no transfer), as
     // the RTOS builds start it after USB. A failure leaves i2c0 not ready
     // (its calls return -ENODEV) and does not stop the start.
-    if let Err(e) = i2c_dw::port::rp2040::i2c0_initialize(
-        p.I2C0,
-        p.PIN_12,
-        p.PIN_13,
-        p.DMA_CH0,
-        p.DMA_CH1,
-        irq::DEVICE_IRQ_PRIORITY,
-    ) {
+    // SAFETY: DEVICE_IRQ_PRIORITY (P0) is above the executors that
+    // transfer on I2C0 (P1, P2 and thread mode).
+    if let Err(e) = unsafe {
+        i2c_dw::port::rp2040::i2c0_initialize(
+            p.I2C0,
+            p.PIN_12,
+            p.PIN_13,
+            p.DMA_CH0,
+            p.DMA_CH1,
+            irq::DEVICE_IRQ_PRIORITY,
+        )
+    } {
         log_err!("Could not set up I2C0: {}", e.neg());
     }
 

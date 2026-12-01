@@ -50,12 +50,18 @@
 //! never held across a wait, and every pass also holds the table lock, so
 //! a call's passes and another call's on the same socket are serialized
 //! the same way; between two passes the other calls and close() go on, as
-//! there. What differs: Zephyr's mutex has priority inheritance and lets a
-//! higher-priority thread go first, the table lock serves the tasks in the
-//! order they asked; and a call never waits for another call on the same
-//! socket that is between two commands of one pass on another socket (with
-//! the descriptor lock, a call on the socket waited for its own lock
-//! first, then for socket_lock: the same order of the bus commands).
+//! there. What the descriptor lock also gives is kept: each pass checks,
+//! with the table lock held, that the socket was not closed since the call
+//! found it open (the generation; Zephyr's z_fd_lock() checks its entry's
+//! the same way after taking the lock): `EBADF` before the call's first
+//! wait, `EINTR` after one (wait_unlocked()), never a pass on another
+//! socket that took the entry meanwhile. What differs: Zephyr's mutex has
+//! priority inheritance and lets a higher-priority thread go first, the
+//! table lock serves the tasks in the order they asked; and a call never
+//! waits for another call on the same socket that is between two commands
+//! of one pass on another socket (with the descriptor lock, a call on the
+//! socket waited for its own lock first, then for socket_lock: the same
+//! order of the bus commands).
 //!
 //! A close() from another task while a call waits ends that call with
 //! `EINTR` after its wait (the C's wait_unlocked() and the generation),
@@ -63,15 +69,24 @@
 //! the C). A send call that waits for room keeps the socket's other send
 //! calls until it ends (send_turn(): they wait every
 //! [`NINA_POLL_INTERVAL_MS`], or `EAGAIN` at once when they do not wait).
+//! The turn is looked at with the table lock held and taken by the pass
+//! made under the same lock, so two send calls never both find it free
+//! (the descriptor lock's part in the C).
 //!
 //! Dropping a call's future: while it waits (between two passes, or for
 //! the table lock) leaves the table consistent and no lock held; a send
-//! call that held the send turn gives it back (as send_done()). Dropped
+//! call that held the send turn gives it back (as send_done()), and the
+//! next send call starts its own wait (not the dropped call's). Dropped
 //! during a pass, the NINA request in progress drives CS inactive and the
 //! table lock is released, but the socket may be left between two
 //! commands of the pass (a module socket created and not yet made
-//! non-blocking, closed on the module but still in use here, ...): the
-//! firmware does not drop calls during a pass.
+//! non-blocking, closed on the module but still in use here, an accepted
+//! connection in the table with no socket for it, ...), and the module
+//! may still hold the reply of the command in progress (see
+//! [`NinaProto::nina_proto_request`](crate::NinaProto::nina_proto_request)):
+//! a call must be polled to completion once its pass has started. The
+//! firmware never drops a call (no socket call is raced against a timeout
+//! or another future, and tasks are never cancelled).
 //!
 //! Differences in form from the C:
 //!
@@ -439,8 +454,8 @@ enum SendData<'a> {
     Msg(&'a [&'a [u8]]),
 }
 
-/// The send turn held by a call that waited for room: given back when the
-/// call ends, also when its future is dropped (send_done()).
+/// The send turn of a call: given back when the call ends, also when its
+/// future is dropped (send_done()), unless the socket was closed meanwhile.
 struct SendTurn<'a> {
     fd: &'a NinaFd,
     generation: u16,
@@ -1461,6 +1476,24 @@ impl<P: NinaSockProto> NinaSockets<P> {
         }
     }
 
+    /// The table lock for a pass of a call on `fd`, which the call found
+    /// open at `generation`: `closed` when the socket was closed since
+    /// (close() changes the generation with the table lock held; the entry
+    /// may be another socket's by now).
+    async fn pass_on(
+        &self,
+        fd: &NinaFd,
+        generation: u16,
+        closed: Errno,
+    ) -> Result<Pass<'_>, Errno> {
+        let l = self.pass().await;
+        if fd.generation() == generation {
+            Ok(l)
+        } else {
+            Err(closed)
+        }
+    }
+
     /// The descriptor lookup: `EBADF` for an index out of range or a
     /// closed socket.
     fn fd(&self, s: Socket) -> Result<&NinaFd, Errno> {
@@ -1529,7 +1562,7 @@ impl<P: NinaSockProto> NinaSockets<P> {
     /// the socket that waits between its passes ends (`EINTR`).
     pub async fn close(&self, s: Socket) -> Result<(), Errno> {
         let fd = self.fd(s)?;
-        let l = self.pass().await;
+        let l = self.pass_on(fd, fd.generation(), Errno::EBADF).await?;
         let ret = l.t.close(&self.proto, s.index()).await;
         fd.reset();
         fd.generation
@@ -1542,28 +1575,29 @@ impl<P: NinaSockProto> NinaSockets<P> {
     /// do_bind(): the address 0.0.0.0 only (`EADDRNOTAVAIL`); `EADDRINUSE`
     /// when the module refuses.
     pub async fn bind(&self, s: Socket, addr: &SockAddrIn) -> Result<(), Errno> {
-        self.fd(s)?;
-        let l = self.pass().await;
+        let fd = self.fd(s)?;
+        let l = self.pass_on(fd, fd.generation(), Errno::EBADF).await?;
         l.t.bind(&self.proto, s.index(), addr).await
     }
 
     /// do_listen().
     pub async fn listen(&self, s: Socket, backlog: i32) -> Result<(), Errno> {
-        self.fd(s)?;
-        let l = self.pass().await;
+        let fd = self.fd(s)?;
+        let l = self.pass_on(fd, fd.generation(), Errno::EBADF).await?;
         l.t.listen(&self.proto, s.index(), backlog).await
     }
 
     /// do_accept(): never waits (`EAGAIN` when no connection is there).
     pub async fn accept(&self, s: Socket) -> Result<(Socket, SockAddrIn), Errno> {
-        self.fd(s)?;
-        let l = self.pass().await;
+        let fd = self.fd(s)?;
+        let generation = fd.generation();
+        let l = self.pass_on(fd, generation, Errno::EBADF).await?;
         let listening = matches!(l.t.get(s.index()), Ok(x) if x.listening);
         drop(l);
         if !listening {
             return Err(Errno::EINVAL);
         }
-        let l = self.pass().await;
+        let l = self.pass_on(fd, generation, Errno::EBADF).await?;
         let (i, peer) = l.t.accept(&self.proto, s.index()).await?;
         let fd = &self.fds[i];
         fd.reset();
@@ -1581,7 +1615,7 @@ impl<P: NinaSockProto> NinaSockets<P> {
         let mut w = NinaWaitState::new();
         let generation = fd.generation();
         self.mark(&mut w);
-        let l = self.pass().await;
+        let l = self.pass_on(fd, generation, Errno::EBADF).await?;
         let mut ret = l.t.connect(&self.proto, id, addr).await;
         let deadline = match l.t.get(id) {
             Ok(x) => x.connect_deadline,
@@ -1599,28 +1633,23 @@ impl<P: NinaSockProto> NinaSockets<P> {
             )
             .await?;
             self.mark(&mut w);
-            let l = self.pass().await;
+            let l = self.pass_on(fd, generation, Errno::EINTR).await?;
             let now = self.uptime_ms();
             ret = l.t.connect_check(&self.proto, id, now).await;
         }
         ret.map(|_| ())
     }
 
-    /// send_turn(): one send call that waits for room at a time on a
-    /// socket.
-    async fn send_turn(&self, fd: &NinaFd, generation: u16, flags: i32) -> Result<(), Errno> {
-        while fd.sending.load(Ordering::Relaxed) {
-            if flags & MSG_DONTWAIT != 0 {
-                return Err(Errno::EAGAIN);
-            }
-            self.wait_unlocked(fd, generation, None, NINA_POLL_INTERVAL_MS, i64::MAX)
-                .await?;
-        }
-        Ok(())
-    }
-
     /// do_send() and do_sendmsg(): the passes until the module takes
     /// something, the call does not wait, or the deadline.
+    ///
+    /// send_turn(): one send call that waits for room at a time on a
+    /// socket. `sending` is written only with the table lock held (but for
+    /// the turn given back by a dropped call); a call that finds it clear
+    /// looks again with the lock held and makes its first pass under that
+    /// lock, so a second call finds it clear only after that pass has left
+    /// it clear (the call ended) and waits once the pass has set it (the
+    /// call waits for room), as behind the C's descriptor lock.
     async fn send_call(
         &self,
         s: Socket,
@@ -1635,27 +1664,51 @@ impl<P: NinaSockProto> NinaSockets<P> {
         if fd.nonblocking.load(Ordering::Relaxed) {
             flags |= MSG_DONTWAIT;
         }
-        self.send_turn(fd, generation, flags).await?;
-        let _turn = SendTurn { fd, generation };
+        let mut closed = Errno::EBADF;
+        let mut turn = None;
         loop {
+            if turn.is_none() && fd.sending.load(Ordering::Relaxed) {
+                if flags & MSG_DONTWAIT != 0 {
+                    return Err(Errno::EAGAIN);
+                }
+                self.wait_unlocked(fd, generation, None, NINA_POLL_INTERVAL_MS, i64::MAX)
+                    .await?;
+                closed = Errno::EINTR;
+                continue;
+            }
             let mut retry = false;
             self.mark(&mut w);
-            let l = self.pass().await;
+            let l = self.pass_on(fd, generation, closed).await?;
+            if turn.is_none() {
+                if fd.sending.load(Ordering::Relaxed) {
+                    // Taken by another call's pass while this one waited
+                    // for the lock.
+                    continue;
+                }
+                turn = Some(SendTurn { fd, generation });
+                // The socket's waiting send, if any, is a dropped call's:
+                // this call does not continue it.
+                if let Ok(x) = l.t.get(id) {
+                    x.send_waiting = false;
+                }
+            }
             let ret = l.t.send(&self.proto, id, data, flags, &mut retry).await;
             let (polled, deadline) = match l.t.get(id) {
                 Ok(x) => (retry && x.send_polled, x.send_deadline),
                 Err(_) => (false, 0),
             };
+            // send_wait() keeps the turn, send_done() gives it back.
+            fd.sending.store(retry, Ordering::Relaxed);
             drop(l);
             if !retry {
                 return ret;
             }
             // send_wait(): the edge after a pass that only polled, else
             // NINA_SEND_RETRY_MS.
-            fd.sending.store(true, Ordering::Relaxed);
             let wait = if polled { Some(&mut w) } else { None };
             self.wait_unlocked(fd, generation, wait, NINA_SEND_RETRY_MS, deadline)
                 .await?;
+            closed = Errno::EINTR;
         }
     }
 
@@ -1703,9 +1756,10 @@ impl<P: NinaSockProto> NinaSockets<P> {
         } else {
             i64::MAX
         };
+        let mut closed = Errno::EBADF;
         loop {
             self.mark(&mut w);
-            let l = self.pass().await;
+            let l = self.pass_on(fd, generation, closed).await?;
             // Every pass polls the module.
             if let Ok(x) = l.t.get(id) {
                 x.read_hint = false;
@@ -1723,6 +1777,7 @@ impl<P: NinaSockProto> NinaSockets<P> {
                 deadline,
             )
             .await?;
+            closed = Errno::EINTR;
         }
     }
 
@@ -1829,7 +1884,7 @@ impl<P: NinaSockProto> NinaSockets<P> {
             fd.receive_timeout_ms.store(ms as i32, Ordering::Relaxed);
             return Ok(());
         }
-        let l = self.pass().await;
+        let l = self.pass_on(fd, fd.generation(), Errno::EBADF).await?;
         l.t.setsockopt(s.index(), level, name, value)
     }
 

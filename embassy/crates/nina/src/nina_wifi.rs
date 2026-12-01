@@ -243,6 +243,28 @@ pub struct NinaWifi<P, O, N> {
     reconnect_ops: Mutex<Cell<Option<&'static dyn NinaWifiReconnectOps>>>,
 }
 
+/// Runs its function when dropped, unless defused: what a request set
+/// before an await, undone when the request's future is dropped there.
+struct OnDrop<F: FnOnce()>(Option<F>);
+
+impl<F: FnOnce()> OnDrop<F> {
+    fn new(f: F) -> Self {
+        Self(Some(f))
+    }
+
+    fn defuse(mut self) {
+        self.0 = None;
+    }
+}
+
+impl<F: FnOnce()> Drop for OnDrop<F> {
+    fn drop(&mut self) {
+        if let Some(f) = self.0.take() {
+            f();
+        }
+    }
+}
+
 fn get_le32(p: &[u8]) -> i32 {
     i32::from_le_bytes([p[0], p[1], p[2], p[3]])
 }
@@ -464,13 +486,23 @@ impl<P: NinaRequest, O: NinaWifiOs, N: NinaWifiOps> NinaWifi<P, O, N> {
     /// to [`NinaWifiOps::scan_result`]. Without `NINA_CAP_SCAN_KEEPS_LINK`
     /// a connection is given up first: link_down() and
     /// disconnected(Scan) here, and the reconnection's request after the
-    /// scan. `EBUSY`: a scan or a connection attempt is in progress.
+    /// scan. `EBUSY`: a scan or a connection attempt is in progress. A
+    /// call whose future is dropped before it returns leaves no scan in
+    /// progress (a link given up is asked for again).
     pub async fn nina_wifi_scan(&self) -> Result<(), Errno> {
         let permit = self.wifi_lock().await;
         if self.st(|s| s.connecting) || self.scanning.load(Ordering::Relaxed) {
             return Err(Errno::EBUSY);
         }
         self.scanning.store(true, Ordering::Relaxed);
+        // The future dropped before the scan is posted: no scan runs, and
+        // a link given up is asked for again, as at a scan's end.
+        let unposted = OnDrop::new(|| {
+            self.scanning.store(false, Ordering::Relaxed);
+            if self.st(|s| s.scan_reconnect) {
+                self.reconnect_request();
+            }
+        });
         // 3.0.2 stops Wi-Fi for a scan, so the link is given up here and
         // taken up again after it. A module that keeps the link through a
         // scan (NINA_CAP_SCAN_KEEPS_LINK) stays connected: the IP
@@ -494,6 +526,7 @@ impl<P: NinaRequest, O: NinaWifiOs, N: NinaWifiOps> NinaWifi<P, O, N> {
         // After the event: the scan's results follow it.
         let permit = self.wifi_lock().await;
         self.request_post(WIFI_REQUEST_SCAN);
+        unposted.defuse();
         drop(permit);
         Ok(())
     }
@@ -591,7 +624,9 @@ impl<P: NinaRequest, O: NinaWifiOs, N: NinaWifiOps> NinaWifi<P, O, N> {
     /// (`EALREADY`) or during a scan or another attempt (`EBUSY`), then
     /// gives the module the network (`EIO` when it refuses, or the
     /// command's error). `Ok`: the Wi-Fi task waits for the connection (up
-    /// to 60 checks 500 ms apart) and reports it with connect_result().
+    /// to 60 checks 500 ms apart) and reports it with connect_result(). A
+    /// call whose future is dropped before it returns leaves no attempt in
+    /// progress (the module may have been given the network).
     pub async fn nina_wifi_connect(&self, params: &NinaWifiConnectParams<'_>) -> Result<(), Errno> {
         if params.ssid.is_empty() || params.ssid.len() > NINA_WIFI_SSID_MAX_LEN {
             return Err(Errno::EINVAL);
@@ -621,6 +656,8 @@ impl<P: NinaRequest, O: NinaWifiOs, N: NinaWifiOps> NinaWifi<P, O, N> {
             return Err(Errno::EBUSY);
         }
         self.st(|s| s.connecting = true);
+        // The future dropped before the attempt is posted: none runs.
+        let unposted = OnDrop::new(|| self.st(|s| s.connecting = false));
 
         self.next_generation();
         self.request_generation
@@ -645,13 +682,14 @@ impl<P: NinaRequest, O: NinaWifiOs, N: NinaWifiOps> NinaWifi<P, O, N> {
         match ret {
             Ok(1) if answer[0] == 1 => {}
             other => {
-                self.st(|s| s.connecting = false);
+                drop(unposted);
                 drop(permit);
                 return Err(other.err().unwrap_or(Errno::EIO));
             }
         }
 
         self.request_post(WIFI_REQUEST_CONNECT);
+        unposted.defuse();
         drop(permit);
         Ok(())
     }

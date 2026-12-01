@@ -62,6 +62,9 @@ fn list(elf: &str) -> Result<bool, String> {
             f.indirect_calls,
             ram_check::names::readable(f.name())
         );
+        if let Some(why) = &f.frame_error {
+            println!("{:30}the frame is not known: {why}", "");
+        }
     }
     Ok(true)
 }

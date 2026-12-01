@@ -8,14 +8,20 @@
 pub enum Insn {
     /// BL: a call to the address.
     Bl(u32),
-    /// B (unconditional or conditional) to the address.
+    /// B (unconditional) to the address.
     B(u32),
+    /// B<cond> to the address (falls through when not taken).
+    BCond(u32),
     /// BX Rm (Rm = 14 is a return).
     Bx(u8),
     /// BLX Rm: an indirect call.
     Blx(u8),
-    /// MOV PC, Rm: an indirect jump (a jump table or a tail call).
+    /// MOV PC, Rm: an indirect jump (a jump table of addresses, or a
+    /// tail call).
     MovPc(u8),
+    /// ADD PC, Rm: a jump by an offset (a jump table of byte or halfword
+    /// offsets).
+    AddPc(u8),
     /// LDR Rt, [PC, #imm]: a load of the word at the address.
     LdrLit { rt: u8, addr: u32 },
     /// PUSH of this many bytes.
@@ -28,7 +34,12 @@ pub enum Insn {
     AddSp(u32),
     /// ADD SP, Rm.
     AddSpReg(u8),
-    /// UDF, or a 32-bit instruction that is not BL (MSR, MRS, barriers).
+    /// MOV SP, Rm.
+    MovSp(u8),
+    /// UDF (16-bit): a trap, the end of a path.
+    Udf,
+    /// Anything else, and a 32-bit instruction that is not BL (MSR, MRS,
+    /// barriers).
     Other,
 }
 
@@ -66,7 +77,9 @@ pub fn decode(pc: u32, hw1: u16, hw2: Option<u16>) -> (Insn, u32) {
     let hw = hw1;
     let insn = if hw & 0xf000 == 0xd000 && (hw >> 8) & 0xf < 0xe {
         let off = sign_extend(((hw & 0xff) as u32) << 1, 9);
-        Insn::B(pc.wrapping_add(4).wrapping_add(off as u32))
+        Insn::BCond(pc.wrapping_add(4).wrapping_add(off as u32))
+    } else if hw & 0xff00 == 0xde00 {
+        Insn::Udf
     } else if hw & 0xf800 == 0xe000 {
         let off = sign_extend(((hw & 0x7ff) as u32) << 1, 12);
         Insn::B(pc.wrapping_add(4).wrapping_add(off as u32))
@@ -79,8 +92,12 @@ pub fn decode(pc: u32, hw1: u16, hw2: Option<u16>) -> (Insn, u32) {
         }
     } else if hw & 0xff87 == 0x4687 {
         Insn::MovPc(((hw >> 3) & 0xf) as u8)
+    } else if hw & 0xff87 == 0x4487 {
+        Insn::AddPc(((hw >> 3) & 0xf) as u8)
     } else if hw & 0xff87 == 0x4485 {
         Insn::AddSpReg(((hw >> 3) & 0xf) as u8)
+    } else if hw & 0xff87 == 0x4685 {
+        Insn::MovSp(((hw >> 3) & 0xf) as u8)
     } else if hw & 0xf800 == 0x4800 {
         let rt = ((hw >> 8) & 7) as u8;
         let addr = (pc.wrapping_add(4) & !3).wrapping_add(((hw & 0xff) as u32) * 4);
@@ -162,5 +179,15 @@ pub fn writes16(hw: u16) -> u16 {
         // STM writes back its base.
         0b11000 => low(hw >> 8),
         _ => 0,
+    }
+}
+
+/// The registers (bit n for Rn) a 32-bit instruction other than BL
+/// writes: MRS its Rd; MSR, the barriers and UDF.W none.
+pub fn writes32(hw1: u16, hw2: u16) -> u16 {
+    if hw1 == 0xf3ef && hw2 & 0xf000 == 0x8000 {
+        1 << ((hw2 >> 8) & 0xf)
+    } else {
+        0
     }
 }

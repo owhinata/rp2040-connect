@@ -80,19 +80,27 @@ fn timer_us() -> u64 {
 
 impl Lsm6dsoOs for I2c0Bus {
     async fn read(&self, reg: u8, buf: &mut [u8]) -> Result<(), Errno> {
-        I2C0.i2c_burst_read(LSM6DSOX_I2C_ADDR, reg, buf)
+        // SAFETY: the transfer is awaited here, inside this future, and
+        // `buf` outlives this future: the driver awaits its reads in place,
+        // and no future of this firmware is leaked while it waits (no
+        // allocator, no mem::forget; the tasks are statics).
+        unsafe { I2C0.i2c_burst_read(LSM6DSOX_I2C_ADDR, reg, buf) }
             .await
             .map_err(errno)
     }
 
     async fn write(&self, reg: u8, data: &[u8]) -> Result<(), Errno> {
         // CONFIG_STMEMSC_I3C_I2C_WRITE_BUFFER_SIZE (16): the register and
-        // up to 15 bytes (ST's functions write one).
+        // up to 15 bytes (ST's functions write one). More is refused
+        // without a transfer (the C asserts it).
         let mut buf = [0u8; 16];
-        let n = data.len().min(buf.len() - 1);
+        let Some(bytes) = buf.get_mut(1..=data.len()) else {
+            return Err(Errno::EINVAL);
+        };
+        bytes.copy_from_slice(data);
         buf[0] = reg;
-        buf[1..=n].copy_from_slice(&data[..n]);
-        I2C0.i2c_write(&buf[..=n], LSM6DSOX_I2C_ADDR)
+        // SAFETY: `buf` is in this future, which holds the transfer's.
+        unsafe { I2C0.i2c_write(&buf[..=data.len()], LSM6DSOX_I2C_ADDR) }
             .await
             .map_err(errno)
     }

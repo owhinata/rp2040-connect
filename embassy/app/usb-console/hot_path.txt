@@ -56,6 +56,9 @@ cold *_4core3fmt*
 # The sensor shell's stream ("sensor stream"), which the acquisition's
 # task serves between its runs, never during one.
 cold *_11usb_console14lsm6dso_sensor11rtio_stream*
+# core's no-op waker (Waker::noop()): only the NINA passthrough polls with
+# it, in its own mode where the acquisition does not run.
+cold *_4core4task4wake*NOOP*
 # The drop of an unfinished print of that stream on a session (USB, Telnet).
 cold *drop_glue*_11usb_console7console13session_print*
 
@@ -102,30 +105,129 @@ tasks P2 *11TaskStorage*_11usb_console9time_sync*4poll*
 tasks P2 *11TaskStorage*_11usb_console3imu12imu_raw_mqtt*4poll*
 tasks P2 *11TaskStorage*_11usb_console6telnet*telnet_service_task*4poll*
 
-# What the indirect calls reach (the first line that matches the caller
-# counts; a caller no line matches may reach any address-taken function
-# but the task polls). In async code an indirect call is a waker's
-# (clone, wake, drop: embassy-executor's vtable, or embassy-futures' no-op
-# one); core::fmt calls the Display and Write implementations; the memory
-# functions and embassy-rp's flash functions call the boot ROM.
+# What the indirect calls reach: the first line that matches the caller
+# counts. The checks follow these targets in the walks of the hot path and
+# of the code before the copy (an indirect call reached there without a
+# line fails the build); in the stack's estimate a caller no line matches
+# may reach any address-taken function but the task polls. A pattern with
+# "::" is matched against the readable name (identifiers only), so that it
+# also matches the symbols whose path v0 mangling abbreviates.
+#
+# A waker's call (clone, wake, wake_by_ref, drop) reaches a waker vtable:
+# embassy-executor's, embassy-futures' no-op one (block_on) or core's
+# no-op one (Waker::noop(), which the NINA passthrough polls with).
+#
+# The executors' poll calls the task polls of its level.
 indirect *_16embassy_executor3raw*8Executor4poll tasks
-indirect *_4core3fmt* *_4core3fmt*
-indirect __aeabi_mem* rom
+# The Formatter's functions (pad, pad_integral) call only its dyn Write.
+# The rest of core::fmt (write, the builders, its generic implementations)
+# calls the formatting traits' implementations (the Arguments' functions,
+# dyn Debug of the builders) and the Write ones (the Formatter's dyn Write). Any other implementation of a formatting trait
+# calls only the Formatter's dyn Write (its other calls are direct: none
+# of ours formats through a dyn Display or dyn Debug).
+indirect *_4core3fmt5write *_4core3fmt* *::fmt::*
+indirect core::fmt::Debug::fmt *::Debug::fmt
+indirect core::fmt::* *::Write::write_str *::Write::write_char *::Write::write_fmt
+indirect *::fmt::*::fmt *::Write::write_str *::Write::write_char *::Write::write_fmt
+# The boot ROM's routines, through the pointers embassy-rp keeps (memory
+# functions, flash functions, clz, reset_to_usb_boot; the unique ID's
+# read copies with the ROM's memcpy44). The memory routines push at most
+# 12 bytes and call nothing (bootrom_misc.S of the RP2040's boot ROM:
+# memcpy and memcpy44 push r4-r6, memset and memset4 r4-r5); for the
+# others the tool assumes 128 bytes.
+indirect __aeabi_mem* rom:12
+indirect __clz* rom
 indirect *_10embassy_rp8rom_data* rom
 indirect *_10embassy_rp5flash* rom
-indirect *11TaskStorage*_11usb_console3imu* *_16embassy_executor3raw5waker* *_15embassy_futures*
-indirect *11TaskStorage*_11usb_console12___start_task* *_16embassy_executor3raw5waker* *_15embassy_futures*
-indirect *_12embassy_sync* *_16embassy_executor3raw5waker* *_15embassy_futures*
-indirect *_12embassy_time* *_16embassy_executor3raw5waker* *_15embassy_futures*
-indirect *_24embassy_time_queue_utils* *_16embassy_executor3raw5waker* *_15embassy_futures*
-indirect _embassy_time_schedule_wake *_16embassy_executor3raw5waker* *_15embassy_futures*
-indirect I2C0_IRQ *_16embassy_executor3raw5waker* *_15embassy_futures*
-indirect DMA_IRQ_1 *_16embassy_executor3raw5waker* *_15embassy_futures*
-indirect *_6i2c_dw* *_16embassy_executor3raw5waker* *_15embassy_futures*
-indirect *_7lsm6dso* *_16embassy_executor3raw5waker* *_15embassy_futures*
-indirect *_4nina* *_16embassy_executor3raw5waker* *_15embassy_futures*
-indirect *_11usb_console9time_sync* *_16embassy_executor3raw5waker* *_15embassy_futures*
-indirect DMA_IRQ_0 *_16embassy_executor3raw5waker* *_15embassy_futures*
-indirect *_11usb_console3imu* *_16embassy_executor3raw5waker* *_15embassy_futures*
-indirect *_4core3ptr9drop_glue* *_16embassy_executor3raw5waker* *_15embassy_futures*
-indirect *_4core6future* *_16embassy_executor3raw5waker* *_15embassy_futures*
+indirect usb_console::restart::bootsel rom
+indirect usb_console::unique_id::init rom:12
+# The NINA's reconnection hooks (dyn NinaWifiReconnectOps: the Wi-Fi
+# profile's), from nina_wifi and from the code it is inlined into.
+indirect *_4nina9nina_wifi* *NinaWifiReconnectOps::* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_11usb_console3net9wifi_mgmt* *NinaWifiReconnectOps::* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_11usb_console5shell4wifi* *NinaWifiReconnectOps::* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+# The settings' callbacks (dyn FnMut: the closures of kv's settings and of
+# wifi-credentials) and their reads (dyn SettingsRead).
+indirect _RNC*_2kv8settings* *17SettingsNvsReadFn*
+indirect _RNC*16wifi_credentials* *17SettingsNvsReadFn*
+indirect *_2kv8settings* _RNC*_2kv8settings* _RNC*16wifi_credentials* *17SettingsNvsReadFn*
+indirect *16wifi_credentials* _RNC*_2kv8settings* _RNC*16wifi_credentials* *17SettingsNvsReadFn*
+# The shell's dynamic subcommands (fn(usize) -> Option<Entry>), from the
+# shell and the console task it is inlined into.
+indirect *_5shell4exec* sensor::sensor_shell::dsub_* usb_console::shell::i2c::device_name_get usb_console::shell::wifi::wifi_commands_get *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_5shell4help* sensor::sensor_shell::dsub_* usb_console::shell::i2c::device_name_get usb_console::shell::wifi::wifi_commands_get *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_5shell8complete* sensor::sensor_shell::dsub_* usb_console::shell::i2c::device_name_get usb_console::shell::wifi::wifi_commands_get *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *11TaskStorage*_11usb_console7console10___run_task* sensor::sensor_shell::dsub_* usb_console::shell::i2c::device_name_get usb_console::shell::wifi::wifi_commands_get *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+# embassy-usb's handlers (dyn Handler: CDC-ACM's, the baud rate's reset,
+# the passthrough's).
+indirect *_11embassy_usb5class7cdc_acm* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_11embassy_usb* *embassy_usb::*Handler::* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+# The NINA passthrough's poll of the USB device (dyn FnMut: its closure).
+indirect *16nina_passthrough* _RNC*16nina_passthrough20nina_passthrough_run0* _RNS*16nina_passthrough20nina_passthrough_run0* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+# Wakers.
+indirect *11TaskStorage*_11usb_console3imu* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *11TaskStorage*_11usb_console12___start_task* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_11usb_console12___start_task* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *11TaskStorage*_11usb_console3net* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_12embassy_sync* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_12embassy_time* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_24embassy_time_queue_utils* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect _embassy_time_schedule_wake *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect I2C0_IRQ *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect DMA_IRQ_1 *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_6i2c_dw* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_7lsm6dso* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_4nina* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_11usb_console9time_sync* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect DMA_IRQ_0 *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_11usb_console3imu* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_11usb_console9wifi_cred* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_11usb_console3net8net_mgmt* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_11usb_console5shell6sensor* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_11usb_console5shell3Cmd* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_4core3ptr9drop_glue* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_4core6future* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+# The waits for the terminal's and the key-value store's locks (FairMutex:
+# embassy-sync's FairSemaphore, and yield_now() when its queue is full,
+# whose waker call is inlined into them).
+indirect *_11usb_console7console13terminal_lock* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+indirect *_11usb_console8kv_store4lock* *_16embassy_executor3raw5waker* *_15embassy_futures* *_4core4task4wake*
+# The HardFault entry (src/fault.rs) jumps to hardfault() through r2 (a
+# literal), after its MOV SP to the top of the reserve, which the analysis
+# cannot follow.
+indirect HardFault usb_console::fault::hardfault
+
+
+# The cycles of calls of the stack's estimate. Each needs functions that
+# break all its cycles, with the most times each is on the stack at once
+# (a claim the tool cannot check: the comment says why). The tool then
+# bounds the cycle by those counts and the deepest paths between them.
+# shell's fnmatch(): fnmatchx() checks its depth before it recurses (at
+# each '*' of the pattern).
+recursion *_5shell7fnmatch8fnmatchx 65 # RECURSION = 64 in crates/shell/src/fnmatch.rs; the 65th call returns at once
+# core::fmt::write() nests once per write!() inside a Display that another
+# write!() formats. Claimed from reading the formatting of this firmware
+# (not from the types, which the tool cannot see): the panic handler's
+# text, the panic's message in it, a Display of ours in that, and one of
+# ours inside that at most.
+recursion *_4core3fmt5write 4 # see the comment above
+# <&dyn Debug as Debug>::fmt (core's builders' fields) calls itself only for
+# a field that is itself a &dyn Debug.
+recursion core::fmt::Debug::fmt 2 # no Debug value of this firmware nests a &dyn Debug in a &dyn Debug
+# core's SplitInternal::next_back() calls itself once, after it sets
+# allow_trailing_empty, which stops a further call.
+recursion *13SplitInternal*9next_back* 2 # library/core/src/str/iter.rs
+# The panic handler (src/fault.rs): a panic inside it finds EXITING set and
+# only restarts (fault_begin() gives None).
+recursion __rustc::rust_begin_unwind 2 # EXITING in src/fault.rs
+
+# The panic handler masks the interrupts in fault_begin(), its first call,
+# and does not return: no level nests on a level that panics, and only one
+# panic formats its text.
+exit __rustc::rust_begin_unwind # src/fault.rs: panic() calls fault_begin() first; it ends in the watchdog's restart
+
+# The frames the analysis of the control flow cannot find.
+# The HardFault entry is naked: it pushes nothing. Its MOV SP moves the
+# stack pointer only when it is outside the reserve, to the reserve's
+# top: the fault level then starts there instead of nesting below.
+frame HardFault 0 # naked in src/fault.rs: no push; MOV SP only to the reserve's top (_stack_start)

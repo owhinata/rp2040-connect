@@ -105,12 +105,15 @@ impl<T: Terminal, H: Copy> Shell<T, H> {
     /// the text); no colours. The text goes out at once, as the RTOS
     /// builds' unbuffered stdio does (the macros [`crate::shell_print!`]
     /// and the others call this).
+    /// The terminal is held for the whole print ([`Terminal::hold`]).
     pub async fn print(&mut self, args: core::fmt::Arguments<'_>, newline: bool) {
-        self.console.write_fmt(args).await;
+        self.console.terminal().hold().await;
+        let held = Held(&mut self.console);
+        held.0.write_fmt(args).await;
         if newline {
-            self.console.write(b"\n").await;
+            held.0.write(b"\n").await;
         }
-        self.console.flush().await;
+        held.0.flush().await;
     }
 
     pub async fn flush(&mut self) {
@@ -134,6 +137,16 @@ impl<T: Terminal, H: Copy> Shell<T, H> {
     /// The root command named `name`.
     fn find_root(&self, name: &[u8]) -> Option<&'static Entry<H>> {
         self.root.iter().find(|e| e.syntax.as_bytes() == name)
+    }
+}
+
+/// The console during one print: released when the print ends or is
+/// dropped.
+struct Held<'a, T: Terminal>(&'a mut Console<T>);
+
+impl<T: Terminal> Drop for Held<'_, T> {
+    fn drop(&mut self) {
+        self.0.terminal().release();
     }
 }
 
@@ -509,5 +522,66 @@ impl<T: Terminal, H: Handler<T>> Shell<T, H> {
         }
 
         ret
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+
+    use std::string::String;
+    use std::vec::Vec;
+
+    use embassy_futures::{block_on, poll_once};
+
+    use super::*;
+
+    /// A terminal that records the calls; a write of "stall" never ends.
+    #[derive(Default)]
+    struct Log(Vec<String>);
+
+    impl Terminal for Log {
+        async fn write(&mut self, bytes: &[u8]) {
+            if bytes == b"stall" {
+                core::future::pending::<()>().await;
+            }
+            self.0.push(String::from_utf8_lossy(bytes).into_owned());
+        }
+
+        async fn flush(&mut self) {
+            self.0.push("flush".into());
+        }
+
+        async fn hold(&mut self) {
+            self.0.push("hold".into());
+        }
+
+        fn release(&mut self) {
+            self.0.push("release".into());
+        }
+    }
+
+    static NO_COMMANDS: [Entry<()>; 0] = [];
+
+    /// One print is held from its first write to its flush.
+    #[test]
+    fn print_holds_the_terminal() {
+        let mut sh = Shell::new(Log::default(), &NO_COMMANDS);
+        block_on(sh.print(format_args!("a{}", 1), true));
+        assert_eq!(
+            sh.console().terminal().0,
+            ["hold", "a1", "\r\n", "flush", "release"]
+        );
+    }
+
+    /// A print that is dropped before it ends releases the terminal.
+    #[test]
+    fn dropped_print_releases() {
+        let mut sh = Shell::new(Log::default(), &NO_COMMANDS);
+        {
+            let print = sh.print(format_args!("stall"), false);
+            assert!(poll_once(print).is_pending());
+        }
+        assert_eq!(sh.console().terminal().0, ["hold", "release"]);
     }
 }

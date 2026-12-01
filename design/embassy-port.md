@@ -85,6 +85,7 @@ The main files of `src/` (`src/` is `embassy/app/usb-console/src/`):
 | `log-ram` | The RAM log's ring and lines, the `log_err!` macros and the like | `common/compat/log` |
 | `fault-record` | The fatal error record's format and lines | `common/compat/log/fault_record.c` |
 | `cpu-load` | The CPU load, the idle LED's blink, the share in `ps` | `cpu_load.h`, `idle.c` |
+| `fair-mutex` | An async mutex whose waiters queue in order (embassy-sync's `FairSemaphore` with one permit), for values that tasks of several executors wait for | `k_mutex` of the RTOS builds |
 | `i2c-dw` | The DesignWare I2C core, I2C0's DMA reads, Zephyr's I2C API; the board part with the feature `rp2040` | `common/drivers/i2c_dw` |
 | `lsm6dso` | The FIFO words, the calibration, the bias tracker, ST's register functions, the core, the FIFO stream | `common/drivers/lsm6dso`, ST's `lsm6dso_reg.c` |
 | `imu` | Batches, payload, queue, tick clock, the status and info JSON, `mqtt_min` (async) | `common/services/imu` |
@@ -190,12 +191,19 @@ function that tells an executor a task has been woken: `NVIC::pend`), with `SWI_
 its interrupt. The loop clears that pending bit before each poll and looks at it before the idle wait.
 
 What the executors share is guarded by critical sections (embassy-rp's: PRIMASK and the SIO spin lock 31) or by
-embassy-sync's parts on `CriticalSectionRawMutex` (the RAM log, the KV store, the I2C bus, the LSM6DSOX's three locks,
-the IMU state and send queue, the time synchronization's state, the NINA, Wi-Fi and socket table locks, the network
-interface and its events, the console's terminal). The locks with a queue of waiters (the I2C bus, the NINA, Wi-Fi,
-the socket table) are embassy-sync's `FairSemaphore` (one permit, first come first served, up to 8 waiters).
-embassy-sync's `Mutex` is not used for the NINA lock: with two or more waiters they wake each other. There is no
-priority inheritance.
+embassy-sync's parts on `CriticalSectionRawMutex` (the RAM log, the KV store, the credentials, the I2C bus, the
+LSM6DSOX's three locks, the IMU state and send queue, the time synchronization's state, the NINA, Wi-Fi and socket
+table locks, the network interface and its events, the USB terminal, Telnet's output). The locks that tasks of
+several executors wait for have a queue of waiters (one permit, first come first served, up to 8 waiters):
+embassy-sync's `FairSemaphore` for the I2C bus and the NINA, Wi-Fi and socket table locks, and `crates/fair-mutex`
+(a `FairSemaphore` with the value behind it) for the USB terminal, Telnet's output (`OUT`), the KV store and the
+credentials. embassy-sync's `Mutex` is not used for them: it keeps one waker, so two waiters on two interrupt
+executors wake each other in turn and the level below, which may hold the lock, does not run. There is no priority
+inheritance.
+
+A command's print (`shell_print!` and the like) takes its session's output (the USB terminal, or Telnet's output) once
+for its whole length, as the RTOS builds' console takes its lock once per `printf`, so another task's print does not
+come in the middle of it.
 
 ### Tasks
 
@@ -240,7 +248,11 @@ and the C's error values. The DMA command words (7168 bytes) and the receive buf
 the C, copied to the caller at the end. The two DMA channels are held from the start. When a transfer's future is
 dropped while it runs, its Drop stops the controller (abort, interrupt mask 0, the DMA's CHAN_ABORT), and the rest of
 the clean-up that needs waits is done at the start of the next transfer or configuration. The bus lock is a
-`FairSemaphore`. The optional I2C1 of the C builds (`-DI2C_DW_I2C1=ON`) is not built.
+`FairSemaphore`. The functions that take the caller's buffers (`i2c_dw_transfer()`, `i2c_transfer()`, `i2c_write()`,
+`i2c_read()`, `i2c_write_read()`, `i2c_burst_read()`) are `unsafe fn`: the interrupt handler and the DMA reach the
+buffers while the future waits, so the caller keeps them valid until the future has completed or been dropped (it
+does not forget a future in progress). `i2c0_initialize()` is `unsafe` too: its priority must be above that of every
+executor that transfers on I2C0 (`main()` gives P0). The optional I2C1 of the C builds (`-DI2C_DW_I2C1=ON`) is not built.
 
 ### SPI to the NINA (`port/rp2040.rs` of `crates/nina`)
 
@@ -253,6 +265,12 @@ embassy-rp's async transfers always use DMA whatever the length, and its blockin
 below 64 bytes the loops of the Pico SDK's `spi_write_read_blocking()` and `spi_write_blocking()` (up to 8 bytes in
 flight) are written on rp-pac's SPI1 registers. After `Spi::new()` the pins' pads are set back to the Pico SDK's
 values (no pulls, 4 mA, slow slew, no Schmitt trigger, input on RX only).
+
+A NINA request (`nina_proto_request()`) and a socket call are polled to completion once they have started on the
+module. Dropped while they wait for a lock or between two passes, they leave the tables consistent and no lock held
+(a send call gives its send turn back). Dropped in the middle of an exchange, CS goes inactive and the locks are
+freed, but the module is left with the reply unread, or a socket between two commands of a pass. The firmware never
+drops them: no socket call is raced against a timeout or another future, and tasks are never cancelled.
 
 ### GPIO waits
 
@@ -363,14 +381,17 @@ RAM.
    before the copy (`copy`: the reset handler, embassy-rp's `pre_init`, `ram_code_init()` itself). The division and
    memory functions are the hardware divider's and the ROM's (`alias`, `rom-wrapper`).
 3. **The RAM left and the stack**: the RAM between the end of `.bss` and `.uninit` and the stack's reserve is at least
-   `__ram_left_min` (18 KiB), and the static estimate of the stack fits the reserve (`__stack_size`, 24 KiB; "Stack"
-   below).
+   `__ram_left_min` (18 KiB), and the static estimate of the stack fits the reserve (`__stack_size`, 28 KiB; "Stack"
+   below). Every indirect call reached on the hot path or before the copy must have an `indirect` line.
 4. **boot2 and the KV area**: boot2 is embassy-rp's W25Q080 one, and no loaded byte reaches the KV area.
 
 What the checks do not show: timing or the number of XIP misses (measured on the board), where the read-only data
-are (in the flash), whether the `indirect` and `tasks` lines are right (they are taken as written; a task's poll that
-no `tasks` line names is not in the stack's estimate), the stack depth inside the ROM (assumed 128 bytes), the depth of
-recursion (reported when found, not bounded), and functions whose frame size is unknown (counted as 0 and reported).
+are (in the flash), and whether the claims of `hot_path.txt` are right: the `indirect` lines' targets, the `tasks`
+lines (a task's poll that no `tasks` line names is not in the stack's estimate), the `recursion` counts, the `exit`
+lines and the `frame` lines are taken as written (each `recursion`, `exit` and `frame` line must carry a comment that
+justifies it). Also assumed: 128 bytes for a call into the boot ROM (12 bytes for its memory routines, read from the
+ROM's source), the frames of code outside the image, that every address-taken function is found (computed addresses
+are not), and that the jump tables are read whole.
 
 ## RAM
 
@@ -379,15 +400,15 @@ same parts.
 
 | Part | Bytes |
 |---|---|
-| Code in RAM (`.ram_text`) | 96,572 |
-| `.data` | 2,368 |
-| `.bss` | 80,744 |
+| Code in RAM (`.ram_text`) | 97,776 |
+| `.data` | 2,840 |
+| `.bss` | 80,760 |
 | `.uninit` (the RAM log, the fatal error record) | 4,312 |
-| RAM left (from the end of the statics to the stack's reserve) | 61,632 |
-| Stack reserve | 24,576 (used at most 4,932 after two streaming runs) |
+| RAM left (from the end of the statics to the stack's reserve) | 55,728 |
+| Stack reserve | 28,672 (static estimate 25,716) |
 
-The tasks' state (the futures of 13 tasks) is static, 23,776 bytes in all; the largest are the USB shell session
-(6,136 bytes) and the Telnet shell session (4,984 bytes). There is no heap.
+The tasks' state (the futures of 13 tasks) is static, 23,880 bytes in all; the largest are the USB shell session
+(6,160 bytes) and the Telnet shell session (5,016 bytes). There is no heap.
 
 ## Stack
 
@@ -395,18 +416,28 @@ There is one stack (MSP), at the top of RAM. `main()`'s loop and the ordinary ex
 interrupt handlers and the interrupt executors' tasks nest above them. Tasks have no stacks of their own (an async
 task's state is in its static future).
 
-- The reserve: `__stack_size` = 24 KiB in `memory.x` (from `__stack_limit` to the end of RAM). From the end of the
+- The reserve: `__stack_size` = 28 KiB in `memory.x` (from `__stack_limit` to the end of RAM). From the end of the
   statics (`_stack_end`) to `__stack_limit` is the RAM left, which an `ASSERT` requires to be at least
   `__ram_left_min` = 18 KiB (the passthrough mode's 16 KiB buffer, and room for a stack beyond its estimate).
-- The static estimate (`tools/ram-check`): for each level (the `level` lines of `hot_path.txt`: outside interrupts,
-  P3, P2, P1, P0, HardFault) its deepest calls, all levels stacked with an exception frame (36 bytes) between them.
-  Outside interrupts the deepest path is a shell command. The 24 KiB reserve is chosen from this estimate (all levels
-  at their deepest at once: a conservative count).
+- The static estimate (`tools/ram-check`): each function's frame comes from its control flow (every path through its
+  basic blocks and jump tables with the stack pointer's offset, and the offset at each call); for each level (the
+  `level` lines of `hot_path.txt`: outside interrupts, P3, P2, P1, P0, HardFault) its deepest chain of calls, all
+  levels stacked with an exception frame (36 bytes) between them. The fault level is counted whole; at the other
+  levels the panic handler (an `exit` line: it masks the interrupts in its first call and does not return) counts
+  only its first calls, plus the most its whole depth adds at one level. The estimate fails the build when an
+  indirect call has no `indirect` line and may reach any address-taken function, a cycle of calls has no `recursion`
+  line that bounds it (the shell's `fnmatchx()` at most 65 deep, `core::fmt::write()` 4 deep, ...), or a function's
+  frame cannot be found and no `frame` line bounds it (the HardFault entry, whose `MOV SP` the analysis cannot
+  follow). For the present image (2026-12-01) it is 25,716 bytes: outside interrupts 10,408 (a command's wildcard
+  match, `fnmatchx()` 65 deep), P2 6,048 and P1 5,736 (a log line or a panic's text through `core::fmt`), P0 3,472,
+  P3 44, HardFault 2,752. The 28 KiB reserve is chosen from it (all levels at their deepest at once: a conservative
+  count).
 - The high-water mark: at the start `ram_code_init()` paints from the end of the statics to a little below the
   current SP with `0xcccccccc`, and `stack::high_water()` finds the lowest word that is no longer painted (reading it
   takes about 1 ms). `free` and the `(stack)` row of `ps` show it.
 - An overflow at run time is not detected (the Cortex-M0+ has no stack limit register); a stack beyond its reserve
-  grows into the RAM left.
+  grows into the RAM left. A HardFault taken with the stack pointer outside the reserve continues at the reserve's
+  top.
 
 ## The KV store and the RAM log
 
@@ -472,7 +503,9 @@ task's state is in its static future).
     6667 Hz path: two per poll and one per wake).
 - `free`: there is no heap, so it shows the parts of the statics (the code in RAM, `.data`, `.bss`, `.uninit`), the RAM
   left, the stack's reserve and its high-water mark.
-- `fault`: a panic and the HardFault handler end in one exit, which masks the interrupts, keeps a record (reason, PC,
+- `fault`: a panic and the HardFault handler end in one exit, which masks the interrupts, arms the watchdog (100 ms:
+  a fatal error inside the exit still restarts the board; the HardFault entry does it before it uses the stack, and
+  moves to the top of the stack's reserve when the stack pointer is outside it), keeps a record (reason, PC,
   LR, SP, the HardFault's exception frame, the task that ran, the time, a text) in `.uninit` and the reason, PC and LR
   in the watchdog's scratch registers 0 to 3, and restarts with the watchdog at once (nothing is written to the
   console). The record's format and lines are `crates/fault-record` (as `fault_record.c`). At the next start the
@@ -503,7 +536,7 @@ another one is named):
 | Fatal error entries | HardFault, `panic()`, assertions, stack overflow, `_exit()` | HardFault and panic |
 | Periodic tick | SysTick every 1 ms (counted as load) | None |
 | Wait times | In ticks (rounded up, plus one tick) | Exact, in microseconds (the I2C deadline is exactly 1000 ms, the NINA's waits exact milliseconds, the NTP reply polled every 1 ms where the FreeRTOS build takes about 2 ms) |
-| Locks | Priority order and priority inheritance | First come first served (`FairSemaphore`), no inheritance |
+| Locks | Priority order and priority inheritance | First come first served (`FairSemaphore`, `crates/fair-mutex`), no inheritance |
 | During one KV call | Other threads run outside the flash operations | The ordinary executor's other tasks do not run (the interrupt executors' tasks do) |
 | INT1 | The edge interrupt, and the level when the stream starts | The level wait (while INT1 stays active, the next step runs at once instead of waiting for the next edge or the 20 ms poll) |
 | The send queue's copy | 2,448 bytes copied inside the mutex | Two steps (reserve and commit); the copy is outside the lock |
@@ -515,13 +548,13 @@ another one is named):
 | The NINA's IRQ line | The handler counts edges | The upper executor's watcher counts levels |
 | The flash driver's error texts | Those of the Pico SDK part | Those of `src/flash_kv.rs` |
 | USB output | Split as the SDK's `stdio_usb` splits it | Gathered per received packet; long output is not cut; output the host does not read is dropped per packet |
-| Telnet | The log lines' numbers are file descriptors | The log lines' numbers are the NINA's socket numbers (0 to 9). A command's output goes into the line buffer at each write (each taking the console's lock), so another task's print may come in the middle of a line |
+| Telnet | The log lines' numbers are file descriptors | The log lines' numbers are the NINA's socket numbers (0 to 9) |
 | `zperf` buffers | `malloc()` while in use (-12 when there is none) | Statics (client 2093 bytes, server 2529 bytes); no `-ENOMEM` |
 | `sensor get` | Gives up when the terminal is congested | Does not give up |
 | Wrappers of the division and memory functions | In the flash | In RAM |
 | Clocks | The Pico SDK's (USB PLL VCO 1200 MHz, ROSC stopped) | embassy-rp's (USB PLL VCO 1440 MHz, ROSC left running); clk_sys, clk_peri and clk_usb are the same |
 | USB reset interface (for picotool) | Present | None (the 1200 bps BOOTSEL is there) |
-| Stack | One per thread, plus one for interrupts (MSP, 2048 bytes) | One (MSP, 24 KiB reserve) |
+| Stack | One per thread, plus one for interrupts (MSP, 2048 bytes) | One (MSP, 28 KiB reserve) |
 
 ## What depends on the crates' internals
 
@@ -544,7 +577,7 @@ or the toolchain is updated, check that they have not changed (`tools/ram-check`
 | That embassy-rp owns `pre_init` and cortex-m-rt's `link.x` sets `_stext` with `PROVIDE` | `ram_code.x`, `src/ram_code.rs` | The placement and copy of `.ram_text` |
 | That embassy-usb 0.6.0 does not report the line coding | `src/usb.rs`, `src/nina_passthrough.rs` | 1200 bps and the passthrough mode's line settings are seen by a `Handler` |
 | The shape of rustc's v0-mangled names (crates, modules, `TaskStorage`, `{closure#0}`, `drop_glue`) | `ram_code.x`, `hot_path.txt` | The patterns; `tools/ram-check` stops when one no longer matches |
-| rp-pac's registers used next to embassy-rp (rp-pac 7.0.0, embassy-rp's version) | `crates/i2c-dw/src/port/rp2040.rs` (I2C0, DMA, RESETS), `crates/nina/src/port/rp2040.rs` (the SPI1 loops, SSPDMACR, pads), `crates/nina/src/port/nina_passthrough_bus_rp2040.rs` (UART1), `src/fault.rs` (WATCHDOG scratch), `src/ps_trace.rs` (TIMER), `src/lsm6dsox.rs` (IO_BANK0) | What embassy-rp does not provide, or cannot do the same way |
+| rp-pac's registers used next to embassy-rp (rp-pac 7.0.0, embassy-rp's version) | `crates/i2c-dw/src/port/rp2040.rs` (I2C0, DMA, RESETS), `crates/nina/src/port/rp2040.rs` (the SPI1 loops, SSPDMACR, pads), `crates/nina/src/port/nina_passthrough_bus_rp2040.rs` (UART1), `src/fault.rs` (WATCHDOG scratch, LOAD and CTRL, PSM WDSEL; the HardFault entry writes them by address), `src/ps_trace.rs` (TIMER), `src/lsm6dsox.rs` (IO_BANK0) | What embassy-rp does not provide, or cannot do the same way |
 
 ## How to add
 
@@ -598,6 +631,7 @@ also builds 32-bit programs (`gcc-multilib`).
 | `crates/i2c-dw`, `tools/i2c-dw-ref` | The I2C core's definitions, and against the C core (transfers, faults, random scenarios, a cancellation in Rust only, the DMA part's register writes) |
 | `crates/nina`, `tools/nina-ref` | The NINA core (protocol, waits, Wi-Fi, sockets, names, passthrough mode), and against the C |
 | `crates/cpu-load` | The CPU load, the LED's blink, the share in `ps` (the checks of `common/tests/cpu_load.c`, `idle_blink.c`, `ps_interval.c`) |
+| `crates/fair-mutex` | The shared locks' waiters: queued, each woken once, in order |
 | `crates/lsm6dso`, `imu`, `time-sync`, `tools/lsm6dso-ref`, `imu-ref`, `imu-mqtt-ref`, `time-sync-ref` | The streaming path's logic, and the LSM6DSO's device part (bus transfers on a fake chip) |
 | `crates/sensor`, `tools/sensor-ref` | The `sensor` command, and against the C |
 | `crates/zperf`, `tools/zperf-ref` | `zperf`, and against the C |

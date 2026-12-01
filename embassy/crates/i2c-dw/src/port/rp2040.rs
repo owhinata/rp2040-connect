@@ -67,9 +67,12 @@ pub const I2C0_SPEED: u32 = I2C_SPEED_FAST_PLUS;
 pub const I2C0_DMA_TX_CHANNEL: u8 = 0;
 pub const I2C0_DMA_RX_CHANNEL: u8 = 1;
 
-/// The RP2040's registers, by volatile 32-bit accesses.
+/// The RP2040's registers, by volatile 32-bit accesses at any address:
+/// private to the crate, which accesses only the registers it owns. For
+/// the same reason the instance's platform ([`Rp2040Port`], whose
+/// registers and DMA are these) is reached only inside the crate.
 #[derive(Clone, Copy)]
-pub struct Mmio;
+pub(crate) struct Mmio;
 
 impl I2cDwRegs for Mmio {
     #[inline(always)]
@@ -102,29 +105,33 @@ pub struct Rp2040Port {
 }
 
 /// The DMA of I2C0's reads.
-pub static I2C0_DMA_OS: I2cDwDmaOsRp2040<Mmio> =
+pub(crate) static I2C0_DMA_OS: I2cDwDmaOsRp2040<Mmio> =
     I2cDwDmaOsRp2040::new(Mmio, I2C0_DMA_TX_CHANNEL, I2C0_DMA_RX_CHANNEL);
 
 /// The state of I2C0's DMA reads (command words, buffer, counters).
 pub static I2C0_DMA: I2cDwRp2040Dma = I2cDwRp2040Dma::new();
 
 /// I2C0 (the C's `i2c_0_runtime` with its device).
-pub static I2C0: I2cDw<Rp2040Port> = I2cDw::new(
-    Rp2040Port {
-        reset_bit: 3, // RESETS: I2C0
-        sda: I2C0_SDA_GPIO,
-        scl: I2C0_SCL_GPIO,
-        pull_up: I2C0_PULL_UP,
-        irq: embassy_rp::interrupt::Interrupt::I2C0_IRQ,
-        priority: AtomicU8::new(0),
-        dma: Some(&I2C0_DMA_OS),
-    },
-    I2C0_BASE,
-    I2C_DW_I2C0_NAME,
-    "i2c0",
-    I2C0_SPEED,
-    Some(&I2C0_DMA),
-);
+// SAFETY: I2C0's registers on the RP2040; this is the one instance of
+// I2C0, and the one user of I2C0_DMA.
+pub static I2C0: I2cDw<Rp2040Port> = unsafe {
+    I2cDw::new(
+        Rp2040Port {
+            reset_bit: 3, // RESETS: I2C0
+            sda: I2C0_SDA_GPIO,
+            scl: I2C0_SCL_GPIO,
+            pull_up: I2C0_PULL_UP,
+            irq: embassy_rp::interrupt::Interrupt::I2C0_IRQ,
+            priority: AtomicU8::new(0),
+            dma: Some(&I2C0_DMA_OS),
+        },
+        I2C0_BASE,
+        I2C_DW_I2C0_NAME,
+        "i2c0",
+        I2C0_SPEED,
+        Some(&I2C0_DMA),
+    )
+};
 
 /// `hw_set_bits()`, `hw_clear_bits()`, `hw_write_masked()` of the Pico
 /// SDK: the register's atomic aliases.
@@ -354,7 +361,13 @@ impl I2cDwDmaOs for Rp2040Port {
 /// taken so that nothing else uses them. `priority` is the level of
 /// I2C0_IRQ and DMA_IRQ_1 (the RTOS builds leave device interrupts at the
 /// Pico SDK's 0x80). Once, from the start, before any transfer.
-pub fn i2c0_initialize(
+///
+/// # Safety
+///
+/// `priority` is above that of every executor whose tasks transfer on
+/// I2C0 (the interrupt handler takes the transfer's state while it runs,
+/// and a transfer must not preempt it).
+pub unsafe fn i2c0_initialize(
     _i2c: Peri<'static, I2C0_PERI>,
     _sda: Peri<'static, PIN_12>,
     _scl: Peri<'static, PIN_13>,
@@ -362,10 +375,12 @@ pub fn i2c0_initialize(
     _rx: Peri<'static, DMA_CH1>,
     priority: Priority,
 ) -> Result<(), Errno> {
-    I2C0.port()
+    I2C0.port
         .priority
         .store(u8::from(priority), Ordering::Relaxed);
-    I2C0.i2c_dw_os_initialize()
+    // SAFETY: once: the peripheral I2C0 is taken by value, and embassy-rp
+    // gives it out once.
+    unsafe { I2C0.i2c_dw_os_initialize() }
 }
 
 /// The DMA's part of the shared DMA_IRQ_1 handler for I2C0's reads: only
@@ -379,5 +394,8 @@ pub fn i2c0_dma_irq() {
 /// I2C0's interrupt (`i2c_dw_isr_0()`).
 #[unsafe(no_mangle)]
 extern "C" fn I2C0_IRQ() {
-    I2C0.i2c_dw_isr_handler();
+    // SAFETY: I2C0's interrupt handler, at the priority that
+    // i2c0_initialize() set, above the tasks that transfer (its
+    // contract).
+    unsafe { I2C0.i2c_dw_isr_handler() };
 }

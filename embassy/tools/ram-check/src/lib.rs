@@ -12,6 +12,8 @@
 pub mod check;
 pub mod config;
 pub mod elf;
+pub mod flow;
 pub mod image;
 pub mod names;
+pub mod stack;
 pub mod thumb;

@@ -21,17 +21,43 @@
 //!   indirect <pattern> <target>...  the indirect calls of the matching
 //!                                   functions reach only these: function
 //!                                   patterns, "tasks" (the level's task
-//!                                   polls) or "rom" (the boot ROM)
+//!                                   polls), "rom" (the boot ROM, an
+//!                                   assumed depth) or "rom:<bytes>" (the
+//!                                   boot ROM, that depth)
 //!   alias <name> <name>             the two symbols name one function
 //!                                   (an implementation the build must
 //!                                   use: the hardware divider's)
 //!   rom-wrapper <name>...           each function only calls through a
 //!                                   pointer (a boot ROM routine's
 //!                                   wrapper), no function of the image
+//!   frame <pattern> <bytes>         the most bytes the matching
+//!                                   functions take themselves, for one
+//!                                   whose control flow the analysis
+//!                                   cannot follow
+//!   recursion <pattern> <times>     the most times a matching function
+//!                                   is on the stack at once: the cycles
+//!                                   of calls through it are bounded by
+//!                                   that (the functions with such a line
+//!                                   must break every cycle; see
+//!                                   crate::stack)
+//!   exit <pattern>                  the matching function does not return
+//!                                   and masks the interrupts in its first
+//!                                   call (the panic handler): the stack's
+//!                                   estimate counts its whole depth at one
+//!                                   level only, and at the others its
+//!                                   frame and its first calls' frames
 //!   ```
 //!
-//!   An indirect call that no "indirect" line describes may reach any
-//!   address-taken function except the task polls.
+//!   A `frame`, `recursion` or `exit` line is a claim the tool cannot
+//!   check: it must carry a comment (`#` on the same line) that justifies
+//!   it.
+//!
+//!   In the stack's estimate, an indirect call that no "indirect" line
+//!   describes may reach any address-taken function except the task
+//!   polls. In the walks of the hot path and of the code before the copy,
+//!   every indirect call reached needs an "indirect" line: the walks
+//!   follow its targets (there "tasks" adds nothing: the task polls on
+//!   the hot path are its roots).
 //!
 //!   The patterns are the linker's wildcards on the symbol names (v0
 //!   mangling, as in the RAM list).
@@ -130,12 +156,21 @@ pub struct HotPath {
     pub aliases: Vec<(String, String, usize)>,
     /// (name, line)
     pub rom_wrappers: Vec<(String, usize)>,
+    /// (pattern, bytes, line)
+    pub frames: Vec<(String, u64, usize)>,
+    /// (pattern, times, line)
+    pub recursion: Vec<(String, u64, usize)>,
+    /// (pattern, line)
+    pub exits: Vec<(String, usize)>,
 }
 
 pub fn hot_path(text: &str) -> Result<HotPath, Error> {
     let mut hp = HotPath::default();
     for (n, raw) in text.lines().enumerate() {
         let line = raw.split('#').next().unwrap_or("");
+        let commented = raw
+            .split_once('#')
+            .is_some_and(|(_, c)| !c.trim().is_empty());
         let mut words = line.split_whitespace();
         let Some(key) = words.next() else {
             continue;
@@ -172,6 +207,14 @@ pub fn hot_path(text: &str) -> Result<HotPath, Error> {
                     list.push((index, p.to_string(), line_no));
                 }
             }
+            ("exit", [p]) => {
+                if !commented {
+                    return err(format!(
+                        "line {line_no}: an exit line needs a comment that justifies it"
+                    ));
+                }
+                hp.exits.push((p.to_string(), line_no));
+            }
             ("alias", [a, b]) => hp.aliases.push((a.to_string(), b.to_string(), line_no)),
             ("rom-wrapper", names) if !names.is_empty() => {
                 for n in names {
@@ -184,6 +227,27 @@ pub fn hot_path(text: &str) -> Result<HotPath, Error> {
                     targets.iter().map(|t| t.to_string()).collect(),
                     line_no,
                 ));
+            }
+            ("frame" | "recursion", [p, bytes]) => {
+                let Ok(bytes) = bytes.parse::<u64>() else {
+                    return err(format!("line {line_no}: {bytes}: not a number"));
+                };
+                if key == "recursion" && bytes == 0 {
+                    return err(format!(
+                        "line {line_no}: a recursion line counts at least 1"
+                    ));
+                }
+                if !commented {
+                    return err(format!(
+                        "line {line_no}: a {key} line needs a comment that justifies it"
+                    ));
+                }
+                let list = if key == "frame" {
+                    &mut hp.frames
+                } else {
+                    &mut hp.recursion
+                };
+                list.push((p.to_string(), bytes, line_no));
             }
             _ => return err(format!("line {line_no}: cannot read: {}", raw.trim())),
         }

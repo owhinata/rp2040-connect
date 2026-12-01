@@ -5,7 +5,10 @@
 //! common/compat/log/fault_record.c).
 //!
 //! A panic and the HardFault handler end in one exit, which masks the
-//! interrupts, fills a record (reason, PC, LR, SP, the exception frame of
+//! interrupts, arms the watchdog ([`FAULT_WATCHDOG_US`]: a fatal error
+//! inside the exit, which on the Cortex-M0+ locks the core up when it
+//! happens in the HardFault handler, still restarts the board), fills a
+//! record (reason, PC, LR, SP, the exception frame of
 //! a HardFault, the running task, the time and a message), keeps it in RAM
 //! that the start-up code leaves alone (`.uninit`) and the reason, PC and
 //! LR in the watchdog's scratch registers 0..3, and restarts the board with
@@ -29,6 +32,13 @@
 //!   "IDLE" in main()'s loop outside the tasks' polls (FreeRTOS's idle
 //!   task), and none before main()'s loop starts ("Before the scheduler
 //!   started").
+//!
+//! The HardFault handler continues on the top of the stack's reserve when
+//! the stack pointer is outside the reserve (the stack has outgrown it into
+//! the statics); the frame is then far below. A stack pointer that the
+//! processor cannot push the frame at already locks the core up when the
+//! fault is taken (the watchdog is not armed then: the board stays
+//! stopped until a reset).
 //!
 //! [`fault_boot`] takes the record at the next start (after the NINA
 //! passthrough's request, which uses the same scratch registers with
@@ -63,6 +73,66 @@ static LAST: Mutex<Cell<Option<FaultRecord>>> = Mutex::new(Cell::new(None));
 
 /// Set by the first entry: a fatal error inside the exit only restarts.
 static EXITING: AtomicBool = AtomicBool::new(false);
+
+/// The time the exit has before the watchdog restarts the board anyway.
+const FAULT_WATCHDOG_US: u32 = 100_000;
+/// The watchdog's LOAD for it (the RP2040's counter goes down by 2 each
+/// microsecond: erratum RP2040-E1).
+const WATCHDOG_LOAD: u32 = FAULT_WATCHDOG_US * 2;
+/// WATCHDOG CTRL: ENABLE, not paused by the debugger.
+const WATCHDOG_CTRL_ENABLE: u32 = 1 << 30;
+/// PSM WDSEL: the watchdog resets everything but the oscillators, as the
+/// Pico SDK's watchdog_reboot() and embassy-rp's restart set it.
+const PSM_WDSEL_ALL_BUT_OSC: u32 = 0x0001_ffff & !0b11;
+/// The registers the HardFault entry writes before it uses the stack
+/// (rp_pac::PSM and rp_pac::WATCHDOG): PSM WDSEL, WATCHDOG and its LOAD
+/// and SCRATCH4 (0: the boot ROM boots normally).
+const PSM_WDSEL_ADDR: u32 = 0x4001_0008;
+const WATCHDOG_BASE: u32 = 0x4005_8000;
+const WATCHDOG_LOAD_OFFSET: u32 = 0x04;
+const WATCHDOG_SCRATCH4_OFFSET: u32 = 0x1c;
+
+unsafe extern "C" {
+    /// The bottom of the stack's reserve (memory.x).
+    static __stack_limit: u32;
+    /// The reserve's size (memory.x): its address is the value.
+    static __stack_size: u32;
+    /// The top of the stack, the end of RAM (link.x).
+    static _stack_start: u32;
+}
+
+/// Arms the watchdog to restart the board [`FAULT_WATCHDOG_US`] from now,
+/// as the HardFault entry does: the exit's restart is then certain even if
+/// the exit itself fails.
+fn watchdog_arm() {
+    rp_pac::PSM
+        .wdsel()
+        .write_value(rp_pac::psm::regs::Wdsel(PSM_WDSEL_ALL_BUT_OSC));
+    let w = rp_pac::WATCHDOG;
+    w.scratch4().write_value(0);
+    w.load()
+        .write_value(rp_pac::watchdog::regs::Load(WATCHDOG_LOAD));
+    w.ctrl()
+        .write_value(rp_pac::watchdog::regs::Ctrl(WATCHDOG_CTRL_ENABLE));
+}
+
+/// Makes the `len` bytes at `p`, in RAM that the start-up code leaves
+/// alone, defined values for the compiler: an empty assembly statement
+/// that may have written them. They keep what the RAM holds (the last
+/// run's record, or what power-on left), which the record's check then
+/// judges.
+///
+/// # Safety
+///
+/// `p..p + len` is memory this code may write, not used by anything else
+/// meanwhile.
+#[inline(always)]
+unsafe fn retained_bytes(p: *mut u8, len: usize) {
+    // SAFETY: the statement does nothing (the caller's contract).
+    unsafe {
+        core::arch::asm!("/* {0} {1} */", in(reg) p, in(reg) len, options(nostack, preserves_flags))
+    };
+}
 
 /// The watchdog's scratch registers 0..3.
 fn scratch_read() -> [u32; FAULT_SCRATCH_WORDS] {
@@ -108,6 +178,7 @@ fn current_sp() -> u32 {
 /// inside the exit itself.
 fn fault_begin(reason: u32, pc: u32) -> Option<&'static mut FaultRecord> {
     cortex_m::interrupt::disable();
+    watchdog_arm();
     if EXITING.load(Ordering::Relaxed) {
         return None;
     }
@@ -173,10 +244,12 @@ fn fault_log(last: &FaultRecord) {
 /// that the next start does not see it again.
 pub fn fault_boot() {
     let s = scratch_read();
-    // SAFETY: main() calls this once, before any interrupt or task; any
+    // SAFETY: main() calls this once, before any interrupt or task, so
+    // nothing else uses FAULT_RAM; once its bytes are defined values, any
     // bytes are a valid FaultRecord (integers and byte arrays).
     let last = unsafe {
         let p = (&raw mut FAULT_RAM).cast::<FaultRecord>();
+        retained_bytes(p.cast(), size_of::<FaultRecord>());
         let last = fault_record_take(&*p, &s);
         p.write(FaultRecord::ZERO);
         last
@@ -246,13 +319,27 @@ extern "C" fn hardfault(frame: u32, exc_return: u32) -> ! {
 
 /// The HardFault exception (on the Cortex-M0+ every fault: a bus error
 /// from "devmem" at an address that does not exist, an unaligned access,
-/// ...): picks the stack the processor saved the frame on, from bit 2 of
-/// EXC_RETURN in LR, and continues in [`hardfault`] on the main stack
-/// (the C's isr_hardfault()). It replaces cortex-m-rt's default handler.
+/// ...): without using the stack, masks the interrupts and arms the
+/// watchdog ([`watchdog_arm`]); picks the stack the processor saved the
+/// frame on, from bit 2 of EXC_RETURN in LR; moves to the top of the
+/// stack's reserve when the main stack pointer is outside the reserve;
+/// and continues in [`hardfault`] (the C's isr_hardfault(), which does the
+/// stack's choice only). It replaces cortex-m-rt's default handler.
 #[unsafe(naked)]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn HardFault() -> ! {
     core::arch::naked_asm!(
+        "cpsid i",
+        "ldr r2, ={wdsel}",
+        "ldr r3, ={wdsel_value}",
+        "str r3, [r2]",
+        "ldr r2, ={watchdog}",
+        "movs r3, #0",
+        "str r3, [r2, #{scratch4}]",
+        "ldr r3, ={load_value}",
+        "str r3, [r2, #{load}]",
+        "ldr r3, ={ctrl_value}",
+        "str r3, [r2]",
         "movs r0, #4",
         "mov r1, lr",
         "tst r0, r1",
@@ -262,9 +349,30 @@ unsafe extern "C" fn HardFault() -> ! {
         "1:",
         "mrs r0, msp",
         "2:",
+        // MSP - __stack_limit above __stack_size (unsigned): outside the
+        // reserve.
+        "mrs r2, msp",
+        "ldr r3, ={stack_limit}",
+        "subs r2, r2, r3",
+        "ldr r3, ={stack_size}",
+        "cmp r2, r3",
+        "bls 3f",
+        "ldr r2, ={stack_top}",
+        "mov sp, r2",
+        "3:",
         "ldr r2, ={hardfault}",
         "bx r2",
         ".ltorg",
+        wdsel = const PSM_WDSEL_ADDR,
+        wdsel_value = const PSM_WDSEL_ALL_BUT_OSC,
+        watchdog = const WATCHDOG_BASE,
+        scratch4 = const WATCHDOG_SCRATCH4_OFFSET,
+        load_value = const WATCHDOG_LOAD,
+        load = const WATCHDOG_LOAD_OFFSET,
+        ctrl_value = const WATCHDOG_CTRL_ENABLE,
+        stack_limit = sym __stack_limit,
+        stack_size = sym __stack_size,
+        stack_top = sym _stack_start,
         hardfault = sym hardfault,
     )
 }

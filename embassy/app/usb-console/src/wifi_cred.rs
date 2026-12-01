@@ -2,14 +2,15 @@
 //! The stored Wi-Fi credentials (common/compat/wifi_credentials.c on the
 //! settings): crates/wifi-credentials' SSID cache on the key-value store
 //! (src/kv_store.rs), under the C's wifi_credentials_mutex (an async mutex
-//! here, any executor); each call takes the store for its settings
-//! accesses. The entries are the RTOS builds' "wifi_cred/<n>", byte for
-//! byte.
+//! here whose waiters queue in order: the shell sessions, the start task
+//! and the Wi-Fi profile's reconnection and events wait for it, on the
+//! ordinary and the middle executor); each call takes the store for its
+//! settings accesses, after this lock. The entries are the RTOS builds'
+//! "wifi_cred/<n>", byte for byte.
 //!
 //! The results are the C's return values: 0 or a negative errno.
 
-use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
-use embassy_sync::mutex::Mutex;
+use fair_mutex::FairMutex;
 use wifi_credentials::wifi_credentials::{
     CONFIG_WIFI_CREDENTIALS_MAX_ENTRIES, ENTRY_MAX_LEN, WifiCredentials, WifiCredentialsPersonal,
 };
@@ -17,7 +18,7 @@ use wifi_credentials::wifi_mgmt::WIFI_SSID_MAX_LEN;
 
 use crate::kv_store;
 
-static CREDS: Mutex<CriticalSectionRawMutex, WifiCredentials> = Mutex::new(WifiCredentials::new());
+static CREDS: FairMutex<WifiCredentials> = FairMutex::new(WifiCredentials::new());
 
 /// An SSID of the cache with its length.
 pub type Ssid = ([u8; WIFI_SSID_MAX_LEN], usize);

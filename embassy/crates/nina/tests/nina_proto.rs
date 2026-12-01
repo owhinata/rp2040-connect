@@ -18,7 +18,8 @@
 //! 0xEE): `ENOTSUP` after three bytes, in nina_proto_request() and
 //! command(); and the capability probe (0x6A): the bits, an older
 //! firmware, a link error, unknown bits, the OS's events started only for
-//! bit 2 (and the bit dropped when they cannot start), one request only.
+//! bit 2 (and the bit dropped when they cannot start), one request only,
+//! asked again after a probe whose future was dropped before the answer.
 //!
 //! Every case runs twice (one test each): with nina_os_ready_start()
 //! failing, the waits for READY sample the line every 100 us; with it
@@ -1122,6 +1123,19 @@ fn capability_cases() {
     fake(|f| f.ready_never_from = Some(0));
     assert!(block_on(p.nina_proto_probe_capabilities()) == 0 && fake(|f| f.event_starts) == 0);
     assert!(block_on(p.nina_proto_probe_capabilities()) == 0 && fake(|f| f.phase) == 0);
+    // A probe whose future is dropped before the answer is not done: the
+    // next call asks.
+    let p = reset_fake(&all);
+    fake(|f| f.stall = true);
+    let mut fut = Box::pin(p.nina_proto_probe_capabilities());
+    assert!(poll_once(fut.as_mut()).is_pending());
+    drop(fut);
+    assert!(unlocked(&p) && !fake(|f| f.cs_active));
+    fake_reset(&all);
+    fake(|f| f.event_starts = 0);
+    assert_eq!(block_on(p.nina_proto_probe_capabilities()), 0xf);
+    assert_eq!(request_bytes(), b"\xe0\x6a\x00\xee");
+    assert!(p.nina_proto_capabilities() == 0xf && fake(|f| f.event_starts) == 1);
 }
 
 /* The two modes ---------------------------------------------------------- */

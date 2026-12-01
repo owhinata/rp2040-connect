@@ -34,6 +34,14 @@
 //!   requested, the DMA channels' aborts requested) and records what is
 //!   left to wait for; the next transfer, under the bus lock, finishes
 //!   that first (see `TransferGuard` and `Cleanup`).
+//! - The interrupt path moves the bytes between the FIFO and the
+//!   caller's buffers in the handler, as the C does (no copy). Only the
+//!   drop of the transfer future takes that access away, so the transfer
+//!   is an `unsafe fn`: its caller keeps the buffers valid until the
+//!   future has completed or been dropped, which a future that is
+//!   awaited in place (not leaked with `mem::forget` or a leaked box)
+//!   does. The DMA reads go through the driver's own buffers; only the
+//!   transfer itself, while it runs, copies into the caller's.
 //!
 //! The C's differences from Zephyr's driver (left out: target mode, the
 //! Intel LPSS DMA, CONFIG_I2C_ALLOW_NO_STOP_TRANSACTIONS, the extended
@@ -193,10 +201,12 @@ pub struct I2cDw<P> {
 }
 
 // SAFETY: the state in `dw` is shared between the transfer (one at a time,
-// under the bus lock) and the interrupt handlers of the one core by the
+// under the bus lock) and the interrupt handler of the one core by the
 // hand-over described in the module's documentation, as the C shares its
-// volatile structure; everything else is atomics, critical-section locks
-// or read-only after the construction. `P` must be `Sync` itself.
+// volatile structure (the contracts of `new`, `i2c_dw_os_initialize`,
+// `i2c_dw_isr_handler` and `i2c_dw_quarantined` keep the other callers
+// out of it); everything else is atomics, critical-section locks or
+// read-only after the construction. `P` must be `Sync` itself.
 unsafe impl<P: Sync> Sync for I2cDw<P> {}
 
 /// Which part of the transfer is waiting, for the drop guard.
@@ -261,7 +271,13 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
     /// An instance of the controller at `base`, with the device's name and
     /// node label (`i2c@40044000`, `i2c0`), the speed class it gets at the
     /// start (`I2C0_SPEED`), and the DMA reads' state for I2C0.
-    pub const fn new(
+    ///
+    /// # Safety
+    ///
+    /// `base` is the controller's registers on `port`, and no other
+    /// instance uses that controller or `dma` (the DMA state's buffers have
+    /// one user, the transfer under this instance's bus lock).
+    pub const unsafe fn new(
         port: P,
         base: usize,
         name: &'static str,
@@ -311,11 +327,6 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
     /// `device_is_ready()`.
     pub fn is_ready(&self) -> bool {
         self.ready.load(Ordering::Acquire)
-    }
-
-    /// The platform.
-    pub fn port(&self) -> &P {
-        &self.port
     }
 
     /// The transfer state.
@@ -463,9 +474,10 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
             let byte = read_cmd_data(r, reg_base) as u8;
             if is_read {
                 // SAFETY: xfr_buf points into the read message's buffer
-                // with xfr_len bytes left; the transfer future that
-                // borrows it is alive (its drop masks this interrupt
-                // first).
+                // with xfr_len bytes left; the caller of the transfer keeps
+                // it valid until the transfer future is dropped (the
+                // contract of `i2c_dw_transfer_msgs()`), whose drop masks
+                // this interrupt first.
                 unsafe { dw.xfr_buf.write(byte) };
             }
 
@@ -512,7 +524,8 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
             // We have something to transmit to a specific host, with
             // RESTART and STOP as needed.
             // SAFETY: xfr_buf points into the write message's buffer with
-            // xfr_len bytes left, alive as long as the transfer future.
+            // xfr_len bytes left, valid as long as the transfer future (as
+            // in i2c_dw_data_read()).
             let byte = unsafe { dw.xfr_buf.read() };
             let data = i2c_dw_write_cmd(&mut dw.xfr_flags, byte, dw.xfr_len);
 
@@ -544,8 +557,15 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
 
     /// `i2c_dw_isr()`: the body of the controller's interrupt handler,
     /// which the platform's handler calls. Interrupt.
+    ///
+    /// # Safety
+    ///
+    /// Called only by the controller's interrupt handler: never while
+    /// another call of it runs (it takes the transfer's state while the
+    /// interrupts are unmasked), and at a priority above every task that
+    /// transfers on this instance.
     #[inline]
-    pub fn i2c_dw_isr_handler(&self) {
+    pub unsafe fn i2c_dw_isr_handler(&self) {
         let r = &self.port;
         let reg_base = self.base;
         let mut ret: Result<(), Errno> = Ok(());
@@ -829,7 +849,15 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
     /// ([`I2cDw::i2c_dw_transfer`]) has checked: 1 to 255 messages, a
     /// 7-bit address. `-ENOTSUP` before the bus lock and with nothing sent
     /// when a message has no bytes.
-    pub async fn i2c_dw_transfer_msgs(
+    ///
+    /// # Safety
+    ///
+    /// The buffers of `msgs` stay valid (not freed or reused) until the
+    /// returned future has completed or been dropped: the interrupt handler
+    /// accesses them while the future waits, and only its drop stops that.
+    /// A future awaited in place keeps this; one leaked while it waits
+    /// (`mem::forget`, a leaked box) does not.
+    pub(crate) async unsafe fn i2c_dw_transfer_msgs(
         &self,
         msgs: &mut [I2cMsg<'_>],
         target_address: u16,
@@ -1107,7 +1135,13 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
     /// only logs: the reads then take the interrupts), then
     /// `i2c_dw_turn_on()`; on success the device is ready, at its speed
     /// class. A failure leaves it not ready (its calls return -ENODEV).
-    pub fn i2c_dw_os_initialize(&self) -> Result<(), Errno> {
+    ///
+    /// # Safety
+    ///
+    /// Not called while another call of it on this instance runs: until
+    /// the device is ready it writes the transfer's state without a lock,
+    /// as the C does.
+    pub unsafe fn i2c_dw_os_initialize(&self) -> Result<(), Errno> {
         if self.is_ready() {
             return Ok(());
         }
@@ -1134,7 +1168,16 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
     /// address above 0x7f or a message with `I2C_MSG_ADDR_10_BITS`
     /// (-EINVAL); 0 for no message; otherwise the core's transfer at the
     /// speed class that `i2c_configure()` last set.
-    pub async fn i2c_dw_transfer(&self, msgs: &mut [I2cMsg<'_>], addr: u16) -> Result<(), Errno> {
+    ///
+    /// # Safety
+    ///
+    /// As [`I2cDw::i2c_dw_transfer_msgs`]: the buffers of `msgs` stay
+    /// valid until the future has completed or been dropped.
+    pub async unsafe fn i2c_dw_transfer(
+        &self,
+        msgs: &mut [I2cMsg<'_>],
+        addr: u16,
+    ) -> Result<(), Errno> {
         if !self.is_ready() {
             return Err(Errno::ENODEV);
         }
@@ -1151,7 +1194,8 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
             return Err(Errno::EINVAL);
         }
 
-        self.i2c_dw_transfer_msgs(msgs, addr).await
+        // SAFETY: the caller's contract.
+        unsafe { self.i2c_dw_transfer_msgs(msgs, addr) }.await
     }
 
     /// `i2c_dw_runtime_configure()` (`i2c_configure()`): under the bus
@@ -1204,11 +1248,15 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
     }
 
     /// Whether the controller is quarantined (a failed DMA read's channels
-    /// or abort did not stop; every transfer is then -EIO). Read while no
-    /// transfer runs (it is written only under the bus lock).
-    pub fn i2c_dw_quarantined(&self) -> bool {
+    /// or abort did not stop; every transfer is then -EIO).
+    ///
+    /// # Safety
+    ///
+    /// Called while no transfer and no `i2c_configure()` of this instance
+    /// runs (they write the flag under the bus lock).
+    pub unsafe fn i2c_dw_quarantined(&self) -> bool {
         // SAFETY: a read of a flag that only the transfer under the bus
-        // lock writes; the caller reads it while no transfer runs.
+        // lock writes; the caller's contract: none runs.
         unsafe { core::ptr::addr_of!((*self.dw.get()).rp2040_dma_quarantined).read_volatile() }
     }
 }

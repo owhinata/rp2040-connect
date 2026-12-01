@@ -13,10 +13,14 @@
 //! `long`) and converted as the C converts them (to `uint8_t` for a count
 //! or a byte, to `uint16_t` for an address). The C's own out-of-bounds
 //! accesses, a negative count of "read" or "direct_read" (whose `uint8_t`
-//! length is above the 64-byte buffer), are the one place where this
-//! differs: the same bytes are read on the bus, into a buffer of 255
-//! bytes, and the dump shows those bytes (the C's dump runs past its
-//! buffer).
+//! length can be above the 64-byte buffer, and whose dump runs past it),
+//! are the one place where this differs: the `uint8_t` length is limited
+//! to the buffer's 64 bytes, as the C limits a positive count, and the
+//! dump shows the bytes read.
+//!
+//! The transfers' buffers are locals of the command's own future (the
+//! contract of the driver's transfers: valid until the transfer's future
+//! has completed or been dropped).
 
 use i2c_dw::port::rp2040::{I2C0, Rp2040Port};
 use i2c_dw::{I2C_MODE_CONTROLLER, I2C_MSG_READ, I2C_MSG_STOP, I2cDw, I2cMsg, i2c_speed_set};
@@ -237,12 +241,14 @@ async fn cmd_i2c_scan(sh: &mut Sh, argv: &[&[u8]]) -> i32 {
 
             let mut dst = [0u8; 1];
             // Send the address to read from
+            // SAFETY (the transfers below): `dst` is in this future, which
+            // holds the transfer's.
             let mut ret = if read_probe {
                 let mut msgs = [I2cMsg::read(&mut dst).with_flags(I2C_MSG_READ | I2C_MSG_STOP)];
-                dev.i2c_transfer(&mut msgs, addr as u16).await
+                unsafe { dev.i2c_transfer(&mut msgs, addr as u16) }.await
             } else {
                 let mut msgs = [I2cMsg::write(&[]).with_flags(I2C_MSG_STOP)];
-                dev.i2c_transfer(&mut msgs, addr as u16).await
+                unsafe { dev.i2c_transfer(&mut msgs, addr as u16) }.await
             };
             if ret == Err(i2c_dw::Errno::ENOTSUP) && !read_probe {
                 // The controller cannot send a write of no bytes: this
@@ -250,7 +256,7 @@ async fn cmd_i2c_scan(sh: &mut Sh, argv: &[&[u8]]) -> i32 {
                 // byte.
                 read_probe = true;
                 let mut msgs = [I2cMsg::read(&mut dst).with_flags(I2C_MSG_READ | I2C_MSG_STOP)];
-                ret = dev.i2c_transfer(&mut msgs, addr as u16).await;
+                ret = unsafe { dev.i2c_transfer(&mut msgs, addr as u16) }.await;
             }
             if ret.is_ok() {
                 shell_fprintf!(sh, "{:02x} ", addr);
@@ -304,7 +310,11 @@ async fn i2c_write_from_buffer(
         shell_info!(sh, "Too many bytes provided, limit is {}", limit);
     }
 
-    if dev.i2c_write(msg.bytes(), dev_addr as u16).await.is_err() {
+    // SAFETY: `msg` is in this future, which holds the transfer's.
+    if unsafe { dev.i2c_write(msg.bytes(), dev_addr as u16) }
+        .await
+        .is_err()
+    {
         print_word(sh, b"Failed to write to device: ", s_dev_addr, b"").await;
         return -EIO;
     }
@@ -325,12 +335,14 @@ async fn i2c_read_to_buffer(
 
     let dev_addr = hex(s_dev_addr);
 
+    // SAFETY (the transfers below): `buf` is a local of the command's
+    // future, which awaits this one in place; the register address is in
+    // this future.
     let ret = if let Some(s_reg_addr) = s_reg_addr {
         let (reg_addr_buf, start) = reg_addr_bytes(s_reg_addr);
-        dev.i2c_write_read(dev_addr as u16, &reg_addr_buf[start..], buf)
-            .await
+        unsafe { dev.i2c_write_read(dev_addr as u16, &reg_addr_buf[start..], buf) }.await
     } else {
-        dev.i2c_read(buf, dev_addr as u16).await
+        unsafe { dev.i2c_read(buf, dev_addr as u16) }.await
     };
 
     if ret.is_err() {
@@ -363,8 +375,7 @@ async fn cmd_i2c_read_byte(sh: &mut Sh, argv: &[&[u8]]) -> i32 {
 /// A read of `len` bytes, then its dump (the C's
 /// `shell_hexdump(sh, buf, num_bytes)`).
 async fn read_and_dump(sh: &mut Sh, argv: &[&[u8]], reg: Option<&[u8]>, len: usize) -> i32 {
-    // 255: the largest uint8_t length (see the module's documentation).
-    let mut buf = [0u8; 255];
+    let mut buf = [0u8; MAX_I2C_BYTES];
     let ret = i2c_read_to_buffer(sh, argv[ARGV_DEV], argv[ARGV_ADDR], reg, &mut buf[..len]).await;
     if ret == 0 {
         sh.hexdump(&buf[..len]).await;

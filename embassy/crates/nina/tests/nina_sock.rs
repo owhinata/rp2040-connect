@@ -46,7 +46,13 @@
 //! (two futures joined; the fake sleep returns Pending once): the call ends
 //! with `EINTR` without another command; the send turn (a second sender
 //! waits for the first, a non-waiting one gets `EAGAIN` without a
-//! command); a dropped waiting send gives the turn back.
+//! command); a dropped waiting send gives the turn back. Calls of other
+//! tasks between a call's start and its first pass (futures polled once
+//! while the test holds the table lock): a close, or a receive, queued
+//! behind the socket's close and a new socket on its entry gets `EBADF`
+//! and leaves the new socket alone; of two send calls that both started
+//! before a pass, the second waits for the first to end; a send call after
+//! a dropped one with the same data starts its own wait.
 //!
 //! Not translated:
 //!
@@ -2763,5 +2769,124 @@ fn layer_send_dropped() {
     assert_eq!(b(socks.send(s, b"zz", 0)), Ok(2));
     f.done();
     assert_eq!(f.log(), "send send");
+    close_layer(&socks);
+}
+
+/* Calls of other tasks between a call's start and its pass -------------------- */
+
+#[test]
+fn layer_closed_before_pass() {
+    let socks = layer();
+    let f = socks.proto();
+    let mut buf = [0u8; 8];
+
+    // Two closes of one socket that both found it open, a new socket queued
+    // for the table lock between them: the second close finds the socket
+    // closed (EBADF) and leaves the new socket that took the entry alone.
+    let s = b(socks.socket(AF_INET, SOCK_STREAM, 0)).unwrap();
+    f.reset_script();
+    let core = b(socks.nina_sock_core());
+    let mut first = Box::pin(socks.close(s));
+    let mut create = Box::pin(socks.socket(AF_INET, SOCK_DGRAM, 0));
+    let mut second = Box::pin(socks.close(s));
+    assert!(poll_once(first.as_mut()).is_pending());
+    assert!(poll_once(create.as_mut()).is_pending());
+    assert!(poll_once(second.as_mut()).is_pending());
+    drop(core);
+    let (r1, r2, r3) = b(join3(first, create, second));
+    assert_eq!((r1, r2, r3), (Ok(()), Ok(s), Err(Errno::EBADF)));
+    f.done();
+    assert_eq!(socks.nonblocking(s), Ok(false));
+    assert!(
+        b(socks.nina_sock_core())
+            .nina_sock_get(s.index())
+            .is_some_and(|x| x.udp)
+    );
+    close_layer(&socks);
+
+    // A receive that found the socket open, queued behind its close and a
+    // new socket on the same entry: EBADF, nothing asked of the new one.
+    let s = connected_tcp(&socks, 9);
+    f.reset_script();
+    f.expect1(NINA_CMD_SOCKET_CLOSE, 1);
+    let core = b(socks.nina_sock_core());
+    let mut close = Box::pin(socks.close(s));
+    let mut create = Box::pin(socks.socket(AF_INET, SOCK_STREAM, 0));
+    let mut recv = Box::pin(socks.recv(s, &mut buf, 0));
+    assert!(poll_once(close.as_mut()).is_pending());
+    assert!(poll_once(create.as_mut()).is_pending());
+    assert!(poll_once(recv.as_mut()).is_pending());
+    drop(core);
+    let (r1, r2, r3) = b(join3(close, create, recv));
+    assert_eq!((r1, r2, r3), (Ok(()), Ok(s), Err(Errno::EBADF)));
+    f.done();
+    assert_eq!(f.log(), "close");
+    close_layer(&socks);
+}
+
+#[test]
+fn layer_send_turn_before_pass() {
+    let socks = layer();
+    let f = socks.proto();
+
+    // Two send calls that both started before either made a pass (both
+    // wait for the table lock): the first one's pass takes the turn, so the
+    // second waits for the first call to end and no send of its own comes
+    // between the first one's passes.
+    let s = connected_tcp(&socks, 9);
+    f.reset_script();
+    f.expect_sent(0);
+    f.expect1(NINA_CMD_SOCKET_POLL, NINA_POLL_WRITE);
+    f.expect1(NINA_CMD_SOCKET_POLL, NINA_POLL_WRITE);
+    f.expect_sent(1);
+    f.expect_sent(2);
+    f.os.yielding.set(true);
+    let core = b(socks.nina_sock_core());
+    let mut first = Box::pin(socks.send(s, b"x", 0));
+    let mut second = Box::pin(socks.send(s, b"BB", 0));
+    assert!(poll_once(first.as_mut()).is_pending());
+    assert!(poll_once(second.as_mut()).is_pending());
+    drop(core);
+    let (r1, r2) = b(join(first, second));
+    f.os.yielding.set(false);
+    assert_eq!((r1, r2), (Ok(1), Ok(2)));
+    f.done();
+    assert_eq!(f.log(), "send poll sleep1 sleep20 poll send send");
+    f.param_is(3, 1, b"x");
+    f.param_is(4, 1, b"BB");
+    close_layer(&socks);
+}
+
+#[test]
+fn layer_send_dropped_same_data() {
+    let socks = layer();
+    let f = socks.proto();
+    let data: &[u8] = b"x";
+
+    // A send call dropped while it waits for room, then a new call with the
+    // same data (the same address and length): the new call sends at once
+    // with its own deadline, it does not continue the dropped call's wait.
+    let s = connected_tcp(&socks, 9);
+    f.reset_script();
+    f.expect_sent(0);
+    f.expect1(NINA_CMD_SOCKET_POLL, NINA_POLL_WRITE);
+    f.os.yielding.set(true);
+    let mut fut = Box::pin(socks.send(s, data, 0));
+    assert!(poll_once(fut.as_mut()).is_pending());
+    drop(fut);
+    f.os.yielding.set(false);
+    f.done();
+    assert_eq!(f.log(), "send poll sleep1");
+
+    // Past the dropped call's deadline.
+    f.add_ms(NINA_SEND_WAIT_MS);
+    f.reset_script();
+    f.expect_sent(0);
+    f.expect1(NINA_CMD_SOCKET_POLL, NINA_POLL_WRITE);
+    f.expect1(NINA_CMD_SOCKET_POLL, NINA_POLL_WRITE);
+    f.expect_sent(1);
+    assert_eq!(b(socks.send(s, data, 0)), Ok(1));
+    f.done();
+    assert_eq!(f.log(), "send poll sleep1 poll send");
     close_layer(&socks);
 }

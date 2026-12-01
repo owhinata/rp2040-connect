@@ -374,6 +374,17 @@ fn spi_settle() -> bool {
     overrun
 }
 
+/// The end of a DMA transfer whose future is dropped: SPI1's DMA requests
+/// off, then spi_settle() (forgotten when the transfer ends normally).
+struct DmaStop;
+
+impl Drop for DmaStop {
+    fn drop(&mut self) {
+        rp_pac::SPI1.dmacr().write(|_| {});
+        let _ = spi_settle();
+    }
+}
+
 /// spi_write_read_blocking(): at most 8 bytes in flight, the CPU spinning
 /// for the transfer (about 1 us a byte).
 fn spi_write_read_blocking(tx: &[u8], rx: &mut [u8]) {
@@ -432,6 +443,10 @@ where
             w.set_txdmae(true);
             w.set_rxdmae(true);
         });
+        // Dropped before the end (the request's future dropped), the
+        // transfer's channels are aborted by embassy-rp, and this leaves
+        // SPI1 as the end below does.
+        let stopped = DmaStop;
         let ended = match rx {
             Some(rx) => with_timeout(Duration::from_millis(limit), hw.spi.transfer(rx, tx))
                 .await
@@ -440,6 +455,7 @@ where
                 .await
                 .is_ok(),
         };
+        core::mem::forget(stopped);
         p.dmacr().write(|_| {});
         let overrun = spi_settle();
 

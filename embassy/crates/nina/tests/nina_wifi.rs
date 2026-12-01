@@ -46,6 +46,10 @@
 //!   posted at the deadline (the check first, then the request); the 10 s
 //!   of a scan with a check every 2 s, and the 30 s of an attempt with the
 //!   checks between its polls.
+//! - Futures dropped before they return: a connection while the module is
+//!   given the network, a scan at the event of the link given up: neither
+//!   is left in progress (the next one is taken), and the link is asked for
+//!   again.
 //!
 //! Where the Rust API differs in form from the C:
 //!
@@ -79,7 +83,7 @@ use core::cell::{Cell, RefCell};
 use core::future::Future;
 use core::pin::Pin;
 
-use embassy_futures::block_on;
+use embassy_futures::{block_on, poll_once, yield_now};
 use nina::internal::nina_proto::*;
 use nina::nina_wifi::*;
 use nina::{Errno, NinaRequest, NinaWifi, NinaWifiOs};
@@ -130,6 +134,11 @@ struct Fake {
     results: Vec<NinaWifiScanResult>,
     /// The binding's view: between link_up() and link_down().
     connected: bool,
+    /// The command `.0` (logged, its answer taken) returns Pending once
+    /// before it answers (a future to drop there).
+    pend_cmd: Option<u8>,
+    /// disconnected() returns Pending once (logged first).
+    pend_disconnected: bool,
 }
 
 impl Fake {
@@ -155,6 +164,8 @@ impl Fake {
             allowed: true,
             results: Vec::new(),
             connected: false,
+            pend_cmd: None,
+            pend_disconnected: false,
         }
     }
 
@@ -309,6 +320,9 @@ impl NinaRequest for Proto {
             assert_eq!(s.cmd, cmd);
             (s.ret, s.reply.clone())
         });
+        if fake(|f| f.pend_cmd.take_if(|c| *c == cmd).is_some()) {
+            yield_now().await;
+        }
         run_hook(cmd).await;
         ret?;
         if reply.len() > out.len() {
@@ -432,6 +446,9 @@ impl NinaWifiOps for Ops {
                 NinaWifiDisconnectReason::LinkLost => "lost",
             }
         ));
+        if fake(|f| core::mem::take(&mut f.pend_disconnected)) {
+            yield_now().await;
+        }
     }
 
     async fn scan_result(&self, status: Result<(), Errno>, result: Option<&NinaWifiScanResult>) {
@@ -1371,4 +1388,47 @@ fn test_timeouts() {
     let expected = format!("20 sleep200 sleep300 result({})", Errno::ETIMEDOUT.neg());
     assert!(log_ends(&expected));
     assert!(now_ms() == 30000 && deadline() == 31700 && !connected());
+}
+
+#[test]
+fn test_dropped_connect() {
+    start();
+    let p = psk_params();
+
+    // A connection whose future is dropped while the module is given the
+    // network: no attempt is left in progress, the next one is taken.
+    reset(true);
+    answer_byte(NINA_CMD_SET_PASSPHRASE, 1);
+    fake(|f| f.pend_cmd = Some(NINA_CMD_SET_PASSPHRASE));
+    let mut fut = Box::pin(wifi().nina_wifi_connect(&p));
+    assert!(poll_once(fut.as_mut()).is_pending());
+    drop(fut);
+    steps_done();
+    expect_log("allowed? 11(4e6574)(70617373776f7264)");
+    answer_byte(NINA_CMD_SET_PASSPHRASE, 1);
+    assert_eq!(connect(&p), Ok(()));
+    steps_done();
+    expect_log("allowed? 11(4e6574)(70617373776f7264) post");
+}
+
+#[test]
+fn test_dropped_scan() {
+    start();
+    let p = psk_params();
+
+    // A scan on 3.0.2 whose future is dropped at the event of the link
+    // given up: no scan is left in progress, the link is asked for again,
+    // and the next scan is taken.
+    reset(true);
+    connect_now();
+    fake(|f| f.pend_disconnected = true);
+    let mut fut = Box::pin(wifi().nina_wifi_scan());
+    assert!(poll_once(fut.as_mut()).is_pending());
+    drop(fut);
+    expect_log("down(10.42.0.97) disconnected(scan) reconnect");
+    assert!(!connected());
+    assert_eq!(scan(), Ok(()));
+    expect_log("post");
+    assert_eq!(connect(&p), Err(Errno::EBUSY));
+    expect_log("allowed?");
 }

@@ -32,6 +32,7 @@ embassy-rp.workspace = true
 embassy-sync.workspace = true
 embassy-time.workspace = true
 embassy-usb.workspace = true
+fair-mutex.workspace = true
 fault-record.workspace = true
 i2c-dw = { workspace = true, features = ["rp2040"] }
 imu.workspace = true

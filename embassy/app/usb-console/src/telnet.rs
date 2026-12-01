@@ -46,11 +46,13 @@
 //!   client starts with an empty line;
 //! - only the service closes the client (a failed send marks it).
 //!
+//! The console's lock (the line buffer, [`OUT`]) is taken once for each
+//! print of a command, as the C takes it once per printf, and once for
+//! each other write of the session; tasks of all three executors wait for
+//! it, in order.
+//!
 //! Different from the C: the descriptors in the log lines are the NINA
-//! socket's index (0..9), not a file descriptor; the session's commands'
-//! output is written piece by piece into the line buffer (each write takes
-//! the console's lock, as the USB session's terminal does), so another
-//! task's print may come between two pieces of one line.
+//! socket's index (0..9), not a file descriptor.
 
 use core::cell::RefCell;
 
@@ -60,6 +62,7 @@ use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::mutex::Mutex;
 use embassy_sync::signal::Signal;
 use embassy_time::{Duration, Instant, Timer, with_timeout};
+use fair_mutex::{FairMutex, FairMutexGuard};
 use log_ram::{log_err, log_inf};
 use nina::Errno;
 use nina::nina_sock::{
@@ -94,7 +97,9 @@ const SESSION_CHUNK: usize = 64;
 
 /// The client, whether a send of the session failed on it, and the
 /// generation (one more for each client): changed under this lock, the
-/// socket by the service only; a send holds it for one try.
+/// socket by the service only; a send holds it for one try. Two tasks
+/// take it, the service and the holder of [`OUT`] (whose sends use it):
+/// at most one waits.
 struct Conn {
     client: Option<Socket>,
     broken: bool,
@@ -125,8 +130,14 @@ static RX: BlockingMutex<CriticalSectionRawMutex, RefCell<Rx>> =
 /// Given by the service when it has added to RX.
 static RX_SIGNAL: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
-/// The output line buffer: the console's lock.
-static OUT: Mutex<CriticalSectionRawMutex, TelnetOut> = Mutex::new(TelnetOut::new());
+/// The output line buffer: the console's lock. The session's task, "zperf
+/// tcp download"'s server, the network events' ("wifi") and the sensor
+/// stream's wait for it; the service only tries it.
+static OUT: FairMutex<TelnetOut> = FairMutex::new(TelnetOut::new());
+
+/// The line buffer held for one print of the session's command
+/// ([`crate::console::SessionTerm`]).
+pub type TelnetOutGuard = FairMutexGuard<'static, TelnetOut>;
 
 /// The connection as the line buffer's sends need it.
 struct NinaLink;
@@ -184,6 +195,18 @@ pub async fn telnet_write(bytes: &[u8], own: bool) {
     }
 }
 
+/// The line buffer for one print of the session's command: `None` after
+/// the session's lock timeout (the print is dropped).
+pub async fn telnet_own_lock() -> Option<TelnetOutGuard> {
+    with_timeout(OWN_LOCK_TIMEOUT, OUT.lock()).await.ok()
+}
+
+/// The session's own output into the line buffer it holds
+/// ([`telnet_own_lock`]), waiting for room.
+pub async fn telnet_write_held(out: &mut TelnetOut, bytes: &[u8]) {
+    out.write(&mut NinaLink, bytes, true).await;
+}
+
 /// The session's own flush: nothing (the C's Telnet console has no flush:
 /// a line goes out at its end, the rest after 100 ms or when the session
 /// has handled what the client sent, [`line_flush`]).
@@ -196,7 +219,7 @@ async fn line_flush(block: bool) {
     let out = if block {
         with_timeout(OWN_LOCK_TIMEOUT, OUT.lock()).await.ok()
     } else {
-        OUT.try_lock().ok()
+        OUT.try_lock()
     };
     if let Some(mut out) = out {
         out.flush(&mut NinaLink, block).await;

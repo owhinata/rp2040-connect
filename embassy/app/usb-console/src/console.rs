@@ -22,8 +22,10 @@
 //! which arrive later from the network events' task, [`session_print`]),
 //! as the RTOS builds' other threads print on a session's console
 //! (common/compat/shell_engine/shell_console.c): the terminal is shared
-//! behind an async mutex, which each write of the session and each such
-//! print takes for its bytes, waiting at most [`LOCK_TIMEOUT`] (the C's
+//! behind an async mutex whose waiters queue in order (tasks of all three
+//! executors wait for it), which each print of a command (the C's lock
+//! per printf), each other write of the session and each such print takes
+//! for its bytes, waiting at most [`LOCK_TIMEOUT`] (the C's
 //! LOCK_TIMEOUT_MS) and dropping the text after that.
 //!
 //! The shell's sessions are named by [`Session`]: the USB session here
@@ -35,10 +37,9 @@
 use portable_atomic::{AtomicBool, Ordering};
 
 use embassy_futures::select::{Either, select};
-use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
-use embassy_sync::mutex::{Mutex, MutexGuard};
 use embassy_time::{Duration, Timer, with_timeout};
 use embassy_usb::class::cdc_acm::{CdcAcmClass, Sender};
+use fair_mutex::{FairMutex, FairMutexGuard};
 use shell::{Console, Editor, Terminal};
 
 use crate::shell::{ROOT, Sh};
@@ -56,9 +57,12 @@ const PACKET: usize = MAX_PACKET_SIZE as usize;
 const LOCK_TIMEOUT: Duration = Duration::from_millis(1000);
 
 /// The USB session's terminal, shared by the session's task and the tasks
-/// that print on the session ([`session_print`]); set when the session
-/// starts.
-static USB_TERMINAL: Mutex<CriticalSectionRawMutex, Option<UsbTerminal>> = Mutex::new(None);
+/// that print on the session ([`session_print`]: "zperf tcp download"'s
+/// server, the network events' ("wifi") and the sensor stream's); set
+/// when the session starts.
+static USB_TERMINAL: FairMutex<Option<UsbTerminal>> = FairMutex::new(None);
+
+type UsbTerminalGuard = FairMutexGuard<'static, Option<UsbTerminal>>;
 
 /// The shell sessions, as the tasks that print on a session later name
 /// it (Zephyr's `const struct shell *`).
@@ -71,22 +75,36 @@ pub enum Session {
 }
 
 /// The terminal, for one write: `None` after [`LOCK_TIMEOUT`].
-async fn terminal_lock() -> Option<MutexGuard<'static, CriticalSectionRawMutex, Option<UsbTerminal>>>
-{
+async fn terminal_lock() -> Option<UsbTerminalGuard> {
     with_timeout(LOCK_TIMEOUT, USB_TERMINAL.lock()).await.ok()
 }
 
+/// The session's output held for one whole print of a command.
+enum Hold {
+    /// Not in a print: each write takes the output for itself.
+    None,
+    Usb(UsbTerminalGuard),
+    Telnet(crate::telnet::TelnetOutGuard),
+    /// The output could not be had within its timeout: the print is
+    /// dropped.
+    Dropped,
+}
+
 /// A session's own handle on its terminal ([`crate::shell::Sh`]'s
-/// terminal): on USB each write and flush takes the shared terminal; on
-/// Telnet they are the session's own output (src/telnet.rs: it waits for
-/// a client that is slow to take it).
+/// terminal): on USB each print of a command, and each other write and
+/// flush, takes the shared terminal; on Telnet they are the session's own
+/// output (src/telnet.rs: it waits for a client that is slow to take it).
 pub struct SessionTerm {
     session: Session,
+    hold: Hold,
 }
 
 impl SessionTerm {
     pub const fn new(session: Session) -> Self {
-        Self { session }
+        Self {
+            session,
+            hold: Hold::None,
+        }
     }
 
     /// The session this terminal is.
@@ -97,29 +115,62 @@ impl SessionTerm {
 
 impl Terminal for SessionTerm {
     async fn write(&mut self, bytes: &[u8]) {
-        match self.session {
-            Session::Usb => {
-                if let Some(mut t) = terminal_lock().await
-                    && let Some(t) = t.as_mut()
-                {
+        match &mut self.hold {
+            Hold::Usb(t) => {
+                if let Some(t) = t.as_mut() {
                     t.write(bytes).await;
                 }
             }
-            Session::Telnet => crate::telnet::telnet_write(bytes, true).await,
+            Hold::Telnet(out) => crate::telnet::telnet_write_held(out, bytes).await,
+            Hold::Dropped => {}
+            Hold::None => match self.session {
+                Session::Usb => {
+                    if let Some(mut t) = terminal_lock().await
+                        && let Some(t) = t.as_mut()
+                    {
+                        t.write(bytes).await;
+                    }
+                }
+                Session::Telnet => crate::telnet::telnet_write(bytes, true).await,
+            },
         }
     }
 
     async fn flush(&mut self) {
-        match self.session {
-            Session::Usb => {
-                if let Some(mut t) = terminal_lock().await
-                    && let Some(t) = t.as_mut()
-                {
+        match &mut self.hold {
+            Hold::Usb(t) => {
+                if let Some(t) = t.as_mut() {
                     t.flush().await;
                 }
             }
-            Session::Telnet => crate::telnet::telnet_flush(true).await,
+            Hold::Telnet(_) | Hold::Dropped => {}
+            Hold::None => match self.session {
+                Session::Usb => {
+                    if let Some(mut t) = terminal_lock().await
+                        && let Some(t) = t.as_mut()
+                    {
+                        t.flush().await;
+                    }
+                }
+                Session::Telnet => crate::telnet::telnet_flush(true).await,
+            },
         }
+    }
+
+    /// Takes the session's output for one print (waiting as one write
+    /// does); the print is dropped when it cannot be had.
+    async fn hold(&mut self) {
+        self.hold = Hold::None;
+        self.hold = match self.session {
+            Session::Usb => terminal_lock().await.map_or(Hold::Dropped, Hold::Usb),
+            Session::Telnet => crate::telnet::telnet_own_lock()
+                .await
+                .map_or(Hold::Dropped, Hold::Telnet),
+        };
+    }
+
+    fn release(&mut self) {
+        self.hold = Hold::None;
     }
 }
 
@@ -250,9 +301,14 @@ pub async fn run(class: CdcAcmClass<'static, UsbDriver>) -> ! {
     let mut sh = Sh::new(SessionTerm::new(Session::Usb), &ROOT);
     let mut editor = Editor::new(PROMPT, &ROOT);
     let mut rx = [0u8; PACKET];
-    let mut connected = false;
+    let mut connected: bool;
 
     loop {
+        // Not configured: no terminal has the port open (the RTOS builds'
+        // stdio_usb_connected() is false while the device is not mounted),
+        // so the next one that opens it gets the prompt, also when it has
+        // set DTR before this task looks.
+        connected = false;
         receiver.wait_connection().await;
         loop {
             // A terminal has opened the line: show the prompt.

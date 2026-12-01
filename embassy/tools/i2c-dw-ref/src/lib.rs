@@ -178,14 +178,18 @@ pub fn new_rust() -> (
 ) {
     let dma_os: &'static _ = Box::leak(Box::new(I2cDwDmaOsRp2040::new(SimRegs, 0, 1)));
     let dma: &'static _ = Box::leak(Box::new(I2cDwRp2040Dma::new()));
-    let i2c: &'static _ = Box::leak(Box::new(I2cDw::new(
-        SimPort { dma: dma_os },
-        sim::I2C0_BASE,
-        i2c_dw::I2C_DW_I2C0_NAME,
-        "i2c0",
-        I2C_SPEED_FAST_PLUS,
-        Some(dma),
-    )));
+    // SAFETY: the simulation's I2C0 (a new one for each side) and a new DMA
+    // state, both used by this instance only.
+    let i2c: &'static _ = Box::leak(Box::new(unsafe {
+        I2cDw::new(
+            SimPort { dma: dma_os },
+            sim::I2C0_BASE,
+            i2c_dw::I2C_DW_I2C0_NAME,
+            "i2c0",
+            I2C_SPEED_FAST_PLUS,
+            Some(dma),
+        )
+    }));
     (i2c, dma, dma_os)
 }
 
@@ -479,7 +483,9 @@ pub fn block_on<F: Future>(i2c: &RustI2c, dma_os: &I2cDwDmaOsRp2040<SimRegs>, f:
 /// in the simulation's list).
 pub fn rust_tick(i2c: &RustI2c, dma_os: &I2cDwDmaOsRp2040<SimRegs>) {
     match with_sim(|s| s.next_tick()) {
-        Tick::I2cIrq => i2c.i2c_dw_isr_handler(),
+        // SAFETY: the simulation's interrupt, between two polls of the
+        // transfer (one thread, so never while another call runs).
+        Tick::I2cIrq => unsafe { i2c.i2c_dw_isr_handler() },
         Tick::DmaIrq => dma_os.i2c_dw_dma_os_isr(|ch, st| i2c.i2c_dw_rp2040_dma_callback(ch, st)),
         Tick::Progress => with_sim(|s| s.step()),
         Tick::Idle => with_sim(|s| {
@@ -550,7 +556,8 @@ pub fn rust_setup(
             ),
         ]
     });
-    let init = match i2c.i2c_dw_os_initialize() {
+    // SAFETY: once, from this thread.
+    let init = match unsafe { i2c.i2c_dw_os_initialize() } {
         Ok(()) => 0,
         Err(e) => e.neg(),
     };
@@ -590,7 +597,9 @@ pub fn run_rust(script: &Script, ops: &[Op]) -> Outcome {
                             Msg::Read(_, f) => I2cMsg::read(b).with_flags(*f),
                         })
                         .collect();
-                    block_on(i2c, dma_os, i2c.i2c_transfer(&mut rmsgs, *addr))
+                    // SAFETY: the buffers outlive the future, which
+                    // block_on() runs to its end.
+                    block_on(i2c, dma_os, unsafe { i2c.i2c_transfer(&mut rmsgs, *addr) })
                 };
                 results.push(i2c_dw::errno::ret(r));
                 for (m, b) in msgs.iter().zip(bufs) {
@@ -608,7 +617,8 @@ pub fn run_rust(script: &Script, ops: &[Op]) -> Outcome {
     }
     let s = dma.get_stats();
     let stats = [s.transfers, s.bytes, s.errors, s.fallbacks];
-    let quarantined = i2c.i2c_dw_quarantined();
+    // SAFETY: no transfer runs.
+    let quarantined = unsafe { i2c.i2c_dw_quarantined() };
     let logs = take_rust_log();
     let sim = finish();
     let mut trace = sim.trace;

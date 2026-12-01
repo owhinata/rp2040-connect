@@ -25,6 +25,7 @@ resolver = "3"
 members = [
   "app/usb-console",
   "crates/cpu-load",
+  "crates/fair-mutex",
   "crates/fault-record",
   "crates/i2c-dw",
   "crates/imu",
@@ -65,6 +66,7 @@ rust-version = "1.100"
 
 [workspace.dependencies]
 cpu-load = { path = "crates/cpu-load" }
+fair-mutex = { path = "crates/fair-mutex" }
 fault-record = { path = "crates/fault-record" }
 i2c-dw = { path = "crates/i2c-dw" }
 imu = { path = "crates/imu" }

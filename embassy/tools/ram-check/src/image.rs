@@ -6,7 +6,8 @@
 use std::collections::BTreeMap;
 
 use crate::elf::{Elf, Error, STT_FUNC, err};
-use crate::thumb::{Insn, decode, writes16};
+use crate::flow::{Callee, Code, Decoded};
+use crate::thumb::{Insn, decode};
 
 pub const ROM_END: u32 = 0x0000_4000;
 pub const FLASH_START: u32 = 0x1000_0000;
@@ -61,6 +62,17 @@ pub struct Edge {
     pub to: usize,
 }
 
+/// A call from a function, found on its control flow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Call {
+    pub pc: u32,
+    /// The bytes the caller has on the stack at the call.
+    pub sp: u32,
+    /// The function called; None for a call through a register whose
+    /// value is not known.
+    pub to: Option<usize>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Function {
     pub addr: u32,
@@ -69,15 +81,21 @@ pub struct Function {
     /// preferred one.
     pub names: Vec<String>,
     pub edges: Vec<Edge>,
-    /// BLX Rm and BX Rm (not LR) through a register that does not hold a
-    /// literal code pointer of the function.
+    /// The calls and tail calls the analysis of the control flow found,
+    /// with the stack's offset at each (empty when the frame is not known).
+    pub calls: Vec<Call>,
+    /// The calls and tail calls through a register (BLX Rm, BX Rm but LR)
+    /// that does not hold a literal code pointer on every path; when the
+    /// frame is not known, every BLX and BX Rm.
     pub indirect_calls: u32,
     /// The literal words that point into the flash outside any function
     /// (constants read from the flash: XIP data accesses).
     pub flash_data: Vec<u32>,
-    /// The most bytes the function itself pushes or reserves on the stack
-    /// at once; None when it adds an amount to SP that is not known.
+    /// The most bytes the function itself has on the stack at once, over
+    /// its control flow ([`crate::flow`]); None when the analysis fails.
     pub frame: Option<u32>,
+    /// Why the frame is not known.
+    pub frame_error: Option<String>,
     /// For a long-branch thunk, the function it jumps to.
     pub thunk_to: Option<usize>,
 }
@@ -223,20 +241,21 @@ pub fn load(elf: &Elf) -> Result<Image, Error> {
     };
 
     let mut taken: Vec<bool> = vec![false; functions.len()];
+    let function_index = |t: u32| -> Option<usize> {
+        let i = starts.partition_point(|&(s, _)| s <= t);
+        (i > 0 && t < starts[i - 1].0 + starts[i - 1].1.max(1)).then(|| i - 1)
+    };
+    let read_u32 = |a: u32| elf.read_u32(a);
     for f in functions.iter_mut() {
         let (start, size) = (f.addr, f.size);
         let end = start + size;
+        // The instructions and the data spans, in address order.
         let first_map = mapping.partition_point(|&(a, _)| a < start);
         let mut map_i = first_map;
         let mut data = false;
         let mut pc = start;
-        let mut edges = Vec::new();
-        let mut indirect = 0;
-        let mut flash_data = Vec::new();
-        let mut literal_reg: [Option<u32>; 16] = [None; 16];
-        let mut sp: i64 = 0;
-        let mut frame: Option<i64> = Some(0);
-        let mut thunk_literal = None;
+        let mut insns: Vec<Decoded> = Vec::new();
+        let mut spans: Vec<(u32, u32)> = Vec::new();
         while pc < end {
             while map_i < mapping.len() && mapping[map_i].0 <= pc {
                 data = mapping[map_i].1;
@@ -245,7 +264,9 @@ pub fn load(elf: &Elf) -> Result<Image, Error> {
             if data {
                 // Skip to the next mapping symbol or the end.
                 let next = mapping.get(map_i).map(|m| m.0).unwrap_or(end).min(end);
-                pc = next.max(pc + 2);
+                let next = next.max(pc + 2);
+                spans.push((pc, next));
+                pc = next;
                 continue;
             }
             let Some(hw1) = elf.read_u16(pc) else {
@@ -257,26 +278,36 @@ pub fn load(elf: &Elf) -> Result<Image, Error> {
                 None
             };
             let (insn, len) = decode(pc, hw1, hw2);
-            if len == 2 && !matches!(insn, Insn::LdrLit { .. }) {
-                let w = writes16(hw1);
-                for (r, v) in literal_reg.iter_mut().enumerate() {
-                    if w & (1 << r) != 0 {
-                        *v = None;
-                    }
-                }
-            }
-            match insn {
-                Insn::Bl(t) | Insn::B(t) => {
+            insns.push(Decoded {
+                pc,
+                insn,
+                len,
+                hw1,
+                hw2,
+            });
+            pc += len;
+        }
+
+        // What the code reaches, in address order: calls and jumps to
+        // other functions, literal code pointers and the vtables they
+        // point to, constants in the flash.
+        let mut edges = Vec::new();
+        let mut flash_data = Vec::new();
+        let mut thunk_literal = None;
+        let mut linear_frame: i64 = 0;
+        let mut sp: i64 = 0;
+        let mut register_jumps = 0;
+        for d in &insns {
+            let pc = d.pc;
+            match d.insn {
+                Insn::Bl(t) | Insn::B(t) | Insn::BCond(t) => {
                     if t < start || t >= end {
-                        let kind = if matches!(insn, Insn::Bl(_)) {
+                        let kind = if matches!(d.insn, Insn::Bl(_)) {
                             EdgeKind::Call
                         } else {
                             EdgeKind::Jump
                         };
-                        let i = starts.partition_point(|&(s, _)| s <= t);
-                        let to =
-                            (i > 0 && t < starts[i - 1].0 + starts[i - 1].1.max(1)).then(|| i - 1);
-                        match to {
+                        match function_index(t) {
                             Some(to) => edges.push(Edge { kind, to }),
                             None => {
                                 return err(format!(
@@ -287,27 +318,10 @@ pub fn load(elf: &Elf) -> Result<Image, Error> {
                         }
                     }
                 }
-                Insn::Blx(rm) | Insn::Bx(rm) if rm != 14 => {
-                    // A call through a register: direct when the register
-                    // holds a literal code pointer of this function (-Os
-                    // loads a callee's address once and calls it with
-                    // BLX), else indirect.
-                    let kind = if matches!(insn, Insn::Blx(_)) {
-                        EdgeKind::Call
-                    } else {
-                        EdgeKind::Jump
-                    };
-                    match literal_reg[rm as usize].and_then(|w| code_pointer(&index, w)) {
-                        Some(to) => edges.push(Edge { kind, to }),
-                        None => indirect += 1,
-                    }
-                }
-                // A jump table (LLVM's Thumb-1 tables are in the function).
-                Insn::MovPc(_) => {}
-                Insn::Bx(_) | Insn::Blx(_) => {}
-                Insn::LdrLit { rt, addr } => {
+                Insn::Blx(_) => register_jumps += 1,
+                Insn::Bx(rm) if rm != 14 => register_jumps += 1,
+                Insn::LdrLit { addr, .. } => {
                     let word = elf.read_u32(addr);
-                    literal_reg[rt as usize] = word;
                     if let Some(w) = word {
                         thunk_literal = Some(w);
                         if let Some(to) = code_pointer(&index, w) {
@@ -315,7 +329,6 @@ pub fn load(elf: &Elf) -> Result<Image, Error> {
                                 kind: EdgeKind::Address,
                                 to,
                             });
-                            taken[to] = true;
                         } else if in_rodata(w) {
                             flash_data.push(w);
                             // A table of code pointers (a vtable): its
@@ -341,34 +354,15 @@ pub fn load(elf: &Elf) -> Result<Image, Error> {
                 }
                 Insn::Push(n) => sp += n as i64,
                 Insn::Pop { bytes, .. } => sp -= bytes as i64,
-                Insn::SubSp(n) => sp += n as i64,
-                Insn::AddSp(n) => sp -= n as i64,
-                Insn::AddSpReg(rm) => match literal_reg[rm as usize] {
-                    Some(v) => sp -= v as i32 as i64,
-                    None => frame = None,
-                },
-                Insn::Other => {}
+                _ => {}
             }
-            if matches!(insn, Insn::Bl(_) | Insn::Blx(_)) {
-                // A call clobbers r0-r3 and r12 (and LR).
-                for r in [0, 1, 2, 3, 12, 14] {
-                    literal_reg[r] = None;
-                }
-            }
-            if let Some(fr) = frame.as_mut() {
-                *fr = (*fr).max(sp);
-            }
-            pc += len;
+            linear_frame = linear_frame.max(sp);
         }
-        edges.sort();
-        edges.dedup();
-        f.edges = edges;
-        f.indirect_calls = indirect;
-        flash_data.sort();
-        flash_data.dedup();
-        f.flash_data = flash_data;
-        f.frame = frame.map(|v| v.max(0) as u32);
+
         if f.is_thunk() {
+            // lld's long-branch thunk: PUSH {r0, r1}; LDR r0, =target;
+            // STR r0, [sp, #4]; POP {r0, pc}. The target runs with the
+            // thunk's words popped.
             let Some(to) = thunk_literal.and_then(|w| code_pointer(&index, w)) else {
                 return err(format!(
                     "{}: the thunk's target is not a function",
@@ -376,13 +370,77 @@ pub fn load(elf: &Elf) -> Result<Image, Error> {
                 ));
             };
             f.thunk_to = Some(to);
+            f.frame = Some(linear_frame.max(0) as u32);
             // A thunk's literal is a call, not an address taken.
-            for e in f.edges.iter_mut() {
+            for e in edges.iter_mut() {
                 if e.to == to && e.kind == EdgeKind::Address {
                     e.kind = EdgeKind::Jump;
                 }
             }
         }
+        // The functions whose address the code loads: possible targets of
+        // an indirect call.
+        for e in &edges {
+            if e.kind == EdgeKind::Address {
+                taken[e.to] = true;
+            }
+        }
+        if !f.is_thunk() {
+            let code = Code {
+                start,
+                end,
+                insns: &insns,
+                data: &spans,
+                read_u32: &read_u32,
+            };
+            match code.analyze() {
+                Ok(flow) => {
+                    f.frame = Some(flow.frame);
+                    for s in &flow.sites {
+                        let to = match s.callee {
+                            Callee::Indirect => None,
+                            Callee::Addr(t) => match function_index(t) {
+                                Some(to) => Some(to),
+                                None => {
+                                    return err(format!(
+                                        "{} at 0x{:08x}: a call to 0x{t:08x}, outside any function",
+                                        f.name(),
+                                        s.pc
+                                    ));
+                                }
+                            },
+                        };
+                        if let Some(to) = to {
+                            let kind = if s.call {
+                                EdgeKind::Call
+                            } else {
+                                EdgeKind::Jump
+                            };
+                            edges.push(Edge { kind, to });
+                        } else {
+                            f.indirect_calls += 1;
+                        }
+                        f.calls.push(Call {
+                            pc: s.pc,
+                            sp: s.sp,
+                            to,
+                        });
+                    }
+                }
+                Err(why) => {
+                    // Every call through a register counts as indirect.
+                    f.frame = None;
+                    f.frame_error = Some(why);
+                    f.indirect_calls = register_jumps;
+                }
+            }
+        }
+        edges.sort();
+        edges.dedup();
+        f.edges = edges;
+        flash_data.sort();
+        flash_data.dedup();
+        f.flash_data = flash_data;
     }
 
     // Code pointers in the data (.rodata, .data): vtables, tables of

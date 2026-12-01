@@ -5,6 +5,13 @@
 //! and calls the driver's transfer; the helpers make the messages of
 //! `i2c_write()`, `i2c_read()`, `i2c_write_read()`, `i2c_burst_read()`,
 //! `i2c_reg_read_byte()` and `i2c_reg_write_byte()` the same way.
+//!
+//! The functions that take the caller's buffers are `unsafe fn` with the
+//! contract of [`I2cDw::i2c_dw_transfer`]: the buffers stay valid until
+//! the future has completed or been dropped (the interrupt handler
+//! accesses them while the future waits). `i2c_reg_read_byte()` and
+//! `i2c_reg_write_byte()` keep their bytes inside their own future, which
+//! is pinned while it waits, and are safe.
 
 use crate::errno::Errno;
 use crate::i2c_dw::{I2cDw, I2cMsg};
@@ -14,29 +21,54 @@ use crate::port::i2c_dw_os::I2cDwOs;
 
 impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
     /// `i2c_transfer()`: 0 messages is `Ok`; STOP is added to the last.
-    pub async fn i2c_transfer(&self, msgs: &mut [I2cMsg<'_>], addr: u16) -> Result<(), Errno> {
+    ///
+    /// # Safety
+    ///
+    /// The buffers of `msgs` stay valid until the future has completed or
+    /// been dropped ([`I2cDw::i2c_dw_transfer`]).
+    pub async unsafe fn i2c_transfer(
+        &self,
+        msgs: &mut [I2cMsg<'_>],
+        addr: u16,
+    ) -> Result<(), Errno> {
         let Some(last) = msgs.last_mut() else {
             return Ok(());
         };
         last.add_stop();
-        self.i2c_dw_transfer(msgs, addr).await
+        // SAFETY: the caller's contract.
+        unsafe { self.i2c_dw_transfer(msgs, addr) }.await
     }
 
     /// `i2c_write()`: one write with STOP.
-    pub async fn i2c_write(&self, buf: &[u8], addr: u16) -> Result<(), Errno> {
+    ///
+    /// # Safety
+    ///
+    /// `buf` stays valid until the future has completed or been dropped.
+    pub async unsafe fn i2c_write(&self, buf: &[u8], addr: u16) -> Result<(), Errno> {
         let mut msgs = [I2cMsg::write(buf).with_flags(I2C_MSG_STOP)];
-        self.i2c_transfer(&mut msgs, addr).await
+        // SAFETY: the caller's contract.
+        unsafe { self.i2c_transfer(&mut msgs, addr) }.await
     }
 
     /// `i2c_read()`: one read with STOP.
-    pub async fn i2c_read(&self, buf: &mut [u8], addr: u16) -> Result<(), Errno> {
+    ///
+    /// # Safety
+    ///
+    /// `buf` stays valid until the future has completed or been dropped.
+    pub async unsafe fn i2c_read(&self, buf: &mut [u8], addr: u16) -> Result<(), Errno> {
         let mut msgs = [I2cMsg::read(buf).with_flags(I2C_MSG_STOP)];
-        self.i2c_transfer(&mut msgs, addr).await
+        // SAFETY: the caller's contract.
+        unsafe { self.i2c_transfer(&mut msgs, addr) }.await
     }
 
     /// `i2c_write_read()`: a write without STOP, then a read with RESTART
     /// and STOP.
-    pub async fn i2c_write_read(
+    ///
+    /// # Safety
+    ///
+    /// The two buffers stay valid until the future has completed or been
+    /// dropped.
+    pub async unsafe fn i2c_write_read(
         &self,
         addr: u16,
         write_buf: &[u8],
@@ -46,24 +78,35 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
             I2cMsg::write(write_buf),
             I2cMsg::read(read_buf).with_flags(I2C_MSG_RESTART | I2C_MSG_READ | I2C_MSG_STOP),
         ];
-        self.i2c_transfer(&mut msgs, addr).await
+        // SAFETY: the caller's contract.
+        unsafe { self.i2c_transfer(&mut msgs, addr) }.await
     }
 
     /// `i2c_burst_read()`: the register address, then the bytes from it.
-    pub async fn i2c_burst_read(
+    ///
+    /// # Safety
+    ///
+    /// `buf` stays valid until the future has completed or been dropped.
+    pub async unsafe fn i2c_burst_read(
         &self,
         dev_addr: u16,
         start_addr: u8,
         buf: &mut [u8],
     ) -> Result<(), Errno> {
-        self.i2c_write_read(dev_addr, &[start_addr], buf).await
+        let reg = [start_addr];
+        // SAFETY: the caller's contract for `buf`; the register address is
+        // in this future.
+        unsafe { self.i2c_write_read(dev_addr, &reg, buf) }.await
     }
 
     /// `i2c_reg_read_byte()`.
     pub async fn i2c_reg_read_byte(&self, dev_addr: u16, reg_addr: u8) -> Result<u8, Errno> {
+        let reg = [reg_addr];
         let mut value = [0u8; 1];
-        self.i2c_write_read(dev_addr, &[reg_addr], &mut value)
-            .await?;
+        // SAFETY: both buffers are in this future, which holds the
+        // transfer's future: they stay valid as long as it does (a pinned
+        // future that is leaked is never freed).
+        unsafe { self.i2c_write_read(dev_addr, &reg, &mut value) }.await?;
         Ok(value[0])
     }
 
@@ -74,7 +117,10 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
         reg_addr: u8,
         value: u8,
     ) -> Result<(), Errno> {
-        self.i2c_write(&[reg_addr, value], dev_addr).await
+        let buf = [reg_addr, value];
+        // SAFETY: the bytes are in this future (as in
+        // i2c_reg_read_byte()).
+        unsafe { self.i2c_write(&buf, dev_addr) }.await
     }
 
     /// `i2c_configure()`: the speed class of the configuration word

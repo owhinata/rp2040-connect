@@ -15,16 +15,21 @@
 //! - the state: R from a wake until the poll, X while it is polled, B
 //!   after a poll that did not wake it again (R otherwise); a task that
 //!   has ended is no longer listed (the start task, "main", as the RTOS
-//!   builds' thread "main" deletes itself);
+//!   builds' thread "main" deletes itself), also when a waker it left
+//!   makes its executor poll it once more (embassy-executor then only
+//!   drops it from the queue), until it is spawned again (its id is the
+//!   same: its slot is used again);
 //! - the current task: the one being polled at the innermost level. A
-//!   poll on a higher executor (an interrupt) saves it and restores it at
-//!   its end, so that nesting is followed; main()'s loop outside the
-//!   ordinary executor's polls (the executor's own work and the idle
+//!   poll on a higher executor (an interrupt) pushes it and pops it at its
+//!   end, so that nesting is followed (also of tasks that were not
+//!   registered, which share the slot "(other)"); main()'s loop outside
+//!   the ordinary executor's polls (the executor's own work and the idle
 //!   wait) is the slot "IDLE", as FreeRTOS's idle task;
 //! - the run time ("ps-cpu"): at each change of the current task, the
-//!   TIMER's microseconds since the previous change go to the task that
-//!   ran. Device interrupt handlers count in the task they interrupted,
-//!   as the RTOS builds count them.
+//!   TIMER's microseconds since the previous change (all 64 bits, as the
+//!   RTOS builds' run time counters) go to the task that ran. Device
+//!   interrupt handlers count in the task they interrupted, as the RTOS
+//!   builds count them.
 //!
 //! Everything is changed with the interrupts masked (PRIMASK), for a few
 //! microseconds at most; the callbacks run in RAM (ram_code.x): they are
@@ -56,6 +61,9 @@ const ENDED: u8 = 0;
 /// The buckets of the ids' hash (a power of two, more than the tasks).
 const BUCKETS: usize = 32;
 
+/// The polls that can be nested: one per executor.
+const NEST: usize = 3;
+
 struct Table {
     count: usize,
     ids: [u32; PS_TASKS_MAX],
@@ -64,17 +72,19 @@ struct Table {
     states: [u8; PS_TASKS_MAX],
     /// Woken while it was polled: ready again after the poll.
     woken: [bool; PS_TASKS_MAX],
-    /// The slot that was current when this one's poll began.
-    saved: [u8; SLOTS],
+    /// The slots that were current when the polls in progress began,
+    /// innermost last, and their count.
+    saved: [u8; NEST],
+    depth: u8,
     /// The slot + 1 of each id, by its hash; 0: empty.
     hash: [u8; BUCKETS],
     cur: u8,
     /// main()'s loop has started (before it, a fatal error is "before the
     /// scheduler started").
     started: bool,
-    /// The TIMER's low word at the last change of the current slot.
+    /// The TIMER at the last change of the current slot.
     #[cfg(feature = "ps-cpu")]
-    last: u32,
+    last: u64,
     /// Microseconds each slot has run since the last "ps".
     #[cfg(feature = "ps-cpu")]
     run: [u64; SLOTS],
@@ -89,7 +99,8 @@ impl Table {
             levels: [0; PS_TASKS_MAX],
             states: [ENDED; PS_TASKS_MAX],
             woken: [false; PS_TASKS_MAX],
-            saved: [IDLE as u8; SLOTS],
+            saved: [IDLE as u8; NEST],
+            depth: 0,
             hash: [0; BUCKETS],
             cur: IDLE as u8,
             started: false,
@@ -122,21 +133,29 @@ impl Table {
         None
     }
 
+    /// Registers a task about to be spawned: a new slot, or its own again
+    /// (a task spawned again has the same id). A task beyond
+    /// [`PS_TASKS_MAX`] ids is not listed.
     fn insert(&mut self, id: u32, name: &'static str, level: u8) {
-        if self.count == PS_TASKS_MAX || self.find(id).is_some() {
-            return;
-        }
-        let s = self.count;
-        self.count += 1;
-        self.ids[s] = id;
+        let s = match self.find(id) {
+            Some(s) => s,
+            None if self.count < PS_TASKS_MAX => {
+                let s = self.count;
+                self.count += 1;
+                self.ids[s] = id;
+                let mut b = Self::bucket(id);
+                while self.hash[b] != 0 {
+                    b = (b + 1) % BUCKETS;
+                }
+                self.hash[b] = (s + 1) as u8;
+                s
+            }
+            None => return,
+        };
         self.names[s] = name;
         self.levels[s] = level;
         self.states[s] = b'B';
-        let mut b = Self::bucket(id);
-        while self.hash[b] != 0 {
-            b = (b + 1) % BUCKETS;
-        }
-        self.hash[b] = (s + 1) as u8;
+        self.woken[s] = false;
     }
 
     /// The time since the last change to the current slot.
@@ -144,8 +163,12 @@ impl Table {
     fn charge(&mut self) {
         #[cfg(feature = "ps-cpu")]
         {
-            let now = rp_pac::TIMER.timerawl().read();
-            self.run[self.cur as usize] += u64::from(now.wrapping_sub(self.last));
+            // TIMELR latches the high word into TIMEHR (nothing else reads
+            // the pair: embassy-time reads the raw registers).
+            let t = rp_pac::TIMER;
+            let low = t.timelr().read();
+            let now = u64::from(t.timehr().read()) << 32 | u64::from(low);
+            self.run[self.cur as usize] += now.wrapping_sub(self.last);
             self.last = now;
         }
     }
@@ -309,9 +332,13 @@ fn _embassy_trace_task_exec_begin(_executor_id: u32, task_id: u32) {
     with(|t| {
         t.charge();
         let s = t.find(task_id).unwrap_or(OTHER);
-        t.saved[s] = t.cur;
+        if let Some(saved) = t.saved.get_mut(t.depth as usize) {
+            *saved = t.cur;
+        }
+        t.depth = t.depth.wrapping_add(1);
         t.cur = s as u8;
-        if s < PS_TASKS_MAX {
+        // An ended task is polled once more by a waker it left.
+        if s < PS_TASKS_MAX && t.states[s] != ENDED {
             t.states[s] = b'X';
             t.woken[s] = false;
         }
@@ -324,7 +351,10 @@ fn _embassy_trace_task_exec_end(_executor_id: u32, task_id: u32) {
     with(|t| {
         t.charge();
         let s = t.find(task_id).unwrap_or(OTHER);
-        t.cur = t.saved[s];
+        t.depth = t.depth.wrapping_sub(1);
+        if let Some(&saved) = t.saved.get(t.depth as usize) {
+            t.cur = saved;
+        }
         if s < PS_TASKS_MAX && t.states[s] != ENDED {
             t.states[s] = if t.woken[s] { b'R' } else { b'B' };
         }

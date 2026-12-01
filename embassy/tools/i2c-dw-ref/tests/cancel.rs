@@ -14,6 +14,11 @@ use std::task::{Context, Poll, Waker};
 
 use i2c_dw_ref::{BusEvent, Script, block_on, lock, rust_end, rust_setup, rust_tick, with_sim};
 
+// SAFETY (the transfers and the quarantine's reads here): the buffers
+// are locals that outlive each transfer's future, which is dropped (or
+// run to its end) before them, never leaked; the quarantine is read
+// between transfers.
+
 /// Polls `f` `polls` times, running the simulation in between, then drops
 /// it; whether it ended.
 fn poll_then_drop<F: Future>(
@@ -45,7 +50,7 @@ fn interrupt_path() {
     assert_eq!(init, 0);
     let mut buf = [0xeeu8; 20];
     {
-        let fut = i2c.i2c_burst_read(0x6a, 0x78, &mut buf);
+        let fut = unsafe { i2c.i2c_burst_read(0x6a, 0x78, &mut buf) };
         assert!(!poll_then_drop(i2c, dma_os, fut, 12));
     }
     // Masked and aborting at once; nothing more reaches the buffer.
@@ -77,7 +82,7 @@ fn dma_read() {
     let (i2c, dma, dma_os, _) = rust_setup(&Script::default());
     let mut buf = [0u8; 200];
     {
-        let fut = i2c.i2c_burst_read(0x6a, 0x78, &mut buf);
+        let fut = unsafe { i2c.i2c_burst_read(0x6a, 0x78, &mut buf) };
         assert!(!poll_then_drop(i2c, dma_os, fut, 30));
     }
     with_sim(|s| {
@@ -88,13 +93,15 @@ fn dma_read() {
     // the channels, then reads by DMA again.
     let mut buf = [0u8; 64];
     assert_eq!(
-        block_on(i2c, dma_os, i2c.i2c_burst_read(0x6a, 0x78, &mut buf)),
+        block_on(i2c, dma_os, unsafe {
+            i2c.i2c_burst_read(0x6a, 0x78, &mut buf)
+        }),
         Ok(())
     );
     let stats = dma.get_stats();
     assert_eq!((stats.transfers, stats.errors), (1, 1));
     assert_eq!(dma_os.held(), 0);
-    assert!(!i2c.i2c_dw_quarantined());
+    assert!(!unsafe { i2c.i2c_dw_quarantined() });
     rust_end();
 }
 
@@ -108,7 +115,7 @@ fn dma_read_stuck_channel() {
     let (i2c, dma, dma_os, _) = rust_setup(&s);
     let mut buf = [0u8; 200];
     {
-        let fut = i2c.i2c_burst_read(0x6a, 0x78, &mut buf);
+        let fut = unsafe { i2c.i2c_burst_read(0x6a, 0x78, &mut buf) };
         assert!(!poll_then_drop(i2c, dma_os, fut, 30));
     }
     // A second transfer dropped in the clean-up's wait for the channels.
@@ -116,14 +123,14 @@ fn dma_read_stuck_channel() {
         let fut = who_am_i(i2c);
         assert!(!poll_then_drop(i2c, dma_os, fut, 5));
     }
-    assert!(!i2c.i2c_dw_quarantined());
+    assert!(!unsafe { i2c.i2c_dw_quarantined() });
     // The third finishes it: the channel does not stop, the controller is
     // quarantined, the error counted once, the channels kept.
     assert_eq!(
         block_on(i2c, dma_os, who_am_i(i2c)),
         Err(i2c_dw::Errno::EIO)
     );
-    assert!(i2c.i2c_dw_quarantined());
+    assert!(unsafe { i2c.i2c_dw_quarantined() });
     assert_eq!(dma.get_stats().errors, 1);
     assert_eq!(dma_os.held(), 0b11);
     let (_, logs) = rust_end();
@@ -141,14 +148,14 @@ fn bus_lock() {
     let mut b = [0u8; 3];
     let mut c = [0u8; 1];
     {
-        let fa = pin!(i2c.i2c_burst_read(0x6a, 0x78, &mut a));
-        let fb = pin!(i2c.i2c_burst_read(0x6a, 0x10, &mut b));
+        let fa = pin!(unsafe { i2c.i2c_burst_read(0x6a, 0x78, &mut a) });
+        let fb = pin!(unsafe { i2c.i2c_burst_read(0x6a, 0x10, &mut b) });
         let mut fa = fa;
         let mut fb = fb;
         let mut cx = Context::from_waker(Waker::noop());
         let (mut ra, mut rb) = (None, None);
         {
-            let fc = pin!(i2c.i2c_burst_read(0x6a, 0x0f, &mut c));
+            let fc = pin!(unsafe { i2c.i2c_burst_read(0x6a, 0x0f, &mut c) });
             let mut fc = fc;
             with_sim(|s| s.timers.clear());
             assert!(fa.as_mut().poll(&mut cx).is_pending());

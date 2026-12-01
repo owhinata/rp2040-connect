@@ -49,6 +49,8 @@ struct Variant {
     reset_reaches_ram: bool,
     /// ram_code_init calls hot_leaf.
     copy_reaches_ram: bool,
+    /// hot_root calls hot_extra, these instructions at 0x20000280.
+    extra: Option<fn() -> Vec<Op>>,
     ram_left_min: u32,
     stack_size: u32,
     boot2_byte: u8,
@@ -84,16 +86,19 @@ fn image(v: Variant) -> Vec<u8> {
         root.push(Op::Movs(0, 1));
         root.push(Op::Blx(3));
     }
+    if v.extra.is_some() {
+        root.push(Op::Bl("hot_extra"));
+    }
     root.extend([
         Op::Bl("__Thumbv6MABSLongThunk_cold_log"),
         Op::Bl("hot_indirect"),
         Op::AddSp(16),
-        Op::PopPc,
+        Op::Pop(1),
     ]);
     let leaf = vec![
         Op::Push(0),
         Op::Ldr(0, Literal::Word(0x1000_3100)),
-        Op::PopPc,
+        Op::Pop(0),
     ];
     let mut ram = vec![
         func("hot_root", 0x2000_0000, root),
@@ -104,13 +109,13 @@ fn image(v: Variant) -> Vec<u8> {
                 Op::Push(2),
                 Op::Ldr(2, Literal::Word(0x2000_8000)),
                 Op::Blx(2),
-                Op::PopPc,
+                Op::Pop(2),
             ],
         ),
         func(
             "hot_task",
             0x2000_0180,
-            vec![Op::Push(3), Op::SubSp(64), Op::AddSp(64), Op::PopPc],
+            vec![Op::Push(3), Op::SubSp(64), Op::AddSp(64), Op::Pop(3)],
         ),
         func(
             "__Thumbv6MABSLongThunk_cold_log",
@@ -150,14 +155,17 @@ fn image(v: Variant) -> Vec<u8> {
                     Op::Push(0),
                     Op::Bl("other_fn"),
                     Op::Bl("ram_code_init"),
-                    Op::B("main"),
+                    Op::Label("loop"),
+                    Op::Bl("other_fn"),
+                    Op::BTo("loop"),
                 ]
             } else {
                 vec![
                     Op::Push(0),
                     Op::Bl("ram_code_init"),
+                    Op::Label("loop"),
                     Op::Bl("other_fn"),
-                    Op::B("main"),
+                    Op::BTo("loop"),
                 ]
             },
         ),
@@ -168,7 +176,7 @@ fn image(v: Variant) -> Vec<u8> {
                 vec![
                     Op::Push(0),
                     Op::Bl("__Thumbv6MABSLongThunk_hot_leaf"),
-                    Op::PopPc,
+                    Op::Pop(0),
                 ]
             } else {
                 vec![Op::BxLr]
@@ -178,7 +186,7 @@ fn image(v: Variant) -> Vec<u8> {
         func(
             "cold_log",
             0x1000_0300,
-            vec![Op::Push(4), Op::SubSp(200), Op::AddSp(200), Op::PopPc],
+            vec![Op::Push(4), Op::SubSp(200), Op::AddSp(200), Op::Pop(4)],
         ),
         func("warm_fn", 0x1000_0340, vec![Op::BxLr]),
     ];
@@ -191,6 +199,9 @@ fn image(v: Variant) -> Vec<u8> {
         ));
     } else {
         ram.push(func("hot_leaf", 0x2000_0240, leaf));
+    }
+    if let Some(extra) = v.extra {
+        ram.push(func("hot_extra", 0x2000_0280, extra()));
     }
     // Thunks into RAM live in the flash; the others in RAM.
     let (flash_thunk, ram): (Vec<_>, Vec<_>) = ram
@@ -219,7 +230,7 @@ fn image(v: Variant) -> Vec<u8> {
     elf.section(".tail", end - 4, end - 4, ALLOC | WRITE, vec![0; 4]);
 
     elf.abs("__sram_text", 0x2000_0000);
-    elf.abs("__eram_text", 0x2000_0300);
+    elf.abs("__eram_text", 0x2000_0400);
     elf.abs("_stack_end", 0x2000_1000);
     elf.abs("_stack_start", 0x2004_2000);
     let stack = if v.stack_size == 0 {
@@ -239,9 +250,13 @@ fn image(v: Variant) -> Vec<u8> {
 }
 
 fn check(v: Variant) -> ram_check::check::Report {
+    check_with(v, HOT)
+}
+
+fn check_with(v: Variant, hot: &str) -> ram_check::check::Report {
     let elf = ram_check::elf::Elf::parse(image(v)).unwrap();
     let list = ram_patterns(RAM_LIST).unwrap();
-    let hot = hot_path(HOT).unwrap();
+    let hot = hot_path(hot).unwrap();
     run(&Inputs {
         elf: &elf,
         ram_list: &list,
@@ -494,4 +509,139 @@ fn the_required_implementations() {
     );
     let r = run_with("rom-wrapper hot_task");
     assert!(has(&r, "hot_task is not a wrapper"), "{:#?}", r.errors);
+}
+
+/// A2: a frame allocated after a conditional early return (an epilogue
+/// before it in address order) counts in full.
+#[test]
+fn a_frame_after_an_early_return() {
+    fn extra() -> Vec<Op> {
+        vec![
+            Op::Push(1),
+            Op::BeqTo("big"),
+            Op::Pop(1),
+            Op::Label("big"),
+            Op::SubSp(400),
+            Op::AddSp(400),
+            Op::Pop(1),
+        ]
+    }
+    let v = Variant {
+        extra: Some(extra),
+        ..good()
+    };
+    let elf = ram_check::elf::Elf::parse(image(v)).unwrap();
+    let img = ram_check::image::load(&elf).unwrap();
+    let f = img.find("hot_extra").unwrap();
+    assert_eq!(img.functions[f].frame, Some(408));
+    // hot_root's 24 bytes, hot_extra's 408, the exception frame, thread's 4.
+    let r = check(v);
+    assert!(r.text.contains("): 472 bytes"), "{}", r.text);
+    let r = check(Variant {
+        stack_size: 468,
+        ..v
+    });
+    assert!(
+        has(
+            &r,
+            "static estimate (472 bytes) is more than the stack (468 bytes)"
+        ),
+        "{:#?}",
+        r.errors
+    );
+}
+
+/// A3: the walk of the hot path follows the indirect calls' targets, and
+/// an indirect call on it without a line fails.
+#[test]
+fn an_indirect_call_on_the_hot_path_needs_a_line() {
+    let r = check_with(good(), &HOT.replace("indirect hot_indirect tasks", ""));
+    assert!(
+        has(
+            &r,
+            "the hot path: 1 indirect call(s) in hot_indirect that no indirect line"
+        ),
+        "{:#?}",
+        r.errors
+    );
+    let r = check_with(
+        good(),
+        &HOT.replace(
+            "indirect hot_indirect tasks",
+            "indirect hot_indirect warm_fn",
+        ),
+    );
+    assert!(
+        has(&r, "not in RAM (0x10000340): warm_fn"),
+        "{:#?}",
+        r.errors
+    );
+}
+
+/// A4: a frame the analysis cannot find needs a frame line.
+#[test]
+fn an_unknown_frame_needs_a_bound() {
+    fn extra() -> Vec<Op> {
+        // ADD SP, r1 with r1 not known.
+        vec![Op::Push(1), Op::AddSpReg(1), Op::Pop(1)]
+    }
+    let v = Variant {
+        extra: Some(extra),
+        ..good()
+    };
+    let r = check(v);
+    assert!(
+        has(
+            &r,
+            "the frame of hot_extra is not known (0x20000282: ADD SP, r1 with r1 not known)"
+        ),
+        "{:#?}",
+        r.errors
+    );
+    let r = check_with(v, &format!("{HOT}\nframe hot_extra 500 # a test"));
+    assert!(r.errors.is_empty(), "{:#?}", r.errors);
+    // hot_root's 24 bytes and the bound.
+    assert!(r.text.contains("P0        560 bytes"), "{}", r.text);
+}
+
+/// A4: a cycle of calls needs a recursion line, which bounds it.
+#[test]
+fn recursion_needs_a_bound() {
+    fn extra() -> Vec<Op> {
+        vec![
+            Op::Push(1),
+            Op::BeqTo("out"),
+            Op::Bl("hot_extra"),
+            Op::Label("out"),
+            Op::SubSp(100),
+            Op::AddSp(100),
+            Op::Pop(1),
+        ]
+    }
+    let v = Variant {
+        extra: Some(extra),
+        ..good()
+    };
+    let r = check(v);
+    assert!(
+        has(
+            &r,
+            "a cycle of calls through 1 functions that no recursion line of hot_path.txt bounds: hot_extra"
+        ),
+        "{:#?}",
+        r.errors
+    );
+    let r = check_with(v, &format!("{HOT}\nrecursion hot_extra 5 # a test"));
+    assert!(r.errors.is_empty(), "{:#?}", r.errors);
+    // 5 calls of 108 bytes (each calls the next at 8 bytes, the last
+    // reserves 108) at most; the bound counts the entry's frame once more.
+    assert!(
+        r.text.contains("at most 5 laps of at most 108 bytes"),
+        "{}",
+        r.text
+    );
+    let elf = ram_check::elf::Elf::parse(image(v)).unwrap();
+    let img = ram_check::image::load(&elf).unwrap();
+    let f = img.find("hot_extra").unwrap();
+    assert_eq!(img.functions[f].frame, Some(108));
 }

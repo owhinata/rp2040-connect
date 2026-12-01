@@ -12,8 +12,16 @@
 //!
 //! As the Pico SDK's USB reset support (pico_usb_reset/usb_reset.c,
 //! PICO_ENABLE_USB_RESET_VIA_BAUD_RATE), a host that sets the port's line
-//! coding to 1200 baud restarts the board into BOOTSEL at once, whatever
-//! the console is doing.
+//! coding to 1200 baud restarts the board into BOOTSEL. The request is
+//! handled by the device's task ([`run`]) on the ordinary executor, when
+//! the task being polled there gives way: a command that runs long
+//! without waiting (a key-value write with its garbage collection) delays
+//! it, where the builds on the Pico SDK handle it in an interrupt
+//! (tud_task(), run from stdio_usb's low-priority interrupt:
+//! PICO_STDIO_USB_ENABLE_IRQ_BACKGROUND_TASK). The task cannot move to
+//! an interrupt executor: embassy-usb's CDC ACM class shares the control
+//! lines' waker (a RefCell) between the device's task and the console's
+//! (src/console.rs), which would then preempt each other inside it.
 
 use embassy_rp::peripherals::USB;
 use embassy_rp::usb::{Driver, InterruptHandler};

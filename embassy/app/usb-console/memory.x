@@ -40,10 +40,11 @@ INCLUDE ram_code.x
  * __stack_limit is the RAM left, which must be at least __ram_left_min:
  * the NINA passthrough mode's receive buffer (16 KiB, src/nina_passthrough.rs)
  * and room for the stack beyond its estimate (src/stack.rs measures its
- * high-water mark, "free" and "ps" show it). The estimate is about 22 KiB
- * with every command on the two shell sessions (the thread level's
- * deepest path is a command of the shell), hence 24 KiB. */
-__stack_size = 24K;
+ * high-water mark, "free" and "ps" show it). The estimate is about 25 KiB:
+ * the thread level's deepest path is the shell's wildcard match
+ * (fnmatch(), up to 65 calls deep), the others' a log line or a panic's
+ * text through core::fmt (hot_path.txt bounds both); hence 28 KiB. */
+__stack_size = 28K;
 __stack_limit = ORIGIN(RAM) + LENGTH(RAM) - __stack_size;
 __ram_left_min = 18K;
 

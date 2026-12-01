@@ -5,14 +5,20 @@
 //!     every function it matches is in RAM;
 //! (b) the hot path: every function reachable from the roots (calls,
 //!     tail calls, long-branch thunks, addresses loaded from literal
-//!     pools and the vtables they point to), up to the cold functions, is
+//!     pools and the vtables they point to, the targets hot_path.txt gives
+//!     the indirect calls: one without a line fails), up to the cold
+//!     functions, is
 //!     in RAM; nothing in RAM runs before the copy (the reset handler and
 //!     embassy-rp's pre-init reach no RAM code, the copy is the first call
 //!     of main() and reaches no RAM code itself); the division and memory
 //!     functions are the hardware divider's and the boot ROM's;
 //! (c) the RAM left between the end of .bss/.uninit and the stack's
 //!     limit is at least the linker script's minimum, and the static
-//!     estimate of the stack's depth fits the stack;
+//!     estimate of the stack's depth fits the stack: each function's
+//!     frame and the offset at each call over its control flow
+//!     ([`crate::flow`]), the deepest calls at each interrupt level
+//!     ([`crate::stack`]); a frame the analysis cannot find and a cycle of
+//!     calls fail unless hot_path.txt bounds them;
 //! (d) boot2 is embassy-rp's W25Q080 boot2 at the start of the flash, and
 //!     no loaded byte reaches the key-value area.
 
@@ -23,6 +29,7 @@ use crate::config::{HotPath, LEVELS, RamPattern};
 use crate::elf::{Elf, Error, PT_LOAD, err};
 use crate::image::{EdgeKind, Image, Region, region};
 use crate::names::{glob_match, readable};
+use crate::stack::{Cycle, Node, Site, depths};
 use crate::thumb::{Insn, decode};
 
 /// What the checks found: the summary to print, and the violations
@@ -45,8 +52,16 @@ fn matches(pattern_section: &str, names: &[String]) -> bool {
         .any(|n| glob_match(pattern_section, &format!(".text.{n}")))
 }
 
+/// Whether a symbol name of the function matches the pattern: a pattern
+/// with `::` is matched against the readable form of the names
+/// ([`readable`]: the identifiers, back-references not expanded), any
+/// other against the mangled names.
 fn matches_symbol(pattern: &str, names: &[String]) -> bool {
-    names.iter().any(|n| glob_match(pattern, n))
+    if pattern.contains("::") {
+        names.iter().any(|n| glob_match(pattern, &readable(n)))
+    } else {
+        names.iter().any(|n| glob_match(pattern, n))
+    }
 }
 
 fn short(name: &str) -> String {
@@ -69,7 +84,13 @@ fn first_call(elf: &Elf, img: &Image, fi: usize) -> Option<usize> {
         let (insn, len) = decode(pc, hw1, hw2);
         match insn {
             Insn::Bl(t) => return img.function_at(t).map(|i| img.through_thunk(i)),
-            Insn::B(_) | Insn::Bx(_) | Insn::Blx(_) | Insn::MovPc(_) => return None,
+            Insn::B(_)
+            | Insn::BCond(_)
+            | Insn::Bx(_)
+            | Insn::Blx(_)
+            | Insn::MovPc(_)
+            | Insn::AddPc(_)
+            | Insn::Udf => return None,
             Insn::Pop { pc: true, .. } => return None,
             _ => {}
         }
@@ -79,11 +100,13 @@ fn first_call(elf: &Elf, img: &Image, fi: usize) -> Option<usize> {
 }
 
 /// The functions reachable from `roots` through calls, jumps, thunks,
-/// literal addresses and vtables, not entering those `stop` says; with the
+/// literal addresses, vtables and the targets of indirect calls
+/// (`indirect`, by function), not entering those `stop` says; with the
 /// function each was first reached from.
 fn reach(
     img: &Image,
     roots: &[usize],
+    indirect: &[Vec<usize>],
     stop: impl Fn(usize) -> bool,
 ) -> BTreeMap<usize, Option<usize>> {
     let mut seen: BTreeMap<usize, Option<usize>> = BTreeMap::new();
@@ -98,8 +121,9 @@ fn reach(
         if stop(f) {
             continue;
         }
-        for e in &img.functions[f].edges {
-            let to = img.through_thunk(e.to);
+        let targets = img.functions[f].edges.iter().map(|e| e.to);
+        for to in targets.chain(indirect[f].iter().copied()) {
+            let to = img.through_thunk(to);
             if let std::collections::btree_map::Entry::Vacant(v) = seen.entry(to) {
                 v.insert(Some(f));
                 queue.push_back(to);
@@ -124,88 +148,29 @@ fn chain(img: &Image, seen: &BTreeMap<usize, Option<usize>>, mut f: usize) -> St
 }
 
 /// The bytes counted for a call into the boot ROM (its functions are not
-/// in the image): an assumption, not measured.
+/// in the image) through an "indirect" target "rom": an assumption, not
+/// measured nor derived. A target "rom:<bytes>" states the bytes instead
+/// (the memory routines of the RP2040's boot ROM, bootrom_misc.S, push
+/// at most 3 registers and call nothing).
 pub const ROM_DEPTH: u64 = 128;
 
-/// What the indirect calls of a function may reach.
-#[derive(Debug, Clone, Default)]
-struct Indirect {
-    targets: Vec<usize>,
-    rom: bool,
+/// The bytes of an "indirect" target "rom" or "rom:<bytes>".
+fn rom_bytes(target: &str) -> Option<u64> {
+    match target.split_once(':') {
+        None if target == "rom" => Some(ROM_DEPTH),
+        Some(("rom", n)) => n.parse().ok(),
+        _ => None,
+    }
 }
 
-/// The stack's depth from each function: its own frame and the deepest of
-/// its calls and of what its indirect calls may reach. A call back into a
-/// function that is already on the path counts nothing (recursion is
-/// reported, not bounded).
-struct Stack<'a> {
-    img: &'a Image,
-    indirect: Vec<Indirect>,
-    memo: Vec<Option<u64>>,
-    /// The callee of the deepest stack below each function.
-    best: Vec<Option<usize>>,
-    on_path: Vec<bool>,
-    unknown_frames: Vec<usize>,
-    cycles: Vec<(usize, usize)>,
-}
-
-impl Stack<'_> {
-    fn callees(&self, f: usize) -> Vec<usize> {
-        let mut callees: Vec<usize> = self.img.functions[f]
-            .edges
-            .iter()
-            .filter(|e| matches!(e.kind, EdgeKind::Call | EdgeKind::Jump))
-            .map(|e| e.to)
-            .collect();
-        callees.extend(self.indirect[f].targets.iter().copied());
-        callees.sort();
-        callees.dedup();
-        callees
-    }
-
-    fn depth(&mut self, f: usize) -> u64 {
-        if let Some(d) = self.memo[f] {
-            return d;
-        }
-        let frame = match self.img.functions[f].frame {
-            Some(v) => v as u64,
-            None => {
-                self.unknown_frames.push(f);
-                0
-            }
-        };
-        self.on_path[f] = true;
-        let mut deepest = if self.indirect[f].rom { ROM_DEPTH } else { 0 };
-        for c in self.callees(f) {
-            if self.on_path[c] {
-                self.cycles.push((f, c));
-                continue;
-            }
-            let d = self.depth(c);
-            if d > deepest {
-                deepest = d;
-                self.best[f] = Some(c);
-            }
-        }
-        self.on_path[f] = false;
-        let d = frame + deepest;
-        self.memo[f] = Some(d);
-        d
-    }
-
-    /// The path of the deepest stack from `from`.
-    fn deepest_path(&self, from: usize) -> Vec<usize> {
-        let mut path = vec![from];
-        let mut f = from;
-        while let Some(next) = self.best[f] {
-            if path.contains(&next) || path.len() > 40 {
-                break;
-            }
-            path.push(next);
-            f = next;
-        }
-        path
-    }
+/// The first "indirect" line of hot_path.txt that matches the function.
+fn indirect_rule<'h>(
+    hot: &'h HotPath,
+    f: &crate::image::Function,
+) -> Option<&'h (String, Vec<String>, usize)> {
+    hot.indirect
+        .iter()
+        .find(|(p, _, _)| matches_symbol(p, &f.names))
 }
 
 pub struct Inputs<'a> {
@@ -311,7 +276,47 @@ pub fn run(inp: &Inputs<'_>) -> Result<Report, Error> {
             cold[f].get_or_insert(ci);
         }
     }
-    let seen = reach(&img, &roots, |f| cold[f].is_some());
+    // The targets of the indirect calls in the walks: an "indirect" line's
+    // functions ("tasks" and "rom" add none); None when no line describes
+    // the function's indirect calls.
+    let walk_targets: Vec<Option<Vec<usize>>> = img
+        .functions
+        .iter()
+        .map(|f| {
+            if f.indirect_calls == 0 {
+                return Some(Vec::new());
+            }
+            indirect_rule(inp.hot, f).map(|(_, targets, _)| {
+                targets
+                    .iter()
+                    .filter(|t| *t != "tasks" && rom_bytes(t).is_none())
+                    .flat_map(|t| find_all(t))
+                    .collect()
+            })
+        })
+        .collect();
+    let walk_edges: Vec<Vec<usize>> = walk_targets
+        .iter()
+        .map(|t| t.clone().unwrap_or_default())
+        .collect();
+    // A walk that reaches an indirect call no line describes fails.
+    let unbounded = |seen: &BTreeMap<usize, Option<usize>>,
+                     stop: &dyn Fn(usize) -> bool,
+                     what: &str,
+                     errors: &mut Vec<String>| {
+        for &f in seen.keys() {
+            if !stop(f) && walk_targets[f].is_none() {
+                errors.push(format!(
+                    "{what}: {} indirect call(s) in {} that no indirect line of hot_path.txt describes\n        reached by {}",
+                    img.functions[f].indirect_calls,
+                    short(img.functions[f].name()),
+                    chain(&img, seen, f)
+                ));
+            }
+        }
+    };
+    let seen = reach(&img, &roots, &walk_edges, |f| cold[f].is_some());
+    unbounded(&seen, &|f| cold[f].is_some(), "the hot path", errors);
     let mut hot_bytes = 0u64;
     let mut hot_count = 0;
     let mut indirect_sites = 0;
@@ -478,7 +483,8 @@ pub fn run(inp: &Inputs<'_>) -> Result<Report, Error> {
     let copy_name = inp.hot.copy.as_deref().unwrap_or("");
     match (img.find("Reset"), img.find("main"), img.find(copy_name)) {
         (Some(reset), Some(main), Some(copy)) => {
-            let before = reach(&img, &[reset], |f| f == main);
+            let before = reach(&img, &[reset], &walk_edges, |f| f == main);
+            unbounded(&before, &|f| f == main, "before main()", errors);
             for &f in before.keys() {
                 if f != main && img.functions[f].region() == Region::Ram {
                     errors.push(format!(
@@ -499,7 +505,8 @@ pub fn run(inp: &Inputs<'_>) -> Result<Report, Error> {
                     "the first call of main() is not {copy_name} (the copy to RAM)"
                 ));
             }
-            let during = reach(&img, &[copy], |_| false);
+            let during = reach(&img, &[copy], &walk_edges, |_| false);
+            unbounded(&during, &|_| false, copy_name, errors);
             for &f in during.keys() {
                 if img.functions[f].region() != Region::Flash {
                     errors.push(format!(
@@ -553,11 +560,41 @@ pub fn run(inp: &Inputs<'_>) -> Result<Report, Error> {
             ));
         }
     }
+    for (p, _, line) in &inp.hot.frames {
+        if find_all(p).is_empty() {
+            errors.push(format!(
+                "hot_path.txt:{line}: frame {p} matches no function"
+            ));
+        }
+    }
+    for (p, _, line) in &inp.hot.recursion {
+        if find_all(p).is_empty() {
+            errors.push(format!(
+                "hot_path.txt:{line}: recursion {p} matches no function"
+            ));
+        }
+    }
+    let frame_bound = |f: usize| -> Option<(u64, usize)> {
+        inp.hot
+            .frames
+            .iter()
+            .find(|(p, _, _)| matches_symbol(p, &img.functions[f].names))
+            .map(|&(_, b, line)| (b, line))
+    };
+    let mut exits: Vec<usize> = Vec::new();
+    for (p, line) in &inp.hot.exits {
+        let found = find_all(p);
+        if found.is_empty() {
+            errors.push(format!("hot_path.txt:{line}: exit {p} matches no function"));
+        }
+        exits.extend(found);
+    }
     let mut total = 0u64;
+    let mut exit_extra = 0u64;
     let mut level_lines = Vec::new();
     let mut defaulted: Vec<usize> = Vec::new();
-    let mut unknown: Vec<String> = Vec::new();
-    let mut cycles: Vec<String> = Vec::new();
+    let mut unknown: BTreeMap<usize, Option<(u64, usize)>> = BTreeMap::new();
+    let mut cycles: BTreeMap<Vec<usize>, (Cycle, Vec<usize>, u64)> = BTreeMap::new();
     for (li, level) in LEVELS.iter().enumerate() {
         let handlers: Vec<usize> = inp
             .hot
@@ -584,76 +621,168 @@ pub fn run(inp: &Inputs<'_>) -> Result<Report, Error> {
             .filter(|(l, _, _)| *l == li)
             .flat_map(|(_, p, _)| find_all(p))
             .collect();
-        let mut indirect = vec![Indirect::default(); img.functions.len()];
+        let mut nodes = vec![Node::default(); img.functions.len()];
         for (fi, f) in img.functions.iter().enumerate() {
-            if f.indirect_calls == 0 {
-                continue;
-            }
-            let rule = inp
-                .hot
-                .indirect
-                .iter()
-                .find(|(p, _, _)| matches_symbol(p, &f.names));
-            let ind = &mut indirect[fi];
-            match rule {
-                Some((_, targets, _)) => {
-                    for t in targets {
-                        match t.as_str() {
-                            "tasks" => ind.targets.extend(level_tasks.iter().copied()),
-                            "rom" => ind.rom = true,
-                            p => ind.targets.extend(find_all(p)),
+            let mut ind = Site::default();
+            if f.indirect_calls > 0 {
+                match indirect_rule(inp.hot, f) {
+                    Some((_, targets, _)) => {
+                        for t in targets {
+                            match t.as_str() {
+                                "tasks" => ind.callees.extend(level_tasks.iter().copied()),
+                                t if rom_bytes(t).is_some() => {
+                                    ind.rom = ind.rom.max(rom_bytes(t).unwrap_or(0))
+                                }
+                                p => ind.callees.extend(find_all(p)),
+                            }
                         }
                     }
-                }
-                None => {
-                    ind.targets.extend(default_targets.iter().copied());
-                    defaulted.push(fi);
+                    None => {
+                        ind.callees.extend(default_targets.iter().copied());
+                        defaulted.push(fi);
+                    }
                 }
             }
-        }
-        let mut st = Stack {
-            img: &img,
-            indirect,
-            memo: vec![None; img.functions.len()],
-            best: vec![None; img.functions.len()],
-            on_path: vec![false; img.functions.len()],
-            unknown_frames: Vec::new(),
-            cycles: Vec::new(),
-        };
-        let mut deepest: Option<(u64, usize)> = None;
-        for &f in &handlers {
-            let d = st.depth(f);
-            if deepest.is_none_or(|(dd, _)| d > dd) {
-                deepest = Some((d, f));
+            let node = &mut nodes[fi];
+            if let Some(to) = f.thunk_to {
+                node.frame = f.frame.unwrap_or(0) as u64;
+                node.sites.push(Site {
+                    offset: 0,
+                    callees: vec![to],
+                    rom: 0,
+                });
+            } else if let Some(frame) = f.frame {
+                node.frame = frame as u64;
+                for c in &f.calls {
+                    match c.to {
+                        Some(to) => node.sites.push(Site {
+                            offset: c.sp as u64,
+                            callees: vec![to],
+                            rom: 0,
+                        }),
+                        None => node.sites.push(Site {
+                            offset: c.sp as u64,
+                            ..ind.clone()
+                        }),
+                    }
+                }
+            } else {
+                // The frame from hot_path.txt, and every call at its
+                // depth.
+                let b = frame_bound(fi).map_or(0, |(b, _)| b);
+                node.frame = b;
+                let mut all = ind.clone();
+                all.offset = b;
+                all.callees.extend(
+                    f.edges
+                        .iter()
+                        .filter(|e| matches!(e.kind, EdgeKind::Call | EdgeKind::Jump))
+                        .map(|e| e.to),
+                );
+                node.sites.push(all);
             }
         }
-        let Some((d, f)) = deepest else { continue };
-        let frame = if li == 0 { 0 } else { EXCEPTION_FRAME };
-        total += d + frame;
-        let path: Vec<String> = st
-            .deepest_path(f)
-            .iter()
-            .map(|&i| short(img.functions[i].name()))
-            .collect();
-        level_lines.push((level, d + frame, path));
-        unknown.extend(
-            st.unknown_frames
+        let count = |f: usize| -> Option<u64> {
+            inp.hot
+                .recursion
                 .iter()
-                .map(|&f| short(img.functions[f].name())),
-        );
-        cycles.extend(st.cycles.iter().map(|&(a, b)| {
-            format!(
-                "{} -> {}",
-                short(img.functions[a].name()),
-                short(img.functions[b].name())
-            )
-        }));
+                .find(|(p, _, _)| matches_symbol(p, &img.functions[f].names))
+                .map(|&(_, n, _)| n)
+        };
+        let ds = depths(&nodes, &handlers, &count);
+        // The same without the exits' work: an exit's frame and the frames
+        // of the functions it calls directly (it masks the interrupts in
+        // its first call), not deeper. The fault level is counted whole.
+        let level_d_without = if *level == "fault" || exits.is_empty() {
+            None
+        } else {
+            let mut without = nodes.clone();
+            for &x in &exits {
+                let callee_frame = |c: usize| match img.functions[c].thunk_to {
+                    Some(t) => nodes[c].frame.max(nodes[t].frame),
+                    None => nodes[c].frame,
+                };
+                let first = nodes[x]
+                    .sites
+                    .iter()
+                    .map(|s| {
+                        let c = s
+                            .callees
+                            .iter()
+                            .map(|&c| callee_frame(c))
+                            .max()
+                            .unwrap_or(0);
+                        s.offset + c.max(s.rom)
+                    })
+                    .max()
+                    .unwrap_or(0);
+                without[x] = Node {
+                    frame: nodes[x].frame.max(first),
+                    sites: Vec::new(),
+                };
+            }
+            let dw = depths(&without, &handlers, &count);
+            handlers.iter().map(|&h| dw.depth[h].unwrap_or(0)).max()
+        };
+        for (fi, f) in img.functions.iter().enumerate() {
+            if f.frame.is_none() && ds.depth[fi].is_some() {
+                unknown.insert(fi, frame_bound(fi));
+            }
+        }
+        for (comp, how) in &ds.cycles {
+            let lines: Vec<usize> = inp
+                .hot
+                .recursion
+                .iter()
+                .filter(|(p, _, _)| {
+                    comp.iter()
+                        .any(|&f| matches_symbol(p, &img.functions[f].names))
+                })
+                .map(|&(_, _, line)| line)
+                .collect();
+            let depth = comp.iter().filter_map(|&f| ds.depth[f]).max().unwrap_or(0);
+            cycles
+                .entry(comp.clone())
+                .or_insert_with(|| (how.clone(), lines, depth));
+        }
+        let Some((d, f)) = handlers
+            .iter()
+            .map(|&h| (ds.depth[h].unwrap_or(0), h))
+            .reduce(|a, b| if b.0 > a.0 { b } else { a })
+        else {
+            continue;
+        };
+        let frame = if li == 0 { 0 } else { EXCEPTION_FRAME };
+        let d_without = level_d_without.unwrap_or(d).min(d);
+        total += d_without + frame;
+        exit_extra = exit_extra.max(d - d_without);
+        let mut path = vec![f];
+        let mut g = f;
+        while let Some(next) = ds.best[g] {
+            if path.contains(&next) || path.len() > 60 {
+                break;
+            }
+            path.push(next);
+            g = next;
+        }
+        let path: Vec<String> = path
+            .iter()
+            .map(|&i| {
+                let name = short(img.functions[i].name());
+                match ds.component[i] {
+                    Some(c) => format!("{name} [a cycle of {} functions]", ds.cycles[c].0.len()),
+                    None => name,
+                }
+            })
+            .collect();
+        level_lines.push((level, d + frame, d_without + frame, path));
     }
+    total += exit_extra;
     let _ = writeln!(
         out,
-        "Stack (static estimate: the deepest calls at each level, {EXCEPTION_FRAME} bytes per nested exception, {ROM_DEPTH} bytes for a call into the ROM): {total} bytes"
+        "Stack (static estimate: the deepest calls at each level over each function's control flow, {EXCEPTION_FRAME} bytes per nested exception, {ROM_DEPTH} bytes assumed for a call into the boot ROM; each level without the exits' work but its first calls, plus the most an exit's work adds at one level, plus the fault level whole): {total} bytes"
     );
-    for (level, d, path) in &level_lines {
+    for (level, d, d_without, path) in &level_lines {
         // The whole path with --verbose, else its first and last calls.
         let shown: Vec<String> = if inp.verbose || path.len() <= 6 {
             path.clone()
@@ -663,9 +792,14 @@ pub fn run(inp: &Inputs<'_>) -> Result<Report, Error> {
             v.extend_from_slice(&path[path.len() - 3..]);
             v
         };
+        let without = if d_without < d {
+            format!(" ({d_without} without the exits)")
+        } else {
+            String::new()
+        };
         let _ = writeln!(
             out,
-            "  {level:6} {d:6} bytes: {}",
+            "  {level:6} {d:6} bytes{without}: {}",
             shown.join("\n                       -> ")
         );
     }
@@ -683,25 +817,69 @@ pub fn run(inp: &Inputs<'_>) -> Result<Report, Error> {
             names.join(", ")
         );
     }
-    unknown.sort();
-    unknown.dedup();
-    if !unknown.is_empty() {
-        let _ = writeln!(
-            out,
-            "  frames not known (counted 0): {}",
-            unknown.join(", ")
-        );
+    for (&f, b) in &unknown {
+        let func = &img.functions[f];
+        let why = func.frame_error.as_deref().unwrap_or("?");
+        match b {
+            Some((b, line)) => {
+                let _ = writeln!(
+                    out,
+                    "  frame not known, {b} bytes by hot_path.txt:{line}: {} ({why})",
+                    short(func.name())
+                );
+            }
+            None => errors.push(format!(
+                "the frame of {} is not known ({why}) and no frame line of hot_path.txt bounds it",
+                short(func.name())
+            )),
+        }
     }
-    cycles.sort();
-    cycles.dedup();
-    if !cycles.is_empty() {
-        let _ = writeln!(
-            out,
-            "  recursion (each function counted once on a path): {} calls back, e.g. {}",
-            cycles.len(),
-            cycles[0]
-        );
+    for (comp, (how, lines, depth)) in &cycles {
+        let names: Vec<String> = comp
+            .iter()
+            .take(if inp.verbose { usize::MAX } else { 4 })
+            .map(|&f| short(img.functions[f].name()))
+            .collect();
+        let more = if comp.len() > names.len() {
+            format!(", and {} more", comp.len() - names.len())
+        } else {
+            String::new()
+        };
+        let lines: Vec<String> = lines.iter().map(|l| format!("hot_path.txt:{l}")).collect();
+        match how {
+            Cycle::Bounded { laps, lap } => {
+                let _ = writeln!(
+                    out,
+                    "  a cycle of {} functions, at most {laps} laps of at most {lap} bytes by {} (at most {depth} bytes from it): {}{more}",
+                    comp.len(),
+                    lines.join(", "),
+                    names.join(", ")
+                );
+            }
+            Cycle::NoCount => errors.push(format!(
+                "a cycle of calls through {} functions that no recursion line of hot_path.txt bounds: {}{more}",
+                comp.len(),
+                names.join(", ")
+            )),
+            Cycle::StillCyclic(still) => {
+                let still: Vec<String> = still
+                    .iter()
+                    .take(8)
+                    .map(|&f| short(img.functions[f].name()))
+                    .collect();
+                errors.push(format!(
+                    "a cycle of calls through {} functions that the recursion lines ({}) do not break: still a cycle through {}",
+                    comp.len(),
+                    lines.join(", "),
+                    still.join(", ")
+                ));
+            }
+        }
     }
+    let _ = writeln!(
+        out,
+        "  Not proven: the indirect lines' targets, the recursion counts and the exit lines of hot_path.txt (claims), the {ROM_DEPTH} bytes assumed for the boot ROM's routines but its memory routines, the frames of code outside the image, that every address-taken function is found (computed addresses are not), and that the jump tables are read whole (every instruction of every function must be reached, which catches a misread table but not a missing entry that leads to code reached otherwise)."
+    );
     if total as i64 > stack_size {
         errors.push(format!(
             "the stack's static estimate ({total} bytes) is more than the stack ({stack_size} bytes)"

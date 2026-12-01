@@ -93,6 +93,23 @@ static CHECKED: Mutex<Cell<bool>> = Mutex::new(Cell::new(false));
 /// [`initialize`].
 static CLOCK: AtomicPtr<()> = AtomicPtr::new(ptr::null_mut());
 
+/// Makes the `len` bytes at `p`, the ring in RAM that the start-up code
+/// leaves alone, defined values for the compiler: an empty assembly
+/// statement that may have written them. Called once per start, before
+/// the first read of the ring.
+///
+/// # Safety
+///
+/// `p..p + len` is memory this code may write, not used by anything else
+/// meanwhile.
+#[inline(always)]
+unsafe fn retained_bytes(p: *mut u8, len: usize) {
+    // SAFETY: the statement does nothing (the caller's contract).
+    unsafe {
+        core::arch::asm!("/* {0} {1} */", in(reg) p, in(reg) len, options(nostack, preserves_flags))
+    };
+}
+
 /// Runs `f` on the ring and `dropped` inside a critical section, checking
 /// the ring's header first if that has not been done since the start.
 fn with_ring<R>(f: impl FnOnce(&mut RetainedLog, &mut u64) -> R) -> R {
@@ -100,10 +117,12 @@ fn with_ring<R>(f: impl FnOnce(&mut RetainedLog, &mut u64) -> R) -> R {
         let ring = RETAINED.0.get().cast::<RetainedLog>();
         if !CHECKED.borrow(cs).replace(true) {
             // SAFETY: inside the critical section nothing else accesses
-            // the ring. The header is read with volatile loads: after a
-            // power-on it holds whatever the RAM came up with, which the
-            // check must see as it is.
+            // the ring. Its bytes are first made defined values (they
+            // keep what the RAM holds: the last run's log, or what
+            // power-on left); the header is then read with volatile loads,
+            // which the check must see as it is.
             unsafe {
+                retained_bytes(ring.cast(), core::mem::size_of::<RetainedLog>());
                 let intact = ptr::read_volatile(addr_of_mut!((*ring).magic)) == LOG_RAM_MAGIC
                     && ptr::read_volatile(addr_of_mut!((*ring).magic_inverse)) == !LOG_RAM_MAGIC
                     && ptr::read_volatile(addr_of_mut!((*ring).start)) < LOG_RAM_SIZE as u32

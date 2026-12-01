@@ -79,6 +79,7 @@ Embassy 版は `common/` をビルドしないので、[`os-boundary-ja.md`](os-
 | `log-ram` | RAM ログのリングと行、`log_err!` などのマクロ | `common/compat/log` |
 | `fault-record` | 異常停止の記録の形式と行 | `common/compat/log/fault_record.c` |
 | `cpu-load` | CPU 負荷、アイドルの LED の点滅、`ps` の割合の計算 | `cpu_load.h`、`idle.c` |
+| `fair-mutex` | 待ち手が順に並ぶ非同期の mutex（embassy-sync の `FairSemaphore` を許可 1 で使う）。複数の実行器のタスクが待つ値のため | RTOS のファームウェアの `k_mutex` |
 | `i2c-dw` | DesignWare の I2C のコア、I2C0 の DMA 読み出し、Zephyr の I2C の API。feature `rp2040` でボードの部分 | `common/drivers/i2c_dw` |
 | `lsm6dso` | FIFO の語、校正、バイアスの追従、ST のレジスターの関数、コア、FIFO のストリーム | `common/drivers/lsm6dso`、ST の `lsm6dso_reg.c` |
 | `imu` | バッチ、ペイロード、キュー、tick の時計、status・info の JSON、`mqtt_min`（async） | `common/services/imu` |
@@ -171,10 +172,15 @@ Cortex-M0+ の優先度は 4 段（P0 が最も高い）です（`src/irq.rs` �
 その相手を一度も許可しない `SWI_IRQ_2` にしています。ループは poll の前にこの保留のビットを消し、アイドルの待ちの前に見ます。
 
 実行器をまたいで共有するものは、クリティカルセクション（embassy-rp の実装: PRIMASK と SIO のスピンロック 31）か、embassy-sync の
-`CriticalSectionRawMutex` の上の部品で守ります（RAM ログ、KV のストア、I2C のバス、LSM6DSOX の 3 つのロック、IMU の状態と送信のキュー、
-時刻同期の状態、NINA・Wi-Fi・ソケットの表のロック、ネットワークのインターフェースとイベント、コンソールの端末）。
-待ち手の列のあるロック（I2C のバス、NINA、Wi-Fi、ソケットの表）は embassy-sync の `FairSemaphore`（許可 1、先着順、待ち手 8 つまで）です。
-embassy-sync の `Mutex` は待ち手が 2 つ以上いると待ち手どうしが起こし合うので、NINA のロックには使いません。優先度の継承はありません。
+`CriticalSectionRawMutex` の上の部品で守ります（RAM ログ、KV のストア、資格情報、I2C のバス、LSM6DSOX の 3 つのロック、IMU の状態と
+送信のキュー、時刻同期の状態、NINA・Wi-Fi・ソケットの表のロック、ネットワークのインターフェースとイベント、USB の端末、Telnet の出力）。
+複数の実行器のタスクが待つロックには待ち手の列があります（許可 1、先着順、待ち手 8 つまで）。I2C のバスと NINA・Wi-Fi・ソケットの表のロックは
+embassy-sync の `FairSemaphore`、USB の端末・Telnet の出力（`OUT`）・KV のストア・資格情報は `crates/fair-mutex`（`FairSemaphore` の後ろに値を
+置いたもの）です。これらに embassy-sync の `Mutex` は使いません。waker を 1 つしか持たないので、2 つの割り込みの実行器の待ち手が交互に
+起こし合い、ロックを持っているかもしれない下の段が動かなくなります。優先度の継承はありません。
+
+コマンドの表示（`shell_print!` など）は、そのセッションの出力（USB の端末か Telnet の出力）を表示の終わりまで 1 回だけ取ります。RTOS の
+ファームウェアのコンソールが `printf` ごとにロックを 1 回取るのと同じで、ほかのタスクの表示がその途中に入ることはありません。
 
 ### タスク
 
@@ -216,7 +222,11 @@ HCNT・LCNT 31・SPKLEN 1、バイトの出し入れは `I2C0_IRQ` のハンド�
 メッセージは `-ENOTSUP`、エラーの値も C と同じです。DMA のコマンドの語の配列（7168 バイト）と受けのバッファー（3584 バイト）は C と同じく
 static で、終わってから呼び出し元へコピーします。DMA の 2 チャネルは起動から持ち続けます。転送の future が途中で捨てられたときは、
 Drop でコントローラーを止め（abort、割り込みのマスク 0、DMA の CHAN_ABORT）、待ちの要る残りの後始末は次の転送か設定の最初に行います。
-バスのロックは `FairSemaphore` です。C の `-DI2C_DW_I2C1=ON` に当たる I2C1 はビルドしません。
+バスのロックは `FairSemaphore` です。呼び出し元のバッファーを受け取る関数（`i2c_dw_transfer()`、`i2c_transfer()`、`i2c_write()`、
+`i2c_read()`、`i2c_write_read()`、`i2c_burst_read()`）は `unsafe fn` です。future が待っているあいだ割り込みハンドラーと DMA がバッファーに
+触れるので、呼び出し元は future が終わるか捨てられるまでバッファーを有効に保ちます（途中の future を forget しない）。`i2c0_initialize()` も
+`unsafe` で、優先度は I2C0 で転送するすべての実行器より高くなければなりません（`main()` は P0 を渡す）。C の `-DI2C_DW_I2C1=ON` に当たる I2C1 は
+ビルドしません。
 
 ### NINA への SPI（`crates/nina` の `port/rp2040.rs`）
 
@@ -227,6 +237,11 @@ CH3 が RX、`DMA_IRQ_0`）。期限は (3 + 長さ/256) ms で、オーバー�
 embassy-rp の非同期の転送は長さに関係なく DMA を使い、ブロックする転送は 1 バイトずつなので、64 バイト未満は Pico SDK の
 `spi_write_read_blocking()`・`spi_write_blocking()` と同じループ（最大 8 バイトを流す）を rp-pac の SPI1 のレジスターで書いています。
 ピンのパッドは、`Spi::new()` のあとに Pico SDK と同じ値（プルなし、4 mA、遅いスルー、シュミットなし、入力は RX だけ）に書き直します。
+
+NINA の要求（`nina_proto_request()`）とソケットの呼び出しは、モジュールとのやり取りを始めたら終わりまで poll します。ロックを待っているあいだや
+2 つのパスのあいだで捨てられたときは、表は矛盾せず、ロックも残りません（送信の呼び出しは送信の順番を返す）。やり取りの途中で捨てられると、CS は
+非アクティブになりロックも解放されますが、モジュールには読んでいない応答が残るか、ソケットがパスの 2 つのコマンドのあいだのままになります。
+ファームウェアはこれらを捨てません（ソケットの呼び出しをタイムアウトやほかの future と競わせず、タスクを取り消さない）。
 
 ### GPIO の待ち
 
@@ -320,12 +335,15 @@ RTOS のファームウェア（`common/app/port/pico_sdk/ram_code.cmake`）と�
    コピーより前に RAM のコードが動かないこと（`copy`: リセットのハンドラー、embassy-rp の `pre_init`、`ram_code_init()` 自身）。除算とメモリーの関数が
    ハードウェアの除算器と ROM のものであること（`alias`、`rom-wrapper`）。
 3. **RAM の残りとスタック**: `.bss`・`.uninit` の終わりからスタックの確保までの残りが `__ram_left_min`（18 KiB）以上で、スタックの静的な
-   見積もりがスタックの確保（`__stack_size`、24 KiB）に収まること（下の「スタック」）。
+   見積もりがスタックの確保（`__stack_size`、28 KiB）に収まること（下の「スタック」）。よく通る経路とコピーの前に届く間接の呼び出しには、
+   すべて `indirect` の行が要ります。
 4. **boot2 と KV**: boot2 が embassy-rp の W25Q080 のもので、読み込む中身が KV の領域に届かないこと。
 
-検査が示さないこと: タイミングや XIP の外れの数そのもの（実機で測る）、読み出しだけのデータの置き場所（フラッシュに残る）、`indirect` と
-`tasks` の行の正しさ（書いた記述を前提にする。`tasks` に無いタスクの poll はスタックの見積もりに入らない）、ROM の中のスタックの深さ
-（128 バイトと仮定）、再帰の深さ（見つけたら報告するだけ）、フレームの大きさが分からない関数（0 として数え、報告する）。
+検査が示さないこと: タイミングや XIP の外れの数そのもの（実機で測る）、読み出しだけのデータの置き場所（フラッシュに残る）、`hot_path.txt` の
+記述の正しさ。`indirect` の行の届く先、`tasks` の行（`tasks` に無いタスクの poll はスタックの見積もりに入らない）、`recursion` の回数、
+`exit` と `frame` の行は書いたとおりに前提にします（`recursion`・`exit`・`frame` の行には、根拠を書いたコメントが要る）。ほかに前提にして
+いること: ROM の関数の呼び出しのスタックは 128 バイト（メモリーの関数は ROM のソースから読んだ 12 バイト）、イメージの外のコードのフレーム、
+アドレスを取られた関数をすべて見つけていること（計算で作るアドレスは見つからない）、ジャンプテーブルを全部読んでいること。
 
 ## RAM
 
@@ -333,29 +351,36 @@ RTOS のファームウェア（`common/app/port/pico_sdk/ram_code.cmake`）と�
 
 | 部分 | バイト |
 |---|---|
-| RAM に置くコード（`.ram_text`） | 96,572 |
-| `.data` | 2,368 |
-| `.bss` | 80,744 |
+| RAM に置くコード（`.ram_text`） | 97,776 |
+| `.data` | 2,840 |
+| `.bss` | 80,760 |
 | `.uninit`（RAM ログ、異常停止の記録） | 4,312 |
-| RAM の残り（static の終わりからスタックの確保まで） | 61,632 |
-| スタックの確保 | 24,576（最大の使用量は送信 2 回のあとで 4,932） |
+| RAM の残り（static の終わりからスタックの確保まで） | 55,728 |
+| スタックの確保 | 28,672（静的な見積もりは 25,716） |
 
-タスクの状態（13 タスクの future）は static で、合わせて 23,776 バイトです。最も大きいのは USB のシェルのセッション（6,136 バイト）と
-Telnet のシェルのセッション（4,984 バイト）です。ヒープはありません。
+タスクの状態（13 タスクの future）は static で、合わせて 23,880 バイトです。最も大きいのは USB のシェルのセッション（6,160 バイト）と
+Telnet のシェルのセッション（5,016 バイト）です。ヒープはありません。
 
 ## スタック
 
 スタックは 1 つ（MSP）で、RAM の最上部にあります。`main()` のループと通常の実行器のタスクがその上で動き、割り込みハンドラーと割り込みの
 実行器のタスクは入れ子でその上に積みます。タスクごとのスタックはありません（async のタスクの状態は static の future の中にある）。
 
-- 確保: `memory.x` の `__stack_size` = 24 KiB（`__stack_limit` から RAM の終わりまで）。static の終わり（`_stack_end`）から `__stack_limit` までが
+- 確保: `memory.x` の `__stack_size` = 28 KiB（`__stack_limit` から RAM の終わりまで）。static の終わり（`_stack_end`）から `__stack_limit` までが
   RAM の残りで、`__ram_left_min` = 18 KiB 以上を `ASSERT` で求めます（中継モードの 16 KiB のバッファーと、見積もりを超えたときの余裕）。
-- 静的な見積もり（`tools/ram-check`）: 段（`hot_path.txt` の `level`: 割り込みの外、P3、P2、P1、P0、HardFault）ごとに最も深い呼び出しを、
-  例外のフレーム（36 バイト）を挟んで全部重ねた深さです。割り込みの外の段で最も深いのはシェルのコマンドの経路です。確保の 24 KiB はこの見積もりから
-  決めています（すべての段が同時に最も深くなる、保守的な数え方）。
+- 静的な見積もり（`tools/ram-check`）: 各関数のフレームは、その制御の流れ（基本ブロックとジャンプテーブルを通るすべての経路の SP のずれと、
+  各呼び出しでのずれ）から求めます。段（`hot_path.txt` の `level`: 割り込みの外、P3、P2、P1、P0、HardFault）ごとに最も深い呼び出しの連なりを、
+  例外のフレーム（36 バイト）を挟んで全部重ねた深さです。異常停止の段は全部を数え、ほかの段では panic のハンドラー（`exit` の行: 最初の呼び出しで
+  割り込みを止め、戻らない）は最初の呼び出しまでを数え、その全体の深さが 1 つの段で足す最大を加えます。次のときは見積もりが失敗し、ビルドが
+  止まります: 間接の呼び出しに `indirect` の行が無く、アドレスを取られたどの関数にも届きうる。呼び出しの循環を抑える `recursion` の行が無い
+  （シェルの `fnmatchx()` は 65 段まで、`core::fmt::write()` は 4 段まで、など）。関数のフレームが求められず、抑える `frame` の行も無い
+  （HardFault の入口。その `MOV SP` は解析で追えない）。今のイメージ（2026-12-01）では 25,716 バイトです: 割り込みの外 10,408（コマンドの
+  ワイルドカードの照合、`fnmatchx()` が 65 段）、P2 6,048 と P1 5,736（ログの行か panic の文の `core::fmt`）、P0 3,472、P3 44、HardFault 2,752。
+  確保の 28 KiB はこの見積もりから決めています（すべての段が同時に最も深くなる、保守的な数え方）。
 - 最大の使用量: 起動の `ram_code_init()` が static の終わりから今の SP の少し下までを `0xcccccccc` で塗り、`stack::high_water()` が塗ったままでない
   最も低い語を探します（読むのに約 1 ms）。`free` と `ps` の `(stack)` の行が表示します。
-- 実行中のあふれは検出しません（Cortex-M0+ にはスタックの限界のレジスターが無い）。確保を超えると RAM の残りへ伸びます。
+- 実行中のあふれは検出しません（Cortex-M0+ にはスタックの限界のレジスターが無い）。確保を超えると RAM の残りへ伸びます。SP が確保の外に
+  あるときの HardFault は、確保の最上部へ移って続けます。
 
 ## KV と RAM ログ
 
@@ -404,7 +429,8 @@ Telnet のシェルのセッション（4,984 バイト）です。ヒープは�
   - 最後に、同じ区間の `cpu_active`（アイドルの区間から測る負荷）を出します。
   - 表は割り込みを止めて（数 µs まで）変え、コールバックは RAM で動きます（6667 Hz の経路で、poll ごとに 2 回、起床ごとに 1 回）。
 - `free`: ヒープが無いので、static の内訳（RAM のコード、`.data`、`.bss`、`.uninit`）、RAM の残り、スタックの確保、最大の使用量を表示します。
-- `fault`: panic と HardFault のハンドラーが 1 つの出口に入り、割り込みを止めて記録（理由、PC、LR、SP、HardFault の例外のフレーム、動いていた
+- `fault`: panic と HardFault のハンドラーが 1 つの出口に入り、割り込みを止め、watchdog を仕掛け（100 ms。出口の中で異常停止しても
+  再起動する。HardFault の入口はスタックを使う前にこれを行い、SP が確保の外ならスタックの確保の最上部へ移る）、記録（理由、PC、LR、SP、HardFault の例外のフレーム、動いていた
   タスク、時刻、文）を `.uninit` に、理由・PC・LR を watchdog の scratch レジスター 0〜3 に残し、watchdog ですぐ再起動します（コンソールには
   書かない）。記録の形式と行は `crates/fault-record`（`fault_record.c` と同じ）です。次の起動で記録を RAM ログに書き、`fault` と USB の
   セッションのバナー（ポートを開いたとき、起動後 1 回）で表示します。
@@ -428,7 +454,7 @@ Telnet のシェルのセッション（4,984 バイト）です。ヒープは�
 | 異常停止の入口 | HardFault、`panic()`、アサーション、スタックのあふれ、`_exit()` | HardFault と panic |
 | 周期の tick | 1 ms の SysTick（負荷に入る） | 無い |
 | 待ちの時間 | tick の刻み（切り上げ + 1 tick） | µs の刻みでちょうど（I2C の期限は 1000 ms ちょうど、NINA の待ちは ms ちょうど、NTP の応答のポーリングは 1 ms ごと。FreeRTOS 版は約 2 ms） |
-| ロック | 優先度の順と優先度の継承 | 先着順（`FairSemaphore`）、継承なし |
+| ロック | 優先度の順と優先度の継承 | 先着順（`FairSemaphore`、`crates/fair-mutex`）、継承なし |
 | KV の 1 回の呼び出しのあいだ | フラッシュの操作の外ではほかのスレッドが動く | 通常の実行器のほかのタスクは動かない（割り込みの実行器のタスクは動く） |
 | INT1 | エッジの割り込みと、ストリームの開始のときのレベル | レベルの待ち（INT1 が立ったままなら、次のエッジや 20 ms のポーリングを待たずに次のステップ） |
 | 送信のキューのコピー | ミューテックスの中で 2,448 バイトをコピー | 予約と確定の 2 段階で、コピーはロックの外 |
@@ -440,13 +466,13 @@ Telnet のシェルのセッション（4,984 バイト）です。ヒープは�
 | NINA の IRQ の線 | ハンドラーがエッジを数える | 上の段の見張りのタスクがレベルで数える |
 | フラッシュのドライバーのエラーの文言 | Pico SDK の上の部分のもの | `src/flash_kv.rs` のもの |
 | USB の出力 | 出力の区切りは SDK の `stdio_usb` | 受け取った 1 パケットごとにまとめて送る。長い出力も切れない。ホストが読まないときの捨て方はパケット単位 |
-| Telnet | ログの行の番号はファイル記述子 | ログの行の番号は NINA のソケットの番号（0〜9）。コマンドの出力は書くたびに行のバッファーへ入れる（そのたびにコンソールのロックを取る）ので、ほかのタスクの表示が 1 行の途中に入りうる |
+| Telnet | ログの行の番号はファイル記述子 | ログの行の番号は NINA のソケットの番号（0〜9） |
 | `zperf` のバッファー | 使うあいだ `malloc()`（無ければ -12） | static（クライアント 2093 バイト、サーバー 2529 バイト）。`-ENOMEM` は無い |
 | `sensor get` | 端末が詰まると諦める | 諦めない |
 | 除算とメモリーの関数のラッパー | フラッシュ | RAM |
 | クロック | Pico SDK（USB の PLL の VCO 1200 MHz、ROSC を止める） | embassy-rp（USB の PLL の VCO 1440 MHz、ROSC を止めない）。clk_sys・clk_peri・clk_usb は同じ |
 | USB のリセットのインターフェース（picotool 用） | ある | 無い（1200 bps の BOOTSEL はある） |
-| スタック | スレッドごと + 割り込み用（MSP 2048 バイト） | 1 つ（MSP、24 KiB の確保） |
+| スタック | スレッドごと + 割り込み用（MSP 2048 バイト） | 1 つ（MSP、28 KiB の確保） |
 
 ## クレートの内部に頼っているところ
 
@@ -469,7 +495,7 @@ Telnet のシェルのセッション（4,984 バイト）です。ヒープは�
 | embassy-rp が `pre_init` を使い、cortex-m-rt の `link.x` が `_stext` を `PROVIDE` で決めること | `ram_code.x`、`src/ram_code.rs` | `.ram_text` の配置とコピー |
 | embassy-usb 0.6.0 に回線の設定の通知が無いこと | `src/usb.rs`、`src/nina_passthrough.rs` | 1200 bps と中継モードの回線を `Handler` で見る |
 | rustc の v0 の mangling の名前の形（クレート、モジュール、`TaskStorage`、`{closure#0}`、`drop_glue`） | `ram_code.x`、`hot_path.txt` | パターン。外れると `tools/ram-check` が止める |
-| rp-pac のレジスターを embassy-rp の隣で直接使うこと（rp-pac は embassy-rp と同じ 7.0.0） | `crates/i2c-dw/src/port/rp2040.rs`（I2C0、DMA、RESETS）、`crates/nina/src/port/rp2040.rs`（SPI1 のループ、SSPDMACR、パッド）、`crates/nina/src/port/nina_passthrough_bus_rp2040.rs`（UART1）、`src/fault.rs`（WATCHDOG の scratch）、`src/ps_trace.rs`（TIMER）、`src/lsm6dsox.rs`（IO_BANK0） | embassy-rp が持たない、または同じ動きにできないところ |
+| rp-pac のレジスターを embassy-rp の隣で直接使うこと（rp-pac は embassy-rp と同じ 7.0.0） | `crates/i2c-dw/src/port/rp2040.rs`（I2C0、DMA、RESETS）、`crates/nina/src/port/rp2040.rs`（SPI1 のループ、SSPDMACR、パッド）、`crates/nina/src/port/nina_passthrough_bus_rp2040.rs`（UART1）、`src/fault.rs`（WATCHDOG の scratch・LOAD・CTRL、PSM の WDSEL。HardFault の入口はアドレスで書く）、`src/ps_trace.rs`（TIMER）、`src/lsm6dsox.rs`（IO_BANK0） | embassy-rp が持たない、または同じ動きにできないところ |
 
 ## 足し方
 
@@ -518,6 +544,7 @@ Telnet のシェルのセッション（4,984 バイト）です。ヒープは�
 | `crates/i2c-dw`、`tools/i2c-dw-ref` | I2C のコアの定義と、C のコアとの差分（転送、障害、乱数のシナリオ、Rust だけの取り消し、DMA の部分のレジスターの書き込み） |
 | `crates/nina`、`tools/nina-ref` | NINA のコア（プロトコル、待ち、Wi-Fi、ソケット、名前の解決、中継モード）と C との差分 |
 | `crates/cpu-load` | CPU 負荷、LED の点滅、`ps` の割合（`common/tests/cpu_load.c`・`idle_blink.c`・`ps_interval.c` と同じ確認） |
+| `crates/fair-mutex` | 共有のロックの待ち手: 列に並び、1 回ずつ、順に起こされること |
 | `crates/lsm6dso`・`imu`・`time-sync`、`tools/lsm6dso-ref`・`imu-ref`・`imu-mqtt-ref`・`time-sync-ref` | 送信の経路の計算と、LSM6DSO のデバイスの部分（偽のチップの上のバスの転送） |
 | `crates/sensor`、`tools/sensor-ref` | `sensor` コマンドと C との差分 |
 | `crates/zperf`、`tools/zperf-ref` | `zperf` と C との差分 |

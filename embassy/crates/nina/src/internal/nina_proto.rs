@@ -18,7 +18,9 @@
 //! first come, first served, from tasks of any executor, and a waiter
 //! sleeps until its turn. Only the holder touches the bus, so the bus and
 //! the protocol's state are behind it. A request future dropped while it
-//! has the module selected leaves CS inactive when it is dropped.
+//! has the module selected leaves CS inactive when it is dropped; the
+//! module's side of the exchange is not undone (see
+//! [`NinaProto::nina_proto_request`]).
 //!
 //! A firmware answers a command it does not have with 0xEF 0x00 0xEE
 //! (patches 0003 to 0007): `find_start()` returns `ENOTSUP` for it at
@@ -243,6 +245,16 @@ impl<B: NinaBus, O> Drop for Locked<'_, B, O> {
     }
 }
 
+/// Clears the probe's flag when a probe's future is dropped before its
+/// end (forgotten at the end).
+struct Unprobed<'a>(&'a AtomicBool);
+
+impl Drop for Unprobed<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Relaxed);
+    }
+}
+
 impl<B: NinaBus, O: NinaOs> NinaProto<B, O> {
     pub const fn new(bus: B, os: O) -> Self {
         Self {
@@ -295,6 +307,13 @@ impl<B: NinaBus, O: NinaOs> NinaProto<B, O> {
     }
 
     /// nina_proto_request(), see [`NinaRequest::nina_proto_request`].
+    ///
+    /// To be polled to completion once the NINA lock is taken: dropped
+    /// after the command went out, the future leaves CS inactive and the
+    /// lock free, but the module is left in the middle of the exchange
+    /// (the reply not read) and the next request finds it there, as after
+    /// a request that gave up waiting for the reply. The firmware never
+    /// drops a request.
     pub async fn nina_proto_request(
         &self,
         cmd: u8,
@@ -336,6 +355,9 @@ impl<B: NinaBus, O: NinaOs> NinaProto<B, O> {
             return self.caps_used.load(Ordering::Relaxed);
         }
         self.caps_probed.store(true, Ordering::Relaxed);
+        // A probe whose future is dropped before its end is not done: the
+        // next call asks again.
+        let unprobed = Unprobed(&self.caps_probed);
         let mut value = [0u8; 4];
         // One parameter of 4 bytes, little endian.
         let mut caps = match self
@@ -359,6 +381,7 @@ impl<B: NinaBus, O: NinaOs> NinaProto<B, O> {
             }
         }
         self.caps_used.store(caps, Ordering::Relaxed);
+        core::mem::forget(unprobed);
         caps
     }
 

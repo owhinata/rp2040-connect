@@ -81,8 +81,9 @@ pub struct I2cDwRp2040Dma {
 }
 
 // SAFETY: the buffers are used by the one read in progress (under the bus
-// lock of the I2C0 instance) and by the DMA it starts; everything else is
-// atomics or the semaphore's critical section.
+// lock of the one instance that uses this state: the contract of
+// `I2cDw::new`) and by the DMA it starts; everything else is atomics or
+// the semaphore's critical section.
 unsafe impl Sync for I2cDwRp2040Dma {}
 
 impl I2cDwRp2040Dma {
@@ -457,7 +458,7 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
         I2cDwRp2040Dma::count(&d.bytes, len);
         // SAFETY: the RX channel has finished (RX_DONE) and wrote len bytes
         // into the buffer; buf is the read message's buffer of len bytes,
-        // borrowed by the transfer future.
+        // valid while the transfer future runs (the transfer's contract).
         unsafe {
             core::ptr::copy_nonoverlapping(d.buffer.get().cast::<u8>(), buf, len as usize);
         }

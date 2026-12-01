@@ -76,8 +76,12 @@ fn read_lengths() {
     assert_eq!(num_bytes(Some(b"ffffffff")), 64);
     assert_eq!(num_bytes(Some(b"0")), 0);
     assert_eq!(num_bytes(Some(b"zz")), 0);
-    // A negative count: the C's uint8_t length.
-    assert_eq!(num_bytes(Some(b"-1")), 255);
+    // A negative count: the C's uint8_t length, at most the buffer's 64
+    // bytes (the C reads and dumps past its buffer).
+    assert_eq!(num_bytes(Some(b"-1")), 64);
+    assert_eq!(num_bytes(Some(b"-bf")), 64);
+    assert_eq!(num_bytes(Some(b"-c0")), 64);
+    assert_eq!(num_bytes(Some(b"-c1")), 63);
     assert_eq!(num_bytes(Some(b"-100")), 0);
     assert_eq!(num_bytes(Some(b"-ff")), 1);
     assert_eq!(hex(b"6a"), 0x6a);

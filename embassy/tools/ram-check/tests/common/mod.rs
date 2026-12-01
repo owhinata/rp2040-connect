@@ -23,9 +23,20 @@ pub enum Op {
     Blx(u8),
     /// MOVS Rd, #imm.
     Movs(u8, u8),
+    /// POP {pc}.
     PopPc,
+    /// POP {r4..r(3+n), pc}: the counterpart of Push(n).
+    Pop(u32),
     BxLr,
     Nop,
+    /// A label in the function (no code).
+    Label(&'static str),
+    /// B to a label of the function.
+    BTo(&'static str),
+    /// BEQ to a label of the function.
+    BeqTo(&'static str),
+    /// UDF #0.
+    Udf,
 }
 
 #[derive(Clone, Debug)]
@@ -83,6 +94,19 @@ pub fn assemble(funcs: &[Function], addrs: &Addresses) -> Assembled {
     let mut out = Vec::new();
     let mut mapping = Vec::new();
     for f in funcs {
+        // The labels' addresses: every op is one halfword but BL (two)
+        // and a label (none).
+        let mut labels: BTreeMap<&'static str, u32> = BTreeMap::new();
+        let mut at = f.addr;
+        for op in &f.ops {
+            match op {
+                Op::Label(l) => {
+                    labels.insert(l, at);
+                }
+                Op::Bl(_) => at += 4,
+                _ => at += 2,
+            }
+        }
         let mut code: Vec<u16> = Vec::new();
         let mut literals: Vec<(usize, u32)> = Vec::new();
         for op in &f.ops {
@@ -108,6 +132,17 @@ pub fn assemble(funcs: &[Function], addrs: &Addresses) -> Assembled {
                 Op::Blx(rm) => code.push(0x4780 | ((*rm as u16) << 3)),
                 Op::Movs(rd, imm) => code.push(0x2000 | ((*rd as u16) << 8) | *imm as u16),
                 Op::PopPc => code.push(0xbd00),
+                Op::Pop(n) => code.push(0xbd00 | ((1u16 << n) - 1) << 4),
+                Op::Label(_) => {}
+                Op::BTo(l) => {
+                    let off = labels[l].wrapping_sub(pc + 4) as i32 >> 1;
+                    code.push(0xe000 | (off as u16 & 0x7ff));
+                }
+                Op::BeqTo(l) => {
+                    let off = labels[l].wrapping_sub(pc + 4) as i32 >> 1;
+                    code.push(0xd000 | (off as u16 & 0xff));
+                }
+                Op::Udf => code.push(0xde00),
                 Op::BxLr => code.push(0x4770),
                 Op::Nop => code.push(0xbf00),
             }

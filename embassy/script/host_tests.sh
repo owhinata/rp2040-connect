@@ -86,6 +86,10 @@
 # - crates/cpu-load: the CPU load's arithmetic, the idle LED's blink and
 #   a task's share in "ps", as common/tests/cpu_load.c, idle_blink.c and
 #   ps_interval.c.
+# - crates/fair-mutex: the waiters of the shared locks are queued (each
+#   woken once, in order; try_lock() does not pass a waiter; a waiter
+#   beyond the queue is still served), where embassy-sync's Mutex's
+#   waiters wake each other.
 # - crates/lsm6dso, crates/imu, crates/time-sync with tools/lsm6dso-ref,
 #   tools/imu-ref, tools/imu-mqtt-ref and tools/time-sync-ref: the logic
 #   of the streaming path (FIFO words, calibration, gyro bias, batches,

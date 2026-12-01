@@ -36,14 +36,21 @@ fn branches() {
     // b.n back 12 bytes: e7fa at 0x...6e -> 0x...66.
     assert_eq!(decode(0x1001_d26e, 0xe7fa, None), (Insn::B(0x1001_d266), 2));
     // bhs +4: d202 at 0x...68 -> 0x...70.
-    assert_eq!(decode(0x1001_d268, 0xd202, None), (Insn::B(0x1001_d270), 2));
-    // UDF and SVC are not branches.
-    assert_eq!(decode(0, 0xde00, None).0, Insn::Other);
+    assert_eq!(
+        decode(0x1001_d268, 0xd202, None),
+        (Insn::BCond(0x1001_d270), 2)
+    );
+    // UDF ends a path; SVC is not a branch.
+    assert_eq!(decode(0, 0xde00, None).0, Insn::Udf);
     assert_eq!(decode(0, 0xdf00, None).0, Insn::Other);
     assert_eq!(decode(0, 0x4770, None).0, Insn::Bx(14));
     assert_eq!(decode(0, 0x4798, None).0, Insn::Blx(3));
     assert_eq!(decode(0, 0x4718, None).0, Insn::Bx(3));
     assert_eq!(decode(0, 0x4687, None).0, Insn::MovPc(0));
+    // add pc, r0 (a jump table of offsets); mov sp, r6; add sp, r6.
+    assert_eq!(decode(0, 0x4487, None).0, Insn::AddPc(0));
+    assert_eq!(decode(0, 0x46b5, None).0, Insn::MovSp(6));
+    assert_eq!(decode(0, 0x44b5, None).0, Insn::AddSpReg(6));
 }
 
 #[test]
@@ -189,4 +196,25 @@ indirect *_4core3fmt* *_4core3fmt* rom
     assert!(hot_path("copy x").is_err());
     assert!(hot_path("root a").is_err());
     assert!(hot_path("root a\ncopy x\ncopy y").is_err());
+}
+
+#[test]
+fn the_bounds_need_a_justification() {
+    let hp =
+        hot_path("root a\ncopy x\nframe f 64 # why\nrecursion g 3 # why\nexit h # why\n").unwrap();
+    assert_eq!(hp.frames, [("f".to_string(), 64, 3)]);
+    assert_eq!(hp.recursion, [("g".to_string(), 3, 4)]);
+    assert_eq!(hp.exits, [("h".to_string(), 5)]);
+    for line in [
+        "frame f 64",
+        "recursion g 3",
+        "exit h",
+        "frame f 64 #",
+        "recursion g 3 #  ",
+    ] {
+        let e = hot_path(&format!("root a\ncopy x\n{line}\n")).unwrap_err();
+        assert!(e.0.contains("needs a comment"), "{line}: {e}");
+    }
+    assert!(hot_path("root a\ncopy x\nrecursion g 0 # why").is_err());
+    assert!(hot_path("root a\ncopy x\nframe f x # why").is_err());
 }

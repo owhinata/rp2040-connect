@@ -14,6 +14,13 @@ pub trait Terminal {
     async fn write(&mut self, bytes: &[u8]);
     /// Sends what has been gathered.
     async fn flush(&mut self);
+    /// Takes the terminal for one whole print of a command
+    /// ([`crate::Shell::print`]), as the RTOS builds' console takes its
+    /// lock once per printf: the writes and flushes until
+    /// [`Terminal::release`] go out together. By default nothing.
+    async fn hold(&mut self) {}
+    /// Ends [`Terminal::hold`] (also when the print is dropped).
+    fn release(&mut self) {}
 }
 
 /// The console of a session: its terminal, with "\n" turned into "\r\n"
