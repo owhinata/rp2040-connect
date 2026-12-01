@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "fault-record-ref"
+description = "Differential tests of crates/fault-record against the RTOS builds' C record of a fatal error (fault_record.c), built for the host"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+fault-record.workspace = true

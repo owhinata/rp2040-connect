@@ -604,7 +604,7 @@ async fn cmd_wifi_connect(sh: &mut Sh, argv: &[&[u8]]) -> i32 {
     let argv = &mut buf[..n];
     let mut params = WifiConnectReqParams::default();
 
-    context_set(|c| c.sh = Some(Session::Usb));
+    context_set(|c| c.sh = Some(super::session(sh)));
     if wifi_args_to_params(sh, argv, &mut params).await.is_err() {
         sh.help().await;
         return Errno::ENOEXEC.neg();
@@ -624,7 +624,7 @@ async fn cmd_wifi_disconnect(sh: &mut Sh) -> i32 {
     let _ = get_iface();
     context_set(|c| {
         c.disconnecting = true;
-        c.sh = Some(Session::Usb);
+        c.sh = Some(super::session(sh));
     });
     match net_request_wifi_disconnect().await {
         Ok(()) => shell_fprintf!(sh, "Disconnect requested\n"),
@@ -643,7 +643,7 @@ async fn cmd_wifi_disconnect(sh: &mut Sh) -> i32 {
 
 async fn cmd_wifi_scan(sh: &mut Sh) -> i32 {
     let _ = get_iface();
-    context_set(|c| c.sh = Some(Session::Usb));
+    context_set(|c| c.sh = Some(super::session(sh)));
     net_mgmt_add_event_callback(Callback::ShellScan);
     if net_request_wifi_scan().await.is_err() {
         shell_fprintf!(sh, "Scan request failed\n");
@@ -656,7 +656,7 @@ async fn cmd_wifi_scan(sh: &mut Sh) -> i32 {
 async fn cmd_wifi_status(sh: &mut Sh) -> i32 {
     let _ = get_iface();
     let mut status = WifiIfaceStatus::default();
-    context_set(|c| c.sh = Some(Session::Usb));
+    context_set(|c| c.sh = Some(super::session(sh)));
     if net_request_wifi_iface_status(&mut status).await.is_err() {
         shell_fprintf!(sh, "Status request failed\n");
         return Errno::ENOEXEC.neg();

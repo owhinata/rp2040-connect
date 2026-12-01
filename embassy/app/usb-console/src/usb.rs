@@ -7,6 +7,9 @@
 //! ID as the serial number. The product string is the name under
 //! /dev/serial/by-id that script/flash_uf2.sh looks for.
 //!
+//! The NINA passthrough mode (src/nina_passthrough.rs) builds the same
+//! device with a handler of its own ([`init_with_handler`]).
+//!
 //! As the Pico SDK's USB reset support (pico_usb_reset/usb_reset.c,
 //! PICO_ENABLE_USB_RESET_VIA_BAUD_RATE), a host that sets the port's line
 //! coding to 1200 baud restarts the board into BOOTSEL at once, whatever
@@ -40,7 +43,7 @@ const MAX_POWER_MA: u16 = 250;
 pub const MAX_PACKET_SIZE: u16 = 64;
 
 /// CDC's SET_LINE_CODING request.
-const SET_LINE_CODING: u8 = 0x20;
+pub const SET_LINE_CODING: u8 = 0x20;
 /// PICO_USB_RESET_MAGIC_BAUD_RATE
 const MAGIC_BAUD_RATE: u32 = 1200;
 
@@ -75,6 +78,21 @@ pub fn init(
     UsbDevice<'static, UsbDriver>,
     CdcAcmClass<'static, UsbDriver>,
 ) {
+    init_with_handler(usb, serial, None)
+}
+
+/// [`init`] with `handler` seeing the control requests after the 1200-baud
+/// reset and before the CDC ACM class (the NINA passthrough mode follows
+/// the host's line coding and lines with it). Once per start, as
+/// [`init`].
+pub fn init_with_handler(
+    usb: Peri<'static, USB>,
+    serial: &'static str,
+    handler: Option<&'static mut dyn Handler>,
+) -> (
+    UsbDevice<'static, UsbDriver>,
+    CdcAcmClass<'static, UsbDriver>,
+) {
     static CONFIG_DESCRIPTOR: StaticCell<[u8; 128]> = StaticCell::new();
     static BOS_DESCRIPTOR: StaticCell<[u8; 32]> = StaticCell::new();
     static CONTROL_BUF: StaticCell<[u8; 64]> = StaticCell::new();
@@ -99,6 +117,9 @@ pub fn init(
         CONTROL_BUF.init([0; 64]),
     );
     builder.handler(BAUD_RESET.init(BaudReset));
+    if let Some(handler) = handler {
+        builder.handler(handler);
+    }
     let class = CdcAcmClass::new(&mut builder, STATE.init(State::new()), MAX_PACKET_SIZE);
     (builder.build(), class)
 }

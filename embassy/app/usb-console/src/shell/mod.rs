@@ -4,8 +4,10 @@
 //! dispatch of the handler ids.
 //!
 //! One module per directory of common/shell/<command>/ (kernel: "bootsel",
-//! "date", "devmem", "id", "reboot", "sleep", "uptime", "version"; "dmesg"; "i2c";
-//! "i2c_dma"; "imu"; "kv"; net: "ifconfig"; "nina"; "ntp"; "wifi");
+//! "date", "devmem", "fault", "free", "id", "ps", "reboot", "sleep",
+//! "uptime", "version"; "dmesg"; "i2c";
+//! "i2c_dma"; "imu"; "kv"; net: "ifconfig"; "nina"; "ntp"; "sensor"; "wifi";
+//! "zperf");
 //! "help" is the shell's own (crates/shell). A module defines its `Id` (the handlers it
 //! has), its root entries (naming handlers as `Cmd::<Variant>(Id::...)`)
 //! and `run(id, sh, argv)`. Registering a root command is one line of
@@ -17,20 +19,28 @@ mod help;
 mod i2c;
 mod i2c_dma;
 mod imu;
-mod kernel;
+pub mod kernel;
 mod kv;
 mod line;
 mod net;
 mod nina;
 mod ntp;
+mod sensor;
 pub mod wifi;
+mod zperf;
 
 use shell::{Entry, Handler};
 
-use crate::console::UsbTerm;
+use crate::console::{Session, SessionTerm};
 
 /// A command's session handle.
-pub type Sh = shell::Shell<UsbTerm, Cmd>;
+pub type Sh = shell::Shell<SessionTerm, Cmd>;
+
+/// The session a command runs on, for a task that prints on it later
+/// ([`crate::console::session_print`]).
+pub fn session(sh: &mut Sh) -> Session {
+    sh.console().terminal().session()
+}
 
 macro_rules! root_table {
     ($($variant:ident => $module:ident :: $entry:ident),* $(,)?) => {
@@ -41,7 +51,7 @@ macro_rules! root_table {
             $($variant($module::Id),)*
         }
 
-        impl Handler<UsbTerm> for Cmd {
+        impl Handler<SessionTerm> for Cmd {
             async fn run(self, sh: &mut Sh, argv: &[&[u8]]) -> i32 {
                 match self {
                     $(Cmd::$variant(id) => $module::run(id, sh, argv).await,)*
@@ -60,6 +70,8 @@ root_table! {
     Date => kernel::DATE,
     Devmem => kernel::DEVMEM,
     Dmesg => dmesg::DMESG,
+    Fault => kernel::FAULT,
+    Free => kernel::FREE,
     Help => help::HELP,
     I2c => i2c::I2C,
     I2cDma => i2c_dma::I2C_DMA,
@@ -69,11 +81,14 @@ root_table! {
     Kv => kv::KV,
     Nina => nina::NINA,
     Ntp => ntp::NTP,
+    Ps => kernel::PS,
     Reboot => kernel::REBOOT,
+    Sensor => sensor::SENSOR,
     Sleep => kernel::SLEEP,
     Uptime => kernel::UPTIME,
     Version => kernel::VERSION,
     Wifi => wifi::WIFI,
+    Zperf => zperf::ZPERF,
 }
 
 const _: () = assert!(

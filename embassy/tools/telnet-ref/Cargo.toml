@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "telnet-ref"
+description = "Differential tests of crates/shell's telnet against the RTOS builds' C Telnet shell (shell_telnet.c), built for the host"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dev-dependencies]
+log-ram.workspace = true
+shell.workspace = true
+critical-section = { workspace = true, features = ["std"] }
+embassy-futures.workspace = true

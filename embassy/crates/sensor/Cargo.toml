@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "sensor"
+description = "Zephyr's sensor API as the sensor shell uses it (values, channels, the default single read and its decoder, the Q value format) and the \"sensor\" command's logic (no_std, no allocation)"
+version = "0.1.0"
+edition.workspace = true
+# The modules translate Zephyr's drivers/sensor/sensor_shell.c,
+# sensor_shell_stream.c, default_rtio_sensor.c and include/zephyr/dsp/
+# print_format.h as the RTOS builds have them (Apache-2.0); each file says
+# which.
+license = "Apache-2.0 AND MIT"
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# The LSM6DSO's FIFO decoder (the sensor API's decoder of its stream
+# buffers) and its sensor channel specification.
+lsm6dso.workspace = true
+log-ram.workspace = true
+# The shell's session handle, print macros and strtol().
+shell.workspace = true
+
+[dev-dependencies]
+critical-section = { workspace = true, features = ["std"] }
+embassy-futures.workspace = true

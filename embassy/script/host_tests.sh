@@ -15,6 +15,19 @@
 #   script compiles: the same results call by call, the same words after
 #   the permutation and the same log lines, for the options of "wifi
 #   connect" and "wifi cred add", the corners and random command lines.
+# - crates/shell's telnet with tools/telnet-ref: the Telnet session's
+#   byte handling against the RTOS builds' C (common/compat/shell_engine/
+#   shell_telnet.c, included whole into a harness on stand-in headers,
+#   which its build script compiles): for the same reads from the client
+#   (line ends, Telnet commands, subnegotiations, escapes, control
+#   characters, long lines) the same lines run and the same writes; for
+#   the same writes, flushes, clients, clock and send results (partial,
+#   none, no room, errors) the same sends, log lines and connection state.
+# - crates/fault-record with tools/fault-record-ref: the record of a
+#   fatal error as common/tests/fault_record.c checks it, and against the
+#   C (common/compat/log/fault_record.c): the same CRC, sealed bytes,
+#   checks, scratch words, records taken at the start, frames and lines
+#   for chosen and random records.
 # - crates/kv: the key-value store's parts (the area's checks, the page
 #   split, the layout check, the bytes NVS and the settings write, the
 #   RP2040's bounds from the linker script).
@@ -61,9 +74,18 @@
 #   the link monitor, scans, disconnections, TCP and UDP sockets
 #   (connects, sends without room, peer closes, servers, poll, a close
 #   or another call during a wait), names, and random replies and
-#   operations.
-# - crates/cpu-load: the CPU load's arithmetic and the idle LED's blink,
-#   as common/tests/cpu_load.c and idle_blink.c.
+#   operations; and the NINA passthrough mode's core (crates/nina's
+#   nina_passthrough, also as common/tests/nina_passthrough.c) against
+#   common/drivers/nina/nina_passthrough.c on one simulated board and
+#   host: the same calls of the boundary in the same order at the same
+#   times (the module's lines, the UART, the LED, the sleeps, the writes,
+#   the log lines) and results for the request (also against the fatal
+#   error record's words of common/compat/log/fault_record.c), the start,
+#   an esptool session, the module's own firmware, the way out, the
+#   buffer full, a host that has gone and random sequences.
+# - crates/cpu-load: the CPU load's arithmetic, the idle LED's blink and
+#   a task's share in "ps", as common/tests/cpu_load.c, idle_blink.c and
+#   ps_interval.c.
 # - crates/lsm6dso, crates/imu, crates/time-sync with tools/lsm6dso-ref,
 #   tools/imu-ref, tools/imu-mqtt-ref and tools/time-sync-ref: the logic
 #   of the streaming path (FIFO words, calibration, gyro bias, batches,
@@ -76,6 +98,27 @@
 #   bus transfers in the same order, waits, results and batches, also
 #   with a failure at each transfer. ST's register driver is fetched
 #   first, as the RTOS builds' tests do.
+# - crates/sensor with tools/sensor-ref: the "sensor" command (its
+#   parsing, handlers and output, the single read's frame and the default
+#   decoder, the processing of FIFO stream buffers with the LSM6DSO's
+#   decoder, the Q value and "%.6f" formats, the dynamic subcommands)
+#   against the RTOS builds' C (common/shell/sensor/sensor_shell.c,
+#   common/compat/sensor_shell_stream.c and sensor_default_rtio.c, the
+#   LSM6DSO's lsm6dso_decoder.c, the layer's RTIO), which its build script
+#   compiles as a 32-bit program, on one fake sensor: the same output and
+#   results.
+# - crates/zperf with tools/zperf-ref: the "zperf" command's iperf3 and
+#   its parsing and output against the RTOS builds' C
+#   (common/compat/zperf_iperf3.c, common/shell/zperf/zperf_shell.c),
+#   which its build script compiles: the JSON of the parameters and
+#   results and the seconds both ways for fixed, cut and random texts; the
+#   command's text, return values, help and parameters for fixed and
+#   random words, and its tree and help texts; the client and the server
+#   (with its task, driven poll by poll, and its stop) on a simulated
+#   network shared with the C: the same socket calls with the same bytes
+#   at the same times, the same results and reports, for servers and
+#   clients that follow the protocol, refuse, end early, go quiet, answer
+#   in pieces or wrongly, failing sockets and random scripts.
 # - tools/elf2uf2: the UF2 blocks (magic numbers, flags, addresses, block
 #   numbers and count, family ID, padding), the refusals, the sizes, and
 #   that the boot2 embassy-rp links is the FreeRTOS build's (skipped
@@ -93,7 +136,7 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
 case "${1:-}" in
   "") ;;
-  -h|--help) sed -n '3,88p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '3,131p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 

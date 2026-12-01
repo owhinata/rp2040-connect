@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "zperf"
+description = "The \"zperf\" command's iperf3 (TCP upload and the TCP server, their JSON and timeouts) and its argument parsing and output, on an OS boundary of sockets and clocks (no_std, no allocation)"
+version = "0.1.0"
+edition.workspace = true
+# zperf_iperf3 translates common/compat/zperf_iperf3.c (MIT); zperf_shell
+# translates common/shell/zperf/zperf_shell.c (Apache-2.0, from Zephyr).
+license = "Apache-2.0 AND MIT"
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+embassy-sync.workspace = true
+# The sockets' types and the board's error numbers, inet_pton().
+nina.workspace = true
+# The C library's strtoul() and strtol().
+shell.workspace = true
+
+[dev-dependencies]
+critical-section = { workspace = true, features = ["std"] }

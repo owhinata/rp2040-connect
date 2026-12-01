@@ -21,11 +21,17 @@
 //!   setsockopt(), O_NONBLOCK and close(), from tasks of any executor.
 //! - [`nina_dns`]: name resolution through the module (nina_dns.c),
 //!   [`NinaSockets::nina_dns_getaddrinfo`].
+//! - [`nina_passthrough`]: the NINA passthrough mode for esptool
+//!   (nina_passthrough.c): the request, the module's lines from the host's
+//!   DTR and RTS, the UART's rate, the buffer from the UART's interrupt,
+//!   the way out, the counts and the LED.
 //! - [`port`]: the boundary the board and the OS implement (nina_bus.h,
-//!   nina_os.h) and, with the feature `rp2040`, the firmware's: SPI1, the
-//!   four lines, the GPIO waits and the clock on embassy-rp and
-//!   embassy-time (port/pico_sdk/nina_bus_rp2040.c,
-//!   nina_bus_dma_rp2040.c, port/freertos/nina_os.c).
+//!   nina_os.h, nina_passthrough_bus.h, nina_passthrough_os.h) and, with
+//!   the feature `rp2040`, the firmware's: SPI1, the four lines, the GPIO
+//!   waits and the clock on embassy-rp and embassy-time
+//!   (port/pico_sdk/nina_bus_rp2040.c, nina_bus_dma_rp2040.c,
+//!   port/freertos/nina_os.c), and the passthrough mode's lines, UART1
+//!   and LED (port/pico_sdk/nina_passthrough_bus_rp2040.c).
 //! - [`errno`]: the board's error numbers.
 //!
 //! The same core runs in the firmware and, in the host tests, on fakes of
@@ -37,6 +43,7 @@
 pub mod errno;
 pub mod internal;
 pub mod nina_dns;
+pub mod nina_passthrough;
 pub mod nina_sock;
 pub mod nina_wifi;
 pub mod port;
@@ -45,6 +52,7 @@ pub use errno::Errno;
 pub use internal::nina_proto::{NinaProto, NinaProtoParam, NinaRequest};
 pub use internal::nina_wait::{NinaWait, NinaWaitState, nina_wait_backoff_ms};
 pub use nina_dns::{NinaAddrInfo, NinaAddrInfoHints};
+pub use nina_passthrough::{NinaPassthrough, NinaPassthroughIsr, NinaPassthroughRing};
 pub use nina_sock::{
     NinaSockCore, NinaSockProto, NinaSockStatic, NinaSockStaticProto, NinaSockets, PollFd,
     SockAddrIn, Socket,
@@ -52,3 +60,7 @@ pub use nina_sock::{
 pub use nina_wifi::NinaWifi;
 pub use port::nina_bus::{NinaBus, NinaBusPin, NinaBusPinMode};
 pub use port::nina_os::{NinaOs, NinaWifiOs};
+pub use port::nina_passthrough_bus::{
+    NinaPassthroughBus, NinaPassthroughBusGpio0, NinaPassthroughBusMark, NinaPassthroughUartRx,
+};
+pub use port::nina_passthrough_os::{NinaPassthroughOs, NinaPassthroughOsCounts};

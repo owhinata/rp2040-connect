@@ -3,7 +3,10 @@
 //! session (common/compat/shell_engine/shell_serial.c): one task reads the
 //! characters, edits the line and runs each line that ends, itself (the
 //! input is not read while a command runs). When a terminal opens the port
-//! (DTR rises) it writes "\r\n", the prompt and what was typed so far.
+//! (DTR rises) it writes "\r\n", the banner (the fatal error that ended
+//! the last run, once after the start: common/app/port/pico_sdk/
+//! usb_console.c's console_banner()), the prompt and what was typed so
+//! far.
 //!
 //! The terminal ([`UsbTerminal`]) gathers the output into packets of 64
 //! bytes, sent when full and when the shell flushes (after the characters
@@ -22,6 +25,14 @@
 //! behind an async mutex, which each write of the session and each such
 //! print takes for its bytes, waiting at most [`LOCK_TIMEOUT`] (the C's
 //! LOCK_TIMEOUT_MS) and dropping the text after that.
+//!
+//! The shell's sessions are named by [`Session`]: the USB session here
+//! and the Telnet session (src/telnet.rs). A command's `sh` writes through
+//! [`SessionTerm`], the session's terminal, one type for both, so that the
+//! commands are compiled once; a task that prints later on the session of
+//! a command keeps its [`Session`] ([`crate::shell::session`]).
+
+use portable_atomic::{AtomicBool, Ordering};
 
 use embassy_futures::select::{Either, select};
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
@@ -33,7 +44,7 @@ use shell::{Console, Editor, Terminal};
 use crate::shell::{ROOT, Sh};
 use crate::usb::{MAX_PACKET_SIZE, UsbDriver};
 
-const PROMPT: &str = "embassy:~$ ";
+pub const PROMPT: &str = "embassy:~$ ";
 const WRITE_TIMEOUT: Duration = Duration::from_millis(500);
 /// The time between the terminal opening the port and the prompt (the
 /// RTOS builds' session looks at the port every SHELL_SERIAL_POLL_MS). A
@@ -50,10 +61,13 @@ const LOCK_TIMEOUT: Duration = Duration::from_millis(1000);
 static USB_TERMINAL: Mutex<CriticalSectionRawMutex, Option<UsbTerminal>> = Mutex::new(None);
 
 /// The shell sessions, as the tasks that print on a session later name
-/// it (Zephyr's `const struct shell *`). Only the USB session exists.
+/// it (Zephyr's `const struct shell *`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Session {
+    /// The USB CDC ACM port (this module).
     Usb,
+    /// The Telnet client (src/telnet.rs).
+    Telnet,
 }
 
 /// The terminal, for one write: `None` after [`LOCK_TIMEOUT`].
@@ -62,24 +76,49 @@ async fn terminal_lock() -> Option<MutexGuard<'static, CriticalSectionRawMutex, 
     with_timeout(LOCK_TIMEOUT, USB_TERMINAL.lock()).await.ok()
 }
 
-/// The session's own handle on the shared terminal ([`crate::shell::Sh`]'s
-/// terminal): each write and flush takes the terminal.
-pub struct UsbTerm;
+/// A session's own handle on its terminal ([`crate::shell::Sh`]'s
+/// terminal): on USB each write and flush takes the shared terminal; on
+/// Telnet they are the session's own output (src/telnet.rs: it waits for
+/// a client that is slow to take it).
+pub struct SessionTerm {
+    session: Session,
+}
 
-impl Terminal for UsbTerm {
+impl SessionTerm {
+    pub const fn new(session: Session) -> Self {
+        Self { session }
+    }
+
+    /// The session this terminal is.
+    pub fn session(&self) -> Session {
+        self.session
+    }
+}
+
+impl Terminal for SessionTerm {
     async fn write(&mut self, bytes: &[u8]) {
-        if let Some(mut t) = terminal_lock().await
-            && let Some(t) = t.as_mut()
-        {
-            t.write(bytes).await;
+        match self.session {
+            Session::Usb => {
+                if let Some(mut t) = terminal_lock().await
+                    && let Some(t) = t.as_mut()
+                {
+                    t.write(bytes).await;
+                }
+            }
+            Session::Telnet => crate::telnet::telnet_write(bytes, true).await,
         }
     }
 
     async fn flush(&mut self) {
-        if let Some(mut t) = terminal_lock().await
-            && let Some(t) = t.as_mut()
-        {
-            t.flush().await;
+        match self.session {
+            Session::Usb => {
+                if let Some(mut t) = terminal_lock().await
+                    && let Some(t) = t.as_mut()
+                {
+                    t.flush().await;
+                }
+            }
+            Session::Telnet => crate::telnet::telnet_flush(true).await,
         }
     }
 }
@@ -111,6 +150,7 @@ pub async fn session_print(session: Session, bytes: &[u8]) {
                 con.flush().await;
             }
         }
+        Session::Telnet => crate::telnet::telnet_print(bytes).await,
     }
 }
 
@@ -128,7 +168,8 @@ pub struct UsbTerminal {
 }
 
 // SAFETY: the terminal is used by one task at a time, behind
-// USB_TERMINAL's mutex, from the ordinary and the middle executors. Its
+// USB_TERMINAL's mutex, from the ordinary, middle and upper executors
+// ("sensor stream"'s output comes from the upper one). Its
 // sender reaches only the IN endpoint (embassy-rp's, whose wake-up is an
 // AtomicWaker and whose registers are the endpoint's own) and the DTR
 // flag (an AtomicBool) of the class's shared state; the state's RefCell
@@ -184,13 +225,29 @@ impl Terminal for UsbTerminal {
     }
 }
 
+/// The record of the fatal error that ended the last run, once, at the
+/// first connection of the terminal after the start ("fault" shows it
+/// again, and the RAM log has it, "dmesg").
+async fn console_banner(sh: &mut Sh) {
+    static SHOWN: AtomicBool = AtomicBool::new(false);
+    let Some(r) = crate::fault::fault_last() else {
+        return;
+    };
+    if SHOWN.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    sh.write(b"*** The last run ended with a fatal error (\"fault\" shows it again):\n")
+        .await;
+    crate::shell::kernel::fault_record_print(sh, &r).await;
+}
+
 /// The session: runs while the host has the device configured, and waits
 /// for the next configuration when it goes away.
 #[embassy_executor::task]
 pub async fn run(class: CdcAcmClass<'static, UsbDriver>) -> ! {
     let (sender, mut receiver, control) = class.split_with_control();
     *USB_TERMINAL.lock().await = Some(UsbTerminal::new(sender));
-    let mut sh = Sh::new(UsbTerm, &ROOT);
+    let mut sh = Sh::new(SessionTerm::new(Session::Usb), &ROOT);
     let mut editor = Editor::new(PROMPT, &ROOT);
     let mut rx = [0u8; PACKET];
     let mut connected = false;
@@ -203,7 +260,9 @@ pub async fn run(class: CdcAcmClass<'static, UsbDriver>) -> ! {
                 connected = !connected;
                 if connected {
                     Timer::after(OPEN_DELAY).await;
-                    editor.connected(&mut sh).await;
+                    sh.write(b"\r\n").await;
+                    console_banner(&mut sh).await;
+                    editor.prompt(&mut sh).await;
                     sh.flush().await;
                 }
             }

@@ -595,6 +595,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
+name = "fault-record"
+version = "0.1.0"
+
+[[package]]
+name = "fault-record-ref"
+version = "0.1.0"
+dependencies = [
+ "fault-record",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1313,6 +1324,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "388a1df253eca08550bef6c72392cfe7c30914bf41df5269b68cbd6ff8f570a3"
 
 [[package]]
+name = "sensor"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "embassy-futures",
+ "log-ram",
+ "lsm6dso",
+ "shell",
+]
+
+[[package]]
+name = "sensor-ref"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "embassy-futures",
+ "lsm6dso",
+ "sensor",
+ "shell",
+]
+
+[[package]]
 name = "sha2-const-stable"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1443,6 +1476,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "telnet-ref"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "embassy-futures",
+ "log-ram",
+ "shell",
 ]
 
 [[package]]
@@ -1583,6 +1626,7 @@ dependencies = [
  "embassy-sync",
  "embassy-time",
  "embassy-usb",
+ "fault-record",
  "i2c-dw",
  "imu",
  "kv",
@@ -1591,10 +1635,12 @@ dependencies = [
  "nina",
  "portable-atomic",
  "rp-pac",
+ "sensor",
  "shell",
  "static_cell",
  "time-sync",
  "wifi-credentials",
+ "zperf",
 ]
 
 [[package]]
@@ -1760,4 +1806,24 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "zperf"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "embassy-sync",
+ "nina",
+ "shell",
+]
+
+[[package]]
+name = "zperf-ref"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "critical-section",
+ "nina",
+ "zperf",
 ]

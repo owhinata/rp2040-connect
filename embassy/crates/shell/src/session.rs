@@ -29,6 +29,11 @@ impl<H: Copy> Editor<H> {
     /// been typed so far.
     pub async fn connected<T: Terminal>(&mut self, sh: &mut Shell<T, H>) {
         sh.console().write(b"\r\n").await;
+        self.prompt(sh).await;
+    }
+
+    /// The prompt and what has been typed so far.
+    pub async fn prompt<T: Terminal>(&mut self, sh: &mut Shell<T, H>) {
         self.cli.prompt(sh.console()).await;
     }
 

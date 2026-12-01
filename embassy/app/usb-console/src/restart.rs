@@ -36,6 +36,18 @@ pub fn reboot() {
     watchdog.start(RESTART_DELAY);
 }
 
+/// The watchdog's scratch register `index` (0..=7), which a restart
+/// through the watchdog keeps (0..3: the NINA passthrough mode's request,
+/// src/nina_passthrough.rs).
+pub fn scratch_get(index: usize) -> u32 {
+    watchdog().get_scratch(index)
+}
+
+/// Writes the watchdog's scratch register `index` (0..=7).
+pub fn scratch_set(index: usize, value: u32) {
+    watchdog().set_scratch(index, value);
+}
+
 /// Restarts at once through the watchdog, as watchdog_reboot(0, 0, 0)
 /// (the end of a fatal error: a panic, a HardFault).
 pub fn restart_now() -> ! {

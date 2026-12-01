@@ -8,29 +8,37 @@
 #   tools/            programs that run on the host (elf2uf2, ram-check:
 #                     the checks after the link) and host-only
 #                     test crates against the C of common/ (shell-ref: the
-#                     shell, getopt-ref: the shell's getopt, kv-ref: the
+#                     shell, telnet-ref: the Telnet session, getopt-ref:
+#                     the shell's getopt, fault-record-ref: the record of
+#                     a fatal error, kv-ref: the
 #                     key-value store, log-ram-ref: the RAM log,
 #                     i2c-dw-ref: the I2C driver, nina-ref: the NINA
 #                     driver's core, lsm6dso-ref,
 #                     imu-ref, imu-mqtt-ref and time-sync-ref: the logic of
 #                     the streaming path, wifi-credentials-ref: the stored
-#                     Wi-Fi credentials)
+#                     Wi-Fi credentials, zperf-ref: the "zperf" command's
+#                     iperf3 and its parsing and output, sensor-ref: the
+#                     "sensor" command)
 
 [workspace]
 resolver = "3"
 members = [
   "app/usb-console",
   "crates/cpu-load",
+  "crates/fault-record",
   "crates/i2c-dw",
   "crates/imu",
   "crates/kv",
   "crates/log-ram",
   "crates/lsm6dso",
   "crates/nina",
+  "crates/sensor",
   "crates/shell",
   "crates/time-sync",
   "crates/wifi-credentials",
+  "crates/zperf",
   "tools/elf2uf2",
+  "tools/fault-record-ref",
   "tools/getopt-ref",
   "tools/i2c-dw-ref",
   "tools/imu-mqtt-ref",
@@ -40,9 +48,12 @@ members = [
   "tools/lsm6dso-ref",
   "tools/nina-ref",
   "tools/ram-check",
+  "tools/sensor-ref",
   "tools/shell-ref",
+  "tools/telnet-ref",
   "tools/time-sync-ref",
   "tools/wifi-credentials-ref",
+  "tools/zperf-ref",
 ]
 # A plain "cargo build" builds the firmware (the target in .cargo/config.toml).
 default-members = ["app/usb-console"]
@@ -54,15 +65,18 @@ rust-version = "1.100"
 
 [workspace.dependencies]
 cpu-load = { path = "crates/cpu-load" }
+fault-record = { path = "crates/fault-record" }
 i2c-dw = { path = "crates/i2c-dw" }
 imu = { path = "crates/imu" }
 kv = { path = "crates/kv" }
 log-ram = { path = "crates/log-ram" }
 lsm6dso = { path = "crates/lsm6dso" }
 nina = { path = "crates/nina" }
+sensor = { path = "crates/sensor" }
 time-sync = { path = "crates/time-sync" }
 shell = { path = "crates/shell" }
 wifi-credentials = { path = "crates/wifi-credentials" }
+zperf = { path = "crates/zperf" }
 
 cortex-m = "0.7.7"
 cortex-m-rt = "0.7.7"

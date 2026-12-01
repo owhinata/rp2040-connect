@@ -25,12 +25,17 @@
 //! ([`SockModule`]). Another task's calls during a loop's wait come from
 //! [`Config::actions`].
 //!
+//! The passthrough mode ([`passthrough`]) has its own simulation of its
+//! boundary (the module's lines, the UART, the LED, the host) and its own
+//! operations ([`passthrough::PtOp`]), C against Rust in the same way.
+//!
 //! The Wi-Fi task runs one pass at a time: the C's static wifi_once()
 //! through the harness, the Rust's [`NinaWifi::wifi_once`]; neither runs
 //! the thread's first line (the monitor's first deadline), so both start
 //! with the deadline 0.
 
 pub mod module;
+pub mod passthrough;
 pub mod sim;
 pub mod sock;
 pub mod sockmod;

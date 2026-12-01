@@ -30,8 +30,11 @@
 //!
 //! Opening the window also blinks the LED (GPIO6), with the time read for
 //! it: one comparison per wait, counted as idle as the wait is, and a
-//! toggle every 500 ms (crates/cpu-load's idle_blink). The "ps" command's
-//! second window of the RTOS builds is not here (no "ps").
+//! toggle every 500 ms (crates/cpu-load's idle_blink).
+//!
+//! Two windows, as idle.c has them: cpu_load_get()'s (the IMU service
+//! resets it at "imu start", "imu status" shows it) and the "ps"
+//! command's, which each "ps" resets ([`idle_ps_window`]).
 
 use core::cell::Cell;
 
@@ -49,16 +52,18 @@ use embassy_time::Instant;
 pub const WORK_PENDING_IRQ: Interrupt = Interrupt::SWI_IRQ_2;
 
 /// The window of cpu_load_get() (the IMU service resets it at "imu
-/// start") and the time of the LED's next change. Changed only with the
-/// interrupts masked.
+/// start"), that of "ps" (reset by each "ps") and the time of the LED's
+/// next change. Changed only with the interrupts masked.
 #[derive(Clone, Copy)]
 struct Windows {
     cpuload: CpuLoadWindow,
+    ps: CpuLoadWindow,
     blink_next_us: u64,
 }
 
 static WINDOWS: Mutex<Cell<Windows>> = Mutex::new(Cell::new(Windows {
     cpuload: CpuLoadWindow::new(),
+    ps: CpuLoadWindow::new(),
     blink_next_us: 0,
 }));
 
@@ -73,6 +78,7 @@ fn timer_us() -> u64 {
 /// main()'s start stays in the flash.
 #[inline(never)]
 pub fn run(executor: &'static Executor, mut led: Output<'static>) -> ! {
+    crate::ps_trace::scheduler_started();
     loop {
         work_taken();
         // SAFETY: poll() is called only from this loop, never from the
@@ -109,6 +115,7 @@ pub fn idle(led: &mut Output<'_>) {
 
         let now = timer_us();
         w.cpuload.enter(now);
+        w.ps.enter(now);
         if idle_blink_due(&mut w.blink_next_us, now) {
             led.toggle();
         }
@@ -120,6 +127,7 @@ pub fn idle(led: &mut Output<'_>) {
 
         let now = timer_us();
         w.cpuload.exit(now);
+        w.ps.exit(now);
         windows.set(w);
     }
     // The pending interrupt is taken here, outside the window.
@@ -133,17 +141,29 @@ pub fn idle(led: &mut Output<'_>) {
 /// interrupt handlers and the interrupt executors count. Zephyr's steps:
 /// the time before the lock, the window under it, the division after it.
 pub fn cpu_load_get(reset: bool) -> i32 {
+    sample(|w| &mut w.cpuload, reset).0
+}
+
+/// idle_ps_window(): the CPU load in the "ps" command's window, which
+/// this resets, and the window's length in microseconds.
+pub fn idle_ps_window() -> (i32, u64) {
+    sample(|w| &mut w.ps, true)
+}
+
+/// sample() of idle.c on one window: its load and its length.
+fn sample(window: impl Fn(&mut Windows) -> &mut CpuLoadWindow, reset: bool) -> (i32, u64) {
     let now = timer_us();
     let (total, idle) = cortex_m::interrupt::free(|cs| {
         let windows = WINDOWS.borrow(cs);
         let mut w = windows.get();
+        let win = window(&mut w);
         // On one CPU the window is never open here (the caller is not
         // idle); the second reading is kept for the same steps as
         // Zephyr's.
-        let idle_now = if w.cpuload.open { timer_us() } else { now };
-        let sample = w.cpuload.sample(now, idle_now, reset);
+        let idle_now = if win.open { timer_us() } else { now };
+        let sample = win.sample(now, idle_now, reset);
         windows.set(w);
         sample
     });
-    cpu_load_ratio(total, idle)
+    (cpu_load_ratio(total, idle), total)
 }

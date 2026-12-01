@@ -6,8 +6,10 @@
 //! (port/nina_bus.h, port/nina_os.h) on the test's simulated module; the
 //! sockets (c/harness_sock.c: nina_sock.c; c/harness_socket.c:
 //! port/zephyr/nina_socket.c on the fakes of c/zephyr and a descriptor
-//! table) and the resolver (c/harness_dns.c: nina_dns.c, with
-//! common/compat/libc_net/inet.c's inet_pton(), c/harness_inet.c); with
+//! table), the resolver (c/harness_dns.c: nina_dns.c, with
+//! common/compat/libc_net/inet.c's inet_pton(), c/harness_inet.c) and the
+//! passthrough mode (c/harness_passthrough.c: nina_passthrough.c, with
+//! common/compat/log/fault_record.c for the fatal error record's words); with
 //! the cc crate (the library is linked into the test programs, whose Rust
 //! side is the simulation). Only this host-only crate builds C; the
 //! firmware links none.
@@ -25,6 +27,10 @@ fn main() {
         .canonicalize()
         .unwrap();
     let c = manifest.join("c");
+    let compat = manifest
+        .join("../../../common/compat")
+        .canonicalize()
+        .unwrap();
 
     let libc_net = manifest
         .join("../../../common/compat/libc_net")
@@ -45,11 +51,14 @@ fn main() {
         .include(nina.join("internal"))
         .include(nina.join("port"))
         .include(&libc_net)
+        .include(compat.join("include"))
         .file(c.join("harness.c"))
         .file(c.join("harness_sock.c"))
         .file(c.join("harness_socket.c"))
         .file(c.join("harness_dns.c"))
         .file(c.join("harness_inet.c"))
+        .file(c.join("harness_passthrough.c"))
+        .file(compat.join("log/fault_record.c"))
         .compile("nina_ref");
 
     println!("cargo:rerun-if-changed=build.rs");
@@ -58,7 +67,14 @@ fn main() {
         "cargo:rerun-if-changed={}",
         libc_net.join("inet.c").display()
     );
+    for f in ["include/fault_record.h", "log/fault_record.c"] {
+        println!("cargo:rerun-if-changed={}", compat.join(f).display());
+    }
     for f in [
+        "nina_passthrough.c",
+        "include/nina_passthrough.h",
+        "port/nina_passthrough_bus.h",
+        "port/nina_passthrough_os.h",
         "nina_wifi.c",
         "nina_sock.c",
         "nina_dns.c",

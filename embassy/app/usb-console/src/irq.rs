@@ -2,14 +2,15 @@
 //! The interrupts, their priorities and the interrupt executors.
 //!
 //! The firmware runs three executors. The ordinary executor runs outside
-//! any interrupt handler, in main()'s loop (src/main.rs): the shell, the
-//! start task, USB. The two interrupt executors run their tasks inside the
-//! handler of a software interrupt that nothing else uses, so their tasks
-//! preempt those of the executors below them: the upper one
-//! ([`EXECUTOR_UPPER`]) the IMU acquisition and the watcher of the NINA's
-//! IRQ line, the middle one ([`EXECUTOR_MIDDLE`]) the network services
-//! (the NINA's Wi-Fi task, the network events, the automatic Wi-Fi
-//! connection, the time synchronization, the MQTT sender). This keeps the
+//! any interrupt handler, in main()'s loop (src/main.rs): the shell's
+//! sessions (USB, Telnet), the start task, USB. The two interrupt
+//! executors run their tasks inside the handler of a software interrupt
+//! that nothing else uses, so their tasks preempt those of the executors
+//! below them: the upper one ([`EXECUTOR_UPPER`]) the IMU acquisition and
+//! the watcher of the NINA's IRQ line, the middle one
+//! ([`EXECUTOR_MIDDLE`]) the network services (the NINA's Wi-Fi task, the
+//! network events, the automatic Wi-Fi connection, the time
+//! synchronization, the MQTT sender, the Telnet service). This keeps the
 //! RTOS builds' order of priorities: the acquisition's threads (the FIFO
 //! worker, the stream thread) above the network's (MQTT, time sync, Wi-Fi)
 //! above the shells, and every device interrupt above all threads.

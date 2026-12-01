@@ -28,6 +28,10 @@ root *_11usb_console4idle3run
 # SPI's DMA transfers.
 root *_16embassy_executor3raw*11TaskStorage*_11usb_console3imu12imu_raw_mqtt*4poll*
 root DMA_IRQ_0
+# The NINA passthrough mode's UART1 interrupt (only in that mode): the
+# module's bytes into the buffer, at most 28 bytes' time (300 us at
+# 921600 bps) after the FIFO's level.
+root UART1_IRQ
 
 # Cold: may stay in the flash; the walk does not go past them. Each is
 # reached from RAM only on an error or once per second.
@@ -37,7 +41,11 @@ cold *_4core9panicking*
 cold *_4core5slice5index*
 cold *_4core6option13unwrap_failed
 cold *_4core6result13unwrap_failed
+cold *_4core6option13expect_failed
 cold *_4core4cell22panic_already_borrowed
+cold *_4core4cell30panic_already_mutably_borrowed
+cold *_4core4cell*BorrowError*
+cold *_4core4cell*BorrowMutError*
 cold *_11usb_console7restart11restart_now
 # The network interface's addresses: read once per connection attempt of
 # the MQTT sender (the broker is the default gateway).
@@ -45,6 +53,11 @@ cold *_11usb_console3net6net_if*
 # The RAM log (errors and warnings) and core::fmt under it.
 cold *_7log_ram*
 cold *_4core3fmt*
+# The sensor shell's stream ("sensor stream"), which the acquisition's
+# task serves between its runs, never during one.
+cold *_11usb_console14lsm6dso_sensor11rtio_stream*
+# The drop of an unfinished print of that stream on a session (USB, Telnet).
+cold *drop_glue*_11usb_console7console13session_print*
 
 # The integer division is the SIO's hardware divider (embassy-rp's
 # feature "intrinsics"), and the memory functions the compiler calls are
@@ -70,7 +83,7 @@ level thread Reset
 level P3 DefaultHandler_
 level P2 SWI_IRQ_1
 level P1 SWI_IRQ_0
-level P0 TIMER_IRQ_0 USBCTRL_IRQ I2C0_IRQ DMA_IRQ_1 DMA_IRQ_0 IO_IRQ_BANK0
+level P0 TIMER_IRQ_0 USBCTRL_IRQ I2C0_IRQ DMA_IRQ_1 DMA_IRQ_0 IO_IRQ_BANK0 UART1_IRQ
 level fault HardFault
 
 # The tasks each executor polls: the poll of the executor's run queue calls
@@ -78,6 +91,8 @@ level fault HardFault
 tasks thread *11TaskStorage*_11usb_console12___start_task*4poll*
 tasks thread *11TaskStorage*_11usb_console3usb10___run_task*4poll*
 tasks thread *11TaskStorage*_11usb_console7console10___run_task*4poll*
+tasks thread *11TaskStorage*_11usb_console6telnet*shell_telnet_task*4poll*
+tasks thread *11TaskStorage*_11usb_console5zperf*4poll*
 tasks P1 *11TaskStorage*_11usb_console3imu10imu_stream*4poll*
 tasks P1 *11TaskStorage*_11usb_console3net8nina_net*nina_irq_watcher*4poll*
 tasks P2 *11TaskStorage*_11usb_console3net8net_mgmt*4poll*
@@ -85,6 +100,7 @@ tasks P2 *11TaskStorage*_11usb_console3net8nina_net*nina_wifi_task*4poll*
 tasks P2 *11TaskStorage*_11usb_console12wifi_profile*4poll*
 tasks P2 *11TaskStorage*_11usb_console9time_sync*4poll*
 tasks P2 *11TaskStorage*_11usb_console3imu12imu_raw_mqtt*4poll*
+tasks P2 *11TaskStorage*_11usb_console6telnet*telnet_service_task*4poll*
 
 # What the indirect calls reach (the first line that matches the caller
 # counts; a caller no line matches may reach any address-taken function

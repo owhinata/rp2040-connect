@@ -196,7 +196,12 @@ pub async fn wifi_status(status: &mut WifiIfaceStatus) -> Result<(), Errno> {
 /// first command, which resets it (about 760 ms), and its capabilities;
 /// the MAC address becomes the link address when it was read.
 pub async fn zephyr_net_initialize(middle: SendSpawner) -> Result<(), Errno> {
-    middle.spawn(net_mgmt_task().map_err(|_| Errno::ENOMEM)?);
+    crate::ps_trace::spawn_send(
+        &middle,
+        crate::ps_trace::LEVEL_MIDDLE,
+        "net_mgmt",
+        net_mgmt_task().map_err(|_| Errno::ENOMEM)?,
+    );
     z_net_if_register();
     net_if_set_mtu(NINA_MTU);
     // iface_init()

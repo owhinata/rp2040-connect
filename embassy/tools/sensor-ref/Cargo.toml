@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "sensor-ref"
+description = "Differential tests of crates/sensor against the RTOS builds' C \"sensor\" command, sensor API and LSM6DSO decoder, built for the host as a 32-bit program"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+embassy-futures.workspace = true
+lsm6dso.workspace = true
+sensor.workspace = true
+shell.workspace = true
+
+[dev-dependencies]
+critical-section = { workspace = true, features = ["std"] }

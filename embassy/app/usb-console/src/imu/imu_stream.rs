@@ -16,7 +16,10 @@
 //! loop waits for whichever comes first: INT1 active (while the stream has
 //! it enabled), the stream's poll (STREAM_CANCEL_POLL_MS after a step), the
 //! stop, or the next of the report, time point and flush times. The pure
-//! parts are crates/imu's imu_stream.
+//! parts are crates/imu's imu_stream. Between runs the FIFO worker also
+//! serves the sensor shell's stream ("sensor stream",
+//! crate::lsm6dso_sensor::rtio_stream), which the FIFO stream serves
+//! instead of a run, never with one.
 //!
 //! What the stream thread received through RTIO is handed over directly:
 //! no completion queue (dropped_completions and bufferless_completions
@@ -30,7 +33,7 @@
 
 use core::cell::RefCell;
 
-use embassy_futures::select::{Either3, select3};
+use embassy_futures::select::{Either, Either3, select, select3};
 use embassy_rp::Peri;
 use embassy_rp::peripherals::PIN_24;
 use embassy_sync::blocking_mutex::Mutex as BlockingMutex;
@@ -64,6 +67,7 @@ use super::imu_raw_mqtt::{
 };
 use crate::idle::cpu_load_get;
 use crate::kv_store;
+use crate::lsm6dso_sensor::rtio_stream;
 use crate::lsm6dsox::{Int1, LSM6DSOX, LSM6DSOX_STREAM, is_ready};
 use crate::time_sync::{time_sync_estimate_us, time_sync_mono_us, time_sync_unix_us};
 use crate::unique_id;
@@ -697,16 +701,23 @@ impl Acquisition {
 }
 
 /// The acquisition task (imu_stream_tid with the FIFO worker): waits for
-/// a start, runs, and waits again. On the upper interrupt executor; INT1
-/// is GPIO24.
+/// a start, runs, and waits again; or serves a stream request of the
+/// sensor shell until it ends, with the run's stream state and buffer. On
+/// the upper interrupt executor; INT1 is GPIO24.
 #[embassy_executor::task]
 pub async fn imu_stream_task(int1: Peri<'static, PIN_24>) -> ! {
     let acquisition = ACQUISITION.take();
     let mut int1 = Int1::new(int1);
     loop {
-        let session = START_REQUEST.wait().await;
-        acquisition.stream_once(&mut int1, session).await;
-        STREAM_RUNNING.store(false, Ordering::Release);
+        match select(START_REQUEST.wait(), rtio_stream::requested()).await {
+            Either::First(session) => {
+                acquisition.stream_once(&mut int1, session).await;
+                STREAM_RUNNING.store(false, Ordering::Release);
+            }
+            Either::Second(()) => {
+                rtio_stream::serve(&mut acquisition.stream, &mut int1, &mut acquisition.buf).await
+            }
+        }
     }
 }
 

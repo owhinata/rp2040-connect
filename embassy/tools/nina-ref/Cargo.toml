@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 [package]
 name = "nina-ref"
-description = "Differential tests of crates/nina against the RTOS builds' C NINA core (common/drivers/nina: nina_proto.c, nina_wait.c, nina_wifi.c, nina_sock.c, nina_dns.c, port/zephyr/nina_socket.c), both on one simulated module, built for the host"
+description = "Differential tests of crates/nina against the RTOS builds' C NINA core (common/drivers/nina: nina_proto.c, nina_wait.c, nina_wifi.c, nina_sock.c, nina_dns.c, port/zephyr/nina_socket.c, nina_passthrough.c), both on one simulated module, built for the host"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true

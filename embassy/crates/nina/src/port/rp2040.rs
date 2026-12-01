@@ -110,8 +110,8 @@ pub const NINA_EVENT_WAITERS: usize = 8;
 
 // The registers' atomic aliases and fields (hardware/regs/*.h).
 const REG_ALIAS_XOR_BITS: usize = 0x1000;
-const REG_ALIAS_SET_BITS: usize = 0x2000;
-const REG_ALIAS_CLR_BITS: usize = 0x3000;
+pub(crate) const REG_ALIAS_SET_BITS: usize = 0x2000;
+pub(crate) const REG_ALIAS_CLR_BITS: usize = 0x3000;
 const PADS_BANK0_GPIO0_SLEWFAST_BITS: u32 = 1 << 0;
 const PADS_BANK0_GPIO0_SCHMITT_BITS: u32 = 1 << 1;
 const PADS_BANK0_GPIO0_PDE_BITS: u32 = 1 << 2;
@@ -125,50 +125,53 @@ const IO_BANK0_GPIO0_CTRL_OEOVER_BITS: u32 = 0x3 << 12;
 const IO_BANK0_GPIO0_CTRL_INOVER_BITS: u32 = 0x3 << 16;
 const IO_BANK0_GPIO0_CTRL_IRQOVER_BITS: u32 = 0x3 << 28;
 const GPIO_FUNC_SPI: u32 = 1;
-const GPIO_FUNC_SIO: u32 = 5;
+pub(crate) const GPIO_FUNC_SIO: u32 = 5;
 const GPIO_DRIVE_STRENGTH_4MA: u32 = 1;
 const RESETS_SPI1_BITS: u32 = 1 << 17;
 /// The SPI's TX and RX FIFOs (spi_write_read_blocking()'s fifo_depth).
 const SPI_FIFO_DEPTH: usize = 8;
 
-fn read32(addr: usize) -> u32 {
+pub(crate) fn read32(addr: usize) -> u32 {
     // SAFETY: only the RP2040's aligned 32-bit device registers of the
-    // bus's own pins, SPI1 and RESETS are read.
+    // bus's own pins, SPI1 and RESETS are read (in the passthrough mode,
+    // port::nina_passthrough_bus_rp2040: its pins, UART1 and RESETS).
     unsafe { ptr::read_volatile(addr as *const u32) }
 }
 
-fn write32(addr: usize, value: u32) {
+pub(crate) fn write32(addr: usize, value: u32) {
     // SAFETY: as read32(): the bus's own registers and the atomic aliases
     // of its pins' pads and controls, of SIO's set and clear registers and
-    // of RESETS, which change only the bits written.
+    // of RESETS, which change only the bits written (in the passthrough
+    // mode, port::nina_passthrough_bus_rp2040: its pins, UART1 and
+    // RESETS).
     unsafe { ptr::write_volatile(addr as *mut u32, value) }
 }
 
 /// hw_set_bits(), hw_clear_bits(), hw_write_masked() of the Pico SDK.
-fn hw_set_bits(addr: usize, mask: u32) {
+pub(crate) fn hw_set_bits(addr: usize, mask: u32) {
     write32(addr + REG_ALIAS_SET_BITS, mask);
 }
 
-fn hw_clear_bits(addr: usize, mask: u32) {
+pub(crate) fn hw_clear_bits(addr: usize, mask: u32) {
     write32(addr + REG_ALIAS_CLR_BITS, mask);
 }
 
-fn hw_write_masked(addr: usize, values: u32, write_mask: u32) {
+pub(crate) fn hw_write_masked(addr: usize, values: u32, write_mask: u32) {
     let v = read32(addr);
     write32(addr + REG_ALIAS_XOR_BITS, (v ^ values) & write_mask);
 }
 
-fn pad(gpio: usize) -> usize {
+pub(crate) fn pad(gpio: usize) -> usize {
     rp_pac::PADS_BANK0.gpio(gpio).as_ptr() as usize
 }
 
-fn ctrl(gpio: usize) -> usize {
+pub(crate) fn ctrl(gpio: usize) -> usize {
     rp_pac::IO_BANK0.gpio(gpio).ctrl().as_ptr() as usize
 }
 
 /// gpio_set_function(): input enabled, output not disabled, then the
 /// function with no overrides.
-fn gpio_set_function(gpio: usize, func: u32) {
+pub(crate) fn gpio_set_function(gpio: usize, func: u32) {
     hw_write_masked(
         pad(gpio),
         PADS_BANK0_GPIO0_IE_BITS,
@@ -178,7 +181,7 @@ fn gpio_set_function(gpio: usize, func: u32) {
 }
 
 /// gpio_set_pulls().
-fn gpio_set_pulls(gpio: usize, up: bool, down: bool) {
+pub(crate) fn gpio_set_pulls(gpio: usize, up: bool, down: bool) {
     hw_write_masked(
         pad(gpio),
         (up as u32 * PADS_BANK0_GPIO0_PUE_BITS) | (down as u32 * PADS_BANK0_GPIO0_PDE_BITS),
@@ -196,7 +199,7 @@ fn gpio_set_input_enabled(gpio: usize, enabled: bool) {
 }
 
 /// gpio_put().
-fn gpio_put(gpio: usize, value: bool) {
+pub(crate) fn gpio_put(gpio: usize, value: bool) {
     let reg = if value {
         rp_pac::SIO.gpio_out(0).value_set()
     } else {
@@ -206,7 +209,7 @@ fn gpio_put(gpio: usize, value: bool) {
 }
 
 /// gpio_set_dir().
-fn gpio_set_dir(gpio: usize, out: bool) {
+pub(crate) fn gpio_set_dir(gpio: usize, out: bool) {
     let reg = if out {
         rp_pac::SIO.gpio_oe(0).value_set()
     } else {

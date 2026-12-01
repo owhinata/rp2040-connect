@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 [package]
 name = "usb-console"
-description = "The firmware: the shell on a USB CDC ACM console, the key-value store, the RAM log, I2C0, the LSM6DSOX, the IMU acquisition, the NINA-W102 with Wi-Fi, sockets and its stored credentials, the time synchronization and the MQTT sender"
+description = "The firmware: the shell on a USB CDC ACM console, the key-value store, the RAM log, I2C0, the LSM6DSOX, the IMU acquisition, the NINA-W102 with Wi-Fi, sockets and its stored credentials, the time synchronization, the MQTT sender, the Telnet shell, the zperf throughput test, the sensor command, the fatal error's record and ps"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
@@ -13,17 +13,26 @@ name = "usb-console"
 test = false
 bench = false
 
+[features]
+default = ["ps-cpu"]
+# "ps" shows each task's share of the CPU time (src/ps_trace.rs): the
+# executors' trace callbacks read the TIMER at each poll's start and end.
+ps-cpu = []
+
 [dependencies]
 cortex-m.workspace = true
 cortex-m-rt.workspace = true
 cpu-load.workspace = true
 critical-section.workspace = true
-embassy-executor = { workspace = true, features = ["platform-cortex-m", "executor-interrupt"] }
+# "trace": the callbacks that keep the tasks' states and run times for
+# "ps" and the fatal error's record (src/ps_trace.rs).
+embassy-executor = { workspace = true, features = ["platform-cortex-m", "executor-interrupt", "trace"] }
 embassy-futures.workspace = true
 embassy-rp.workspace = true
 embassy-sync.workspace = true
 embassy-time.workspace = true
 embassy-usb.workspace = true
+fault-record.workspace = true
 i2c-dw = { workspace = true, features = ["rp2040"] }
 imu.workspace = true
 kv.workspace = true
@@ -32,7 +41,9 @@ lsm6dso.workspace = true
 nina = { workspace = true, features = ["rp2040"] }
 portable-atomic.workspace = true
 rp-pac.workspace = true
+sensor.workspace = true
 shell.workspace = true
 static_cell.workspace = true
 time-sync.workspace = true
 wifi-credentials.workspace = true
+zperf.workspace = true

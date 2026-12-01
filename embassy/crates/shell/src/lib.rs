@@ -16,6 +16,8 @@
 //!   session), with the history and Tab completion ([`Completer`]); each
 //!   line that ends runs with [`Shell::execute`] in the session's task.
 //! - [`getopt`]: Zephyr's getopt for the commands' options.
+//! - [`telnet`]: the Telnet session's input and output handling (no
+//!   editor, no echo).
 //!
 //! Adding a command: an [`Entry`] in the application's root table (sorted
 //! by name, [`names_sorted`]) naming a handler id, and the id's arm in the
@@ -35,6 +37,7 @@ pub mod hex;
 pub mod hexdump;
 pub mod num;
 mod session;
+pub mod telnet;
 mod tree;
 
 pub use cli::{Cli, Complete, HISTORY_SIZE, Input, LINE_MAX, TERMINAL_WIDTH};

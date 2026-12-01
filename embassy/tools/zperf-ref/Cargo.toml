@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "zperf-ref"
+description = "Differential tests of crates/zperf against the \"zperf\" command's C (common/compat/zperf_iperf3.c, common/shell/zperf/zperf_shell.c) on a simulated network, built for the host"
+version = "0.1.0"
+edition.workspace = true
+license = "MIT"
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+nina.workspace = true
+zperf.workspace = true
+
+[dev-dependencies]
+critical-section = { workspace = true, features = ["std"] }
+
+[build-dependencies]
+cc.workspace = true

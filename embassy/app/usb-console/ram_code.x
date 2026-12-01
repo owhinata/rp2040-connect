@@ -54,6 +54,9 @@ SECTIONS {
         /* embassy-rp's wait for a GPIO level (INT1; out of line since the
          * NINA's READY and IRQ lines use it too). */
         *(.text.*_10embassy_rp4gpio*11InputFuture*)
+        /* The acquisition's wait for INT1 (src/lsm6dsox.rs), when it is
+         * not inlined into the task. */
+        *(.text.*_11usb_console8lsm6dsox*4Int1*)
 
         /* embassy-executor: the poll of the run queue, the wakers, and the
          * acquisition's task (the poll of its future: the stream task with
@@ -61,6 +64,12 @@ SECTIONS {
         *(.text.*_16embassy_executor3raw*8Executor4poll*)
         *(.text.*_16embassy_executor3raw5waker*)
         *(.text.*_16embassy_executor3raw*11TaskStorage*_11usb_console3imu10imu_stream*)
+        *(.text.__embassy_time_queue_item_from_waker)
+
+        /* The executors' trace callbacks: each task's state and run time
+         * for "ps" and the fatal error's record (src/ps_trace.rs), called
+         * around every poll and at every wake. */
+        *(.text._embassy_trace_*)
 
         /* embassy-sync (mutex, semaphore, signal, wakers), embassy-time and
          * its timer queue, embassy-futures (select, the no-op waker). */
@@ -120,6 +129,12 @@ SECTIONS {
         *(.text.*_10embassy_rp3spi*)
         *(.text.*_10embassy_rp3dma*)
         *(.text.*drop_glue*_10embassy_rp4gpio4Flex*)
+
+        /* The NINA passthrough mode's UART1 interrupt (src/nina_passthrough.rs:
+         * the receive FIFO into the buffer, crates/nina's core inlined), as
+         * the RTOS builds' __not_in_flash_func() handler; it runs only in
+         * that mode. */
+        *(.text.UART1_IRQ)
 
         /* main()'s loop: the ordinary executor's poll and the idle wait
          * with the CPU load's window (src/idle.rs). */

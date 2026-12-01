@@ -1,22 +1,34 @@
 // SPDX-License-Identifier: MIT
 //! The generic commands of common/shell/kernel/kernel_shell.c ("id",
-//! "uptime", "date", "sleep", "devmem", "reboot", "bootsel") and "version" of
-//! common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c, with the same
-//! syntax, help texts and output.
+//! "uptime", "date", "sleep", "devmem", "fault", "reboot", "bootsel") and
+//! "version", "free" and "ps" of common/shell/kernel/port/pico_sdk/
+//! kernel_shell_pico_sdk.c with the FreeRTOS part (common/shell/kernel/
+//! port/freertos/kernel_shell_pico_sdk_os.c), with the same syntax, help
+//! texts and output, except where the firmware has nothing of the kind:
+//! "free" shows the RAM and the stack (there is no heap), "ps" the tasks
+//! with their executor's level for a priority and no stack of their own
+//! (there is one stack).
 
 use embassy_time::{Instant, TICK_HZ, Timer};
 use shell::num::strtoul;
 use shell::{Entry, Subcmds, shell_error, shell_print};
 
+use cpu_load::ps_interval::ps_interval_permille;
+use fault_record::fault_record_line;
+
 use super::{Cmd, Sh};
-use crate::{restart, time_sync, unique_id};
+use crate::ps_trace::{PS_TASKS_MAX, PsTask};
+use crate::{fault, idle, ps_trace, restart, stack, time_sync, unique_id};
 
 #[derive(Clone, Copy)]
 pub enum Id {
     Bootsel,
     Date,
     Devmem,
+    Fault,
+    Free,
     Hwinfo,
+    Ps,
     Reboot,
     Sleep,
     Uptime,
@@ -63,6 +75,24 @@ pub const DEVMEM: Entry<Cmd> = Entry::cmd_arg(
     2,
     2,
 );
+pub const FAULT: Entry<Cmd> = Entry::cmd(
+    "fault",
+    Subcmds::None,
+    "Show the fatal error that ended the last run",
+    Some(Cmd::Fault(Id::Fault)),
+);
+pub const FREE: Entry<Cmd> = Entry::cmd(
+    "free",
+    Subcmds::None,
+    "Show the use of the RAM and the stack",
+    Some(Cmd::Free(Id::Free)),
+);
+pub const PS: Entry<Cmd> = Entry::cmd(
+    "ps",
+    Subcmds::None,
+    "List the tasks and show the CPU load",
+    Some(Cmd::Ps(Id::Ps)),
+);
 pub const REBOOT: Entry<Cmd> = Entry::cmd(
     "reboot",
     Subcmds::None,
@@ -89,6 +119,9 @@ pub async fn run(id: Id, sh: &mut Sh, argv: &[&[u8]]) -> i32 {
         Id::Date => cmd_date(sh).await,
         Id::Sleep => cmd_sleep(sh, argv).await,
         Id::Devmem => cmd_devmem(sh, argv).await,
+        Id::Fault => cmd_fault(sh).await,
+        Id::Free => cmd_free(sh).await,
+        Id::Ps => cmd_ps(sh).await,
         Id::Reboot => cmd_reboot(sh).await,
         Id::Bootsel => cmd_bootsel(sh).await,
         Id::Version => cmd_version(sh).await,
@@ -212,6 +245,137 @@ async fn cmd_devmem(sh: &mut Sh, argv: &[&[u8]]) -> i32 {
     let value = strtoul(argv[3], 16).value;
     shell_print!(sh, "Writing value 0x{:x}", value);
     devmem::write(addr, width, value);
+    0
+}
+
+/// The fatal error that ended the run before this start (src/fault.rs).
+async fn cmd_fault(sh: &mut Sh) -> i32 {
+    let Some(r) = fault::fault_last() else {
+        shell_print!(sh, "No fatal error before this start");
+        return 0;
+    };
+    fault_record_print(sh, &r).await;
+    0
+}
+
+/// fault_record_print(): the record's lines, each followed by "\n" ("fault"
+/// and the USB session's banner).
+pub async fn fault_record_print(sh: &mut Sh, r: &fault_record::FaultRecord) {
+    let mut line = [0u8; 128];
+    let mut i = 0;
+    loop {
+        let n = fault_record_line(r, i, &mut line);
+        if n == 0 {
+            break;
+        }
+        sh.write(&line[..n]).await;
+        sh.write(b"\n").await;
+        sh.flush().await;
+        i += 1;
+    }
+}
+
+/// The RAM: the statics (the code in RAM, .data, .bss, .uninit), the RAM
+/// left between them and the stack, the stack's reserve and the most it
+/// has used since the start (the RTOS builds' "free" shows malloc()'s
+/// arena; there is no heap here).
+async fn cmd_free(sh: &mut Sh) -> i32 {
+    let ram = stack::ram_use();
+    let used = stack::high_water();
+    shell_print!(
+        sh,
+        "RAM: statics {} bytes (code {}, data {}, bss {}, uninit {}), left {}, stack reserve {}, stack used at most {}",
+        ram.statics,
+        ram.code,
+        ram.data,
+        ram.bss,
+        ram.uninit,
+        ram.left,
+        stack::reserve(),
+        used
+    );
+    0
+}
+
+/// The tasks: state, the executor's level (PRIO), no stack of their own
+/// ("-": the firmware has one stack, the last line) and the share of the
+/// CPU time since the previous "ps" (since the start for the first), from
+/// any session; the share is of all the time of the interval, IDLE (main()'s
+/// loop outside the tasks' polls, the idle wait) included, so the rows add
+/// up to about 100%; interrupt handlers count in the task they interrupted
+/// (src/ps_trace.rs). Then the CPU load over the same interval as the IMU
+/// service's "cpu_active" measures it (src/idle.rs).
+async fn cmd_ps(sh: &mut Sh) -> i32 {
+    let mut tasks = [PsTask {
+        name: "",
+        level: 0,
+        state: 0,
+        run_us: 0,
+    }; PS_TASKS_MAX + 2];
+    let n = ps_trace::ps_list(&mut tasks);
+    let (permille_window, window_us) = idle::idle_ps_window();
+    let reserve = stack::reserve();
+    let free = reserve - stack::high_water().min(reserve);
+
+    shell_print!(
+        sh,
+        "{:<20} {:<5} {:>4} {:>10} {:>6}",
+        "NAME",
+        "STATE",
+        "PRIO",
+        "STACK FREE",
+        "CPU"
+    );
+    for t in &tasks[..n] {
+        let state = if t.state == 0 { '-' } else { t.state as char };
+        if cfg!(feature = "ps-cpu") {
+            let permille = ps_interval_permille(t.run_us, window_us);
+            shell_print!(
+                sh,
+                "{:<20} {:<5} {:>4} {:>10} {:>4}.{}%",
+                t.name,
+                state,
+                t.level,
+                '-',
+                permille / 10,
+                permille % 10
+            );
+        } else {
+            shell_print!(
+                sh,
+                "{:<20} {:<5} {:>4} {:>10} {:>6}",
+                t.name,
+                state,
+                t.level,
+                '-',
+                '-'
+            );
+        }
+    }
+    // The one stack (MSP): the free part of its reserve at its high-water
+    // mark (src/stack.rs).
+    shell_print!(
+        sh,
+        "{:<20} {:<5} {:>4} {:>10} {:>6}",
+        "(stack)",
+        '-',
+        '-',
+        free,
+        '-'
+    );
+    shell_print!(sh, "STATE: X running, R ready, B blocked");
+    shell_print!(
+        sh,
+        "PRIO: 2 upper executor (SWI_IRQ_0), 1 middle executor (SWI_IRQ_1), 0 thread mode"
+    );
+    shell_print!(
+        sh,
+        "cpu_active: {}.{}% in the {}.{:03} s since the previous \"ps\"",
+        permille_window / 10,
+        permille_window % 10,
+        window_us / 1_000_000,
+        window_us / 1000 % 1000
+    );
     0
 }
 

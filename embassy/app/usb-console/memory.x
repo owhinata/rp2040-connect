@@ -38,12 +38,12 @@ INCLUDE ram_code.x
  * its depth that tools/ram-check reports (all interrupt levels nested).
  * Between the end of the statics (_stack_end: .bss, .uninit) and
  * __stack_limit is the RAM left, which must be at least __ram_left_min:
- * room for what the firmware still gets (Telnet, zperf) and for the stack
- * beyond its estimate (src/stack.rs measures its high-water mark). The
- * estimate with the network's tasks on the middle executor is about 16 KiB
- * (the Wi-Fi reconnection reading the stored credentials is the deepest
- * there), hence 20 KiB. */
-__stack_size = 20K;
+ * the NINA passthrough mode's receive buffer (16 KiB, src/nina_passthrough.rs)
+ * and room for the stack beyond its estimate (src/stack.rs measures its
+ * high-water mark, "free" and "ps" show it). The estimate is about 22 KiB
+ * with every command on the two shell sessions (the thread level's
+ * deepest path is a command of the shell), hence 24 KiB. */
+__stack_size = 24K;
 __stack_limit = ORIGIN(RAM) + LENGTH(RAM) - __stack_size;
 __ram_left_min = 18K;
 
