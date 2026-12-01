@@ -19,7 +19,8 @@ FreeRTOS and ThreadX builds compile them on a layer that provides that API under
 "compatibility layer": its OS-independent part in `common/compat`, its OS parts in
 `common/compat/port/<os>/`). The Zephyr build compiles `common/` against Zephyr itself and does not use
 the layer, except its OS-independent RAM log (`common/compat/log`, with the Zephyr part in
-`common/compat/port/zephyr/`); it appears only where it has a file of its own.
+`common/compat/port/zephyr/`); it appears only where it has a file of its own. The Embassy build (`embassy/`), rewritten
+in Rust, does not compile `common/` and is outside this boundary ([`embassy-port.md`](embassy-port.md)).
 
 Paths below `nuttx/boards/arduino-nano-rp2040-connect/` are shortened to `N-board/`.
 

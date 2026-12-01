@@ -33,7 +33,7 @@ can be kept in the ignored `images/` directory.
 
 ## Reading and writing the module's flash
 
-The three RP2040 builds (Zephyr, NuttX, FreeRTOS) can relay their USB serial
+The RP2040 builds (Zephyr, NuttX, FreeRTOS, ThreadX and the Rust Embassy build) can relay their USB serial
 port to the module's UART for esptool: `nina passthrough confirm` restarts
 the board into that mode (RTS drives the module's RESETN, DTR its GPIO0, and
 the UART follows the port's rate). Neither a separate passthrough image nor

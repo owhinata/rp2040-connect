@@ -58,11 +58,11 @@ threadx/script/host_tests.sh [-v]
 threadx/script/flash.sh [--build] [--wait 秒] [--dry-run] [UF2]
 ```
 
-4 つの OS のファームウェアで共通の `script/flash_uf2.sh` です。`RPI-RP2` ドライブがあれば UF2 をコピーし、無ければ、
+4 つの OS のファームウェアと Embassy 版で共通の `script/flash_uf2.sh` です。`RPI-RP2` ドライブがあれば UF2 をコピーし、無ければ、
 動いているファームウェアの USB のシェルに `bootsel` を送ってドライブを待ちます（コンソールを別のプログラムで開いているときは
 送りません）。コピーのあと、USB コンソール（`/dev/serial/by-id/usb-*ThreadX_USB_Console*`）のパスを表示します。
 
-**書き込む前に**: 書き込むと、ほかの OS のファームウェアは消えます。フラッシュの末尾 8 KB（KV。4 つの OS のファームウェアで共用）は
+**書き込む前に**: 書き込むと、ほかの OS のファームウェアは消えます。フラッシュの末尾 8 KB（KV。4 つの OS のファームウェアと Embassy 版で共用）は
 書き換えません。
 
 ## コンソール

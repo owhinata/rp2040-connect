@@ -17,7 +17,7 @@
 - 各機能の動作の詳しい説明: [`design/nuttx-porting-ja.md`](../design/nuttx-porting-ja.md)
 - ドライバー（NINA、I2C0、LSM6DSOX）と Zephyr の API の互換層: [NINA](../common/drivers/nina/README_ja.md)、[I2C](../common/drivers/i2c_dw/README_ja.md)、[LSM6DSO](../common/drivers/lsm6dso/README_ja.md)、[互換層](../common/compat/README_ja.md)
 - 設計の要約: 設計書 [§9.3](../design/imu-raw-mqtt-design-ja.md)（「9.3 NuttX 版」）
-- Zephyr 版との性能の比較: ルートの [`README_ja.md`](../README_ja.md) の「4 つの OS のファームウェアの性能」
+- Zephyr 版との性能の比較: ルートの [`README_ja.md`](../README_ja.md) の「4 つの OS のファームウェアと Embassy 版の性能」
 
 ## 必要なもの
 
@@ -121,7 +121,7 @@ nuttx/script/flash.sh --build    # ビルドしてから書き込む
 ```
 
 `flash.sh`（Zephyr 版・FreeRTOS 版と共通の `script/flash_uf2.sh`）は、UF2 が RP2040 用であることを確かめ、
-`RPI-RP2` のストレージ（RP2040 のブート ROM のもの）を探します。無ければ、4 つの OS のファームウェアのどれが動いていても、その
+`RPI-RP2` のストレージ（RP2040 のブート ROM のもの）を探します。無ければ、4 つの OS のファームウェアと Embassy 版のどれが動いていても、その
 USB のシェルに `bootsel` を送り（コンソールを別のプログラムで開いているときは送りません）、ストレージが現れるのを
 待ちます。シェルが応答しないときは、BOOTSEL に手で入れる方法（RESET ボタンを素早く 2 回押す。入らない場合は、
 `REC` と `GND` をジャンパー線で接続したまま RESET ボタンを押し、ストレージが現れたら線を外す）を表示して

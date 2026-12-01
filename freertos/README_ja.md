@@ -76,11 +76,11 @@ freertos/script/flash.sh [--build] [--wait 秒] [--dry-run] [UF2]
 ```
 
 1. `RPI-RP2` ドライブ（BOOTSEL モードの RP2040）があれば、そこへ UF2 をコピーします。
-2. 無くて、4 つの OS のファームウェア（Zephyr 版、NuttX 版、FreeRTOS 版、ThreadX 版）のどれかの USB コンソールがあれば、`bootsel` コマンドを送ってドライブを
+2. 無くて、4 つの OS のファームウェアと Embassy 版（Zephyr 版、NuttX 版、FreeRTOS 版、ThreadX 版、Embassy 版）のどれかの USB コンソールがあれば、`bootsel` コマンドを送ってドライブを
    待ちます。操作は要りません（コンソールを別のプログラムで開いているときは送りません）。
 3. どちらも無いか、シェルが応答しなければ、BOOTSEL への入り方を表示してドライブを待ちます。
 
-`--dry-run` は、何をするかを表示するだけです。本体は 4 つの OS のファームウェアで共通の `script/flash_uf2.sh` です。
+`--dry-run` は、何をするかを表示するだけです。本体は 4 つの OS のファームウェアと Embassy 版で共通の `script/flash_uf2.sh` です。
 
 コピーのあと、USB コンソール（`/dev/serial/by-id/usb-*FreeRTOS_USB_Console*`）のパスを表示します。
 

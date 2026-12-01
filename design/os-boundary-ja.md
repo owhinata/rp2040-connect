@@ -17,6 +17,7 @@ OS のファームウェア（F と T）で共有します。表の T の列の�
 Zephyr と同じ名前で提供する層（以下「互換層」。OS に依存しない部分は `common/compat`、OS ごとの部分は
 `common/compat/port/<OS>/`）の上でそれをビルドします。Zephyr 版は `common/` を Zephyr そのものに対してビルドし、互換層を
 使いません（例外は OS に依存しない RAM ログ `common/compat/log` で、Zephyr の部分は `common/compat/port/zephyr/`）。Zephyr 版は、自分のファイルを持つところにだけ出てきます。
+Rust で書き直した Embassy 版（`embassy/`）は `common/` をビルドしないので、この境界の外にあります（[`embassy-port-ja.md`](embassy-port-ja.md)）。
 
 `nuttx/boards/arduino-nano-rp2040-connect/` の下のパスは `N-board/` と略します。
 

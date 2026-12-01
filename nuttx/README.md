@@ -21,7 +21,7 @@ Further reading:
   [NINA](../common/drivers/nina/README.md), [I2C](../common/drivers/i2c_dw/README.md), [LSM6DSO](../common/drivers/lsm6dso/README.md),
   [the compatibility layer](../common/compat/README.md)
 - The design summary: [§9.3](../design/imu-raw-mqtt-design.md) of the design document ("9.3 The NuttX build")
-- Performance compared with the other builds: "Performance of the four builds" in the
+- Performance compared with the other builds: "Performance of the four OS builds and the Embassy build" in the
   top-level [`README.md`](../README.md)
 
 ## Requirements
@@ -133,7 +133,7 @@ nuttx/script/flash.sh --build    # build first, then write
 
 `flash.sh` (shared with the Zephyr and FreeRTOS builds: `script/flash_uf2.sh`) checks that the UF2 is
 for the RP2040 and looks for the `RPI-RP2` drive of the RP2040 boot ROM. Without one, it sends
-`bootsel` to the USB shell of whichever of the four builds is running (not when the console is open in
+`bootsel` to the USB shell of whichever of the four OS builds and the Embassy build is running (not when the console is open in
 another program) and waits for the drive. When no shell answers, it explains how to enter BOOTSEL by
 hand (press the RESET button twice quickly; if that does not work, connect `REC` to `GND` with a
 jumper wire, press RESET, and remove the wire when the drive appears) and waits. If the drive is not

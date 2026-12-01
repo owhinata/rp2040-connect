@@ -14,7 +14,8 @@ payload format and topics are implemented but not final, and are expected to be 
 against the specification of a dedicated PC application. See the [README](../README.md) for
 usage.
 The firmware is also built on NuttX 13.1.0 (`nuttx/`), on the Pico SDK and FreeRTOS (`freertos/`) and on the
-Pico SDK and ThreadX (`threadx/`): the Zephyr, NuttX, FreeRTOS and ThreadX builds.
+Pico SDK and ThreadX (`threadx/`): the Zephyr, NuttX, FreeRTOS and ThreadX builds. The Embassy build (`embassy/`) is
+the firmware rewritten in Rust and built on Embassy, without `common/`; its internals are in [`embassy-port.md`](embassy-port.md).
 Section 9 describes the layout of the sources the four builds share (`common/`) and the design differences
 that come from the different OSes.
 
@@ -88,12 +89,13 @@ build by build.
 | Gyro bias tracking (replayed recordings, during a measurement, `sensor stream`, `imu cal zero`) | Done (§8.5) |
 | Gyro bias tracking: on hardware while moving, rejection of out-of-range readings | Not done (replay and host tests only) |
 
-As a guide to load, `cpu_active` while streaming at 6667 Hz with time stamping is as follows (the guide of
-2026-11-24). It moves by 1 to 2 points with the layout of the image even when nothing else changes.
+As a guide to load, `cpu_active` while streaming at 6667 Hz with time stamping is as follows (2026-12-01, on one day in
+the same way: flash, wait for the connection and the time synchronization, then `imu start` to `imu stop` 70 s later with
+`imu-host check`, twice each). It moves with the layout of the image even when nothing else changes.
 
-| Zephyr build | NuttX build | FreeRTOS build | ThreadX build |
-|---|---|---|---|
-| about 21.4% | about 23.5 to 24.7% | about 19.3 to 19.7% | about 18.4% |
+| Zephyr build | NuttX build | FreeRTOS build | ThreadX build | Embassy build |
+|---|---|---|---|---|
+| 21.5% | 27.2 to 27.3% | 19.6% | 18.4% | 10.1% |
 
 The NINA's SPI moves the transfers of 64 bytes or more by DMA while the calling thread waits, and polls the
 shorter ones (the OS sections of [the NINA-W102 driver](../common/drivers/nina/README.md#the-bindings-of-each-os)). In a run with every payload byte set to a known value and checked on
@@ -240,6 +242,29 @@ Not verified:
 - `kv wipe confirm`, and `record` and `write` of `imu-host` and `script/kv_transfer.py` against the ThreadX build.
 - Power loss, unplugging USB, the RESET button.
 
+#### The Embassy build
+
+The firmware rewritten in Rust (`embassy/`); its agreement with the C of `common/` is checked by host differential tests ([`embassy-port.md`](embassy-port.md)). Verified (2026-12-01, on the board, once each; sending and `cpu_active` twice):
+
+- USB enumeration and the prompt, line editing, Tab, history, error texts, `help`, `id`, `uptime`, `version`, `sleep`, `devmem`, `reboot`, `bootsel` and BOOTSEL at 1200 bps, `flash.sh` both ways.
+- KV: reading a store written by the RTOS builds, `kv set`, `get`, `delete`, keeping across a restart, writes through garbage collection (45, all read back); reading and writing each other's keys with the FreeRTOS build, connecting with the stored credentials, `script/kv_transfer.py backup --usb`.
+- I2C0: `i2c scan`, WHO_AM_I, DMA reads (64 and 32 bytes) and the same reads without DMA, `speed`, `recover` failing, the NACK line in `dmesg`.
+- NINA and Wi-Fi: MAC, `nina version`, the automatic connection after the start, ping from the PC, `wifi status`, `scan` (keeps the connection), `disconnect`, `cred auto_connect`.
+- 6667 Hz acquisition and MQTT sending (`imu-host check`, 70 s twice, the first straight after flashing): no missing batches, no invalid or reversed times, no overruns, no `<err>` in `dmesg`; `ntp status` synchronized and `date`; reconnection with `wifi disconnect` and `wifi cred auto_connect` while sending (the board's drops match the receiver's missing batches).
+- `cpu_active` checked against a known load (3 ms of spinning every 10 ms) in a test image: as expected.
+- `ps`, `free` (the stack's high-water mark), the restart after `devmem 30000000` with the HardFault record in `fault`, `dmesg` and the banner.
+- `version`, `uptime` and `wifi status` over Telnet, `sensor get` and `attr_get`, `zperf tcp upload` and `download`.
+- Entering and leaving the passthrough mode (the port of the same name, the normal start after 300 bps, `nina version` and the Wi-Fi reconnection).
+
+Not verified:
+
+- Reading and writing the NINA's flash with `esptool` through the passthrough mode, `sensor stream`, a panic's record.
+- Detecting a disconnection when the access point goes down, long runs, the receiver's `--drop-at` and `--stall-at`.
+- Telnet's refusal of a second connection, `kv wipe confirm`, `script/kv_transfer.py restore`, `record` and `write` of `imu-host`.
+- Power loss, unplugging USB, the RESET button.
+- Comparing the pure crates (`lsm6dso`, `imu`, `time-sync`) with the C on thumbv6m.
+- The reports of unstable host tests (three of `i2c-dw-ref`, the differential test of `imu-mqtt-ref`; not reproduced).
+
 The open questions are in section 10, the results for the calibration in section 8.6.
 
 ### Build and host tests
@@ -252,9 +277,10 @@ The commands for building, flashing and the host tests are in each build's READM
 | NuttX | [`nuttx/README.md`](../nuttx/README.md) | `nuttx/script/host_tests.sh` |
 | FreeRTOS | [`freertos/README.md`](../freertos/README.md) | `freertos/script/host_tests.sh` |
 | ThreadX | [`threadx/README.md`](../threadx/README.md) | `threadx/script/host_tests.sh` |
+| Embassy | [`embassy/README.md`](../embassy/README.md) | `embassy/script/host_tests.sh` |
 
 Each build has one configuration (the Zephyr build's is `prj.conf`); RAW streaming and time stamping are always
-included. The `host_tests.sh` of every build first runs the host tests of the shared sources (`common/tests/run.sh`),
+included. The `host_tests.sh` of every OS build (not the Embassy build's) first runs the host tests of the shared sources (`common/tests/run.sh`),
 whose `fifo_words`, `imu_raw_packet`, `imu_raw_batch`, `imu_raw_queue`,
 `imu_raw_status`, `imu_raw_time`, `imu_tick_clock`, `time_offset`, `lsm6dso_cal`, `lsm6dso_zero` and others
 cover the

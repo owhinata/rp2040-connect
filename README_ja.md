@@ -13,8 +13,8 @@ PC の時刻を付けて Wi-Fi 経由の MQTT で送信します。
 
 設計の詳細は [IMU RAW・MQTT 配信の設計](design/imu-raw-mqtt-design-ja.md)、ドライバー
 は [LSM6DSO](common/drivers/lsm6dso/README_ja.md)・[I²C](common/drivers/i2c_dw/README_ja.md)・[NINA](common/drivers/nina/README_ja.md) の各 README を
-参照してください。同じファームウェアの NuttX 版（`nuttx/`）、Pico SDK + FreeRTOS 版（`freertos/`）、Pico SDK + ThreadX 版（`threadx/`）もあります
-（下の「4 つの OS のファームウェアと `common/`」）。
+参照してください。同じファームウェアの NuttX 版（`nuttx/`）、Pico SDK + FreeRTOS 版（`freertos/`）、Pico SDK + ThreadX 版（`threadx/`）と、
+Rust で書き直して Embassy の上でビルドした Embassy 版（`embassy/`）もあります（下の「4 つの OS のファームウェア、Embassy 版と `common/`」）。
 
 現状は実験段階です。計測の開始・停止はシェルからの手動操作で、PC 側には検証用の受信
 スクリプトしかありません。確認できた範囲と未確認の範囲は設計書にまとめています。
@@ -60,8 +60,8 @@ west build -b arduino_nano_connect app/usb-console -d build/usb-console
 `nina passthrough confirm` は `CONFIG_NINA_PASSTHROUGH` で入ります（どれも既定で有効）。
 
 UF2 はブートローダーモード（BOOTSEL。`RPI-RP2` という USB ストレージが現れる状態）から書きます。
-`flash.sh`（NuttX 版・FreeRTOS 版・ThreadX 版と共通の `script/flash_uf2.sh`）は、このストレージに UF2 をコピーします。
-ストレージが無ければ、4 つの OS のファームウェアのどれが動いていても、その USB のシェルに `bootsel` を送り（コンソールを別の
+`flash.sh`（NuttX 版・FreeRTOS 版・ThreadX 版・Embassy 版と共通の `script/flash_uf2.sh`）は、このストレージに UF2 をコピーします。
+ストレージが無ければ、4 つの OS のファームウェアと Embassy 版のどれが動いていても、その USB のシェルに `bootsel` を送り（コンソールを別の
 プログラムで開いているときは送りません）、ストレージが現れてマウントされるのを待ち、コピーのあと新しい USB
 コンソールを表示します。シェルが応答しないときは、BOOTSEL への入り方を表示して待ちます。RESET ボタンを素早く
 2 回押すか、それでも入れない場合は、`REC` と `GND` をジャンパー線で接続したまま RESET ボタンを押し、
@@ -81,8 +81,8 @@ NINA-W102 側は、Arduino の NINA ファームウェア 3.0.2 にこのリポ�
 
 ### NINA のファームウェアの読み書き
 
-`nina passthrough confirm` でボードが再起動し、USB のシリアルが NINA の UART に繋がります（4 つの OS のファームウェアとも。
-RP2040 のファームウェアと KV はそのまま）。PC の esptool で読み書きします（下の例はリポジトリのルートで実行）。esptool 5.3.0 は `--before no-reset` では
+`nina passthrough confirm` でボードが再起動し、USB のシリアルが NINA の UART に繋がります（4 つの OS のファームウェアと Embassy 版とも。
+RP2040 のファームウェアと KV はそのまま。Embassy 版での esptool の読み書きは未確認）。PC の esptool で読み書きします（下の例はリポジトリのルートで実行）。esptool 5.3.0 は `--before no-reset` では
 繋がらないので、RTS を有効にしたままにする設定ファイルを使います。
 
 ```bash
@@ -303,7 +303,7 @@ zperf tcp download stop
 ```
 
 UDP 送信は 500 kbit/s の指定で欠落 0 でした（2026-11-12、30 秒、1 回）。TCP の速度は最後の節
-「4 つの OS のファームウェアの性能」にあります。どちらも IMU の送信を止めた状態での値で、無線環境によって変わります。
+「4 つの OS のファームウェアと Embassy 版の性能」にあります。どちらも IMU の送信を止めた状態での値で、無線環境によって変わります。
 
 ### Wi-Fi 経由のシェル
 
@@ -337,6 +337,9 @@ FIFO 設定と停止処理、NINA の SPI フレーミングなどを、PC 上�
 NuttX 版・FreeRTOS 版・ThreadX 版と共有するソースと、Zephyr の API の互換層・シェルのサブコマンドの処理・RAM ログのリング・KV の
 OS に依存しない部分のテスト（`common/tests/run.sh`）を先に実行します。
 
+Embassy 版のホストテストは `embassy/script/host_tests.sh` です。Rust のクレートのテストと、同じ入力を `common/` の C と Rust に
+与えて結果を比べるテストを実行します（[`embassy/README_ja.md`](embassy/README_ja.md)）。
+
 実機での確認は、上の「使い方」の手順で受信器を動かし、終了時の集計（欠番、時刻の有効数と
 逆行、`imu status` のエラー）を見ます。
 
@@ -359,17 +362,18 @@ OS に依存しない部分のテスト（`common/tests/run.sh`）を先に実�
 | `zephyr/script/` | 環境構築、ホストテスト |
 | `zephyr/manifest/west.yml` | Zephyr とモジュールのバージョン |
 | `zephyr/manifest/zephyr/` | Zephyr とモジュールへのローカルのパッチ |
-| `common/` | 4 つの OS のファームウェアが共有するソースとそのホストテスト（構成は[設計書](design/imu-raw-mqtt-design-ja.md)の §9.1） |
+| `common/` | 4 つの OS のファームウェアが共有するソースとそのホストテスト（構成は[設計書](design/imu-raw-mqtt-design-ja.md)の §9.1）。Embassy 版はビルドせず、手本として読む |
 | `nuttx/` | NuttX 版 |
 | `freertos/` | Pico SDK + FreeRTOS 版 |
 | `threadx/` | Pico SDK + ThreadX 版 |
+| `embassy/` | Embassy 版（Rust） |
 | `openmv/` | OpenMV 版 MicroPython のビルド環境（[`openmv/README_ja.md`](openmv/README_ja.md)） |
 | `design/` | 設計と調査手順 |
 | `firmware/nina-fw/` | NINA ファームウェアの修正とビルド |
 | `host/` | PC 側のツールと表示用のアプリ `ImuStudio` |
-| `script/` | PC を一時的な AP にするスクリプト、KV の退避と書き戻し、4 つの OS のファームウェアが共有する UF2 の書き込み |
+| `script/` | PC を一時的な AP にするスクリプト、KV の退避と書き戻し、4 つの OS のファームウェアと Embassy 版が共有する UF2 の書き込み |
 
-## 4 つの OS のファームウェアと `common/`
+## 4 つの OS のファームウェア、Embassy 版と `common/`
 
 同じファームウェアに、Zephyr 版（`zephyr/`）、NuttX 版（`nuttx/`、NuttX 13.1.0）、Pico SDK + FreeRTOS 版（`freertos/`、
 Pico SDK 2.3.1 と FreeRTOS カーネル V11.3.3）、Pico SDK + ThreadX 版（`threadx/`、Pico SDK 2.3.1 と ThreadX 6.5.2 のカーネル）の 4 つがあります。どれも、同じファームウェアをそれぞれの OS の上でビルドしたものです。ソースの大半は `common/` の同じファイルで、NuttX 版・FreeRTOS 版・ThreadX 版は
@@ -377,36 +381,48 @@ Zephyr の API を Zephyr の名前のまま再現する互換層の上でそれ
 KV（同じ場所・同じ形式なので、別の OS のファームウェアに書き換えても残ります）、校正、Wi-Fi、Telnet のシェルの動作と、独自のコマンド（`imu`、
 `kv`、`ntp`、`nina`、`dmesg`、`i2c_dma`、`sensor`、`wifi cred`）の構文と出力は 4 つの OS のファームウェアで同じです。
 
+Embassy 版（`embassy/`）は、同じファームウェアを Rust で書き直し、Embassy（Rust の async のタスクを動かす実行器と RP2040 の
+ドライバー群。embassy-rp 0.10.0）の上でビルドしたものです。`common/` の C は使わず、`common/` を手本に、上の動作、コマンド
+（FreeRTOS 版と同じ 23 個）の構文と出力、KV の場所と形式を同じにしてあります。同じであることは、同じ入力を `common/` の C と Rust に
+与えて結果を比べるホストテストで確かめます。内部は [`design/embassy-port-ja.md`](design/embassy-port-ja.md) にあります。
+
 | ファームウェア | 使い方 | 使う側から見た違い |
 |---|---|---|
 | Zephyr 版 | この README | それ以外のコマンドは Zephyr 標準（`wifi`、`net`、`kernel`、`zperf` など） |
 | NuttX 版 | [`nuttx/README_ja.md`](nuttx/README_ja.md) | それ以外のコマンドは NuttX 標準（`wapi`、`ifconfig`、`iperf`、`ps`、`reboot` など） |
 | FreeRTOS 版 | [`freertos/README_ja.md`](freertos/README_ja.md) | それ以外のコマンドは短い名前（`version`、`reboot`、`ps`、`ifconfig` など）、`zperf` は TCP だけ |
 | ThreadX 版 | [`threadx/README_ja.md`](threadx/README_ja.md) | FreeRTOS 版と同じコマンド。`ps` の優先度の数と行が少し違う |
+| Embassy 版 | [`embassy/README_ja.md`](embassy/README_ja.md) | FreeRTOS 版と同じコマンド。`version`、`ps`（スレッドではなくタスクと実行器の段）、`free`（ヒープが無い）の中身が違う |
 
-PC 側のツールはどの OS のファームウェアにも使えます（[`host/README_ja.md`](host/README_ja.md) の「ボードのファームウェア」）。`common/` の構成は
+PC 側のツールは、どの OS のファームウェアにも Embassy 版にも使えます（[`host/README_ja.md`](host/README_ja.md) の「ボードのファームウェア」）。`common/` の構成は
 [設計書](design/imu-raw-mqtt-design-ja.md)の §9.1、OS ごとの設計上の違いは §9.2〜§9.5 にあります。別の OS へ移植するときに
 その OS の側で書くもの（カーネルの部分、コンソール、ログ、KV、起動、各ドライバーのコアをその OS につなぐグルーコード）は、
 [共有のコードと OS の境界](design/os-boundary-ja.md)にまとめています。
 
-## 4 つの OS のファームウェアの性能
+## 4 つの OS のファームウェアと Embassy 版の性能
 
-同じボード、同じ PC、同じ AP、同じ受信器（`imu-host check`）で、ファームウェアを書き換えて同じ日（2026-11-18）に
-測った値です（ThreadX 版の列は 2026-11-24）。送信中の値は、6667 Hz の計測を MQTT で送り、USB のシェルから `imu start`、約 60〜70 秒後に `imu stop` で
-測りました。どの回も欠番は 0 でした。TCP の速度は IMU の送信を止めた状態で、約 10 秒、ボードからの送信は 1024 バイトずつです。
-NINA は 0001〜0006 のファームウェアです。
+同じボード、同じ PC、同じ AP、同じ受信器（`imu-host check`）で、ファームウェアを書き換えて測った値です。送信中の `cpu_active` は
+5 つとも同じ日（2026-12-01）に同じ手順で測りました: 書き込み → Wi-Fi の接続と時刻同期を待つ → `imu-host check` → `imu start` → 70 秒 →
+`imu stop` → `imu status` の `cpu_active`（計測の開始から停止までの割合。途中で `ps` を打たない）。各 2 回（書き込み直後と、その次）で、
+どの回も欠番 0、FIFO のオーバーラン 0、`dmesg` にエラーなしでした。そのほかの行は、4 つの OS のファームウェアが 2026-11-18（ThreadX 版は 2026-11-24）、
+Embassy 版が 2026-12-01 の値です。TCP の速度は IMU の送信を止めた状態で、約 10 秒、ボードからの送信は 1024 バイトずつです。
+NINA は 0001〜0007 のファームウェアです（4 つの OS のファームウェアの TCP の速度は 0001〜0006 のとき）。
 
-| 項目 | Zephyr 版 | NuttX 版 | FreeRTOS 版 | ThreadX 版 |
-|---|---|---|---|---|
-| 送信中の `cpu_active`（2026-11-23） | 21.9 %（2 回） | 23.5 %（2 回） | 19.6 %（2 回） | 18.4〜18.5 %（4 回） |
-| 静止時の `cpu_active` | 測っていない | 測っていない | 0.7 %（30 秒、3 回） | 0.5 %（17 秒、1 回） |
-| TCP の送信（ボード → PC） | 3.36、3.47 Mbit/s（`zperf`） | 3.34 Mbit/s（`iperf`、1 回） | 3.47〜3.84 Mbit/s（`zperf`、3 回） | 3.62 Mbit/s（`zperf`、1 回） |
-| TCP の受信（PC → ボード） | 1.89、1.99 Mbit/s（`zperf`） | 1.22 Mbit/s（`iperf`、1 回） | 2.41〜2.52 Mbit/s（`zperf`、3 回） | 2.52 Mbit/s（`zperf`、1 回） |
-| イメージの大きさ（`.bin`、2026-11-23） | 378,392 バイト | 287,224 バイト | 240,968 バイト | 248,580 バイト（2026-11-24） |
+| 項目 | Zephyr 版 | NuttX 版 | FreeRTOS 版 | ThreadX 版 | Embassy 版 |
+|---|---|---|---|---|---|
+| 送信中の `cpu_active`（2026-12-01） | 21.5 %、21.5 % | 27.2 %、27.3 % | 19.6 %、19.6 % | 18.4 %、18.4 % | 10.1 %、10.1 % |
+| 静止時の `cpu_active` | 測っていない | 測っていない | 0.7 %（30 秒、3 回） | 0.5 %（17 秒、1 回） | 0.4〜0.5 %（32 秒、3 回） |
+| TCP の送信（ボード → PC） | 3.36、3.47 Mbit/s（`zperf`） | 3.34 Mbit/s（`iperf`、1 回） | 3.47〜3.84 Mbit/s（`zperf`、3 回） | 3.62 Mbit/s（`zperf`、1 回） | 3.44〜3.59 Mbit/s（`zperf`、3 回） |
+| TCP の受信（PC → ボード） | 1.89、1.99 Mbit/s（`zperf`） | 1.22 Mbit/s（`iperf`、1 回） | 2.41〜2.52 Mbit/s（`zperf`、3 回） | 2.52 Mbit/s（`zperf`、1 回） | 2.26〜2.32 Mbit/s（`zperf`、3 回） |
+| イメージの大きさ（`.bin`、2026-11-23） | 378,392 バイト | 287,224 バイト | 240,968 バイト | 248,580 バイト（2026-11-24） | 371,288 バイト（2026-12-01。フラッシュに書く範囲） |
 
+- Embassy 版の送信中の値は、`ps` のタスクごとの実行時間の計測を含むイメージのものです（4 つの OS のファームウェアも、`ps` の実行時間の
+  記録を有効にしています）。この計測を入れる前のイメージでは 9.1 %、9.1 % でした。Embassy 版とほかとの差の内訳は測っていません。
+- NuttX 版の送信中の値は、2026-11-23 の 23.5 % より約 3 ポイント高く、原因は未確認です。ほかの 3 つは 2026-11-23〜26 の値（21.4〜21.9 %、
+  19.3〜19.7 %、18.4〜18.5 %）と同じです。
 - TCP の速度は測定のコマンドが違うので（Zephyr 版と FreeRTOS 版は `zperf`＝iperf 3 の方式、NuttX 版は `iperf`＝
   iperf 2 の方式）、目安としての比較です。
-- 送信中の `cpu_active` とイメージの大きさは 2026-11-23 のイメージの値です（NINA の SPI の 64 バイト以上の転送を DMA にし、
+- 4 つの OS のファームウェアのイメージの大きさは 2026-11-23 のイメージの値です（NINA の SPI の 64 バイト以上の転送を DMA にし、
   よく通るコードを RAM に置いたあと）。
 - 各 OS のファームウェアは、よく通るコード（センサーの読み出しと送信の経路。Zephyr 版 約 56 kB、NuttX 版 約 46 kB、FreeRTOS 版
   約 49 kB、ThreadX 版は FreeRTOS 版と同じ一覧）を RAM に置いています。フラッシュから実行するコードのキャッシュ（16 kB）の外れが減り、`cpu_active` は Zephyr 版で
@@ -416,10 +432,32 @@ NINA は 0001〜0006 のファームウェアです。
   イメージ（すべてポーリング）では 49.4 %、50.8 %、40.3 % でした。
 - `cpu_active` は、機能が同じでもイメージの配置が変わるだけで動きます（コードをフラッシュから実行していたときは 1〜2 ポイント、
   いまは 0.5 ポイントほど）。
-- FreeRTOS 版と ThreadX 版の `cpu_active` には、1 ms ごとの tick の割り込みの時間が入ります（Zephyr 版と NuttX 版にはこの割り込みが
+- FreeRTOS 版と ThreadX 版の `cpu_active` には、1 ms ごとの tick の割り込みの時間が入ります（Zephyr 版、NuttX 版、Embassy 版にはこの割り込みが
   ありません）。
 - 2026-11-14 のイメージ（boot2 の分周 4、C ライブラリの `memcpy`・`memset` と割り算、NINA はパッチ 0001・0002 のファームウェア）では、
   送信中の `cpu_active` が Zephyr 版 62.6〜63.3 %、NuttX 版 67.7〜67.9 % でした。
 - `sensor stream` が止まらずに動いた ODR は、FreeRTOS 版・NuttX 版・ThreadX 版が 6667 Hz まで、Zephyr 版が 3333 Hz までです
   （2026-11-23 のイメージ、再起動の直後、watermark 32、USB コンソール、各 30 秒を 1 回）。表示が追いつかないときは、
   1 回に読む量が大きくなります（FIFO 全体まで）。Zephyr 版の 6667 Hz では FIFO があふれ、`Read failed: -139` で止まります。
+
+### RAM の内訳（2026-12-01）
+
+各ファームウェアの ELF のセクションから数えた値です（バイト。RAM は全部で 270,336 バイト）。Embassy 版は 2026-12-01 のイメージ、
+4 つの OS のファームウェアは 2026-11-30 のビルドです。
+
+| 項目 | Zephyr 版 | NuttX 版 | FreeRTOS 版 | ThreadX 版 | Embassy 版 |
+|---|---|---|---|---|---|
+| RAM に置いたコード | 56,136 | `.data` に含む | `.data` に含む | `.data` に含む | 96,572 |
+| 初期値つきのデータ（`.data` など） | 5,688 | 48,896 | 56,492 | 57,244 | 2,368 |
+| 0 で始まるデータ（`.bss`） | 90,119 | 98,772 | 108,328 | 107,084 | 80,744 |
+| 再起動をまたいで残す領域など | 52,672（`noinit`。スレッドのスタックを含む） | 8,400 | 4,504 | 4,504 | 4,312 |
+| 割り込み用・起動用のスタックの確保 | 上に含む | `.bss` などに含む | 6,144 | 4,368 | 24,576（スタックは 1 本） |
+| ヒープの最小の確保 | 上に含む | 下の空きの全部 | 2,048 | 2,048 | なし |
+| 空き | 65,464 | 114,268（ヒープ。スレッドのスタックもここから取る） | 90,760 | 91,252 | 61,632 |
+
+- NuttX 版・FreeRTOS 版・ThreadX 版の `.data` には、RAM に置いたコード（約 46〜49 kB）が入っています。
+- FreeRTOS 版と ThreadX 版の空きは、`malloc()` がこれから取れる範囲です。
+- Embassy 版にはスレッドごとのスタックがありません。タスクが待ちをまたいで持つ状態は `.bss` の中の固定の領域（13 タスクで 23,776 バイト）にあり、
+  関数の呼び出しの深さの分は 1 本のスタックを共有します（確保 24,576 バイト、送信を 2 回動かしたあとの最大の使用量は 4,932 バイト）。
+  FreeRTOS 版はスレッド 17 本のスタック（TCB を含む）が 32,624 バイト、割り込み用のスタックが 2,048 バイトです。
+- Embassy 版は、よく通る経路のコードをクレートの単位で RAM に置くので、RAM に置いたコードが多くなっています。

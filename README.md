@@ -14,8 +14,9 @@ raw values, adds the PC's time, and sends it over Wi-Fi with MQTT.
 
 See the [IMU RAW and MQTT design](design/imu-raw-mqtt-design.md) for the details and
 the READMEs of the drivers ([LSM6DSO](common/drivers/lsm6dso/README.md), [I2C](common/drivers/i2c_dw/README.md),
-[NINA](common/drivers/nina/README.md)). The same firmware also has a NuttX build (`nuttx/`), a Pico SDK + FreeRTOS build (`freertos/`) and a
-Pico SDK + ThreadX build (`threadx/`) ("The four builds and `common/`" below).
+[NINA](common/drivers/nina/README.md)). The same firmware also has a NuttX build (`nuttx/`), a Pico SDK + FreeRTOS build (`freertos/`), a
+Pico SDK + ThreadX build (`threadx/`) and the Embassy build (`embassy/`), rewritten in Rust and built on Embassy ("The four OS
+builds, the Embassy build and `common/`" below).
 
 This is experimental. Measurements are started and stopped by hand from the shell, and the
 only software on the PC side is a receiver script for verification. The design document lists
@@ -62,8 +63,8 @@ routines (`CONFIG_RP2040_ROM_MEM_OPS`), integer division the hardware divider (`
 and `CONFIG_NINA_PASSTHROUGH` adds `nina passthrough confirm` (all on by default).
 
 The UF2 goes in through the bootloader mode (BOOTSEL), in which a USB drive named `RPI-RP2` appears.
-`flash.sh` (shared with the NuttX, FreeRTOS and ThreadX builds: `script/flash_uf2.sh`) copies the UF2 to that
-drive. Without the drive, it sends `bootsel` to the USB shell of whichever of the four builds is
+`flash.sh` (shared with the NuttX, FreeRTOS, ThreadX and Embassy builds: `script/flash_uf2.sh`) copies the UF2 to that
+drive. Without the drive, it sends `bootsel` to the USB shell of whichever of the four OS builds and the Embassy build is
 running (not when the console is open in another program), waits for the drive and its mount, and
 after the copy prints the new USB console. When no shell answers, it shows how to enter BOOTSEL by
 hand and waits: press RESET twice quickly, or, if that does not do it either, press RESET while `REC`
@@ -85,7 +86,8 @@ the build and cautions. The first line of `nina version` is the version, the sec
 ### Reading and writing the NINA firmware
 
 `nina passthrough confirm` restarts the board with its USB serial port relayed to the NINA's UART (all
-four builds; the RP2040's firmware and KV store stay). esptool on the PC then reads and writes the module (run the example from the repository root).
+four OS builds and the Embassy build; the RP2040's firmware and KV store stay; esptool through the Embassy build has
+not been checked). esptool on the PC then reads and writes the module (run the example from the repository root).
 esptool 5.3.0 gets no answer with `--before no-reset`, so give it a configuration file that leaves RTS set:
 
 ```bash
@@ -312,7 +314,7 @@ zperf tcp download stop
 ```
 
 UDP sending at the requested 500 kbit/s had no loss (2026-11-12, 30 s, one run). The TCP rates are
-in the last section, "Performance of the four builds". Both were taken with IMU streaming stopped and
+in the last section, "Performance of the four OS builds and the Embassy build". Both were taken with IMU streaming stopped and
 depend on the radio environment.
 
 ### Shell over Wi-Fi
@@ -349,6 +351,9 @@ handling, and NINA SPI framing. The tests of the sources shared with the NuttX, 
 and of the OS-independent parts of the Zephyr API compatibility layer, the shell's subcommand handling,
 the RAM log's ring and the key-value store (`common/tests/run.sh`) run first.
 
+The Embassy build's host tests are `embassy/script/host_tests.sh`: the Rust crates' tests and the tests that give the
+same inputs to the C of `common/` and to the Rust and compare the results ([`embassy/README.md`](embassy/README.md)).
+
 To check on hardware, follow the usage steps with the receiver running and look at its
 summary (missing batches, valid and reversed times) and at the errors in `imu status`.
 
@@ -371,17 +376,18 @@ summary (missing batches, valid and reversed times) and at the errors in `imu st
 | `zephyr/script/` | Setup, host tests |
 | `zephyr/manifest/west.yml` | Versions of Zephyr and its modules |
 | `zephyr/manifest/zephyr/` | Local patches of Zephyr and its modules |
-| `common/` | Sources shared by the four builds, with their host tests (layout in section 9.1 of the [design](design/imu-raw-mqtt-design.md)) |
+| `common/` | Sources shared by the four OS builds, with their host tests (layout in section 9.1 of the [design](design/imu-raw-mqtt-design.md)); the Embassy build does not compile them and reads them as its reference |
 | `nuttx/` | The NuttX build |
 | `freertos/` | The Pico SDK + FreeRTOS build |
 | `threadx/` | The Pico SDK + ThreadX build |
+| `embassy/` | The Embassy build (Rust) |
 | `openmv/` | Build environment for the OpenMV MicroPython firmware ([`openmv/README.md`](openmv/README.md)) |
 | `design/` | Design and investigation notes |
 | `firmware/nina-fw/` | Fixes and build for the NINA firmware |
 | `host/` | PC-side tools and the display application `ImuStudio` |
-| `script/` | Temporary access point on the PC, backup and restore of the key-value store, the UF2 writing shared by the four builds |
+| `script/` | Temporary access point on the PC, backup and restore of the key-value store, the UF2 writing shared by the four OS builds and the Embassy build |
 
-## The four builds and `common/`
+## The four OS builds, the Embassy build and `common/`
 
 The same firmware comes in four builds: Zephyr (`zephyr/`), NuttX (`nuttx/`, NuttX 13.1.0), Pico SDK + FreeRTOS
 (`freertos/`, Pico SDK 2.3.1 and the FreeRTOS kernel V11.3.3) and Pico SDK + ThreadX (`threadx/`, Pico SDK 2.3.1 and the
@@ -390,38 +396,54 @@ delivery, time synchronization, the key-value store (same place and format, so i
 calibration, Wi-Fi and the Telnet shell behave the same, and the commands of this project (`imu`, `kv`, `ntp`, `nina`,
 `dmesg`, `i2c_dma`, `sensor`, `wifi cred`) have the same syntax and output in the four builds.
 
+The Embassy build (`embassy/`) is the same firmware rewritten in Rust and built on Embassy (the executors that run
+Rust's async tasks, and the RP2040's drivers, embassy-rp 0.10.0). It does not use the C of `common/`; with `common/` as
+its reference, it has the same behaviour as above, the same commands (the FreeRTOS build's 23) with the same syntax and
+output, and the KV store at the same place in the same format. Host tests that give the same inputs to the C of
+`common/` and to the Rust and compare the results check that they are the same. Its internals are described in
+[`design/embassy-port.md`](design/embassy-port.md).
+
 | Build | Usage | What differs for the user |
 |---|---|---|
 | Zephyr | this README | The other commands are Zephyr's standard ones (`wifi`, `net`, `kernel`, `zperf` and so on) |
 | NuttX | [`nuttx/README.md`](nuttx/README.md) | The other commands are NuttX's standard ones (`wapi`, `ifconfig`, `iperf`, `ps`, `reboot` and so on) |
 | FreeRTOS | [`freertos/README.md`](freertos/README.md) | The other commands have short names (`version`, `reboot`, `ps`, `ifconfig` and so on); `zperf` is TCP only |
 | ThreadX | [`threadx/README.md`](threadx/README.md) | The FreeRTOS build's commands; the priority numbers and the rows of `ps` differ slightly |
+| Embassy | [`embassy/README.md`](embassy/README.md) | The FreeRTOS build's commands; what `version`, `ps` (tasks and executor levels, not threads) and `free` (no heap) show differs |
 
-The PC tools work with every build ("Board firmware" in [`host/README.md`](host/README.md)). Section 9.1 of the
+The PC tools work with every build, the Embassy build included ("Board firmware" in [`host/README.md`](host/README.md)). Section 9.1 of the
 [design](design/imu-raw-mqtt-design.md) describes the layout of `common/`, sections 9.2 to 9.5 the design differences of each
 build. What a port to
 another OS writes on its own side (the kernel part, the console, the log, the key-value flash, the start, and each
 driver's binding) is listed in [The boundary between the shared code and an OS](design/os-boundary.md).
 
-## Performance of the four builds
+## Performance of the four OS builds and the Embassy build
 
-Measured on the same board, PC, access point and receiver (`imu-host check`) on the same day (2026-11-18),
-flashing one firmware after the other (the ThreadX column is from 2026-11-24). The values while sending are from a 6667 Hz measurement sent over MQTT,
-with `imu start` from the USB shell and `imu stop` 60 to 70 seconds later. No run had missing batches. The TCP
-rates were taken with IMU streaming stopped, for about 10 seconds, the board sending 1024 bytes at a time.
-The NINA ran the firmware with patches 0001 to 0006.
+Measured on the same board, PC, access point and receiver (`imu-host check`), flashing one firmware after the other. `cpu_active`
+while sending was measured on all five on the same day (2026-12-01) in the same way: flash, wait for the Wi-Fi connection and the
+time synchronization, `imu-host check`, `imu start`, 70 seconds, `imu stop`, then `cpu_active` of `imu status` (the share of the
+time from start to stop; no `ps` in between). Two runs each (the first right after flashing, then one more); no run had missing
+batches, a FIFO overrun or an error in `dmesg`. The other rows are from 2026-11-18 for the four OS builds (2026-11-24 for ThreadX)
+and from 2026-12-01 for the Embassy build. The TCP rates were taken with IMU streaming stopped, for about 10 seconds, the board
+sending 1024 bytes at a time. The NINA runs the firmware with patches 0001 to 0007 (0001 to 0006 when the TCP rates of the four
+OS builds were taken).
 
-| Item | Zephyr build | NuttX build | FreeRTOS build | ThreadX build |
-|---|---|---|---|---|
-| `cpu_active` while sending (2026-11-23) | 21.9% (2 runs) | 23.5% (2 runs) | 19.6% (2 runs) | 18.4 to 18.5% (4 runs) |
-| `cpu_active` at rest | not measured | not measured | 0.7% (30 seconds, 3 runs) | 0.5% (17 seconds, 1 run) |
-| TCP send (board to PC) | 3.36 and 3.47 Mbit/s (`zperf`) | 3.34 Mbit/s (`iperf`, 1 run) | 3.47 to 3.84 Mbit/s (`zperf`, 3 runs) | 3.62 Mbit/s (`zperf`, 1 run) |
-| TCP receive (PC to board) | 1.89 and 1.99 Mbit/s (`zperf`) | 1.22 Mbit/s (`iperf`, 1 run) | 2.41 to 2.52 Mbit/s (`zperf`, 3 runs) | 2.52 Mbit/s (`zperf`, 1 run) |
-| Image size (`.bin`, 2026-11-23) | 378,392 bytes | 287,224 bytes | 240,968 bytes | 248,580 bytes (2026-11-24) |
+| Item | Zephyr build | NuttX build | FreeRTOS build | ThreadX build | Embassy build |
+|---|---|---|---|---|---|
+| `cpu_active` while sending (2026-12-01) | 21.5%, 21.5% | 27.2%, 27.3% | 19.6%, 19.6% | 18.4%, 18.4% | 10.1%, 10.1% |
+| `cpu_active` at rest | not measured | not measured | 0.7% (30 seconds, 3 runs) | 0.5% (17 seconds, 1 run) | 0.4 to 0.5% (32 seconds, 3 runs) |
+| TCP send (board to PC) | 3.36 and 3.47 Mbit/s (`zperf`) | 3.34 Mbit/s (`iperf`, 1 run) | 3.47 to 3.84 Mbit/s (`zperf`, 3 runs) | 3.62 Mbit/s (`zperf`, 1 run) | 3.44 to 3.59 Mbit/s (`zperf`, 3 runs) |
+| TCP receive (PC to board) | 1.89 and 1.99 Mbit/s (`zperf`) | 1.22 Mbit/s (`iperf`, 1 run) | 2.41 to 2.52 Mbit/s (`zperf`, 3 runs) | 2.52 Mbit/s (`zperf`, 1 run) | 2.26 to 2.32 Mbit/s (`zperf`, 3 runs) |
+| Image size (`.bin`, 2026-11-23) | 378,392 bytes | 287,224 bytes | 240,968 bytes | 248,580 bytes (2026-11-24) | 371,288 bytes (2026-12-01; the range written to the flash) |
 
+- The Embassy build's value while sending is from the image that keeps the run time of each task for `ps` (the four OS builds
+  also keep the run times of `ps`). Before that accounting was added it measured 9.1% and 9.1%. What makes up the difference
+  between the Embassy build and the others has not been measured.
+- The NuttX build's value while sending is about 3 points above the 23.5% of 2026-11-23; the cause is not known. The other three
+  are where they were from 2026-11-23 to 26 (21.4 to 21.9%, 19.3 to 19.7%, 18.4 to 18.5%).
 - The TCP rates come from different commands (`zperf` in the Zephyr and FreeRTOS builds speaks the iperf 3
   protocol, `iperf` in the NuttX build the iperf 2 protocol), so they are a rough comparison.
-- `cpu_active` while sending and the image sizes are from the images of 2026-11-23 (after the NINA's SPI transfers
+- The image sizes of the four OS builds are from the images of 2026-11-23 (after the NINA's SPI transfers
   of 64 bytes or more went to DMA and the hot code went to RAM).
 - Each OS's firmware keeps its hot code (the sensor reading and send paths: about 56 kB in the Zephyr build, 46 kB
   in the NuttX build, 49 kB in the FreeRTOS build and the same list in the ThreadX build) in RAM. The cache for code executed from flash (16 kB) then
@@ -432,8 +454,8 @@ The NINA ran the firmware with patches 0001 to 0006.
   42.4% (FreeRTOS). With the images of 2026-11-18 (everything polled) it was 49.4%, 50.8% and 40.3%.
 - `cpu_active` moves when only the layout of the image changes, with the same functions (by one or two points
   while the code was executed from flash, by about half a point now).
-- The `cpu_active` of the FreeRTOS and ThreadX builds includes the time of the tick interrupt every 1 ms (the Zephyr and NuttX
-  builds have no such interrupt).
+- The `cpu_active` of the FreeRTOS and ThreadX builds includes the time of the tick interrupt every 1 ms (the Zephyr, NuttX and
+  Embassy builds have no such interrupt).
 - With the images of 2026-11-14 (boot2 at clock divider 4, the C library's `memcpy`, `memset` and division,
   the NINA firmware with patches 0001 and 0002), the `cpu_active` while sending was 62.6 to 63.3% in the
   Zephyr build and 67.7 to 67.9% in the NuttX build.
@@ -441,3 +463,25 @@ The NINA ran the firmware with patches 0001 to 0006.
   Zephyr build (the images of 2026-11-23, straight after a restart, watermark 32, USB console, one run of 30
   seconds each). When the output does not keep up, the batches grow (up to the whole FIFO); in the Zephyr build
   at 6667 Hz the FIFO overruns and the stream stops with `Read failed: -139`.
+
+### RAM (2026-12-01)
+
+Counted from the sections of each build's ELF, in bytes (the RAM is 270,336 bytes). The Embassy build is the image of 2026-12-01,
+the four OS builds are those built on 2026-11-30.
+
+| Item | Zephyr build | NuttX build | FreeRTOS build | ThreadX build | Embassy build |
+|---|---|---|---|---|---|
+| Code in RAM | 56,136 | in `.data` | in `.data` | in `.data` | 96,572 |
+| Initialized data (`.data` and the like) | 5,688 | 48,896 | 56,492 | 57,244 | 2,368 |
+| Zero-initialized data (`.bss`) | 90,119 | 98,772 | 108,328 | 107,084 | 80,744 |
+| Areas kept across a restart and the like | 52,672 (`noinit`, with the thread stacks) | 8,400 | 4,504 | 4,504 | 4,312 |
+| Reserve of the interrupt and start-up stacks | included above | in `.bss` and others | 6,144 | 4,368 | 24,576 (the one stack) |
+| Minimum reserve of the heap | included above | all of the free RAM below | 2,048 | 2,048 | none |
+| Free | 65,464 | 114,268 (the heap; thread stacks are taken from it) | 90,760 | 91,252 | 61,632 |
+
+- The `.data` of the NuttX, FreeRTOS and ThreadX builds includes the code placed in RAM (about 46 to 49 kB).
+- The free RAM of the FreeRTOS and ThreadX builds is what `malloc()` can still take.
+- The Embassy build has no stack per thread. What a task keeps across a wait is in fixed areas inside `.bss` (23,776 bytes for
+  13 tasks), and the depth of the calls shares one stack (24,576 bytes reserved; 4,932 bytes used at most after two streaming
+  runs). The FreeRTOS build has 32,624 bytes of stacks for its 17 threads (with their TCBs) and 2,048 bytes of interrupt stack.
+- The Embassy build places the code of the hot path in RAM by whole crates, which is why it has more code in RAM.

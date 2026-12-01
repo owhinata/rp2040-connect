@@ -14,7 +14,8 @@ PC 上のアプリケーションに MQTT で送信する。各軸はセンサ�
 [README](../README_ja.md) を参照。
 このファームウェアは Zephyr のほか、NuttX 13.1.0（`nuttx/`）、Pico SDK + FreeRTOS（`freertos/`）、Pico SDK + ThreadX（`threadx/`）の
 上でもそれぞれビルドでき、それぞれを Zephyr 版・NuttX 版・FreeRTOS 版・ThreadX 版と呼ぶ。4 つの OS のファームウェアで共有する
-ソース（`common/`）の構成と、OS が違うことによる設計上の違いは §9 に記す。
+ソース（`common/`）の構成と、OS が違うことによる設計上の違いは §9 に記す。Rust で書き直して Embassy の上でビルドした
+Embassy 版（`embassy/`。`common/` は使わない）もあり、内部は [`embassy-port-ja.md`](embassy-port-ja.md) に記す。
 
 ### 合意済みの要求
 
@@ -77,12 +78,12 @@ I²C0 は起動時からこの設定で、FIFO のストリーム（`imu start`�
 | 角速度のバイアスの追従（記録の再生、計測中、`sensor stream`、`imu cal zero`） | 済み（§8.5） |
 | 角速度のバイアスの追従：動かしながらの実機確認、範囲外の拒否 | 未（記録の再生とホストテストのみ） |
 
-負荷の目安として、時刻付与まで含めた 6667 Hz 送信中の `cpu_active` は次のとおり（2026-11-24 の目安）。機能を変えなくても、
-イメージの配置で 1〜2 ポイント動く。
+負荷の目安として、時刻付与まで含めた 6667 Hz 送信中の `cpu_active` は次のとおり（2026-12-01、同じ日に同じ手順: 書き込み、接続と時刻同期を待ち、`imu-host check` で `imu start` から 70 秒後の `imu stop` までを各 2 回）。機能を変えなくても、
+イメージの配置で動く。
 
-| Zephyr 版 | NuttX 版 | FreeRTOS 版 | ThreadX 版 |
-|---|---|---|---|
-| 約 21.4% | 約 23.5〜24.7% | 約 19.3〜19.7% | 約 18.4% |
+| Zephyr 版 | NuttX 版 | FreeRTOS 版 | ThreadX 版 | Embassy 版 |
+|---|---|---|---|---|
+| 21.5% | 27.2〜27.3% | 19.6% | 18.4% | 10.1% |
 
 NINA の SPI は、64 バイト以上の転送を DMA で行って呼んだスレッドを待たせ、短い転送はポーリングする（[NINA-W102 のドライバー](../common/drivers/nina/README_ja.md#各-os-のグルーコード)の各 OS の節）。
 全バイトを決まった値にして PC 側で照合する確認では、Zephyr 版・NuttX 版・FreeRTOS 版とも約 1800〜2050 万バイトで不一致は 0 だった。
@@ -186,6 +187,29 @@ NINA の SPI は、64 バイト以上の転送を DMA で行って呼んだス�
 - `kv wipe confirm`、`imu-host` の `record`・`write`、`script/kv_transfer.py` を ThreadX 版に対して使うこと。
 - 電源断、USB の抜き差し、RESET ボタン。
 
+#### Embassy 版
+
+Rust で書き直したファームウェア（`embassy/`）。`common/` の C との一致はホストの差分テストで確かめている（[`embassy-port-ja.md`](embassy-port-ja.md)）。確認した範囲（2026-12-01、実機。各 1 回。送信と `cpu_active` は各 2 回）:
+
+- USB の列挙とプロンプト、行の編集・Tab・履歴・エラーの文言、`help`・`id`・`uptime`・`version`・`sleep`・`devmem`、`reboot`、`bootsel` と 1200 bps での BOOTSEL、`flash.sh` の往復。
+- KV: RTOS のファームウェアが書いた KV の読み出し、`kv set`・`get`・`delete`、再起動後の保持、GC を通る書き込み（45 回、読み戻し一致）。FreeRTOS 版との相互の読み書き、保存済みの資格情報での接続、`script/kv_transfer.py backup --usb`。
+- I2C0: `i2c scan`、WHO_AM_I、DMA の読み出し（64・32 バイト）と DMA を切った同じ読み出し、`speed`、`recover` の失敗、NACK の `dmesg`。
+- NINA と Wi-Fi: MAC、`nina version`、起動後の自動接続、PC からの ping、`wifi status`・`scan`（接続を保つ）・`disconnect`・`cred auto_connect`。
+- 6667 Hz での取得と MQTT の送信（`imu-host check`、書き込み直後の最初の計測を含む 70 秒 × 2 回）: 欠番 0、時刻の無効 0、逆行 0、オーバーラン 0、`dmesg` に `<err>` なし。`ntp status` の同期と `date`。送信中の `wifi disconnect` と `wifi cred auto_connect` での再接続（ボードの破棄と受信側の欠番が整合）。
+- 既知の負荷（10 ms ごとに 3 ms の空回し）を足したイメージでの `cpu_active` の検算（見込みと一致）。
+- `ps`・`free`（スタックの最大の使用量）、`devmem 30000000` のあとの再起動と `fault`・`dmesg` の HardFault の記録とバナー。
+- Telnet での `version`・`uptime`・`wifi status`、`sensor get`・`attr_get`、`zperf tcp upload` と `download`。
+- 中継モードへの出入り（同じ名前のポート、300 bps で通常の起動へ戻ること、`nina version` と Wi-Fi の再接続）。
+
+未確認の範囲:
+
+- 中継モードを通した `esptool` での NINA のフラッシュの読み書き、`sensor stream`、panic の記録。
+- AP 側を止めたときの切断の検出、長時間の運転、受信側の `--drop-at`・`--stall-at`。
+- Telnet の 2 本目の拒否、`kv wipe confirm`、`script/kv_transfer.py restore`、`imu-host` の `record`・`write`。
+- 電源断、USB の抜き差し、RESET ボタン。
+- 計算だけのクレート（`lsm6dso`・`imu`・`time-sync`）を thumbv6m の上で C と比べること。
+- ホストテストの不安定の報告（`i2c-dw-ref` の 3 本、`imu-mqtt-ref` の差分テスト。再現していない）。
+
 未決定の点は §10、校正の確認結果は §8.6 にある。
 
 ### ビルドとホストテスト
@@ -198,8 +222,9 @@ NINA の SPI は、64 バイト以上の転送を DMA で行って呼んだス�
 | NuttX | [`nuttx/README_ja.md`](../nuttx/README_ja.md) | `nuttx/script/host_tests.sh` |
 | FreeRTOS | [`freertos/README_ja.md`](../freertos/README_ja.md) | `freertos/script/host_tests.sh` |
 | ThreadX | [`threadx/README_ja.md`](../threadx/README_ja.md) | `threadx/script/host_tests.sh` |
+| Embassy | [`embassy/README_ja.md`](../embassy/README_ja.md) | `embassy/script/host_tests.sh` |
 
-構成は各 OS とも 1 つで（Zephyr 版は `prj.conf`）、RAW 送信と時刻付与は常に含まれる。どの OS の `host_tests.sh` も、
+構成は各 OS とも 1 つで（Zephyr 版は `prj.conf`）、RAW 送信と時刻付与は常に含まれる。どの OS の `host_tests.sh` も（Embassy 版を除く）、
 最初に共有ソースのホストテスト（`common/tests/run.sh`）を動かす。その
 `fifo_words`、`imu_raw_packet`、`imu_raw_batch`、`imu_raw_queue`、`imu_raw_status`、
 `imu_raw_time`、`imu_tick_clock`、`time_offset`、`lsm6dso_cal`、`lsm6dso_zero` などが対象の機能を検証する。

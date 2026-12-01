@@ -6,7 +6,7 @@ An environment that builds the firmware for the Arduino Nano RP2040 Connect on t
 the ThreadX kernel. As `zephyr/`, `nuttx/` and `freertos/` do, it fetches what it needs under `threadx/`.
 
 Like the Zephyr, NuttX and FreeRTOS builds, it reads the LSM6DSOX's raw data at 6667 Hz and sends it to the PC
-by MQTT over Wi-Fi. Most of the sources are in `common/`, shared by the four builds, and the part on the Pico
+by MQTT over Wi-Fi. Most of the sources are in `common/`, shared by the four OS builds and the Embassy build, and the part on the Pico
 SDK (the start, the console, the KV, the board part of the drivers) is the FreeRTOS build's files.
 
 | Item | Content |
@@ -62,13 +62,13 @@ in [`design/threadx-port.md`](../design/threadx-port.md#host-tests).
 threadx/script/flash.sh [--build] [--wait seconds] [--dry-run] [UF2]
 ```
 
-This is `script/flash_uf2.sh`, shared by the four builds. With an `RPI-RP2` drive it copies the UF2; without
+This is `script/flash_uf2.sh`, shared by the four OS builds and the Embassy build. With an `RPI-RP2` drive it copies the UF2; without
 one it sends `bootsel` to the USB shell of the firmware that is running and waits for the drive (it does not
 send when another program has the console open). After the copy it prints the path of the USB console
 (`/dev/serial/by-id/usb-*ThreadX_USB_Console*`).
 
 **Before flashing**: flashing replaces the firmware of the other builds. The last 8 KB of the flash (the KV,
-shared by the four builds) are not rewritten.
+shared by the four OS builds and the Embassy build) are not rewritten.
 
 ## Console
 
