@@ -16,6 +16,7 @@
 resolver = "3"
 members = [
   "app/usb-console",
+  "crates/cpu-load",
   "crates/i2c-dw",
   "crates/imu",
   "crates/kv",
@@ -42,6 +43,7 @@ license = "MIT"
 rust-version = "1.100"
 
 [workspace.dependencies]
+cpu-load = { path = "crates/cpu-load" }
 i2c-dw = { path = "crates/i2c-dw" }
 imu = { path = "crates/imu" }
 kv = { path = "crates/kv" }

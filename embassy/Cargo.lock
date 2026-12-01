@@ -178,6 +178,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "cpu-load"
+version = "0.1.0"
+
+[[package]]
 name = "cpufeatures"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -314,6 +318,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d0d3b15c9d7dc4fec1d8cb77112472fb008b3b28c51ad23838d83587a6d2f1e"
 dependencies = [
  "cordyceps",
+ "cortex-m",
  "critical-section",
  "document-features",
  "embassy-executor-macros",
@@ -880,12 +885,19 @@ dependencies = [
 [[package]]
 name = "lsm6dso"
 version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "embassy-sync",
+ "log-ram",
+]
 
 [[package]]
 name = "lsm6dso-ref"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "critical-section",
+ "embassy-futures",
  "lsm6dso",
 ]
 
@@ -1520,6 +1532,7 @@ version = "0.1.0"
 dependencies = [
  "cortex-m",
  "cortex-m-rt",
+ "cpu-load",
  "critical-section",
  "embassy-executor",
  "embassy-futures",
@@ -1528,9 +1541,12 @@ dependencies = [
  "embassy-time",
  "embassy-usb",
  "i2c-dw",
+ "imu",
  "kv",
  "log-ram",
+ "lsm6dso",
  "portable-atomic",
+ "rp-pac",
  "shell",
  "static_cell",
 ]

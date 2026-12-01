@@ -68,6 +68,26 @@ impl Default for ImuTickClock {
 }
 
 impl ImuTickClock {
+    /// All zero: the C's zero-initialized struct, before
+    /// imu_tick_clock_init(), which must come before any other use (a
+    /// static that is all zero takes no flash).
+    pub const ZERO: ImuTickClock = ImuTickClock {
+        points: [ImuTickPoint {
+            tick: 0,
+            mono_us: 0,
+        }; IMU_TICK_CLOCK_POINTS],
+        count: 0,
+        rate_us: 0,
+        rate_ticks: 0,
+        rate_measured: false,
+        emitted: false,
+        last_tick: 0,
+        last_mono_us: 0,
+        held: 0,
+        refused: 0,
+        restarts: 0,
+    };
+
     /// imu_tick_clock_init().
     pub const fn new() -> Self {
         Self {

@@ -92,6 +92,43 @@ impl Default for ImuRawBatch {
 }
 
 impl ImuRawBatch {
+    /// All zero: the C's zero-initialized struct, before
+    /// imu_raw_batch_init(), which must come before any other use (a static
+    /// that is all zero takes no flash).
+    pub const ZERO: ImuRawBatch = ImuRawBatch {
+        meta: ImuRawMetadata {
+            session_id: [0; 16],
+            batch_seq: 0,
+            accel_first_index: 0,
+            gyro_first_index: 0,
+            accel_first_tick: 0,
+            gyro_first_tick: 0,
+            accel_first_unix_us: 0,
+            gyro_first_unix_us: 0,
+            epoch_id: 0,
+            time_map_id: 0,
+            flags: 0,
+        },
+        payload: [0; IMU_RAW_MAX_SIZE],
+        next_accel: 0,
+        next_gyro: 0,
+        next_batch: 0,
+        delivered_batches: 0,
+        dropped_batches: 0,
+        dropped_accel: 0,
+        dropped_gyro: 0,
+        timestamp_words: 0,
+        time: ImuRawTime::ZERO,
+        count: 0,
+        accel_count: 0,
+        accel_tick_noted: false,
+        gyro_tick_noted: false,
+        accel_tick_generation: 0,
+        gyro_tick_generation: 0,
+        accel_noted_tick: 0,
+        gyro_noted_tick: 0,
+    };
+
     /// imu_raw_batch_init() into a new value. The caller supplies a unique
     /// session ID; no random ID is generated here.
     pub const fn new(session_id: [u8; 16], epoch_id: u32) -> Self {

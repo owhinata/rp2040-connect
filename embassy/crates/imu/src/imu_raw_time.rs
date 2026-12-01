@@ -61,6 +61,34 @@ impl Default for ImuRawTime {
 }
 
 impl ImuRawTime {
+    /// All zero: the C's zero-initialized struct, before
+    /// imu_raw_time_init() (a static that is all zero takes no flash).
+    pub const ZERO: ImuRawTime = ImuRawTime {
+        anchor_tick: 0,
+        pending_tick: 0,
+        wraps: 0,
+        last_raw: 0,
+        slots_since_anchor: 0,
+        slot_ticks: 0,
+        slot_counter: 0,
+        pending_counter: 0,
+        raw_seen: false,
+        anchored: false,
+        period_valid: false,
+        slot_open: false,
+        anchor_pending: false,
+        generation: 0,
+        anchors: 0,
+        irregular_periods: 0,
+        counter_mismatches: 0,
+        counter_skips: 0,
+        restarts: 0,
+        min_anchor_ticks: 0,
+        max_anchor_ticks: 0,
+        min_anchor_slots: 0,
+        max_anchor_slots: 0,
+    };
+
     /// imu_raw_time_init().
     pub const fn new() -> Self {
         Self {

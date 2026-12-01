@@ -4,6 +4,14 @@
 //! with `#[repr(C)]` (their layout checked against the C by
 //! [`ref_layout`] in tests/layout.rs), conversions to and from the Rust
 //! types, and a small PRNG for the randomised cases.
+//!
+//! The device part of the driver (the async core and stream with ST's
+//! register functions) is compared on a simulated chip ([`chip::Chip`])
+//! by its bus traffic: [`traffic`] runs the C (c/traffic_harness.c) and
+//! the Rust driver each on its own chip with the same calls.
+
+pub mod chip;
+pub mod traffic;
 
 use lsm6dso::lsm6dso::FifoStatus;
 use lsm6dso::lsm6dso_cal::{Cal, Zero, ZeroLimits};

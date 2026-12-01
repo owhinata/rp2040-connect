@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 [package]
 name = "lsm6dso"
-description = "The LSM6DSO driver's pure logic: FIFO words, conversion and gyro bias tracking, register tables, the stream's buffer header and decoder (no_std, no allocation, no I/O)"
+description = "The LSM6DSO driver: FIFO words, conversion and gyro bias tracking, register tables, the stream's buffer header and decoder, and the async device with ST's register functions and the FIFO stream's steps (no_std, no allocation)"
 version = "0.1.0"
 edition.workspace = true
 # The modules translate common/drivers/lsm6dso (Apache-2.0); lsm6dso_reg
@@ -12,6 +12,8 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+embassy-sync.workspace = true
+log-ram.workspace = true
 
-# Standalone until the crate joins embassy/Cargo.toml: the library and its
-# host-only differential tests against the C (ref/).
+[dev-dependencies]
+critical-section = { workspace = true, features = ["std"] }

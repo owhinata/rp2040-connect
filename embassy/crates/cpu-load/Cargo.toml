@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "cpu-load"
+description = "The CPU load from idle windows and the idle pass's LED blink of the RTOS builds' idle wait (no_std, no I/O)"
+version = "0.1.0"
+edition.workspace = true
+# cpu_load.rs translates common/compat/port/cpu_load.h (Apache-2.0);
+# idle_blink.rs translates common/compat/internal/idle_blink.h (MIT).
+license = "Apache-2.0 AND MIT"
+rust-version.workspace = true
+publish = false
+
+[dependencies]

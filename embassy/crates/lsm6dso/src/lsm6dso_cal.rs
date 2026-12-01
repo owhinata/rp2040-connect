@@ -73,6 +73,12 @@ pub struct CalStatus {
 }
 
 impl Cal {
+    /// All zero (the C's zeroed `struct lsm6dso_cal`).
+    pub const ZERO: Cal = Cal {
+        m: [[0; 3]; 3],
+        bias: [0; 3],
+    };
+
     /// lsm6dso_cal_nominal(): the nominal conversion of a sensitivity in
     /// ug/LSB (accel) or udps/LSB (gyro).
     pub fn nominal(kind: CalKind, gain: u32) -> Cal {
@@ -179,6 +185,13 @@ pub struct ZeroLimits {
 }
 
 impl ZeroLimits {
+    /// All zero: nothing passes.
+    pub const ZERO: ZeroLimits = ZeroLimits {
+        gyro_spread: 0,
+        accel_spread: 0,
+        gyro_range: 0,
+    };
+
     /// lsm6dso_zero_limits(): the limits for a sensitivity in udps/LSB
     /// (gyro) and ug/LSB (accel); all zero (nothing passes) when either is
     /// unknown (0).
@@ -236,6 +249,27 @@ fn within(a: &[i32; 3], b: &[i32; 3], limit: i32) -> bool {
 }
 
 impl Zero {
+    /// The zeroed tracker (the C's zero-initialized `struct lsm6dso_zero`):
+    /// no rate, no limits, no estimate.
+    pub const fn new() -> Zero {
+        Zero {
+            limits: ZeroLimits::ZERO,
+            reference: [0; 3],
+            segment_samples: 0,
+            gyro_count: 0,
+            accel_count: 0,
+            gyro_sum: [0; 3],
+            accel_sum: [0; 3],
+            segments: 0,
+            first_gyro: [0; 3],
+            first_accel: [0; 3],
+            window_gyro: [0; 3],
+            bias: [0; 3],
+            updates: 0,
+            rejected: 0,
+        }
+    }
+
     fn restart_segment(&mut self) {
         self.gyro_count = 0;
         self.accel_count = 0;

@@ -14,6 +14,12 @@
 //! - c/stream_harness.c (lsm6dso_stream.c included) with run.sh's fake ST
 //!   header (common/tests/fakes), c/include's lsm6dso_os_impl.h and the
 //!   host's request (common/tests/lsm6dso_os_host).
+//! - c/traffic_harness.c (lsm6dso.c and lsm6dso_stream.c included, their
+//!   global functions renamed) with ST's lsm6dso_reg.c and lsm6dso_reg.h and
+//!   c/traffic's lsm6dso_os_impl.h and lsm6dso_stream_req_impl.h, which
+//!   send the bus transfers, waits, clocks, INT1 and the request's
+//!   completions to the simulated chip of src/chip.rs through function
+//!   pointers set at run time.
 //! - c/decoder_harness.c (port/zephyr/lsm6dso_decoder.c included) with the
 //!   sensor API's fakes (common/tests/fakes).
 //!
@@ -94,6 +100,18 @@ fn main() {
             lsm.join("internal"),
             lsm.join("port"),
             tests.join("fakes"),
+        ],
+        true,
+    ));
+    objects.extend(build(
+        &[c.join("traffic_harness.c")],
+        &[
+            c.join("traffic"),
+            lsm.clone(),
+            lsm.join("include"),
+            lsm.join("internal"),
+            lsm.join("port"),
+            st.clone(),
         ],
         true,
     ));

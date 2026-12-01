@@ -107,6 +107,21 @@ impl ImuRawQueue {
         self.dropped_gyro = 0;
     }
 
+    /// imu_raw_queue_init() without clearing the items: empty, disconnected
+    /// and the counters zero. An item is read only after a put has written
+    /// it, so this is the same queue as [`ImuRawQueue::init`] gives, for a
+    /// few dozen bytes of writes under the caller's lock instead of 19.6
+    /// KiB.
+    pub fn clear(&mut self) {
+        self.head = 0;
+        self.count = 0;
+        self.high_watermark = 0;
+        self.connected = false;
+        self.dropped_batches = 0;
+        self.dropped_accel = 0;
+        self.dropped_gyro = 0;
+    }
+
     /// imu_raw_queue_discard(): call exactly once for a taken item whose
     /// publish failed or was aborted.
     pub fn discard(&mut self, item: &ImuRawQueueItem) {

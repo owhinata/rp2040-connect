@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 [package]
 name = "lsm6dso-ref"
-description = "Differential tests of crates/lsm6dso against the RTOS builds' C LSM6DSO driver, built for the host"
+description = "Differential tests of crates/lsm6dso against the RTOS builds' C LSM6DSO driver, built for the host: the pure parts, and the device part compared by its bus traffic on one simulated chip"
 version = "0.1.0"
 edition.workspace = true
 license = "MIT"
@@ -9,6 +9,10 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+# The Rust driver's locks (embassy-sync's, on a critical section) and its
+# async functions, run to completion on the simulated chip.
+critical-section = { workspace = true, features = ["std"] }
+embassy-futures.workspace = true
 lsm6dso.workspace = true
 
 [build-dependencies]

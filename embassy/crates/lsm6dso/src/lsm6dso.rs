@@ -9,14 +9,10 @@
 //! LSM6DSO 6-axis IMU sensor driver, Copyright (c) 2019 STMicroelectronics)
 //! and internal/lsm6dso_core.h.
 //!
-//! Not here, because they do I/O or hold the core's locks (the seams, for
-//! the firmware's async driver): `struct lsm6dso` with its `fifo_lock`,
-//! `cal_lock` and `zero_lock`; lsm6dso_init() and its chip setup; every
-//! register access through ST's lsm6dso_reg.c (the ODR and full-scale
-//! writes, the single reads, the FIFO's configure, pause, stop, status and
-//! burst reads, INT1's routing, the timestamp registers, INTERNAL_FREQ_FINE);
-//! the waits of lsm6dso_measure_gyro_bias(). The functions here are the
-//! decisions those make around their I/O; each says which C function it
+//! The device that makes the I/O around these decisions, `struct lsm6dso`
+//! with its `fifo_lock`, `cal_lock` and `zero_lock`, lsm6dso_init() and the
+//! register accesses through ST's lsm6dso_reg.c, is
+//! [`crate::lsm6dso_core`]. Each function here says which C function it
 //! comes from and what the caller does around it.
 
 use crate::errno::Errno;

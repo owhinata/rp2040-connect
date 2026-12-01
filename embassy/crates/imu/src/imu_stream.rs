@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The pure parts of the IMU acquisition service: its settings and their
-//! parsing, the session ID, the plausibility of a reading of the sensor's
+//! parsing, the counters of a run ([`ImuStreamStatus`]), the session ID, the plausibility of a reading of the sensor's
 //! tick counter, the conversion of a tick to server time for a batch
 //! header, the errors after which a run continues in a new epoch, and the
 //! handling of one FIFO buffer.
@@ -17,6 +17,7 @@ use crate::errno::Errno;
 use crate::imu_raw_batch::{ImuRawBatch, ImuRawBatchClock, ImuRawBatchSink};
 use crate::imu_raw_time::ImuRawTime;
 use crate::imu_tick_clock::ImuTickClock;
+use lsm6dso::lsm6dso_fifo::FifoStats;
 
 // Settings read from the key-value store by imu_stream_start(); all are
 // optional.
@@ -58,6 +59,110 @@ pub const RECOVERY_MAX_CONSECUTIVE: u32 = 3;
 /// NUL).
 pub const KV_NUMBER_MAX: usize = 11;
 
+/// `struct imu_stream_status`: the counters of the current or last run.
+/// The stream task works on its own copy and publishes it every
+/// [`REPORT_INTERVAL_MS`] and at the end of the run.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ImuStreamStatus {
+    pub started: bool,
+    pub running: bool,
+    pub session_id: [u8; 16],
+    /// Board clock (time_sync_mono_us()).
+    pub start_us: i64,
+    pub end_us: i64,
+    pub packets: u64,
+    pub accel: u64,
+    pub gyro: u64,
+    pub batches: u64,
+    pub timestamp_words: u64,
+    /// Refused by the transport: disconnected or queue full.
+    pub unsent_batches: u64,
+    pub epoch: u32,
+    pub recoveries: u32,
+    pub discontinuities: u32,
+    pub last_recovery_error: i32,
+    /// Why the stream ended, 0 for a requested stop.
+    pub error: i32,
+    pub batch_error: i32,
+    pub stop_error: i32,
+    /// Summed over FIFO restarts.
+    pub fifo: FifoStats,
+    pub dropped_completions: u32,
+    pub bufferless_completions: u32,
+    pub invalid_packets: u32,
+    pub cleanup_timeout: bool,
+    pub time: ImuRawTime,
+    pub time_point_failures: u32,
+    pub time_point_window_us: u32,
+    pub unix_unavailable: u32,
+    pub monotonic_holds: u32,
+    pub clock_refused: u32,
+    pub clock_restarts: u32,
+    pub us_per_million_ticks: i64,
+    /// At the end of the run; negative if unavailable.
+    pub cpu_permille: i32,
+}
+
+impl ImuStreamStatus {
+    /// All zero (the C's memset()).
+    pub const fn new() -> Self {
+        Self {
+            started: false,
+            running: false,
+            session_id: [0; 16],
+            start_us: 0,
+            end_us: 0,
+            packets: 0,
+            accel: 0,
+            gyro: 0,
+            batches: 0,
+            timestamp_words: 0,
+            unsent_batches: 0,
+            epoch: 0,
+            recoveries: 0,
+            discontinuities: 0,
+            last_recovery_error: 0,
+            error: 0,
+            batch_error: 0,
+            stop_error: 0,
+            fifo: FifoStats::new(),
+            dropped_completions: 0,
+            bufferless_completions: 0,
+            invalid_packets: 0,
+            cleanup_timeout: false,
+            time: ImuRawTime::ZERO,
+            time_point_failures: 0,
+            time_point_window_us: 0,
+            unix_unavailable: 0,
+            monotonic_holds: 0,
+            clock_refused: 0,
+            clock_restarts: 0,
+            us_per_million_ticks: 0,
+            cpu_permille: 0,
+        }
+    }
+}
+
+impl Default for ImuStreamStatus {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// fifo_stats_add(): the counters of a FIFO start added to the run's
+/// (the longest transfer kept).
+pub fn fifo_stats_add(total: &mut FifoStats, part: &FifoStats) {
+    total.words_read = total.words_read.wrapping_add(part.words_read);
+    total.transfer_time_ns = total.transfer_time_ns.wrapping_add(part.transfer_time_ns);
+    total.max_transfer_time_ns = total.max_transfer_time_ns.max(part.max_transfer_time_ns);
+    total.transfers = total.transfers.wrapping_add(part.transfers);
+    total.i2c_errors = total.i2c_errors.wrapping_add(part.i2c_errors);
+    total.buffer_too_small = total.buffer_too_small.wrapping_add(part.buffer_too_small);
+    total.overrun_observations = total
+        .overrun_observations
+        .wrapping_add(part.overrun_observations);
+}
+
 /// recoverable(): errors after which the driver has stopped the FIFO and a
 /// restart can continue the session in a new epoch.
 pub fn recoverable(e: Errno) -> bool {
@@ -83,6 +188,38 @@ pub fn kv_number(value: &[u8], min: u32, max: u32) -> Option<u32> {
     }
     let n = u32::try_from(n).ok()?;
     (n >= min && n <= max).then_some(n)
+}
+
+/// inet_pton(AF_INET) of the RTOS builds (common/compat/libc_net/inet.c),
+/// for imu.host: "ddd.ddd.ddd.ddd", each part a decimal number 0..255 of
+/// one to three digits (leading zeros read as decimal), nothing after;
+/// the address in network order. `text` ends where the C's string ends.
+pub fn inet_pton4(text: &[u8]) -> Option<[u8; 4]> {
+    let mut bytes = [0u8; 4];
+    let mut p = 0;
+    for (i, byte) in bytes.iter_mut().enumerate() {
+        if i > 0 {
+            if text.get(p) != Some(&b'.') {
+                return None;
+            }
+            p += 1;
+        }
+        let mut value = 0u32;
+        let mut digits = 0;
+        while let Some(&c) = text.get(p).filter(|c| c.is_ascii_digit()) {
+            digits += 1;
+            if digits > 3 {
+                return None;
+            }
+            value = value * 10 + u32::from(c - b'0');
+            p += 1;
+        }
+        if digits == 0 || value > 255 {
+            return None;
+        }
+        *byte = value as u8;
+    }
+    (p == text.len()).then_some(bytes)
 }
 
 /// next_session(), the counter: the stored one (if `stored` is its 4
@@ -182,5 +319,33 @@ pub fn consume_packet<S: ImuRawBatchSink, C: ImuRawBatchClock>(
             batch.new_epoch(sink, clock)
         }
         rc => rc,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inet_pton4;
+
+    /// The cases of common/compat/libc_net/inet.c's rules.
+    #[test]
+    fn inet_pton() {
+        assert_eq!(inet_pton4(b"10.42.0.1"), Some([10, 42, 0, 1]));
+        assert_eq!(inet_pton4(b"255.255.255.255"), Some([255; 4]));
+        assert_eq!(inet_pton4(b"010.001.000.009"), Some([10, 1, 0, 9]));
+        assert_eq!(inet_pton4(b"0.0.0.0"), Some([0; 4]));
+        for bad in [
+            &b""[..],
+            b"1.2.3",
+            b"1.2.3.4.",
+            b"1.2.3.4 ",
+            b" 1.2.3.4",
+            b"256.1.1.1",
+            b"1.2.3.0004",
+            b"1..3.4",
+            b"a.b.c.d",
+            b"1.2.3.-4",
+        ] {
+            assert_eq!(inet_pton4(bad), None, "{:?}", core::str::from_utf8(bad));
+        }
     }
 }

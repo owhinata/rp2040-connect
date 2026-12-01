@@ -5,7 +5,7 @@
 //!
 //! One module per directory of common/shell/<command>/ (kernel: "bootsel",
 //! "devmem", "id", "reboot", "sleep", "uptime", "version"; "dmesg"; "i2c";
-//! "i2c_dma"; "kv");
+//! "i2c_dma"; "imu"; "kv");
 //! "help" is the shell's own (crates/shell). A module defines its `Id` (the handlers it
 //! has), its root entries (naming handlers as `Cmd::<Variant>(Id::...)`)
 //! and `run(id, sh, argv)`. Registering a root command is one line of
@@ -16,6 +16,7 @@ mod dmesg;
 mod help;
 mod i2c;
 mod i2c_dma;
+mod imu;
 mod kernel;
 mod kv;
 
@@ -57,6 +58,7 @@ root_table! {
     I2c => i2c::I2C,
     I2cDma => i2c_dma::I2C_DMA,
     Id => kernel::ID,
+    Imu => imu::IMU,
     Kv => kv::KV,
     Reboot => kernel::REBOOT,
     Sleep => kernel::SLEEP,

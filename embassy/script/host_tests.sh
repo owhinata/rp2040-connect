@@ -34,13 +34,20 @@
 #   late completions) and random scenarios; a transfer dropped while it
 #   runs (Rust only); the RP2040 DMA part's register writes and the
 #   register constants against rp-pac; the "i2c" command's pure parts.
+# - crates/cpu-load: the CPU load's arithmetic and the idle LED's blink,
+#   as common/tests/cpu_load.c and idle_blink.c.
 # - crates/lsm6dso, crates/imu, crates/time-sync with tools/lsm6dso-ref,
 #   tools/imu-ref, tools/imu-mqtt-ref and tools/time-sync-ref: the logic
 #   of the streaming path (FIFO words, calibration, gyro bias, batches,
 #   payload, queue, tick clock, status JSON, the MQTT client, the NTP
 #   estimate) against the C of common/drivers/lsm6dso, common/services/imu
-#   and common/services/time_sync: the same values and bytes. ST's
-#   register driver is fetched first, as the RTOS builds' tests do.
+#   and common/services/time_sync: the same values and bytes; and the
+#   LSM6DSO's device part (start, settings, FIFO, INT1's routing, the bias
+#   reading, the stream's steps, with ST's register functions) against
+#   the C with ST's lsm6dso_reg.c, both on one simulated chip: the same
+#   bus transfers in the same order, waits, results and batches, also
+#   with a failure at each transfer. ST's register driver is fetched
+#   first, as the RTOS builds' tests do.
 # - tools/elf2uf2: the UF2 blocks (magic numbers, flags, addresses, block
 #   numbers and count, family ID, padding), the refusals, the sizes, and
 #   that the boot2 embassy-rp links is the FreeRTOS build's (skipped

@@ -232,3 +232,27 @@ pub struct FifoStats {
     pub active: bool,
     pub fault: bool,
 }
+
+impl FifoStats {
+    /// All zero (the C's zeroed `struct lsm6dso_fifo_stats`).
+    pub const fn new() -> FifoStats {
+        FifoStats {
+            generation: 0,
+            words_read: 0,
+            transfer_time_ns: 0,
+            max_transfer_time_ns: 0,
+            transfers: 0,
+            i2c_errors: 0,
+            buffer_too_small: 0,
+            overrun_observations: 0,
+            stop_error: 0,
+            accel_hz: 0,
+            gyro_hz: 0,
+            accel_ug_per_lsb: 0,
+            gyro_udps_per_lsb: 0,
+            freq_fine: 0,
+            active: false,
+            fault: false,
+        }
+    }
+}

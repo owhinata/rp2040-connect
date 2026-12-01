@@ -70,6 +70,39 @@ pub struct ImuRawStatus {
     pub queue_high_watermark: u32,
 }
 
+impl ImuRawStatus {
+    /// All zero (the C's memset()).
+    pub const ZERO: ImuRawStatus = ImuRawStatus {
+        session_id: [0; 16],
+        state: ImuRawState::Idle,
+        epoch_id: 0,
+        uptime_ms: 0,
+        accel_acquired: 0,
+        gyro_acquired: 0,
+        next_batch: 0,
+        timestamp_words: 0,
+        fifo_overrun_observations: 0,
+        i2c_errors: 0,
+        raw_error: 0,
+        measure_error: 0,
+        tick_valid: false,
+        unix_valid: false,
+        tick: 0,
+        tick_mono_us: 0,
+        tick_window_us: 0,
+        unix_us: 0,
+        unix_estimate_us: 0,
+        sync_delay_us: 0,
+        dropped_batches: 0,
+        dropped_accel: 0,
+        dropped_gyro: 0,
+        published: 0,
+        connects: 0,
+        failures: 0,
+        queue_high_watermark: 0,
+    };
+}
+
 /// `struct imu_raw_info`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct ImuRawInfo {
@@ -85,6 +118,21 @@ pub struct ImuRawInfo {
     /// Sensor clock: one tick is 1 / (40000 * (1 + 0.0015 * freq_fine)) s
     /// per the LSM6DSO datasheet. Not related to host time.
     pub freq_fine: i8,
+}
+
+impl ImuRawInfo {
+    /// All zero.
+    pub const ZERO: ImuRawInfo = ImuRawInfo {
+        session_id: [0; 16],
+        epoch_id: 0,
+        accel_odr_hz: 0,
+        gyro_odr_hz: 0,
+        accel_ug_per_lsb: 0,
+        gyro_udps_per_lsb: 0,
+        fifo_watermark: 0,
+        timestamp_decimation: 0,
+        freq_fine: 0,
+    };
 }
 
 /// Hand-rolled so that 64-bit output does not depend on a formatter.
