@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: MIT
+[toolchain]
+channel = "1.100.1"
+targets = ["thumbv6m-none-eabi"]
+components = ["rustfmt", "clippy"]
+profile = "minimal"

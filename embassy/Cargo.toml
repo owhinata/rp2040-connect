@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: MIT
+# The Embassy (Rust) build of the firmware for the Arduino Nano RP2040
+# Connect. See embassy/script/build.sh.
+#
+#   app/usb-console   the firmware (thumbv6m-none-eabi)
+#   crates/           libraries, built for the firmware and, for their tests,
+#                     for the host
+#   tools/            programs that run on the host (elf2uf2)
+
+[workspace]
+resolver = "3"
+members = ["app/usb-console", "crates/console-line", "tools/elf2uf2"]
+# A plain "cargo build" builds the firmware (the target in .cargo/config.toml).
+default-members = ["app/usb-console"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+rust-version = "1.100"
+
+[workspace.dependencies]
+console-line = { path = "crates/console-line" }
+
+cortex-m = "0.7.7"
+cortex-m-rt = "0.7.7"
+embassy-executor = "0.10.0"
+embassy-futures = "0.1.2"
+embassy-rp = { version = "0.10.0", features = ["rp2040", "time-driver", "critical-section-impl", "boot2-w25q080"] }
+embassy-time = "0.5.1"
+embassy-usb = { version = "0.6.0", default-features = false }
+# The Cortex-M0+ has no compare-and-swap: static_cell's atomics take a
+# critical section (embassy-rp's) instead.
+portable-atomic = { version = "1.15.0", features = ["critical-section"] }
+static_cell = "2.1.1"
+
+# The firmware is built in release (build.sh); -Os as in the RTOS builds,
+# with the debug information kept in the ELF.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = 2
+incremental = false
+
+[profile.dev]
+panic = "abort"

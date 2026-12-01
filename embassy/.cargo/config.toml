@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+[build]
+# The RP2040's Cortex-M0+. The host crates are built with --target set to
+# the host (script/host_tests.sh, script/build.sh).
+target = "thumbv6m-none-eabi"
+
+[target.thumbv6m-none-eabi]
+# cortex-m-rt's link.x (with app/usb-console/memory.x) and embassy-rp's
+# link-rp.x, which puts the .boot2 section first in the flash.
+rustflags = [
+  "-C", "link-arg=--nmagic",
+  "-C", "link-arg=-Tlink.x",
+  "-C", "link-arg=-Tlink-rp.x",
+]

@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "elf2uf2"
+description = "Converts the firmware's ELF to a UF2 for the RP2040 boot ROM (runs on the host)"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+# The boot2 blob embassy-rp links (tests/boot2.rs compares it with the
+# FreeRTOS build's).
+rp2040-boot2 = "0.3.0"
