@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "imu-ref"
+description = "Differential tests of crates/imu against the IMU service's C (common/services/imu), built for the host"
+version = "0.1.0"
+edition.workspace = true
+license = "MIT"
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+imu.workspace = true
+lsm6dso.workspace = true
+
+[build-dependencies]
+cc.workspace = true

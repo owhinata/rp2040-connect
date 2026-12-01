@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "lsm6dso-ref"
+description = "Differential tests of crates/lsm6dso against the RTOS builds' C LSM6DSO driver, built for the host"
+version = "0.1.0"
+edition.workspace = true
+license = "MIT"
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+lsm6dso.workspace = true
+
+[build-dependencies]
+cc.workspace = true

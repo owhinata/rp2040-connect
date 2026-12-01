@@ -22,6 +22,13 @@
 # - tools/log-ram-ref: the RAM log against the RTOS builds' C
 #   (common/compat/log: log_ring.c, log_ram.c): the same ring contents,
 #   time stamps, lines and "dmesg" output.
+# - crates/lsm6dso, crates/imu, crates/time-sync with tools/lsm6dso-ref,
+#   tools/imu-ref, tools/imu-mqtt-ref and tools/time-sync-ref: the logic
+#   of the streaming path (FIFO words, calibration, gyro bias, batches,
+#   payload, queue, tick clock, status JSON, the MQTT client, the NTP
+#   estimate) against the C of common/drivers/lsm6dso, common/services/imu
+#   and common/services/time_sync: the same values and bytes. ST's
+#   register driver is fetched first, as the RTOS builds' tests do.
 # - tools/elf2uf2: the UF2 blocks (magic numbers, flags, addresses, block
 #   numbers and count, family ID, padding), the refusals, the sizes, and
 #   that the boot2 embassy-rp links is the FreeRTOS build's (skipped
@@ -43,6 +50,6 @@ esac
 cd "$root"
 host="$(rustc -vV | sed -n 's/^host: //p')"
 [[ -n "$host" ]] || { printf 'host_tests.sh: cannot tell the host target from rustc -vV\n' >&2; exit 1; }
+cmake -P "${root}/../common/drivers/lsm6dso/lsm6dso_STdC.cmake"
 export CARGO_TARGET_DIR="${root}/build/target"
-cargo test --locked --target "$host" -p shell -p shell-ref -p kv -p kv-ref -p log-ram \
-  -p log-ram-ref -p elf2uf2
+cargo test --locked --target "$host" --workspace --exclude usb-console

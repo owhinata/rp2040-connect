@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "time-sync"
+description = "The time synchronization's logic: the NTP estimate, the slewed clock, the SNTP packets (no_std, no allocation, no I/O)"
+version = "0.1.0"
+edition.workspace = true
+# The modules translate common/services/time_sync (Apache-2.0); each file
+# says which.
+license = "Apache-2.0 AND MIT"
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+
+# Standalone until the crate joins embassy/Cargo.toml: the library and its
+# host-only differential tests against the C (ref/).

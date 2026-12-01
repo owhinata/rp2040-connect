@@ -8,19 +8,27 @@
 #   tools/            programs that run on the host (elf2uf2) and host-only
 #                     test crates against the C of common/ (shell-ref: the
 #                     shell, kv-ref: the key-value store, log-ram-ref: the
-#                     RAM log)
+#                     RAM log, lsm6dso-ref, imu-ref, imu-mqtt-ref and
+#                     time-sync-ref: the logic of the streaming path)
 
 [workspace]
 resolver = "3"
 members = [
   "app/usb-console",
+  "crates/imu",
   "crates/kv",
   "crates/log-ram",
+  "crates/lsm6dso",
   "crates/shell",
+  "crates/time-sync",
   "tools/elf2uf2",
+  "tools/imu-mqtt-ref",
+  "tools/imu-ref",
   "tools/kv-ref",
   "tools/log-ram-ref",
+  "tools/lsm6dso-ref",
   "tools/shell-ref",
+  "tools/time-sync-ref",
 ]
 # A plain "cargo build" builds the firmware (the target in .cargo/config.toml).
 default-members = ["app/usb-console"]
@@ -31,12 +39,17 @@ license = "MIT"
 rust-version = "1.100"
 
 [workspace.dependencies]
+imu = { path = "crates/imu" }
 kv = { path = "crates/kv" }
 log-ram = { path = "crates/log-ram" }
+lsm6dso = { path = "crates/lsm6dso" }
+time-sync = { path = "crates/time-sync" }
 shell = { path = "crates/shell" }
 
 cortex-m = "0.7.7"
 cortex-m-rt = "0.7.7"
+# Builds the C of common/ for the host-only reference crates of tools/.
+cc = "1.2"
 critical-section = "1.2.0"
 embassy-executor = "0.10.0"
 embassy-futures = "0.1.2"

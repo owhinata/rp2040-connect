@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "imu"
+description = "The IMU service's logic: raw batches, payload v2, send queue, sensor tick times, status/info JSON, the minimal MQTT client (no_std, no allocation, no I/O)"
+version = "0.1.0"
+edition.workspace = true
+# The modules translate common/services/imu (Apache-2.0, mqtt_min from
+# Zephyr's MQTT library); each file says which.
+license = "Apache-2.0 AND MIT"
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# The driver's FIFO words, samples and calibration, as the C service
+# includes the driver's headers.
+lsm6dso.workspace = true
+
+# Standalone until the crate joins embassy/Cargo.toml: the library and its
+# host-only differential tests against the C (ref/, mqtt-ref/).
