@@ -55,6 +55,27 @@ int main(void)
 	assert(entry.timestamp == 0x04030201);
 	assert(lsm6dso_fifo_next_entry(timestamp, 6, &cursor, &entry) == -EINVAL);
 
+	/* The checks of the iterators, made once for a whole buffer. */
+	assert(lsm6dso_fifo_check(words, sizeof(words), 0) == 0);
+	assert(lsm6dso_fifo_check(words, sizeof(words), sizeof(words)) == 0);
+	assert(lsm6dso_fifo_check(words, sizeof(words), sizeof(words) + 7) == -EINVAL);
+	assert(lsm6dso_fifo_check(words, sizeof(words), 8) == -EINVAL);
+	assert(lsm6dso_fifo_check(words, sizeof(words) - 1, 0) == -EINVAL);
+	assert(lsm6dso_fifo_check(words, LSM6DSO_FIFO_MAX_WORDS * LSM6DSO_FIFO_WORD_SIZE, 0) == 0);
+	assert(lsm6dso_fifo_check(words, (LSM6DSO_FIFO_MAX_WORDS + 1) * LSM6DSO_FIFO_WORD_SIZE,
+				  0) == -EINVAL);
+	assert(lsm6dso_fifo_check(NULL, 0, 0) == 0 && lsm6dso_fifo_check(NULL, 7, 0) == -EINVAL);
+	/* The unchecked reads give what the iterators give; payload is not written. */
+	memset(&entry, 0xa5, sizeof(entry));
+	lsm6dso_fifo_word_entry(timestamp, &entry);
+	assert(entry.type == LSM6DSO_FIFO_ENTRY_TIMESTAMP && entry.timestamp == 0x04030201 &&
+	       entry.tag == 4 && entry.counter == 0 && entry.payload[0] == 0xa5);
+	lsm6dso_fifo_word_entry(words + 7, &entry);
+	assert(entry.type == LSM6DSO_FIFO_ENTRY_OTHER && entry.tag == 3);
+	assert(lsm6dso_fifo_word_sample(words + 14, &sample) && sample.kind == LSM6DSO_FIFO_ACCEL &&
+	       sample.xyz[0] == 0x1234 && sample.xyz[2] == -32767);
+	assert(!lsm6dso_fifo_word_sample(words + 7, &sample) && sample.xyz[0] == 0x1234);
+
 	/* Reading the words out of a stream buffer without knowing its header. */
 	union { uint64_t align; uint8_t bytes[offsetof(struct lsm6dso_fifo_packet, data) + 14]; } buffer = {0};
 	struct lsm6dso_fifo_packet *packet = (void *)buffer.bytes;

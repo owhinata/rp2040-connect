@@ -45,6 +45,9 @@ struct lsm6dso_fifo_entry {
 	uint32_t timestamp; /* Sensor timestamp counter. Valid only for TIMESTAMP. */
 };
 
+/* The tag of the sensor's timestamp words. */
+#define LSM6DSO_FIFO_TAG_TIMESTAMP 4U
+
 /* Returns every FIFO word in order, including timestamp and unknown tags.
  * Returns 1 for a word, 0 at end, or -EINVAL for invalid input.
  * A timestamp word yields the counter value it carries; this does not assign
@@ -62,6 +65,65 @@ int lsm6dso_fifo_decode_word(const uint8_t word[LSM6DSO_FIFO_WORD_SIZE],
  */
 int lsm6dso_fifo_next(const uint8_t *bytes, size_t length, size_t *cursor,
 		      struct lsm6dso_fifo_sample *sample);
+
+/* The checks that lsm6dso_fifo_next() and lsm6dso_fifo_next_entry() make of a
+ * buffer and a cursor: -EINVAL for a NULL buffer that is not empty, a length
+ * over LSM6DSO_FIFO_MAX_WORDS words or not a whole number of words, or a
+ * cursor past the end or not at a word; 0 otherwise.
+ *
+ * A loop over a whole buffer checks it once with this and then reads each
+ * word at the offsets cursor, cursor + LSM6DSO_FIFO_WORD_SIZE, ... below the
+ * length with lsm6dso_fifo_word_sample() or lsm6dso_fifo_word_entry(), which
+ * check nothing.  That gives the same results as calling the iterators for
+ * every word, without checking the buffer again for each.
+ */
+int lsm6dso_fifo_check(const uint8_t *bytes, size_t length, size_t cursor);
+
+/* lsm6dso_fifo_decode_word() without the checks of its arguments: true and
+ * the sample for an accelerometer or gyroscope word, false (and the sample
+ * untouched) for other tags.
+ */
+static inline __attribute__((always_inline)) bool
+lsm6dso_fifo_word_sample(const uint8_t *word, struct lsm6dso_fifo_sample *sample)
+{
+	uint8_t tag = word[0] >> 3;
+
+	if (tag != LSM6DSO_FIFO_GYRO && tag != LSM6DSO_FIFO_ACCEL) {
+		return false;
+	}
+	sample->kind = (enum lsm6dso_fifo_kind)tag;
+	for (size_t axis = 0; axis < 3; axis++) {
+		uint16_t raw = (uint16_t)word[1 + axis * 2] |
+			       ((uint16_t)word[2 + axis * 2] << 8);
+
+		/* Avoid relying on implementation-defined unsigned-to-signed conversion. */
+		sample->xyz[axis] = raw < 0x8000U ? (int16_t)raw :
+				    (int16_t)((int32_t)raw - 65536);
+	}
+	return true;
+}
+
+/* The entry of one word, as lsm6dso_fifo_next_entry() yields it but without
+ * `payload`, which this leaves untouched, and without the checks of its
+ * arguments.  `sample` is written only for a sample and `timestamp` only for
+ * a timestamp.
+ */
+static inline __attribute__((always_inline)) void
+lsm6dso_fifo_word_entry(const uint8_t *word, struct lsm6dso_fifo_entry *entry)
+{
+	entry->tag = word[0] >> 3;
+	entry->counter = (word[0] >> 1) & 3U;
+	if (lsm6dso_fifo_word_sample(word, &entry->sample)) {
+		entry->type = LSM6DSO_FIFO_ENTRY_SAMPLE;
+	} else if (entry->tag == LSM6DSO_FIFO_TAG_TIMESTAMP) {
+		entry->type = LSM6DSO_FIFO_ENTRY_TIMESTAMP;
+		/* The 32-bit counter, little-endian, in the first four bytes. */
+		entry->timestamp = (uint32_t)word[1] | (uint32_t)word[2] << 8 |
+				   (uint32_t)word[3] << 16 | (uint32_t)word[4] << 24;
+	} else {
+		entry->type = LSM6DSO_FIFO_ENTRY_OTHER;
+	}
+}
 
 struct lsm6dso_fifo_stats {
 	uint32_t generation;

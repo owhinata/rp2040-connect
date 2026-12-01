@@ -87,7 +87,10 @@ work queue only wakes the stream's work queue, which does all the I2C reads.
   the header (`struct lsm6dso_fifo_packet` in `internal/lsm6dso_fifo_packet.h`) is private to the driver. Code that
   reads a buffer uses the decoder for physical values, or `lsm6dso_fifo_buffer_words()` for the raw words.
   `lsm6dso_fifo_next_entry()` interprets the words one at a time and yields the kind, xyz, the tag counter, and the
-  counter value a timestamp word carries.
+  counter value a timestamp word carries. It checks the buffer and the cursor on every call; a loop over a whole buffer
+  (the stream's count and bias tracking, the decoder, `imu_raw_batch_consume()`) checks them once with
+  `lsm6dso_fifo_check()` and reads each word with the inline `lsm6dso_fifo_word_sample()` or
+  `lsm6dso_fifo_word_entry()`, which check nothing, so the work per word has no division.
 - Buffers come from the context's memory pool (at least the packet header plus the watermark's words, at most the
   header plus 512 words).
 - On a **FIFO overrun** (`-EOVERFLOW`), an I2C error (that error) or a buffer that is too small (`-ENOMEM`), the FIFO is

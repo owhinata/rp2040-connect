@@ -301,12 +301,16 @@ static void lsm6dso_zero_apply(struct lsm6dso *core)
 void lsm6dso_track_gyro_bias(struct lsm6dso *core, const uint8_t *words, size_t len)
 {
 	struct lsm6dso_fifo_sample sample;
-	size_t cursor = 0;
+	/* The buffer is checked once; an invalid one feeds nothing. */
+	size_t end = lsm6dso_fifo_check(words, len, 0) == 0 ? len : 0;
 	bool changed = false;
 
 	lsm6dso_os_mutex_lock(&core->zero_lock);
 	lsm6dso_zero_set_rate(&core->zero, core->gyro_freq);
-	while (lsm6dso_fifo_next(words, len, &cursor, &sample) > 0) {
+	for (size_t cursor = 0; cursor < end; cursor += LSM6DSO_FIFO_WORD_SIZE) {
+		if (!lsm6dso_fifo_word_sample(words + cursor, &sample)) {
+			continue;
+		}
 		if (sample.kind == LSM6DSO_FIFO_ACCEL) {
 			lsm6dso_zero_accel(&core->zero, sample.xyz);
 		} else if (lsm6dso_zero_gyro(&core->zero, sample.xyz)) {

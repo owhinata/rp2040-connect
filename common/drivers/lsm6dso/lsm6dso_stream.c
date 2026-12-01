@@ -115,13 +115,12 @@ static int stream_read(struct lsm6dso_stream *stream, lsm6dso_stream_req_live_t 
 	struct lsm6dso *core = stream->core;
 	struct lsm6dso_fifo_status status;
 	struct lsm6dso_fifo_packet *packet;
-	struct lsm6dso_fifo_sample sample;
 	struct lsm6dso_cal accel_cal, gyro_cal;
 	uint8_t *buf;
 	uint32_t len;
 	uint64_t now;
 	uint16_t accel_count = 0, gyro_count = 0;
-	size_t cursor = 0;
+	size_t length;
 	int ret;
 
 	ret = lsm6dso_fifo_status(core, &status);
@@ -155,15 +154,20 @@ static int stream_read(struct lsm6dso_stream *stream, lsm6dso_stream_req_live_t 
 	if (status.words == 0) {
 		return 0;
 	}
-	while (lsm6dso_fifo_next(packet->data, status.words * LSM6DSO_FIFO_WORD_SIZE, &cursor,
-				 &sample) > 0) {
-		accel_count += sample.kind == LSM6DSO_FIFO_ACCEL;
-		gyro_count += sample.kind == LSM6DSO_FIFO_GYRO;
+	length = status.words * LSM6DSO_FIFO_WORD_SIZE;
+	if (lsm6dso_fifo_check(packet->data, length, 0) == 0) {
+		/* The tags alone give the number of words of each kind. */
+		for (size_t cursor = 0; cursor < length; cursor += LSM6DSO_FIFO_WORD_SIZE) {
+			uint8_t tag = packet->data[cursor] >> 3;
+
+			accel_count += tag == LSM6DSO_FIFO_ACCEL;
+			gyro_count += tag == LSM6DSO_FIFO_GYRO;
+		}
 	}
 	/* Before the copy below, so that this batch already uses a bias it
 	 * has just updated.
 	 */
-	lsm6dso_track_gyro_bias(core, packet->data, status.words * LSM6DSO_FIFO_WORD_SIZE);
+	lsm6dso_track_gyro_bias(core, packet->data, length);
 	ret = lsm6dso_os_clock_ns(&now);
 	if (ret != 0) {
 		return ret;

@@ -59,14 +59,22 @@ static void put_header(uint8_t *out, const struct imu_raw_metadata *meta, size_t
 	put_le(out + 88, meta->gyro_first_unix_us, 8);
 }
 
-static void put_word(uint8_t *bitmap, uint8_t *raw, size_t index,
-		     const struct lsm6dso_fifo_sample *sample)
+/* Runs for every word: the three values are stored a byte at a time with
+ * no 64-bit shifts (put_le() is for the header).
+ */
+static inline __attribute__((always_inline)) void
+put_word(uint8_t *bitmap, uint8_t *raw, size_t index, const struct lsm6dso_fifo_sample *sample)
 {
+	uint8_t *out = raw + index * 6;
+
 	if (sample->kind == LSM6DSO_FIFO_ACCEL) {
 		bitmap[index / 8] |= (uint8_t)(1U << (index % 8));
 	}
 	for (size_t axis = 0; axis < 3; axis++) {
-		put_le(raw + index * 6 + axis * 2, (uint16_t)sample->xyz[axis], 2);
+		uint16_t value = (uint16_t)sample->xyz[axis];
+
+		out[axis * 2] = (uint8_t)value;
+		out[axis * 2 + 1] = (uint8_t)(value >> 8);
 	}
 }
 

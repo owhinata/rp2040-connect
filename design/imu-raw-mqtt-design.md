@@ -89,13 +89,13 @@ build by build.
 | Gyro bias tracking (replayed recordings, during a measurement, `sensor stream`, `imu cal zero`) | Done (§8.5) |
 | Gyro bias tracking: on hardware while moving, rejection of out-of-range readings | Not done (replay and host tests only) |
 
-As a guide to load, `cpu_active` while streaming at 6667 Hz with time stamping is as follows (2026-12-01, on one day in
+As a guide to load, `cpu_active` while streaming at 6667 Hz with time stamping is as follows (2026-12-02, the Embassy build 2026-12-01; in
 the same way: flash, wait for the connection and the time synchronization, then `imu start` to `imu stop` 70 s later with
 `imu-host check`, twice each). It moves with the layout of the image even when nothing else changes.
 
 | Zephyr build | NuttX build | FreeRTOS build | ThreadX build | Embassy build |
 |---|---|---|---|---|
-| 21.5% | 27.2 to 27.3% | 19.6% | 18.4% | 10.1% |
+| 14.4% | 20.4 to 20.5% | 12.9% | 11.6% | 10.1% |
 
 The NINA's SPI moves the transfers of 64 bytes or more by DMA while the calling thread waits, and polls the
 shorter ones (the OS sections of [the NINA-W102 driver](../common/drivers/nina/README.md#the-bindings-of-each-os)). In a run with every payload byte set to a known value and checked on
@@ -334,9 +334,10 @@ for usage.
 2. `lsm6dso_fifo_buffer_words()` finds the FIFO words in a buffer, and
    `lsm6dso_fifo_next_entry()` interprets them in FIFO order, distinguishing accelerometer and
    gyroscope samples, timestamps and other tags. It also extracts each word's 2-bit tag counter
-   and the counter value a timestamp word carries. Only the driver knows the layout of the
-   buffer header and of the words; the measurement code uses the results of these two
-   functions.
+   and the counter value a timestamp word carries. The measurement code reads a whole buffer the
+   same way with the checks made once (`lsm6dso_fifo_check()`, then `lsm6dso_fifo_word_entry()`
+   for each word). Only the driver knows the layout of the buffer header and of the words; the
+   measurement code uses the results of these functions.
 3. Samples are numbered and packed into batches of up to 384 words.
 4. A batch is handed to the send queue when it is full or 100 ms after its last sample.
 

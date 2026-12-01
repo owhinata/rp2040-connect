@@ -148,12 +148,16 @@ int imu_raw_batch_consume(struct imu_raw_batch *batch, const uint8_t *words,
 	if (!batch || !batch->sink || !cursor) {
 		return -EINVAL;
 	}
-	for (;;) {
-		next = *cursor;
-		rc = lsm6dso_fifo_next_entry(words, length, &next, &entry);
-		if (rc <= 0) {
-			return rc;
-		}
+	/* lsm6dso_fifo_next_entry()'s checks, once: the cursor only moves by
+	 * whole words inside the buffer.
+	 */
+	rc = lsm6dso_fifo_check(words, length, *cursor);
+	if (rc) {
+		return rc;
+	}
+	while (*cursor < length) {
+		lsm6dso_fifo_word_entry(words + *cursor, &entry);
+		next = *cursor + LSM6DSO_FIFO_WORD_SIZE;
 		if (entry.type == LSM6DSO_FIFO_ENTRY_OTHER) {
 			return -EPROTO;
 		}
@@ -205,4 +209,5 @@ int imu_raw_batch_consume(struct imu_raw_batch *batch, const uint8_t *words,
 			}
 		}
 	}
+	return 0;
 }

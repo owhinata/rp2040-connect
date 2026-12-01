@@ -54,22 +54,21 @@ static int channel_kind(struct sensor_chan_spec channel)
 static int frame_count(const uint8_t *buffer, struct sensor_chan_spec channel, uint16_t *count)
 {
 	const struct lsm6dso_fifo_packet *packet = (const void *)buffer;
-	struct lsm6dso_fifo_sample sample;
-	size_t cursor = 0;
+	size_t length;
 	int kind = channel_kind(channel);
-	int ret;
 
 	if (!buffer || !count || kind < 0 || packet->words > LSM6DSO_FIFO_MAX_WORDS) {
 		return -EINVAL;
 	}
+	/* The checks above make the words a valid buffer for lsm6dso_fifo_check(). */
+	length = packet->words * LSM6DSO_FIFO_WORD_SIZE;
 	*count = 0;
-	while ((ret = lsm6dso_fifo_next(packet->data, packet->words * LSM6DSO_FIFO_WORD_SIZE,
-					&cursor, &sample)) > 0) {
-		if ((int)sample.kind == kind) {
+	for (size_t cursor = 0; cursor < length; cursor += LSM6DSO_FIFO_WORD_SIZE) {
+		if (packet->data[cursor] >> 3 == kind) {
 			(*count)++;
 		}
 	}
-	return ret;
+	return 0;
 }
 
 static int size_info(struct sensor_chan_spec channel, size_t *base, size_t *frame)
@@ -101,11 +100,11 @@ static int decode(const uint8_t *buffer, struct sensor_chan_spec channel, uint32
 	const struct lsm6dso_fifo_packet *packet = (const void *)buffer;
 	struct sensor_three_axis_data *decoded = out;
 	struct lsm6dso_fifo_sample sample;
-	size_t cursor;
+	size_t cursor, length;
 	uint32_t before;
 	uint32_t period;
 	uint64_t base;
-	int kind = channel_kind(channel), ret;
+	int kind = channel_kind(channel);
 	uint16_t count = 0;
 	struct lsm6dso_cal cal_copy;
 	const struct lsm6dso_cal *cal = &cal_copy;
@@ -130,14 +129,17 @@ static int decode(const uint8_t *buffer, struct sensor_chan_spec channel, uint32
 	before = FIT_BEFORE(*fit);
 	decoded->header.base_timestamp_ns = base + (uint64_t)before * period;
 	decoded->shift = FIFO_Q31_SHIFT;
-	while (count < max_count && (ret = lsm6dso_fifo_next(packet->data,
-				packet->words * LSM6DSO_FIFO_WORD_SIZE, &cursor, &sample)) > 0) {
-		if ((int)sample.kind != kind) {
+	/* The checks above make the words and the cursor valid for
+	 * lsm6dso_fifo_check().
+	 */
+	length = packet->words * LSM6DSO_FIFO_WORD_SIZE;
+	for (; count < max_count && cursor < length; cursor += LSM6DSO_FIFO_WORD_SIZE) {
+		if (!lsm6dso_fifo_word_sample(packet->data + cursor, &sample) ||
+		    (int)sample.kind != kind) {
 			continue;
 		}
 		if ((uint64_t)count * period > UINT32_MAX) {
 			/* Leave this word for the next call. */
-			cursor -= LSM6DSO_FIFO_WORD_SIZE;
 			break;
 		}
 		decoded->readings[count].timestamp_delta = count * period;
@@ -146,9 +148,6 @@ static int decode(const uint8_t *buffer, struct sensor_chan_spec channel, uint32
 			decoded->readings[count].values[axis] = values[axis];
 		}
 		count++;
-	}
-	if (ret < 0) {
-		return ret;
 	}
 	*fit = FIT(cursor, before + count);
 	decoded->header.reading_count = count;

@@ -74,6 +74,14 @@ int main(void)
 	assert(imu_raw_batch_consume(&b, extra, sizeof(extra), &cursor) == -EPROTO);
 	assert(cursor == 7 && b.timestamp_words == 1);
 	assert(imu_raw_batch_consume(&b, extra, sizeof(extra) - 1, &cursor) == -EINVAL);
+	/* The buffer and the cursor are checked before any word is read. */
+	cursor = 3;
+	assert(imu_raw_batch_consume(&b, extra, sizeof(extra), &cursor) == -EINVAL && cursor == 3);
+	cursor = sizeof(extra) + 7;
+	assert(imu_raw_batch_consume(&b, extra, sizeof(extra), &cursor) == -EINVAL);
+	cursor = sizeof(extra);
+	assert(imu_raw_batch_consume(&b, extra, sizeof(extra), &cursor) == 0 &&
+	       cursor == sizeof(extra) && b.timestamp_words == 1);
 	cursor = 0;
 	b.next_accel = UINT64_MAX;
 	assert(imu_raw_batch_consume(&b, words + 7, 7, &cursor) == -EOVERFLOW);
