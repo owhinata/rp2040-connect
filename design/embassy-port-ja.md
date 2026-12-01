@@ -81,7 +81,7 @@ Embassy 版は `common/` をビルドしないので、[`os-boundary-ja.md`](os-
 | `cpu-load` | CPU 負荷、アイドルの LED の点滅、`ps` の割合の計算 | `cpu_load.h`、`idle.c` |
 | `fair-mutex` | 待ち手が順に並ぶ非同期の mutex（embassy-sync の `FairSemaphore` を許可 1 で使う）。複数の実行器のタスクが待つ値のため | RTOS のファームウェアの `k_mutex` |
 | `i2c-dw` | DesignWare の I2C のコア、I2C0 の DMA 読み出し、Zephyr の I2C の API。feature `rp2040` でボードの部分 | `common/drivers/i2c_dw` |
-| `lsm6dso` | FIFO の語、校正、バイアスの追従、ST のレジスターの関数、コア、FIFO のストリーム | `common/drivers/lsm6dso`、ST の `lsm6dso_reg.c` |
+| `lsm6dso` | FIFO word、校正、バイアスの追従、ST のレジスターの関数、コア、FIFO のストリーム | `common/drivers/lsm6dso`、ST の `lsm6dso_reg.c` |
 | `imu` | バッチ、ペイロード、キュー、tick の時計、status・info の JSON、`mqtt_min`（async） | `common/services/imu` |
 | `time-sync` | SNTP のパケット、`time_offset` | `common/services/time_sync` |
 | `nina` | NINA-W102 のプロトコル、Wi-Fi、ソケット、名前の解決、中継モード。feature `rp2040` でボードの部分 | `common/drivers/nina` |
