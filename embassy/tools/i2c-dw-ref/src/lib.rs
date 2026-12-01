@@ -139,8 +139,7 @@ impl I2cDwDmaOs for SimPort {
         self.dma.i2c_dw_dma_os_release_channel(channel)
     }
     fn i2c_dw_dma_os_config_tx(&self, channel: u32, words: usize, dest: usize, count: u32) -> i32 {
-        self.dma
-            .i2c_dw_dma_os_config_tx(channel, words, dest, count)
+        config_tx(self.dma, channel, words, dest, count)
     }
     fn i2c_dw_dma_os_config_rx(
         &self,
@@ -149,8 +148,7 @@ impl I2cDwDmaOs for SimPort {
         bytes: usize,
         count: u32,
     ) -> i32 {
-        self.dma
-            .i2c_dw_dma_os_config_rx(channel, source, bytes, count)
+        config_rx(self.dma, channel, source, bytes, count)
     }
     fn i2c_dw_dma_os_start(&self, channel: u32) -> i32 {
         self.dma.i2c_dw_dma_os_start(channel)
@@ -164,6 +162,34 @@ impl I2cDwDmaOs for SimPort {
     fn i2c_dw_dma_os_acknowledge(&self, channel: u32) {
         self.dma.i2c_dw_dma_os_acknowledge(channel)
     }
+}
+
+/// The DMA part's configurations for both sides, with the buffer's address
+/// traced as its token ([`Sim::expect_buffer_address`]).
+fn config_tx(
+    dma: &I2cDwDmaOsRp2040<SimRegs>,
+    channel: u32,
+    words: usize,
+    dest: usize,
+    count: u32,
+) -> i32 {
+    with_sim(|s| s.expect_buffer_address(channel, true, words));
+    let r = dma.i2c_dw_dma_os_config_tx(channel, words, dest, count);
+    with_sim(|s| s.clear_buffer_address());
+    r
+}
+
+fn config_rx(
+    dma: &I2cDwDmaOsRp2040<SimRegs>,
+    channel: u32,
+    source: usize,
+    bytes: usize,
+    count: u32,
+) -> i32 {
+    with_sim(|s| s.expect_buffer_address(channel, false, bytes));
+    let r = dma.i2c_dw_dma_os_config_rx(channel, source, bytes, count);
+    with_sim(|s| s.clear_buffer_address());
+    r
 }
 
 /// The Rust instance on the simulation.
@@ -317,12 +343,20 @@ dma_forward! {
     harness_dma_is_ready => i2c_dw_dma_os_is_ready() -> bool;
     harness_dma_request_channel => i2c_dw_dma_os_request_channel() -> i32;
     harness_dma_release_channel => i2c_dw_dma_os_release_channel(channel: u32) -> ();
-    harness_dma_config_tx => i2c_dw_dma_os_config_tx(channel: u32, words: usize, dest: usize, count: u32) -> i32;
-    harness_dma_config_rx => i2c_dw_dma_os_config_rx(channel: u32, source: usize, bytes: usize, count: u32) -> i32;
     harness_dma_start => i2c_dw_dma_os_start(channel: u32) -> i32;
     harness_dma_stop => i2c_dw_dma_os_stop(channel: u32) -> i32;
     harness_dma_is_busy => i2c_dw_dma_os_is_busy(channel: u32) -> bool;
     harness_dma_acknowledge => i2c_dw_dma_os_acknowledge(channel: u32) -> ();
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn harness_dma_config_tx(channel: u32, words: usize, dest: usize, count: u32) -> i32 {
+    config_tx(c_dma(), channel, words, dest, count)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn harness_dma_config_rx(channel: u32, source: usize, bytes: usize, count: u32) -> i32 {
+    config_rx(c_dma(), channel, source, bytes, count)
 }
 
 // The scenarios -------------------------------------------------------------
@@ -360,21 +394,6 @@ pub struct Outcome {
     pub quarantined: bool,
     pub logs: Vec<String>,
     pub end_us: u64,
-}
-
-/// The address values of the trace that point into a side's buffers,
-/// replaced by tokens (the two sides' buffers are not at the same
-/// addresses).
-fn normalize(trace: &mut [Access], commands: usize, buffer: usize, len: usize) {
-    for a in trace.iter_mut() {
-        let v = a.value as usize;
-        let lo = |base: usize| base & 0xffff_ffff;
-        if a.write && v >= lo(commands) && v < lo(commands) + 2 * len {
-            a.value = 0xc0de_0000 + (v - lo(commands)) as u32;
-        } else if a.write && v >= lo(buffer) && v < lo(buffer) + len {
-            a.value = 0xbbbb_0000 + (v - lo(buffer)) as u32;
-        }
-    }
 }
 
 fn start(script: &Script) -> u64 {
@@ -451,13 +470,11 @@ pub fn run_c(script: &Script, ops: &[Op]) -> Outcome {
     unsafe { i2c_dw_rp2040_dma_get_stats(&mut stats) };
     let quarantined = unsafe { harness_c_quarantined() };
     let sim = finish();
-    let mut trace = sim.trace;
-    normalize(&mut trace, commands, buffer, len);
     Outcome {
         init,
         results,
         reads,
-        trace,
+        trace: sim.trace,
         bus: sim.bus,
         stats,
         quarantined,
@@ -621,18 +638,11 @@ pub fn run_rust(script: &Script, ops: &[Op]) -> Outcome {
     let quarantined = unsafe { i2c.i2c_dw_quarantined() };
     let logs = take_rust_log();
     let sim = finish();
-    let mut trace = sim.trace;
-    normalize(
-        &mut trace,
-        dma.commands_addr(),
-        dma.buffer_addr(),
-        i2c_dw::internal::i2c_dw_rp2040_dma::I2C_DW_RP2040_DMA_MAX_READ,
-    );
     Outcome {
         init,
         results,
         reads,
-        trace,
+        trace: sim.trace,
         bus: sim.bus,
         stats,
         quarantined,

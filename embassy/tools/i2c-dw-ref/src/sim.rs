@@ -221,6 +221,10 @@ pub struct Sim {
     /// Full host addresses of the buffers the DMA may use (their low 32
     /// bits are what a channel's register holds).
     pub buffers: Vec<(usize, usize)>,
+    /// The register (address) a DMA channel's configuration writes a
+    /// buffer's address to next, and that buffer address in full
+    /// ([`Sim::expect_buffer_address`]).
+    buffer_write: Option<(usize, usize)>,
     /// The deadlines of the timers polled while the core waits.
     pub timers: Vec<u64>,
 }
@@ -267,6 +271,7 @@ impl Sim {
             inte1: 0,
             chan_abort: 0,
             buffers: Vec::new(),
+            buffer_write: None,
             timers: Vec::new(),
         }
     }
@@ -335,13 +340,46 @@ impl Sim {
     }
 
     pub fn write32(&mut self, addr: usize, value: u32) {
+        let traced = match self.buffer_write {
+            Some((reg, buffer)) if reg == addr && value == buffer as u32 => {
+                self.buffer_write = None;
+                self.buffer_token(buffer).unwrap_or(value)
+            }
+            _ => value,
+        };
         self.trace.push(Access {
             write: true,
             addr,
-            value,
+            value: traced,
             time_us: self.now_us,
         });
         self.write_inner(addr, value);
+    }
+
+    /// Until [`Sim::clear_buffer_address`], the write of `buffer` (a full
+    /// host address) to channel `channel`'s READ_ADDR (`tx`) or WRITE_ADDR
+    /// is traced as the buffer's token ([`Sim::buffer_token`]): the two
+    /// sides' buffers are not at the same addresses. Only that register
+    /// and that value: a value elsewhere that equals a buffer's low 32
+    /// bits (a register value, the controller's address) stays as it is.
+    pub fn expect_buffer_address(&mut self, channel: u32, tx: bool, buffer: usize) {
+        let offset = if tx { CH_READ_ADDR } else { CH_WRITE_ADDR };
+        self.buffer_write = Some((DMA_BASE + channel as usize * CH_STRIDE + offset, buffer));
+    }
+
+    pub fn clear_buffer_address(&mut self) {
+        self.buffer_write = None;
+    }
+
+    /// The token of a full host address in [`Sim::buffers`]: 0xc0de_0000
+    /// plus the offset in the first (the commands), 0xbbbb_0000 plus the
+    /// offset in the second (the bytes read).
+    pub fn buffer_token(&self, addr: usize) -> Option<u32> {
+        self.buffers
+            .iter()
+            .zip([0xc0de_0000u32, 0xbbbb_0000])
+            .find(|((base, len), _)| addr >= *base && addr < base + len)
+            .map(|((base, _), token)| token + (addr - base) as u32)
     }
 
     fn read_inner(&mut self, addr: usize) -> u32 {

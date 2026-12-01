@@ -121,6 +121,21 @@ fn dma_bounds() {
         assert_eq!(out.results, [0; 5]);
         // 32, 3584 and the read of 32 by DMA.
         assert_eq!(out.stats, [3, 32 + 3584 + 32, 0, 0]);
+        // The channels' buffer addresses, as the buffers' tokens; the
+        // controller's address as it is.
+        for (addr, value) in [
+            (0x5000_0000, 0xc0de_0000),
+            (0x5000_0004, 0x4004_4010),
+            (0x5000_0040, 0x4004_4010),
+            (0x5000_0044, 0xbbbb_0000),
+        ] {
+            assert!(
+                out.trace
+                    .iter()
+                    .any(|a| a.write && a.addr == addr && a.value == value),
+                "{addr:#x} = {value:#x}"
+            );
+        }
     }
 }
 
