@@ -198,8 +198,12 @@ several executors wait for have a queue of waiters (one permit, first come first
 embassy-sync's `FairSemaphore` for the I2C bus and the NINA, Wi-Fi and socket table locks, and `crates/fair-mutex`
 (a `FairSemaphore` with the value behind it) for the USB terminal, Telnet's output (`OUT`), the KV store and the
 credentials. embassy-sync's `Mutex` is not used for them: it keeps one waker, so two waiters on two interrupt
-executors wake each other in turn and the level below, which may hold the lock, does not run. There is no priority
-inheritance.
+executors wake each other in turn and the level below, which may hold the lock, does not run. The LSM6DSOX's
+`fifo_lock` and `zero_lock` keep embassy-sync's `Mutex` (a queue there would add about 2.7 kB to the RAM code of the
+6667 Hz path): of the interrupt executors only the acquisition task waits for them, so at most one waiter is above
+the ordinary executor. Its waiters may still wake each other in turn while the lock is held, which keeps the ordinary
+executor busy for that time, but each poll lets the next task in the queue run, so the holder goes on. There is no
+priority inheritance.
 
 A command's print (`shell_print!` and the like) takes its session's output (the USB terminal, or Telnet's output) once
 for its whole length, as the RTOS builds' console takes its lock once per `printf`, so another task's print does not

@@ -25,6 +25,13 @@
 //! - `zero_lock`: an async mutex around the bias tracker, which the stream
 //!   feeds with each batch's words and the on-demand reading holds for 3 s.
 //!
+//! The functions are not cancel-safe: a future dropped between two bus
+//! transfers releases its locks but leaves the chip and the core's state
+//! half-changed (a temporary rate of the bias reading, a FIFO started or
+//! stopped half-way, INT1's routing on the embedded-functions bank). Their
+//! callers run each one to completion; none is put in a `select` or a
+//! timeout.
+//!
 //! The sensitivities are kept twice: in [`ChipState`] (what the FIFO's
 //! batches use) and in [`CalState`] (what the conversion's selection and
 //! the status use, which the C reads from the core without fifo_lock);
