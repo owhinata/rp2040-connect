@@ -17,11 +17,15 @@
 //! then the LED that the idle wait blinks.
 //!
 //! Three executors (src/irq.rs): the ordinary executor, whose tasks run
-//! outside any interrupt handler, in main()'s loop below, and the upper and
+//! outside any interrupt handler, in main()'s loop, and the upper and
 //! middle interrupt executors, whose tasks run in the handlers of
-//! SWI_IRQ_0 and SWI_IRQ_1, above it. main()'s loop polls the ordinary
-//! executor's tasks, then waits in the idle wait (src/idle.rs) until an
-//! interrupt, or not at all when the executor's pender has marked work.
+//! SWI_IRQ_0 and SWI_IRQ_1, above it. main()'s loop (src/idle.rs's run(),
+//! in RAM) polls the ordinary executor's tasks, then waits in the idle
+//! wait until an interrupt, or not at all when the executor's pender has
+//! marked work.
+//!
+//! The hot path's code runs from RAM: main() first copies it there
+//! (src/ram_code.rs, ram_code.x).
 
 #![no_std]
 #![no_main]
@@ -34,8 +38,10 @@ mod irq;
 mod kv_store;
 mod lsm6dsox;
 mod net;
+mod ram_code;
 mod restart;
 mod shell;
+mod stack;
 mod time_sync;
 mod unique_id;
 mod usb;
@@ -61,6 +67,9 @@ static EXECUTOR: StaticCell<Executor> = StaticCell::new();
 
 #[entry]
 fn main() -> ! {
+    // The hot path's code to RAM (ram_code.x), before anything calls it.
+    ram_code::ram_code_init();
+
     // The clocks of the Pico SDK (12 MHz crystal, clk_sys 125 MHz,
     // clk_usb 48 MHz) and the TIMER's 1 MHz count for embassy-time.
     let p = embassy_rp::init(Default::default());
@@ -122,15 +131,9 @@ fn main() -> ! {
 
     // The LED (GPIO6), which the idle wait blinks, set up after the
     // console as the RTOS builds do (idle_led_init()).
-    let mut led = Output::new(p.PIN_6, Level::Low);
+    let led = Output::new(p.PIN_6, Level::Low);
 
-    loop {
-        idle::work_taken();
-        // SAFETY: poll() is called only from this loop, never from the
-        // pender or an interrupt, so it is never reentered.
-        unsafe { executor.poll() };
-        idle::idle(&mut led);
-    }
+    idle::run(executor, led)
 }
 
 /// Microseconds since the start: the TIMER (embassy-time's clock, 1 MHz),

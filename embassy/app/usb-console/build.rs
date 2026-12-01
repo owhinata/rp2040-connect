@@ -28,9 +28,11 @@ fn locked_version(lock: &str, name: &str) -> String {
 
 fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    fs::copy("memory.x", out.join("memory.x")).unwrap();
+    for script in ["memory.x", "ram_code.x"] {
+        fs::copy(script, out.join(script)).unwrap();
+        println!("cargo:rerun-if-changed={script}");
+    }
     println!("cargo:rustc-link-search={}", out.display());
-    println!("cargo:rerun-if-changed=memory.x");
     println!("cargo:rerun-if-changed=build.rs");
 
     let lock_path =

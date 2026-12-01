@@ -1179,6 +1179,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ram-check"
+version = "0.1.0"
+dependencies = [
+ "rp2040-boot2",
+]
+
+[[package]]
 name = "rand_core"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

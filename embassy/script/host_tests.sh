@@ -76,6 +76,9 @@
 #   numbers and count, family ID, padding), the refusals, the sizes, and
 #   that the boot2 embassy-rp links is the FreeRTOS build's (skipped
 #   without freertos/build/usb-console).
+# - tools/ram-check: the checks after the link (build.sh) on small
+#   synthetic images: the Thumb decoder, the lists' formats, and an image
+#   that passes and one change for each violation.
 #
 # The firmware itself (app/usb-console) builds only for the RP2040 and has
 # no host tests. Run it from anywhere.
@@ -86,7 +89,7 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
 case "${1:-}" in
   "") ;;
-  -h|--help) sed -n '3,81p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '3,84p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 

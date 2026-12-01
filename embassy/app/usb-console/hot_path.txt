@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: MIT
+# The hot path and the stack's levels, for the checks after the link
+# (tools/ram-check, run by script/build.sh; the format is in
+# tools/ram-check/src/config.rs). The patterns are the linker's wildcards
+# on v0-mangled symbol names, as in ram_code.x.
+#
+# The check walks from the roots through calls, tail calls, long-branch
+# thunks, function addresses loaded from literal pools and the vtables
+# they point to, and stops at the cold functions. Every function it
+# reaches must be in RAM (ram_code.x). An async task is one poll function
+# with all its states inlined: the walk covers its start and stop too, so
+# what is not cold is in RAM even if only a run's start uses it.
+
+# The hot entry points: the interrupts of the acquisition, the upper
+# executor's poll of the acquisition's task (called through the task's
+# pointer), and main()'s loop (the ordinary executor's poll and the idle
+# wait, entered after every interrupt).
+root IO_IRQ_BANK0
+root SWI_IRQ_0
+root TIMER_IRQ_0
+root I2C0_IRQ
+root DMA_IRQ_1
+root *_16embassy_executor3raw*11TaskStorage*_11usb_console3imu10imu_stream*4poll*
+root *_11usb_console4idle3run
+
+# Cold: may stay in the flash; the walk does not go past them. Each is
+# reached from RAM only on an error or once per second.
+# The panic path (a panic restarts the board).
+cold *_7___rustc17rust_begin_unwind
+cold *_4core9panicking*
+cold *_4core5slice5index*
+cold *_4core6option13unwrap_failed
+cold *_4core6result13unwrap_failed
+cold *_4core4cell22panic_already_borrowed
+cold *_11usb_console7restart11restart_now
+# The RAM log (errors and warnings) and core::fmt under it.
+cold *_7log_ram*
+cold *_4core3fmt*
+
+# The integer division is the SIO's hardware divider (embassy-rp's
+# feature "intrinsics"), and the memory functions the compiler calls are
+# wrappers of the boot ROM's routines (embassy-rp's, through the pointers
+# its feature "rom-func-cache" keeps), as the Pico SDK's pico_divider and
+# pico_mem_ops in the RTOS builds.
+alias __aeabi_uidiv _erphal_unsigned_divmod
+alias __aeabi_uidivmod _erphal_unsigned_divmod
+alias __aeabi_idiv _erphal_signed_divmod
+alias __aeabi_idivmod _erphal_signed_divmod
+rom-wrapper __aeabi_memcpy __aeabi_memcpy4 __aeabi_memcpy8
+rom-wrapper __aeabi_memset4 __aeabi_memset8 __aeabi_memclr __aeabi_memclr4 __aeabi_memclr8
+
+# The copy of ram_code.x's code to RAM: the first call of main(); it and
+# everything before it (the reset handler, embassy-rp's pre-init) must
+# reach no RAM code.
+copy ram_code_init
+
+# The stack's levels (src/irq.rs), from the lowest; each nests on the one
+# below with an exception frame. thread: the reset handler, main()'s start
+# and loop, the ordinary executor's tasks.
+level thread Reset
+level P3 DefaultHandler_
+level P2 SWI_IRQ_1
+level P1 SWI_IRQ_0
+level P0 TIMER_IRQ_0 USBCTRL_IRQ I2C0_IRQ DMA_IRQ_1 IO_IRQ_BANK0
+level fault HardFault
+
+# The tasks each executor polls: the poll of the executor's run queue calls
+# only these at that level.
+tasks thread *11TaskStorage*_11usb_console12___start_task*4poll*
+tasks thread *11TaskStorage*_11usb_console3usb10___run_task*4poll*
+tasks thread *11TaskStorage*_11usb_console7console10___run_task*4poll*
+tasks P1 *11TaskStorage*_11usb_console3imu10imu_stream*4poll*
+
+# What the indirect calls reach (the first line that matches the caller
+# counts; a caller no line matches may reach any address-taken function
+# but the task polls). In async code an indirect call is a waker's
+# (clone, wake, drop: embassy-executor's vtable, or embassy-futures' no-op
+# one); core::fmt calls the Display and Write implementations; the memory
+# functions and embassy-rp's flash functions call the boot ROM.
+indirect *_16embassy_executor3raw*8Executor4poll tasks
+indirect *_4core3fmt* *_4core3fmt*
+indirect __aeabi_mem* rom
+indirect *_10embassy_rp8rom_data* rom
+indirect *_10embassy_rp5flash* rom
+indirect *11TaskStorage*_11usb_console3imu* *_16embassy_executor3raw5waker* *_15embassy_futures*
+indirect *11TaskStorage*_11usb_console12___start_task* *_16embassy_executor3raw5waker* *_15embassy_futures*
+indirect *_12embassy_sync* *_16embassy_executor3raw5waker* *_15embassy_futures*
+indirect *_12embassy_time* *_16embassy_executor3raw5waker* *_15embassy_futures*
+indirect *_24embassy_time_queue_utils* *_16embassy_executor3raw5waker* *_15embassy_futures*
+indirect _embassy_time_schedule_wake *_16embassy_executor3raw5waker* *_15embassy_futures*
+indirect I2C0_IRQ *_16embassy_executor3raw5waker* *_15embassy_futures*
+indirect DMA_IRQ_1 *_16embassy_executor3raw5waker* *_15embassy_futures*
+indirect *_6i2c_dw* *_16embassy_executor3raw5waker* *_15embassy_futures*
+indirect *_7lsm6dso* *_16embassy_executor3raw5waker* *_15embassy_futures*
+indirect *_11usb_console3imu* *_16embassy_executor3raw5waker* *_15embassy_futures*
+indirect *_4core3ptr9drop_glue* *_16embassy_executor3raw5waker* *_15embassy_futures*
+indirect *_4core6future* *_16embassy_executor3raw5waker* *_15embassy_futures*

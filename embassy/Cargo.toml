@@ -5,7 +5,8 @@
 #   app/usb-console   the firmware (thumbv6m-none-eabi)
 #   crates/           libraries, built for the firmware and, for their tests,
 #                     for the host
-#   tools/            programs that run on the host (elf2uf2) and host-only
+#   tools/            programs that run on the host (elf2uf2, ram-check:
+#                     the checks after the link) and host-only
 #                     test crates against the C of common/ (shell-ref: the
 #                     shell, getopt-ref: the shell's getopt, kv-ref: the
 #                     key-value store, log-ram-ref: the RAM log,
@@ -38,6 +39,7 @@ members = [
   "tools/log-ram-ref",
   "tools/lsm6dso-ref",
   "tools/nina-ref",
+  "tools/ram-check",
   "tools/shell-ref",
   "tools/time-sync-ref",
   "tools/wifi-credentials-ref",
@@ -69,7 +71,7 @@ cc = "1.2"
 critical-section = "1.2.0"
 embassy-executor = "0.10.0"
 embassy-futures = "0.1.2"
-embassy-rp = { version = "0.10.0", features = ["rp2040", "time-driver", "critical-section-impl", "boot2-w25q080"] }
+embassy-rp = { version = "0.10.0", features = ["rp2040", "time-driver", "critical-section-impl", "boot2-w25q080", "intrinsics", "rom-func-cache"] }
 embassy-sync = "0.8.0"
 embassy-time = "0.5.1"
 embassy-usb = { version = "0.6.0", default-features = false }

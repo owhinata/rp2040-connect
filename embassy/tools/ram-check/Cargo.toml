@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "ram-check"
+description = "The checks after the firmware's link: the code in RAM, the hot path's calls into the flash, the stack, the RAM left, boot2 and the key-value area (runs on the host)"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# The boot2 that embassy-rp's feature boot2-w25q080 links: the image's
+# .boot2 must be these bytes.
+rp2040-boot2 = "0.3.0"

@@ -8,7 +8,12 @@
 #
 # Cargo's target directory is embassy/build/target. The firmware's ELF and
 # UF2 are copied to embassy/build/usb-console/; the UF2 is made by the
-# workspace's own tool, embassy/tools/elf2uf2, built for the host.
+# workspace's own tool, embassy/tools/elf2uf2, built for the host. Before
+# it, embassy/tools/ram-check checks the ELF and fails the build (no UF2)
+# when the code of app/usb-console/ram_code.x or of the hot path
+# (hot_path.txt) is not in RAM, something runs from RAM before the copy,
+# the RAM left or the stack's estimate is short, boot2 is not embassy-rp's
+# W25Q080 one, or the image reaches the key-value area.
 
 set -euo pipefail
 
@@ -68,8 +73,8 @@ cd "$root"
 step "cargo build ${app} (thumbv6m-none-eabi, release)"
 cargo build "${cargo_args[@]}" --release -p "$app"
 
-step "cargo build elf2uf2 (${host})"
-cargo build "${cargo_args[@]}" --release -p elf2uf2 --target "$host"
+step "cargo build elf2uf2 and ram-check (${host})"
+cargo build "${cargo_args[@]}" --release -p elf2uf2 -p ram-check --target "$host"
 
 # Output -------------------------------------------------------------------------
 step "Output"
@@ -79,6 +84,14 @@ mkdir -p "$out_dir"
 elf="${out_dir}/${app}.elf"
 uf2="${out_dir}/${app}.uf2"
 cp -- "$elf_in" "$elf"
+rm -f -- "$uf2"
+
+step "Checks after the link (tools/ram-check)"
+"${target_dir}/${host}/release/ram-check" "$elf" \
+  "${root}/app/${app}/ram_code.x" "${root}/app/${app}/hot_path.txt" \
+  || die "the checks after the link failed (above); no UF2 was made"
+
+step "UF2"
 "${target_dir}/${host}/release/elf2uf2" "$elf" "$uf2"
 
 # text, data and bss as arm-none-eabi-size (Berkeley format) counts them:

@@ -39,6 +39,7 @@ use cortex_m::interrupt::{CriticalSection, Mutex};
 use cortex_m::peripheral::NVIC;
 use cpu_load::cpu_load::{CpuLoadWindow, cpu_load_ratio};
 use cpu_load::idle_blink::idle_blink_due;
+use embassy_executor::raw::Executor;
 use embassy_rp::gpio::Output;
 use embassy_rp::interrupt::Interrupt;
 use embassy_time::Instant;
@@ -65,6 +66,20 @@ static WINDOWS: Mutex<Cell<Windows>> = Mutex::new(Cell::new(Windows {
 #[inline(always)]
 fn timer_us() -> u64 {
     Instant::now().as_micros()
+}
+
+/// main()'s loop: polls the ordinary executor, then waits in [`idle`].
+/// A function of its own so that it runs from RAM (ram_code.x) while
+/// main()'s start stays in the flash.
+#[inline(never)]
+pub fn run(executor: &'static Executor, mut led: Output<'static>) -> ! {
+    loop {
+        work_taken();
+        // SAFETY: poll() is called only from this loop, never from the
+        // pender or an interrupt, so it is never reentered.
+        unsafe { executor.poll() };
+        idle(&mut led);
+    }
 }
 
 /// Whether the ordinary executor has work.

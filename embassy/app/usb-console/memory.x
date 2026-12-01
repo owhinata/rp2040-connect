@@ -29,3 +29,21 @@ ASSERT(__kv_start == 0x10ffe000 && __kv_end == 0x11000000,
        "the key-value area must be the last 8 KiB of the 16 MiB flash");
 ASSERT(__kv_image_end <= __kv_start,
        "the image reaches into the key-value area");
+
+/* The hot path's code in RAM (.ram_text): ram_code.x. */
+INCLUDE ram_code.x
+
+/* The stack (one, MSP) is at the top of RAM: __stack_size bytes from
+ * __stack_limit up are its reserve, which must hold the static estimate of
+ * its depth that tools/ram-check reports (all interrupt levels nested).
+ * Between the end of the statics (_stack_end: .bss, .uninit) and
+ * __stack_limit is the RAM left, which must be at least __ram_left_min:
+ * room for what the firmware still gets (the NINA's and the network's
+ * code in RAM and their buffers) and for the stack beyond its estimate
+ * (src/stack.rs measures its high-water mark). */
+__stack_size = 16K;
+__stack_limit = ORIGIN(RAM) + LENGTH(RAM) - __stack_size;
+__ram_left_min = 18K;
+
+ASSERT(__stack_limit - _stack_end >= __ram_left_min,
+       "less RAM left between the statics and the stack than __ram_left_min");
