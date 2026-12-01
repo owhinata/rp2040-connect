@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "wifi-credentials"
+description = "The stored Wi-Fi credentials of the RTOS builds (Zephyr's wifi_credentials library on the settings backend, in the key-value store), byte for byte, and Zephyr's Wi-Fi types and helpers that go with them (no_std, no allocation)"
+version = "0.1.0"
+edition.workspace = true
+# The modules translate Zephyr's wifi_credentials library and Wi-Fi helpers
+# (Apache-2.0) as common/compat has them; lib.rs is MIT. Each file says
+# which.
+license = "Apache-2.0 AND MIT"
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+kv.workspace = true
+log-ram.workspace = true
+
+[dev-dependencies]
+critical-section = { workspace = true, features = ["std"] }

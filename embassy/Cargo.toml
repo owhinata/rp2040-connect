@@ -7,10 +7,13 @@
 #                     for the host
 #   tools/            programs that run on the host (elf2uf2) and host-only
 #                     test crates against the C of common/ (shell-ref: the
-#                     shell, kv-ref: the key-value store, log-ram-ref: the
-#                     RAM log, i2c-dw-ref: the I2C driver, lsm6dso-ref,
+#                     shell, getopt-ref: the shell's getopt, kv-ref: the
+#                     key-value store, log-ram-ref: the RAM log,
+#                     i2c-dw-ref: the I2C driver, nina-ref: the NINA
+#                     driver's core, lsm6dso-ref,
 #                     imu-ref, imu-mqtt-ref and time-sync-ref: the logic of
-#                     the streaming path)
+#                     the streaming path, wifi-credentials-ref: the stored
+#                     Wi-Fi credentials)
 
 [workspace]
 resolver = "3"
@@ -22,17 +25,22 @@ members = [
   "crates/kv",
   "crates/log-ram",
   "crates/lsm6dso",
+  "crates/nina",
   "crates/shell",
   "crates/time-sync",
+  "crates/wifi-credentials",
   "tools/elf2uf2",
+  "tools/getopt-ref",
   "tools/i2c-dw-ref",
   "tools/imu-mqtt-ref",
   "tools/imu-ref",
   "tools/kv-ref",
   "tools/log-ram-ref",
   "tools/lsm6dso-ref",
+  "tools/nina-ref",
   "tools/shell-ref",
   "tools/time-sync-ref",
+  "tools/wifi-credentials-ref",
 ]
 # A plain "cargo build" builds the firmware (the target in .cargo/config.toml).
 default-members = ["app/usb-console"]
@@ -49,8 +57,10 @@ imu = { path = "crates/imu" }
 kv = { path = "crates/kv" }
 log-ram = { path = "crates/log-ram" }
 lsm6dso = { path = "crates/lsm6dso" }
+nina = { path = "crates/nina" }
 time-sync = { path = "crates/time-sync" }
 shell = { path = "crates/shell" }
+wifi-credentials = { path = "crates/wifi-credentials" }
 
 cortex-m = "0.7.7"
 cortex-m-rt = "0.7.7"

@@ -14,11 +14,21 @@
 //! it takes one again, as the Pico SDK's stdio_usb does
 //! (PICO_STDIO_USB_STDOUT_TIMEOUT_US): the console never waits long for a
 //! host that is not reading.
+//!
+//! Other tasks print on the session too (the "wifi" command's results,
+//! which arrive later from the network events' task, [`session_print`]),
+//! as the RTOS builds' other threads print on a session's console
+//! (common/compat/shell_engine/shell_console.c): the terminal is shared
+//! behind an async mutex, which each write of the session and each such
+//! print takes for its bytes, waiting at most [`LOCK_TIMEOUT`] (the C's
+//! LOCK_TIMEOUT_MS) and dropping the text after that.
 
 use embassy_futures::select::{Either, select};
+use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
+use embassy_sync::mutex::{Mutex, MutexGuard};
 use embassy_time::{Duration, Timer, with_timeout};
 use embassy_usb::class::cdc_acm::{CdcAcmClass, Sender};
-use shell::{Editor, Terminal};
+use shell::{Console, Editor, Terminal};
 
 use crate::shell::{ROOT, Sh};
 use crate::usb::{MAX_PACKET_SIZE, UsbDriver};
@@ -31,6 +41,78 @@ const WRITE_TIMEOUT: Duration = Duration::from_millis(500);
 /// has set it to raw mode: a prompt sent at once would come back as input.
 const OPEN_DELAY: Duration = Duration::from_millis(50);
 const PACKET: usize = MAX_PACKET_SIZE as usize;
+/// The longest a writer waits for another one on the terminal.
+const LOCK_TIMEOUT: Duration = Duration::from_millis(1000);
+
+/// The USB session's terminal, shared by the session's task and the tasks
+/// that print on the session ([`session_print`]); set when the session
+/// starts.
+static USB_TERMINAL: Mutex<CriticalSectionRawMutex, Option<UsbTerminal>> = Mutex::new(None);
+
+/// The shell sessions, as the tasks that print on a session later name
+/// it (Zephyr's `const struct shell *`). Only the USB session exists.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Session {
+    Usb,
+}
+
+/// The terminal, for one write: `None` after [`LOCK_TIMEOUT`].
+async fn terminal_lock() -> Option<MutexGuard<'static, CriticalSectionRawMutex, Option<UsbTerminal>>>
+{
+    with_timeout(LOCK_TIMEOUT, USB_TERMINAL.lock()).await.ok()
+}
+
+/// The session's own handle on the shared terminal ([`crate::shell::Sh`]'s
+/// terminal): each write and flush takes the terminal.
+pub struct UsbTerm;
+
+impl Terminal for UsbTerm {
+    async fn write(&mut self, bytes: &[u8]) {
+        if let Some(mut t) = terminal_lock().await
+            && let Some(t) = t.as_mut()
+        {
+            t.write(bytes).await;
+        }
+    }
+
+    async fn flush(&mut self) {
+        if let Some(mut t) = terminal_lock().await
+            && let Some(t) = t.as_mut()
+        {
+            t.flush().await;
+        }
+    }
+}
+
+/// The terminal held for the whole of one print of another task.
+struct Held<'a>(&'a mut UsbTerminal);
+
+impl Terminal for Held<'_> {
+    async fn write(&mut self, bytes: &[u8]) {
+        self.0.write(bytes).await;
+    }
+
+    async fn flush(&mut self) {
+        self.0.flush().await;
+    }
+}
+
+/// Prints `bytes` on `session` from another task (shell_fprintf() on a
+/// session's `sh` kept by a command): with "\n" as "\r\n", sent at
+/// once; dropped when the terminal cannot be had within [`LOCK_TIMEOUT`].
+pub async fn session_print(session: Session, bytes: &[u8]) {
+    match session {
+        Session::Usb => {
+            if let Some(mut t) = terminal_lock().await
+                && let Some(t) = t.as_mut()
+            {
+                let mut con = Console::new(Held(t));
+                con.write(bytes).await;
+                con.flush().await;
+            }
+        }
+    }
+}
 
 /// The USB CDC ACM port as the shell's terminal.
 pub struct UsbTerminal {
@@ -44,6 +126,14 @@ pub struct UsbTerminal {
     /// tried once without waiting, until one is taken.
     stalled: bool,
 }
+
+// SAFETY: the terminal is used by one task at a time, behind
+// USB_TERMINAL's mutex, from the ordinary and the middle executors. Its
+// sender reaches only the IN endpoint (embassy-rp's, whose wake-up is an
+// AtomicWaker and whose registers are the endpoint's own) and the DTR
+// flag (an AtomicBool) of the class's shared state; the state's RefCell
+// (the control lines' waker) is used only by the session's task.
+unsafe impl Send for UsbTerminal {}
 
 impl UsbTerminal {
     const fn new(sender: Sender<'static, UsbDriver>) -> Self {
@@ -99,7 +189,8 @@ impl Terminal for UsbTerminal {
 #[embassy_executor::task]
 pub async fn run(class: CdcAcmClass<'static, UsbDriver>) -> ! {
     let (sender, mut receiver, control) = class.split_with_control();
-    let mut sh = Sh::new(UsbTerminal::new(sender), &ROOT);
+    *USB_TERMINAL.lock().await = Some(UsbTerminal::new(sender));
+    let mut sh = Sh::new(UsbTerm, &ROOT);
     let mut editor = Editor::new(PROMPT, &ROOT);
     let mut rx = [0u8; PACKET];
     let mut connected = false;

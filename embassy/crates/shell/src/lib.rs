@@ -15,6 +15,7 @@
 //! - [`Editor`]: the line editing of a session that echoes (the USB
 //!   session), with the history and Tab completion ([`Completer`]); each
 //!   line that ends runs with [`Shell::execute`] in the session's task.
+//! - [`getopt`]: Zephyr's getopt for the commands' options.
 //!
 //! Adding a command: an [`Entry`] in the application's root table (sorted
 //! by name, [`names_sorted`]) naming a handler id, and the id's arm in the
@@ -28,6 +29,7 @@ mod complete;
 mod console;
 mod exec;
 mod fnmatch;
+pub mod getopt;
 mod help;
 pub mod hex;
 pub mod hexdump;

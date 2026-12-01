@@ -5,7 +5,7 @@
 //!
 //! One module per directory of common/shell/<command>/ (kernel: "bootsel",
 //! "devmem", "id", "reboot", "sleep", "uptime", "version"; "dmesg"; "i2c";
-//! "i2c_dma"; "imu"; "kv");
+//! "i2c_dma"; "imu"; "kv"; net: "ifconfig"; "nina"; "wifi");
 //! "help" is the shell's own (crates/shell). A module defines its `Id` (the handlers it
 //! has), its root entries (naming handlers as `Cmd::<Variant>(Id::...)`)
 //! and `run(id, sh, argv)`. Registering a root command is one line of
@@ -19,13 +19,17 @@ mod i2c_dma;
 mod imu;
 mod kernel;
 mod kv;
+mod line;
+mod net;
+mod nina;
+pub mod wifi;
 
 use shell::{Entry, Handler};
 
-use crate::console::UsbTerminal;
+use crate::console::UsbTerm;
 
 /// A command's session handle.
-pub type Sh = shell::Shell<UsbTerminal, Cmd>;
+pub type Sh = shell::Shell<UsbTerm, Cmd>;
 
 macro_rules! root_table {
     ($($variant:ident => $module:ident :: $entry:ident),* $(,)?) => {
@@ -36,7 +40,7 @@ macro_rules! root_table {
             $($variant($module::Id),)*
         }
 
-        impl Handler<UsbTerminal> for Cmd {
+        impl Handler<UsbTerm> for Cmd {
             async fn run(self, sh: &mut Sh, argv: &[&[u8]]) -> i32 {
                 match self {
                     $(Cmd::$variant(id) => $module::run(id, sh, argv).await,)*
@@ -58,12 +62,15 @@ root_table! {
     I2c => i2c::I2C,
     I2cDma => i2c_dma::I2C_DMA,
     Id => kernel::ID,
+    Ifconfig => net::IFCONFIG,
     Imu => imu::IMU,
     Kv => kv::KV,
+    Nina => nina::NINA,
     Reboot => kernel::REBOOT,
     Sleep => kernel::SLEEP,
     Uptime => kernel::UPTIME,
     Version => kernel::VERSION,
+    Wifi => wifi::WIFI,
 }
 
 const _: () = assert!(

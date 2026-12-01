@@ -26,8 +26,10 @@ impl Error {
     pub const EDOM: Error = Error(-33);
     pub const EDEADLK: Error = Error(-45);
     pub const ENODATA: Error = Error(-61);
+    pub const EPROTO: Error = Error(-71);
     pub const ENAMETOOLONG: Error = Error(-91);
     pub const ENOBUFS: Error = Error(-105);
+    pub const ENOTSUP: Error = Error(-134);
     pub const EILSEQ: Error = Error(-138);
 
     /// The error of a negative return code; positive or 0 is a bug of the
@@ -57,8 +59,10 @@ impl Error {
             Error::EDOM => "EDOM",
             Error::EDEADLK => "EDEADLK",
             Error::ENODATA => "ENODATA",
+            Error::EPROTO => "EPROTO",
             Error::ENAMETOOLONG => "ENAMETOOLONG",
             Error::ENOBUFS => "ENOBUFS",
+            Error::ENOTSUP => "ENOTSUP",
             Error::EILSEQ => "EILSEQ",
             _ => return None,
         })

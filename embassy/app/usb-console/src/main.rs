@@ -33,11 +33,14 @@ mod imu;
 mod irq;
 mod kv_store;
 mod lsm6dsox;
+mod net;
 mod restart;
 mod shell;
 mod time_sync;
 mod unique_id;
 mod usb;
+mod wifi_cred;
+mod wifi_profile;
 
 use core::panic::PanicInfo;
 
@@ -87,9 +90,25 @@ fn main() -> ! {
         log_err!("Could not set up I2C0: {}", e.neg());
     }
 
+    // The NINA-W102's SPI1, lines and DMA channels, for its first request
+    // (no register is touched here).
+    net::nina_net::nina_board_set(nina::port::rp2040::NinaBoard {
+        spi: p.SPI1,
+        sck: p.PIN_14,
+        tx: p.PIN_11,
+        rx: p.PIN_8,
+        cs: p.PIN_9,
+        ready: p.PIN_10,
+        reset: p.PIN_3,
+        irq: p.PIN_2,
+        tx_dma: p.DMA_CH2,
+        rx_dma: p.DMA_CH3,
+        irqs: irq::NinaDmaIrqs,
+    });
+
     // The interrupt executors at their levels, and the levels embassy-rp
-    // does not set (src/irq.rs). The middle executor has no task yet.
-    let (upper, _middle) = irq::init();
+    // does not set (src/irq.rs).
+    let (upper, middle) = irq::init();
 
     // The ordinary executor: its pender (embassy-executor's for interrupt
     // executors) marks work in SWI_IRQ_2's pending bit (src/idle.rs).
@@ -97,7 +116,7 @@ fn main() -> ! {
         idle::WORK_PENDING_IRQ as u16 as usize as *mut (),
     ));
     let spawner = executor.spawner();
-    spawner.spawn(start(upper, p.PIN_24).unwrap());
+    spawner.spawn(start(upper, middle, p.PIN_24).unwrap());
     spawner.spawn(usb::run(device).unwrap());
     spawner.spawn(console::run(class).unwrap());
 
@@ -122,18 +141,40 @@ fn uptime_us() -> u64 {
 
 /// The start task: what the RTOS builds' thread "main" runs after the
 /// devices (usb_console_main_thread() of common/app/port/pico_sdk/
-/// usb_console.c, then app_main() of common/app/app_main.c): the LSM6DSOX
-/// (a failure is logged by its driver and leaves it not ready, and the
-/// start goes on; while it starts, the console may run, and a command that
-/// uses the sensor gets the answer of a sensor that is not ready), the IMU
-/// acquisition's task on the upper executor (it waits for "imu start"),
-/// "USB console started", the store (a store that cannot be mounted, an
-/// area that holds something else or a wrong linker script, is logged, and
-/// its calls then fail with the same error), the stored calibration.
+/// usb_console.c, then app_main() of common/app/app_main.c), in that
+/// order:
+///
+/// - the LSM6DSOX (a failure is logged by its driver and leaves it not
+///   ready; while it starts, the console may run, and a command that uses
+///   the sensor gets the answer of a sensor that is not ready), and the
+///   IMU acquisition's task on the upper executor (it waits for "imu
+///   start");
+/// - the network interface (zephyr_net_initialize()): the events' task,
+///   the interface, the NINA-W102's MAC address (its first command, which
+///   resets the module: about 760 ms, during which the console runs and a
+///   NINA command waits for the module) and its capabilities;
+/// - the stored Wi-Fi credentials (the settings mounted: the "fs_nvs"
+///   lines of the log), the "wifi" command's event callback;
+/// - the tasks of the RTOS builds' thread table: the Wi-Fi task and the
+///   Wi-Fi profile's reconnection, on the middle executor;
+/// - "USB console started", the store (already mounted: a store that
+///   cannot be mounted, an area that holds something else or a wrong
+///   linker script, is logged, and its calls then fail with the same
+///   error), the stored calibration, the Wi-Fi profile (the automatic
+///   connection about 4 s later).
 #[embassy_executor::task]
-async fn start(upper: SendSpawner, int1: Peri<'static, PIN_24>) {
+async fn start(upper: SendSpawner, middle: SendSpawner, int1: Peri<'static, PIN_24>) {
     let _ = lsm6dsox::lsm6dso_board_initialize().await;
     upper.spawn(imu::imu_stream::imu_stream_task(int1).unwrap());
+    upper.spawn(net::nina_net::nina_irq_watcher_task().unwrap());
+
+    if let Err(e) = net::nina_net::zephyr_net_initialize(middle).await {
+        log_err!("Could not set up the NINA's network interface: {}", e.neg());
+    }
+    wifi_cred::init().await;
+    shell::wifi::wifi_shell_init();
+    middle.spawn(net::nina_net::nina_wifi_task().unwrap());
+    middle.spawn(wifi_profile::wifi_reconnect_task().unwrap());
 
     log_inf!("USB console started");
     if let Err(e) = kv_store::lock().await.init() {
@@ -142,6 +183,7 @@ async fn start(upper: SendSpawner, int1: Peri<'static, PIN_24>) {
     if let Err(e) = imu::imu_cal::imu_cal_init().await {
         log_err!("Could not set up the IMU calibration: {}", e.neg());
     }
+    let _ = wifi_profile::wifi_profile_init().await;
 }
 
 /// A panic restarts the board at once through the watchdog.

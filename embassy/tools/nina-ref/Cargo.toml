@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "nina-ref"
+description = "Differential tests of crates/nina against the RTOS builds' C NINA core (common/drivers/nina: nina_proto.c, nina_wait.c, nina_wifi.c), both on one simulated module, built for the host"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+critical-section = { workspace = true, features = ["std"] }
+embassy-futures.workspace = true
+nina.workspace = true
+
+[build-dependencies]
+cc.workspace = true

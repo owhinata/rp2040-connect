@@ -659,6 +659,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "getopt-ref"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "log-ram",
+ "shell",
+]
+
+[[package]]
 name = "half"
 version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -936,6 +945,30 @@ name = "new_debug_unreachable"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
+
+[[package]]
+name = "nina"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "embassy-futures",
+ "embassy-rp",
+ "embassy-sync",
+ "embassy-time",
+ "log-ram",
+ "lsm6dso",
+ "rp-pac",
+]
+
+[[package]]
+name = "nina-ref"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "critical-section",
+ "embassy-futures",
+ "nina",
+]
 
 [[package]]
 name = "nu-ansi-term"
@@ -1300,7 +1333,9 @@ dependencies = [
 name = "shell"
 version = "0.1.0"
 dependencies = [
+ "critical-section",
  "embassy-futures",
+ "log-ram",
 ]
 
 [[package]]
@@ -1545,10 +1580,12 @@ dependencies = [
  "kv",
  "log-ram",
  "lsm6dso",
+ "nina",
  "portable-atomic",
  "rp-pac",
  "shell",
  "static_cell",
+ "wifi-credentials",
 ]
 
 [[package]]
@@ -1592,6 +1629,25 @@ checksum = "b42e295b7452c4604982280d8586001fcad9b8b201cac67bca9771e7a7475403"
 dependencies = [
  "same-file",
  "winapi-util",
+]
+
+[[package]]
+name = "wifi-credentials"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "kv",
+ "log-ram",
+]
+
+[[package]]
+name = "wifi-credentials-ref"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "kv",
+ "log-ram",
+ "wifi-credentials",
 ]
 
 [[package]]

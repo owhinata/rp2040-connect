@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "nina"
+description = "The NINA-W102 driver with the RTOS builds' bus behaviour: the SPI framing, the module's reset, the READY waits, the capability probe, the waits of the socket loops and the Wi-Fi operations in one task (no_std, no allocation)"
+version = "0.1.0"
+edition.workspace = true
+# The core translates common/drivers/nina (Apache-2.0, nina_proto.c and
+# nina_wifi.c from the Zephyr build's driver; nina_wait.c MIT); the
+# RP2040's part is MIT. Each file says which.
+license = "Apache-2.0 AND MIT"
+rust-version.workspace = true
+publish = false
+
+[features]
+# The firmware's board: SPI1 and the module's lines on embassy-rp
+# (port/rp2040.rs).
+rp2040 = ["dep:embassy-rp", "dep:embassy-time", "dep:rp-pac"]
+
+[dependencies]
+critical-section.workspace = true
+embassy-futures.workspace = true
+embassy-sync.workspace = true
+log-ram.workspace = true
+# The board's error numbers (the driver crates share lsm6dso's Errno).
+lsm6dso.workspace = true
+embassy-rp = { workspace = true, optional = true }
+embassy-time = { workspace = true, optional = true }
+rp-pac = { workspace = true, optional = true }
+
+[dev-dependencies]
+critical-section = { workspace = true, features = ["std"] }

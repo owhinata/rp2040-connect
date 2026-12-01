@@ -4,12 +4,17 @@
 #
 # - crates/shell: the shell's parts (the split into words, fnmatch, the
 #   help layout, the console's line ends and formatting, strtoul, the
-#   command tree).
+#   command tree, getopt as common/tests/sys_getopt.c).
 # - tools/shell-ref: the shell against the RTOS builds' C shell engine
 #   (common/compat/shell_engine, shell_cmd), which its build script
 #   compiles with the host's C compiler: the bytes written for the same
 #   keys (line editing, history, Tab completion, help, errors, wildcards,
 #   random keys) must be the same.
+# - tools/getopt-ref: the shell's getopt against the RTOS builds' copies
+#   of Zephyr's getopt (common/compat/lib/utils/getopt), which its build
+#   script compiles: the same results call by call, the same words after
+#   the permutation and the same log lines, for the options of "wifi
+#   connect" and "wifi cred add", the corners and random command lines.
 # - crates/kv: the key-value store's parts (the area's checks, the page
 #   split, the layout check, the bytes NVS and the settings write, the
 #   RP2040's bounds from the linker script).
@@ -18,6 +23,15 @@
 #   which its build script compiles: the same results, flash images, flash
 #   operations and log lines for random operations, garbage collections,
 #   power cuts, failed operations, foreign and corrupted areas.
+# - crates/wifi-credentials with tools/wifi-credentials-ref: the stored
+#   Wi-Fi credentials against the RTOS builds' C (common/compat:
+#   wifi_credentials.c, wifi_credentials_backend_settings.c,
+#   zephyr_wifi_utils.c on the settings and NVS), which its build script
+#   compiles as a 32-bit program with the RP2040's layout of the entry:
+#   the same results, outputs, log lines and flash areas for two entries,
+#   the third, deletes, restarts, areas written by the other side,
+#   corrupted entries, odd names, failing flash operations and random
+#   sequences; Zephyr's Wi-Fi helpers.
 # - crates/log-ram: the RAM log's ring, lines, levels and rate limit.
 # - tools/log-ram-ref: the RAM log against the RTOS builds' C
 #   (common/compat/log: log_ring.c, log_ram.c): the same ring contents,
@@ -34,6 +48,16 @@
 #   late completions) and random scenarios; a transfer dropped while it
 #   runs (Rust only); the RP2040 DMA part's register writes and the
 #   register constants against rp-pac; the "i2c" command's pure parts.
+# - tools/nina-ref: the NINA driver's core (crates/nina: the protocol,
+#   the socket loops' waits, the Wi-Fi operations) against the RTOS
+#   builds' C (common/drivers/nina: nina_proto.c, nina_wait.c,
+#   nina_wifi.c), which its build script compiles, both on one simulated
+#   module: the same SPI bytes and transfers, line operations, sleeps and
+#   READY waits at the same times, results, outputs, Wi-Fi callbacks and
+#   reconnection hooks for the module's reset, every command, wide
+#   parameters and replies, missing READY, bad replies, a failure at each
+#   transfer, connections, the link monitor, scans, disconnections and
+#   random replies and operations.
 # - crates/cpu-load: the CPU load's arithmetic and the idle LED's blink,
 #   as common/tests/cpu_load.c and idle_blink.c.
 # - crates/lsm6dso, crates/imu, crates/time-sync with tools/lsm6dso-ref,
@@ -62,7 +86,7 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
 case "${1:-}" in
   "") ;;
-  -h|--help) sed -n '3,50p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '3,81p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 

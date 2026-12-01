@@ -10,8 +10,10 @@ pub struct Errno(pub i32);
 impl Errno {
     pub const ENOENT: Errno = Errno(2);
     pub const EIO: Errno = Errno(5);
+    pub const ENOEXEC: Errno = Errno(8);
     pub const EAGAIN: Errno = Errno(11);
     pub const ENOMEM: Errno = Errno(12);
+    pub const EFAULT: Errno = Errno(14);
     pub const EBUSY: Errno = Errno(16);
     pub const ENODEV: Errno = Errno(19);
     pub const EINVAL: Errno = Errno(22);
@@ -24,6 +26,7 @@ impl Errno {
     pub const ENOBUFS: Errno = Errno(105);
     pub const ECONNREFUSED: Errno = Errno(111);
     pub const ECONNABORTED: Errno = Errno(113);
+    pub const ENETDOWN: Errno = Errno(115);
     pub const ETIMEDOUT: Errno = Errno(116);
     pub const EALREADY: Errno = Errno(120);
     pub const EMSGSIZE: Errno = Errno(122);
