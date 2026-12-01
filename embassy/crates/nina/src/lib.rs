@@ -14,6 +14,13 @@
 //! - [`nina_wifi`]: the Wi-Fi operations (nina_wifi.[ch]): scan, connect,
 //!   disconnect, status, the link monitor, all that takes time in one task
 //!   ([`NinaWifi::nina_wifi_thread`]).
+//! - [`nina_sock`]: the sockets (nina_sock.[ch], and the wait loops of the
+//!   Zephyr and FreeRTOS builds' port/zephyr/nina_socket.c): [`NinaSockets`],
+//!   the table of ten with socket(), bind(), listen(), accept(),
+//!   connect(), send(), sendto(), sendmsg(), recv(), recvfrom(), poll(),
+//!   setsockopt(), O_NONBLOCK and close(), from tasks of any executor.
+//! - [`nina_dns`]: name resolution through the module (nina_dns.c),
+//!   [`NinaSockets::nina_dns_getaddrinfo`].
 //! - [`port`]: the boundary the board and the OS implement (nina_bus.h,
 //!   nina_os.h) and, with the feature `rp2040`, the firmware's: SPI1, the
 //!   four lines, the GPIO waits and the clock on embassy-rp and
@@ -29,12 +36,19 @@
 
 pub mod errno;
 pub mod internal;
+pub mod nina_dns;
+pub mod nina_sock;
 pub mod nina_wifi;
 pub mod port;
 
 pub use errno::Errno;
 pub use internal::nina_proto::{NinaProto, NinaProtoParam, NinaRequest};
 pub use internal::nina_wait::{NinaWait, NinaWaitState, nina_wait_backoff_ms};
+pub use nina_dns::{NinaAddrInfo, NinaAddrInfoHints};
+pub use nina_sock::{
+    NinaSockCore, NinaSockProto, NinaSockStatic, NinaSockStaticProto, NinaSockets, PollFd,
+    SockAddrIn, Socket,
+};
 pub use nina_wifi::NinaWifi;
 pub use port::nina_bus::{NinaBus, NinaBusPin, NinaBusPinMode};
 pub use port::nina_os::{NinaOs, NinaWifiOs};

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! The two sides of the differential tests of crates/nina, on one
 //! simulated module ([`sim::Sim`], a fresh one for each side): the RTOS
-//! builds' C core (common/drivers/nina: nina_proto.c, nina_wait.c and
-//! nina_wifi.c with c/harness.c, built by build.rs) and the Rust core
-//! (crates/nina's [`NinaProto`], [`NinaWait`] and [`NinaWifi`]), each
+//! builds' C core (common/drivers/nina: nina_proto.c, nina_wait.c,
+//! nina_wifi.c, nina_sock.c, nina_dns.c and port/zephyr/nina_socket.c
+//! with c/harness*.c, built by build.rs) and the Rust core (crates/nina's
+//! [`NinaProto`], [`NinaWait`], [`NinaWifi`] and `NinaSockets`), each
 //! driven through the same operations ([`Op`]) with the same module and
 //! faults ([`Setup`]). [`run_c`] and [`run_rust`] return the complete
 //! event log ([`sim::Event`]): every SPI byte out and in with the
@@ -17,6 +18,13 @@
 //! its state in statics: one side runs at a time (a global lock), each
 //! from a reset of the statics (harness_c_reset()).
 //!
+//! The sockets and the resolver ([`Op::Sock`], [`sock`]): the C side is
+//! the Zephyr and FreeRTOS builds' socket offload (port/zephyr/
+//! nina_socket.c, with its loops) on nina_sock.c and nina_dns.c, the
+//! Rust side [`nina::NinaSockets`]; the module answers as lwIP's sockets
+//! ([`SockModule`]). Another task's calls during a loop's wait come from
+//! [`Config::actions`].
+//!
 //! The Wi-Fi task runs one pass at a time: the C's static wifi_once()
 //! through the harness, the Rust's [`NinaWifi::wifi_once`]; neither runs
 //! the thread's first line (the monitor's first deadline), so both start
@@ -24,6 +32,8 @@
 
 pub mod module;
 pub mod sim;
+pub mod sock;
+pub mod sockmod;
 
 use std::cell::RefCell;
 use std::ffi::c_int;
@@ -43,6 +53,8 @@ use nina::{
 
 pub use module::Module;
 pub use sim::{Command, Config, Ev, Event, Faults, Net, Reply, Responder, Sim};
+pub use sock::SockOp;
+pub use sockmod::{ConnectPlan, NetEvent, SockModule};
 
 thread_local! {
     static SIM: RefCell<Option<Sim>> = const { RefCell::new(None) };
@@ -73,6 +85,14 @@ pub struct Setup {
 
 impl Setup {
     pub fn new(cfg: Config, module: Module) -> Self {
+        Self {
+            cfg,
+            module: Rc::new(move || module.clone().responder()),
+        }
+    }
+
+    /// The sockets' module.
+    pub fn sockets(cfg: Config, module: SockModule) -> Self {
         Self {
             cfg,
             module: Rc::new(move || module.clone().responder()),
@@ -150,6 +170,8 @@ pub enum Op {
     WifiOnce,
     /// The clock moves on (microseconds).
     Advance(u64),
+    /// A socket call (crate::sock).
+    Sock(SockOp),
 }
 
 impl Op {
@@ -356,7 +378,8 @@ extern "C" fn harness_sleep_us(us: u32) {
 
 #[unsafe(no_mangle)]
 extern "C" fn harness_sleep_ms(ms: u32) {
-    with_sim(|s| s.sleep_ms(ms))
+    with_sim(|s| s.sleep_ms(ms));
+    sock::c_action();
 }
 
 #[unsafe(no_mangle)]
@@ -396,7 +419,8 @@ extern "C" fn harness_event_seq() -> u32 {
 
 #[unsafe(no_mangle)]
 extern "C" fn harness_event_wait(seq: u32, ms: u32) {
-    with_sim(|s| s.event_wait(seq, ms))
+    with_sim(|s| s.event_wait(seq, ms));
+    sock::c_action();
 }
 
 #[unsafe(no_mangle)]
@@ -516,6 +540,7 @@ pub fn run_c(setup: &Setup, ops: &[Op]) -> Vec<Event> {
     // SAFETY: the harness's reset of the core's statics; one side at a
     // time (the lock).
     unsafe { harness_c_reset(setup.cfg.hooks) };
+    sock::c_reset();
     let mut slots = [NinaWaitState::new(); 4];
     for (i, op) in ops.iter().enumerate() {
         // SAFETY (the calls below): the harness's entries with buffers of
@@ -652,6 +677,7 @@ pub fn run_c(setup: &Setup, ops: &[Op]) -> Vec<Event> {
                 done(i, 0, Vec::new());
             }
             Op::Advance(us) => with_sim(|s| s.advance(*us)),
+            Op::Sock(o) => sock::run_c(i, o),
         }
     }
     take_events()
@@ -730,13 +756,22 @@ impl NinaBus for SimBus {
 #[derive(Clone, Copy)]
 pub struct SimOs;
 
+/// Another task's due call (crate::sock) runs now: the wait gives way
+/// once.
+async fn give_way() {
+    if with_sim(|s| s.action_pending()) {
+        embassy_futures::yield_now().await;
+    }
+}
+
 impl NinaOs for SimOs {
     fn nina_os_uptime_ms(&self) -> i64 {
         with_sim(|s| s.uptime_ms())
     }
 
     async fn nina_os_sleep_ms(&self, ms: u32) {
-        with_sim(|s| s.sleep_ms(ms))
+        with_sim(|s| s.sleep_ms(ms));
+        give_way().await;
     }
 
     async fn nina_os_sleep_us(&self, us: u32) {
@@ -748,7 +783,8 @@ impl NinaOs for SimOs {
     }
 
     async fn nina_os_event_wait(&self, seq: u32, ms: u32) {
-        with_sim(|s| s.event_wait(seq, ms))
+        with_sim(|s| s.event_wait(seq, ms));
+        give_way().await;
     }
 }
 
@@ -758,7 +794,8 @@ impl NinaWifiOs for SimOs {
     }
 
     async fn nina_os_sleep_ms(&self, ms: u32) {
-        with_sim(|s| s.sleep_ms(ms))
+        with_sim(|s| s.sleep_ms(ms));
+        give_way().await;
     }
 
     fn nina_os_wifi_post(&self) {
@@ -854,6 +891,7 @@ pub fn run_rust(setup: &Setup, ops: &[Op]) -> Vec<Event> {
     install(setup);
     let proto: RustProto = NinaProto::new(SimBus, SimOs);
     let wifi = NinaWifi::new(&proto, SimOs, SimOps);
+    let socks: sock::RustSockets<'_> = nina::NinaSockets::new(&proto);
     if setup.cfg.hooks {
         wifi.nina_wifi_set_reconnect_ops(Some(&SIM_HOOKS));
     }
@@ -861,117 +899,121 @@ pub fn run_rust(setup: &Setup, ops: &[Op]) -> Vec<Event> {
     let mut records = [0u8; NINA_WIFI_SCAN_RECORDS];
     embassy_futures::block_on(async {
         for (i, op) in ops.iter().enumerate() {
-            match op {
-                Op::Request {
-                    cmd,
-                    params,
-                    wide_params,
-                    wide_response,
-                    cap,
-                } => {
-                    let p: Vec<&[u8]> = params.iter().map(|p| p.as_slice()).collect();
-                    let mut out = vec![FILL; *cap];
-                    let r = proto
-                        .nina_proto_request(*cmd, &p, *wide_params, *wide_response, &mut out)
-                        .await;
-                    let r = match r {
-                        Ok(n) => n as i64,
-                        Err(e) => e.neg() as i64,
-                    };
-                    done(i, r, out);
-                }
-                Op::IpConfig => {
-                    let mut out = [FILL; 12];
-                    let r = proto.nina_proto_ip_config(&mut out).await;
-                    done(i, ret(r) as i64, out.to_vec());
-                }
-                Op::Probe => {
-                    let v = proto.nina_proto_probe_capabilities().await;
-                    done(i, v as i64, Vec::new());
-                }
-                Op::Caps => {
-                    let m = proto.nina_proto_module_capabilities();
-                    let u = proto.nina_proto_capabilities();
-                    done(i, 0, [m.to_le_bytes(), u.to_le_bytes()].concat());
-                }
-                Op::WaitMark(slot) => {
-                    let w = &mut slots[*slot];
-                    proto.wait.nina_wait_mark(proto.os(), w);
-                    done(i, 0, wait_bytes(w));
-                }
-                Op::Wait {
-                    slot,
-                    poll_ms,
-                    deadline_ms,
-                } => {
-                    let w = &mut slots[*slot];
-                    proto
-                        .wait
-                        .nina_wait(proto.os(), w, *poll_ms, deadline(*deadline_ms))
-                        .await;
-                    done(i, 0, wait_bytes(w));
-                }
-                Op::WaitEvents => {
-                    let v = proto.wait.nina_wait_events();
-                    done(i, v as i64, Vec::new());
-                }
-                Op::WifiInit => {
-                    let mut mac = [FILL; NINA_WIFI_MAC_LEN];
-                    let r = wifi.nina_wifi_init(&mut mac).await;
-                    done(i, ret(r) as i64, mac.to_vec());
-                }
-                Op::WifiConnect {
-                    ssid,
-                    security,
-                    psk,
-                    pbkdf2,
-                } => {
-                    let params = NinaWifiConnectParams {
+            let call = async {
+                match op {
+                    Op::Request {
+                        cmd,
+                        params,
+                        wide_params,
+                        wide_response,
+                        cap,
+                    } => {
+                        let p: Vec<&[u8]> = params.iter().map(|p| p.as_slice()).collect();
+                        let mut out = vec![FILL; *cap];
+                        let r = proto
+                            .nina_proto_request(*cmd, &p, *wide_params, *wide_response, &mut out)
+                            .await;
+                        let r = match r {
+                            Ok(n) => n as i64,
+                            Err(e) => e.neg() as i64,
+                        };
+                        done(i, r, out);
+                    }
+                    Op::IpConfig => {
+                        let mut out = [FILL; 12];
+                        let r = proto.nina_proto_ip_config(&mut out).await;
+                        done(i, ret(r) as i64, out.to_vec());
+                    }
+                    Op::Probe => {
+                        let v = proto.nina_proto_probe_capabilities().await;
+                        done(i, v as i64, Vec::new());
+                    }
+                    Op::Caps => {
+                        let m = proto.nina_proto_module_capabilities();
+                        let u = proto.nina_proto_capabilities();
+                        done(i, 0, [m.to_le_bytes(), u.to_le_bytes()].concat());
+                    }
+                    Op::WaitMark(slot) => {
+                        let w = &mut slots[*slot];
+                        proto.wait.nina_wait_mark(proto.os(), w);
+                        done(i, 0, wait_bytes(w));
+                    }
+                    Op::Wait {
+                        slot,
+                        poll_ms,
+                        deadline_ms,
+                    } => {
+                        let w = &mut slots[*slot];
+                        proto
+                            .wait
+                            .nina_wait(proto.os(), w, *poll_ms, deadline(*deadline_ms))
+                            .await;
+                        done(i, 0, wait_bytes(w));
+                    }
+                    Op::WaitEvents => {
+                        let v = proto.wait.nina_wait_events();
+                        done(i, v as i64, Vec::new());
+                    }
+                    Op::WifiInit => {
+                        let mut mac = [FILL; NINA_WIFI_MAC_LEN];
+                        let r = wifi.nina_wifi_init(&mut mac).await;
+                        done(i, ret(r) as i64, mac.to_vec());
+                    }
+                    Op::WifiConnect {
                         ssid,
-                        security: match security {
-                            Security::None => NinaWifiSecurity::None,
-                            Security::Psk => NinaWifiSecurity::Psk,
-                            Security::Other => NinaWifiSecurity::Other,
-                        },
-                        psk: psk.as_deref(),
-                        psk_is_pbkdf2: *pbkdf2,
-                        reconnect_task: false,
-                    };
-                    let r = wifi.nina_wifi_connect(&params).await;
-                    done(i, ret(r) as i64, Vec::new());
+                        security,
+                        psk,
+                        pbkdf2,
+                    } => {
+                        let params = NinaWifiConnectParams {
+                            ssid,
+                            security: match security {
+                                Security::None => NinaWifiSecurity::None,
+                                Security::Psk => NinaWifiSecurity::Psk,
+                                Security::Other => NinaWifiSecurity::Other,
+                            },
+                            psk: psk.as_deref(),
+                            psk_is_pbkdf2: *pbkdf2,
+                            reconnect_task: false,
+                        };
+                        let r = wifi.nina_wifi_connect(&params).await;
+                        done(i, ret(r) as i64, Vec::new());
+                    }
+                    Op::WifiDisconnect => {
+                        let r = wifi.nina_wifi_disconnect().await;
+                        done(i, ret(r) as i64, Vec::new());
+                    }
+                    Op::WifiScan => {
+                        let r = wifi.nina_wifi_scan().await;
+                        done(i, ret(r) as i64, Vec::new());
+                    }
+                    Op::WifiStatus => {
+                        let mut st = NinaWifiStatus::default();
+                        let r = wifi.nina_wifi_status(&mut st).await;
+                        done(
+                            i,
+                            ret(r) as i64,
+                            status_bytes(st.connected, &st.ssid, st.ssid_len, &st.bssid, st.rssi),
+                        );
+                    }
+                    Op::WifiFwVersion => {
+                        let mut v = [FILL; NINA_WIFI_FW_VERSION_SIZE];
+                        let r = wifi.nina_wifi_fw_version(&mut v).await;
+                        done(i, ret(r.map(|_| ())) as i64, v.to_vec());
+                    }
+                    Op::WifiCaps => {
+                        let (m, u) = wifi.nina_wifi_capabilities();
+                        done(i, 0, [m.to_le_bytes(), u.to_le_bytes()].concat());
+                    }
+                    Op::WifiOnce => {
+                        wifi.wifi_once(&mut records).await;
+                        done(i, 0, Vec::new());
+                    }
+                    Op::Advance(us) => with_sim(|s| s.advance(*us)),
+                    Op::Sock(o) => sock::run_rust(&socks, i, o).await,
                 }
-                Op::WifiDisconnect => {
-                    let r = wifi.nina_wifi_disconnect().await;
-                    done(i, ret(r) as i64, Vec::new());
-                }
-                Op::WifiScan => {
-                    let r = wifi.nina_wifi_scan().await;
-                    done(i, ret(r) as i64, Vec::new());
-                }
-                Op::WifiStatus => {
-                    let mut st = NinaWifiStatus::default();
-                    let r = wifi.nina_wifi_status(&mut st).await;
-                    done(
-                        i,
-                        ret(r) as i64,
-                        status_bytes(st.connected, &st.ssid, st.ssid_len, &st.bssid, st.rssi),
-                    );
-                }
-                Op::WifiFwVersion => {
-                    let mut v = [FILL; NINA_WIFI_FW_VERSION_SIZE];
-                    let r = wifi.nina_wifi_fw_version(&mut v).await;
-                    done(i, ret(r.map(|_| ())) as i64, v.to_vec());
-                }
-                Op::WifiCaps => {
-                    let (m, u) = wifi.nina_wifi_capabilities();
-                    done(i, 0, [m.to_le_bytes(), u.to_le_bytes()].concat());
-                }
-                Op::WifiOnce => {
-                    wifi.wifi_once(&mut records).await;
-                    done(i, 0, Vec::new());
-                }
-                Op::Advance(us) => with_sim(|s| s.advance(*us)),
-            }
+            };
+            embassy_futures::select::select(call, sock::rust_actions(&socks)).await;
         }
     });
     take_events()

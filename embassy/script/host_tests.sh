@@ -49,22 +49,26 @@
 #   runs (Rust only); the RP2040 DMA part's register writes and the
 #   register constants against rp-pac; the "i2c" command's pure parts.
 # - tools/nina-ref: the NINA driver's core (crates/nina: the protocol,
-#   the socket loops' waits, the Wi-Fi operations) against the RTOS
-#   builds' C (common/drivers/nina: nina_proto.c, nina_wait.c,
-#   nina_wifi.c), which its build script compiles, both on one simulated
-#   module: the same SPI bytes and transfers, line operations, sleeps and
-#   READY waits at the same times, results, outputs, Wi-Fi callbacks and
-#   reconnection hooks for the module's reset, every command, wide
-#   parameters and replies, missing READY, bad replies, a failure at each
-#   transfer, connections, the link monitor, scans, disconnections and
-#   random replies and operations.
+#   the socket loops' waits, the Wi-Fi operations, the sockets with their
+#   wait loops, the resolver) against the RTOS builds' C
+#   (common/drivers/nina: nina_proto.c, nina_wait.c, nina_wifi.c,
+#   nina_sock.c, port/zephyr/nina_socket.c, nina_dns.c), which its build
+#   script compiles, both on one simulated module: the same SPI bytes and
+#   transfers, line operations, sleeps, READY and event waits at the same
+#   times, results, outputs, Wi-Fi callbacks and reconnection hooks for
+#   the module's reset, every command, wide parameters and replies,
+#   missing READY, bad replies, a failure at each transfer, connections,
+#   the link monitor, scans, disconnections, TCP and UDP sockets
+#   (connects, sends without room, peer closes, servers, poll, a close
+#   or another call during a wait), names, and random replies and
+#   operations.
 # - crates/cpu-load: the CPU load's arithmetic and the idle LED's blink,
 #   as common/tests/cpu_load.c and idle_blink.c.
 # - crates/lsm6dso, crates/imu, crates/time-sync with tools/lsm6dso-ref,
 #   tools/imu-ref, tools/imu-mqtt-ref and tools/time-sync-ref: the logic
 #   of the streaming path (FIFO words, calibration, gyro bias, batches,
-#   payload, queue, tick clock, status JSON, the MQTT client, the NTP
-#   estimate) against the C of common/drivers/lsm6dso, common/services/imu
+#   payload, queue, tick clock, status JSON, the asynchronous MQTT client,
+#   also with socket calls that wait, the NTP estimate) against the C of common/drivers/lsm6dso, common/services/imu
 #   and common/services/time_sync: the same values and bytes; and the
 #   LSM6DSO's device part (start, settings, FIFO, INT1's routing, the bias
 #   reading, the stream's steps, with ST's register functions) against
@@ -89,7 +93,7 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
 case "${1:-}" in
   "") ;;
-  -h|--help) sed -n '3,84p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '3,88p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 

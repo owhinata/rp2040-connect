@@ -146,7 +146,7 @@ impl<S: MqttMinSock, U, H: MqttEvtCb> MqttClient<'_, S, U, H> {
     /// Makes `length` bytes from `cur` available, reading what is missing
     /// (without waiting): `EAGAIN` if fewer arrived, `ENOTCONN` if the
     /// peer closed, `ENOMEM` if they would not fit the RX buffer.
-    fn mqtt_read_message_chunk(&mut self, buf: &mut RxCtx, length: u32) -> Result<(), Errno> {
+    async fn mqtt_read_message_chunk(&mut self, buf: &mut RxCtx, length: u32) -> Result<(), Errno> {
         // In case all data requested has already been buffered, return.
         let buffered = buf.end - buf.cur;
         if length as usize <= buffered {
@@ -165,7 +165,8 @@ impl<S: MqttMinSock, U, H: MqttEvtCb> MqttClient<'_, S, U, H> {
             &mut self.transport,
             &mut self.rx_buf[buf.end..buf.end + remaining],
             false,
-        )?;
+        )
+        .await?;
 
         if len == 0 {
             return Err(Errno::ENOTCONN);
@@ -182,7 +183,7 @@ impl<S: MqttMinSock, U, H: MqttEvtCb> MqttClient<'_, S, U, H> {
     }
 
     /// A PUBLISH's topic length, then its topic and message id.
-    fn mqtt_read_publish_var_header(
+    async fn mqtt_read_publish_var_header(
         &mut self,
         type_and_flags: u8,
         buf: &mut RxCtx,
@@ -190,7 +191,7 @@ impl<S: MqttMinSock, U, H: MqttEvtCb> MqttClient<'_, S, U, H> {
         let qos = (type_and_flags & MQTT_HEADER_QOS_MASK) >> 1;
 
         // Read topic length field.
-        self.mqtt_read_message_chunk(buf, 2)?;
+        self.mqtt_read_message_chunk(buf, 2).await?;
 
         let mut variable_header_length =
             ((self.rx_buf[buf.cur] as u32) << 8) | self.rx_buf[buf.cur + 1] as u32;
@@ -204,16 +205,20 @@ impl<S: MqttMinSock, U, H: MqttEvtCb> MqttClient<'_, S, U, H> {
         }
 
         self.mqtt_read_message_chunk(buf, variable_header_length)
+            .await
     }
 
     /// The fixed header: 2 bytes first, then one at a time while the
     /// remaining length continues. `cur` ends after it.
-    fn mqtt_read_and_parse_fixed_header(&mut self, buf: &mut RxCtx) -> Result<(u8, u32), Errno> {
+    async fn mqtt_read_and_parse_fixed_header(
+        &mut self,
+        buf: &mut RxCtx,
+    ) -> Result<(u8, u32), Errno> {
         // Read the mandatory part of the fixed header in first iteration.
         let mut chunk_size = MQTT_FIXED_HEADER_MIN_SIZE as u32;
 
         loop {
-            self.mqtt_read_message_chunk(buf, chunk_size)?;
+            self.mqtt_read_message_chunk(buf, chunk_size).await?;
 
             // Reset to the beginning of the frame.
             buf.cur = 0;
@@ -235,22 +240,24 @@ impl<S: MqttMinSock, U, H: MqttEvtCb> MqttClient<'_, S, U, H> {
 
     /// Reads and handles at most one packet: `Ok` also when only part of
     /// it has arrived.
-    pub(super) fn mqtt_handle_rx(&mut self) -> Result<(), Errno> {
+    pub(super) async fn mqtt_handle_rx(&mut self) -> Result<(), Errno> {
         let mut buf = RxCtx {
             cur: 0,
             end: self.internal.rx_buf_datalen as usize,
         };
 
-        let (type_and_flags, var_length) = match self.mqtt_read_and_parse_fixed_header(&mut buf) {
-            Ok(v) => v,
-            Err(Errno::EAGAIN) => return Ok(()),
-            Err(e) => return Err(e),
-        };
+        let (type_and_flags, var_length) =
+            match self.mqtt_read_and_parse_fixed_header(&mut buf).await {
+                Ok(v) => v,
+                Err(Errno::EAGAIN) => return Ok(()),
+                Err(e) => return Err(e),
+            };
 
         let r = if type_and_flags & 0xF0 == MQTT_PKT_TYPE_PUBLISH {
             self.mqtt_read_publish_var_header(type_and_flags, &mut buf)
+                .await
         } else {
-            self.mqtt_read_message_chunk(&mut buf, var_length)
+            self.mqtt_read_message_chunk(&mut buf, var_length).await
         };
         match r {
             Ok(()) => {}

@@ -101,9 +101,9 @@ impl<'a, S: MqttMinSock, U: MqttUptime, H: MqttEvtCb> MqttClient<'a, S, U, H> {
 
     /// Closes the socket and resets the state; notifies DISCONNECT with
     /// `result` if `notify`.
-    fn mqtt_client_disconnect(&mut self, result: i32, notify: bool) {
+    async fn mqtt_client_disconnect(&mut self, result: i32, notify: bool) {
         // The C ignores a failed close (Zephyr logs it).
-        let _ = mqtt_client_tcp_disconnect(&mut self.transport);
+        let _ = mqtt_client_tcp_disconnect(&mut self.transport).await;
 
         // Reset internal state.
         self.client_reset();
@@ -116,8 +116,8 @@ impl<'a, S: MqttMinSock, U: MqttUptime, H: MqttEvtCb> MqttClient<'a, S, U, H> {
         }
     }
 
-    fn client_connect(&mut self) -> Result<(), Errno> {
-        self.mqtt_client_tcp_connect()?;
+    async fn client_connect(&mut self) -> Result<(), Errno> {
+        self.mqtt_client_tcp_connect().await?;
 
         self.tx_buf_init();
         self.internal.state |= MQTT_STATE_TCP_CONNECTED;
@@ -127,12 +127,12 @@ impl<'a, S: MqttMinSock, U: MqttUptime, H: MqttEvtCb> MqttClient<'a, S, U, H> {
             Ok(()) => {
                 let (cur, end) = (packet.cur, packet.end);
                 // Send MQTT identification message to broker.
-                mqtt_client_tcp_write(&mut self.transport, &self.tx_buf[cur..end])
+                mqtt_client_tcp_write(&mut self.transport, &self.tx_buf[cur..end]).await
             }
             Err(e) => Err(e),
         };
         if let Err(e) = r {
-            self.mqtt_client_disconnect(e.neg(), false);
+            self.mqtt_client_disconnect(e.neg(), false).await;
             return Err(e);
         }
 
@@ -144,23 +144,23 @@ impl<'a, S: MqttMinSock, U: MqttUptime, H: MqttEvtCb> MqttClient<'a, S, U, H> {
         Ok(())
     }
 
-    fn client_read(&mut self) -> Result<(), Errno> {
+    async fn client_read(&mut self) -> Result<(), Errno> {
         if self.internal.remaining_payload > 0 {
             return Err(Errno::EBUSY);
         }
 
-        let r = self.mqtt_handle_rx();
+        let r = self.mqtt_handle_rx().await;
         if let Err(e) = r {
-            self.mqtt_client_disconnect(e.neg(), true);
+            self.mqtt_client_disconnect(e.neg(), true).await;
         }
 
         r
     }
 
     /// Writes `tx_buf[cur..end]`; a failure closes (DISCONNECT event).
-    fn client_write(&mut self, cur: usize, end: usize) -> Result<(), Errno> {
-        if let Err(e) = mqtt_client_tcp_write(&mut self.transport, &self.tx_buf[cur..end]) {
-            self.mqtt_client_disconnect(e.neg(), true);
+    async fn client_write(&mut self, cur: usize, end: usize) -> Result<(), Errno> {
+        if let Err(e) = mqtt_client_tcp_write(&mut self.transport, &self.tx_buf[cur..end]).await {
+            self.mqtt_client_disconnect(e.neg(), true).await;
             return Err(e);
         }
 
@@ -171,11 +171,16 @@ impl<'a, S: MqttMinSock, U: MqttUptime, H: MqttEvtCb> MqttClient<'a, S, U, H> {
 
     /// Writes `tx_buf[cur..end]` and `payload` in `sendmsg()` calls; a
     /// failure closes (DISCONNECT event).
-    fn client_write_msg(&mut self, cur: usize, end: usize, payload: &[u8]) -> Result<(), Errno> {
+    async fn client_write_msg(
+        &mut self,
+        cur: usize,
+        end: usize,
+        payload: &[u8],
+    ) -> Result<(), Errno> {
         if let Err(e) =
-            mqtt_client_tcp_write_msg(&mut self.transport, [&self.tx_buf[cur..end], payload])
+            mqtt_client_tcp_write_msg(&mut self.transport, [&self.tx_buf[cur..end], payload]).await
         {
-            self.mqtt_client_disconnect(e.neg(), true);
+            self.mqtt_client_disconnect(e.neg(), true).await;
             return Err(e);
         }
 
@@ -187,8 +192,8 @@ impl<'a, S: MqttMinSock, U: MqttUptime, H: MqttEvtCb> MqttClient<'a, S, U, H> {
     /// `mqtt_connect()`: opens the TCP connection and sends CONNECT; the
     /// CONNACK arrives through [`Self::input`]. On failure the socket is
     /// closed and nothing is notified.
-    pub fn connect(&mut self) -> Result<(), Errno> {
-        let r = self.client_connect();
+    pub async fn connect(&mut self) -> Result<(), Errno> {
+        let r = self.client_connect().await;
 
         if r.is_err() {
             self.client_reset();
@@ -208,7 +213,7 @@ impl<'a, S: MqttMinSock, U: MqttUptime, H: MqttEvtCb> MqttClient<'a, S, U, H> {
     /// `mqtt_publish()`: the header from the TX buffer and the payload from
     /// `param`, in one `sendmsg()` when the socket takes it all.
     /// `ENOTCONN` before CONNACK; a socket error closes (DISCONNECT event).
-    pub fn publish(&mut self, param: &MqttPublishParam<'_>) -> Result<(), Errno> {
+    pub async fn publish(&mut self, param: &MqttPublishParam<'_>) -> Result<(), Errno> {
         self.tx_buf_init();
 
         self.verify_tx_state()?;
@@ -217,12 +222,12 @@ impl<'a, S: MqttMinSock, U: MqttUptime, H: MqttEvtCb> MqttClient<'a, S, U, H> {
         publish_encode(param, &mut packet)?;
         let (cur, end) = (packet.cur, packet.end);
 
-        self.client_write_msg(cur, end, param.message.payload)
+        self.client_write_msg(cur, end, param.message.payload).await
     }
 
     /// `mqtt_disconnect()`: sends DISCONNECT and closes (DISCONNECT event,
     /// 0).
-    pub fn disconnect(&mut self) -> Result<(), Errno> {
+    pub async fn disconnect(&mut self) -> Result<(), Errno> {
         self.tx_buf_init();
 
         self.verify_tx_state()?;
@@ -231,16 +236,16 @@ impl<'a, S: MqttMinSock, U: MqttUptime, H: MqttEvtCb> MqttClient<'a, S, U, H> {
         disconnect_encode(&mut packet)?;
         let (cur, end) = (packet.cur, packet.end);
 
-        self.client_write(cur, end)?;
+        self.client_write(cur, end).await?;
 
-        self.mqtt_client_disconnect(0, true);
+        self.mqtt_client_disconnect(0, true).await;
 
         Ok(())
     }
 
     /// `mqtt_ping()`: sends PINGREQ; `unacked_ping` goes up (up to 127)
     /// once it was attempted, also when it failed.
-    pub fn ping(&mut self) -> Result<(), Errno> {
+    pub async fn ping(&mut self) -> Result<(), Errno> {
         self.tx_buf_init();
 
         self.verify_tx_state()?;
@@ -249,7 +254,7 @@ impl<'a, S: MqttMinSock, U: MqttUptime, H: MqttEvtCb> MqttClient<'a, S, U, H> {
         ping_request_encode(&mut packet)?;
         let (cur, end) = (packet.cur, packet.end);
 
-        let r = self.client_write(cur, end);
+        let r = self.client_write(cur, end).await;
 
         // Up to INT8_MAX (Zephyr logs "PING count overflow!").
         self.unacked_ping = self.unacked_ping.saturating_add(1);
@@ -259,20 +264,21 @@ impl<'a, S: MqttMinSock, U: MqttUptime, H: MqttEvtCb> MqttClient<'a, S, U, H> {
 
     /// `mqtt_abort()`: closes without DISCONNECT (DISCONNECT event,
     /// `-ECONNABORTED`) if not idle. The C returns 0.
-    pub fn abort(&mut self) {
+    pub async fn abort(&mut self) {
         if self.internal.state != MQTT_STATE_IDLE {
-            self.mqtt_client_disconnect(Errno::ECONNABORTED.neg(), true);
+            self.mqtt_client_disconnect(Errno::ECONNABORTED.neg(), true)
+                .await;
         }
     }
 
     /// `mqtt_live()`: sends PINGREQ when keepalive seconds have passed since
     /// the last transmission: the ping's result, or `EAGAIN` if none was
     /// due.
-    pub fn live(&mut self) -> Result<(), Errno> {
+    pub async fn live(&mut self) -> Result<(), Errno> {
         let elapsed_time = self.mqtt_elapsed_time_in_ms_get(self.internal.last_activity);
 
         if self.param.keepalive > 0 && elapsed_time >= self.param.keepalive as u32 * 1000 {
-            return self.ping();
+            return self.ping().await;
         }
 
         Err(Errno::EAGAIN)
@@ -300,15 +306,15 @@ impl<'a, S: MqttMinSock, U: MqttUptime, H: MqttEvtCb> MqttClient<'a, S, U, H> {
     /// handles at most one complete packet. `ENOTCONN` without a
     /// connection, `EBUSY` while a PUBLISH payload is unread; any other
     /// error has closed (DISCONNECT event).
-    pub fn input(&mut self) -> Result<(), Errno> {
+    pub async fn input(&mut self) -> Result<(), Errno> {
         if self.internal.state & MQTT_STATE_TCP_CONNECTED != 0 {
-            self.client_read()
+            self.client_read().await
         } else {
             Err(Errno::ENOTCONN)
         }
     }
 
-    fn read_publish_payload_inner(
+    async fn read_publish_payload_inner(
         &mut self,
         buffer: &mut [u8],
         shall_block: bool,
@@ -322,7 +328,8 @@ impl<'a, S: MqttMinSock, U: MqttUptime, H: MqttEvtCb> MqttClient<'a, S, U, H> {
             length = self.internal.remaining_payload as usize;
         }
 
-        let ret = mqtt_client_tcp_read(&mut self.transport, &mut buffer[..length], shall_block);
+        let ret =
+            mqtt_client_tcp_read(&mut self.transport, &mut buffer[..length], shall_block).await;
         let ret = match ret {
             Err(Errno::EAGAIN) if !shall_block => return Err(Errno::EAGAIN),
             Ok(0) => Err(Errno::ENOTCONN),
@@ -336,7 +343,7 @@ impl<'a, S: MqttMinSock, U: MqttUptime, H: MqttEvtCb> MqttClient<'a, S, U, H> {
                 Ok(n)
             }
             Err(e) => {
-                self.mqtt_client_disconnect(e.neg(), true);
+                self.mqtt_client_disconnect(e.neg(), true).await;
                 Err(e)
             }
         }
@@ -346,21 +353,24 @@ impl<'a, S: MqttMinSock, U: MqttUptime, H: MqttEvtCb> MqttClient<'a, S, U, H> {
     /// received PUBLISH's payload, without waiting (`EAGAIN`); `Ok(0)` when
     /// none is left. Another error or the peer's close (`ENOTCONN`) closes
     /// (DISCONNECT event).
-    pub fn read_publish_payload(&mut self, buffer: &mut [u8]) -> Result<usize, Errno> {
-        self.read_publish_payload_inner(buffer, false)
+    pub async fn read_publish_payload(&mut self, buffer: &mut [u8]) -> Result<usize, Errno> {
+        self.read_publish_payload_inner(buffer, false).await
     }
 
     /// `mqtt_read_publish_payload_blocking()`: as
     /// [`Self::read_publish_payload`], waiting for data.
-    pub fn read_publish_payload_blocking(&mut self, buffer: &mut [u8]) -> Result<usize, Errno> {
-        self.read_publish_payload_inner(buffer, true)
+    pub async fn read_publish_payload_blocking(
+        &mut self,
+        buffer: &mut [u8],
+    ) -> Result<usize, Errno> {
+        self.read_publish_payload_inner(buffer, true).await
     }
 
     /// `mqtt_readall_publish_payload()`: fills `buffer` from the payload;
     /// `EIO` if the payload ends first.
-    pub fn readall_publish_payload(&mut self, mut buffer: &mut [u8]) -> Result<(), Errno> {
+    pub async fn readall_publish_payload(&mut self, mut buffer: &mut [u8]) -> Result<(), Errno> {
         while !buffer.is_empty() {
-            let ret = self.read_publish_payload_blocking(buffer)?;
+            let ret = self.read_publish_payload_blocking(buffer).await?;
 
             if ret == 0 {
                 return Err(Errno::EIO);

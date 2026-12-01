@@ -4,8 +4,8 @@
 //! dispatch of the handler ids.
 //!
 //! One module per directory of common/shell/<command>/ (kernel: "bootsel",
-//! "devmem", "id", "reboot", "sleep", "uptime", "version"; "dmesg"; "i2c";
-//! "i2c_dma"; "imu"; "kv"; net: "ifconfig"; "nina"; "wifi");
+//! "date", "devmem", "id", "reboot", "sleep", "uptime", "version"; "dmesg"; "i2c";
+//! "i2c_dma"; "imu"; "kv"; net: "ifconfig"; "nina"; "ntp"; "wifi");
 //! "help" is the shell's own (crates/shell). A module defines its `Id` (the handlers it
 //! has), its root entries (naming handlers as `Cmd::<Variant>(Id::...)`)
 //! and `run(id, sh, argv)`. Registering a root command is one line of
@@ -22,6 +22,7 @@ mod kv;
 mod line;
 mod net;
 mod nina;
+mod ntp;
 pub mod wifi;
 
 use shell::{Entry, Handler};
@@ -56,6 +57,7 @@ macro_rules! root_table {
 
 root_table! {
     Bootsel => kernel::BOOTSEL,
+    Date => kernel::DATE,
     Devmem => kernel::DEVMEM,
     Dmesg => dmesg::DMESG,
     Help => help::HELP,
@@ -66,6 +68,7 @@ root_table! {
     Imu => imu::IMU,
     Kv => kv::KV,
     Nina => nina::NINA,
+    Ntp => ntp::NTP,
     Reboot => kernel::REBOOT,
     Sleep => kernel::SLEEP,
     Uptime => kernel::UPTIME,

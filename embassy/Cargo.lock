@@ -747,6 +747,7 @@ name = "imu-mqtt-ref"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "embassy-futures",
  "imu",
 ]
 
@@ -1592,6 +1593,7 @@ dependencies = [
  "rp-pac",
  "shell",
  "static_cell",
+ "time-sync",
  "wifi-credentials",
 ]
 

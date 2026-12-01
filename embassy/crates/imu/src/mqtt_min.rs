@@ -19,9 +19,11 @@
 //!
 //! Seams (where the C calls the OS):
 //!
-//! - the socket layer `mqtt_min_sock_*()`: the trait [`MqttMinSock`],
-//!   owned by the client (the socket descriptor and the broker's address
-//!   are the implementation's);
+//! - the socket layer `mqtt_min_sock_*()`: the asynchronous trait
+//!   [`MqttMinSock`], owned by the client (the socket descriptor and the
+//!   broker's address are the implementation's). The firmware's socket is
+//!   a TCP socket of the NINA-W102; the differential tests
+//!   (tools/imu-mqtt-ref) use a scripted fake;
 //! - the millisecond clock `k_uptime_get()` truncated to 32 bits: the
 //!   trait [`MqttUptime`], read at the same points as the C;
 //! - the event callback `evt_cb`: the trait [`MqttEvtCb`] (any
@@ -30,12 +32,35 @@
 //! - the client's `k_mutex`: none. The methods take `&mut self`, which
 //!   gives the exclusion the mutex gave.
 //!
-//! The client is synchronous, as the C: each call returns when the socket
-//! calls it made have returned, so it can be driven call for call against
-//! the C (the differential tests in mqtt-ref/). An asynchronous client for
-//! the Embassy firmware reuses the encoders, the decoders and
-//! [`MqttClient::handle_packet`] and repeats the few methods that call the
-//! socket with `.await`.
+//! The methods that reach the socket are `async fn`s. They await the
+//! socket's calls one at a time, in the C's order and with the C's
+//! arguments, and do what the C does between them, so the client behaves
+//! call for call as the C whether a socket future completes at once or
+//! after being pending (the differential tests drive both). Where the C
+//! blocks in a socket call, the client's future is pending.
+//! [`MqttClient::keepalive_time_left`] and [`MqttClient::handle_packet`]
+//! do not reach the socket and are synchronous. The client needs no heap
+//! and no `dyn`: the socket, the clock and the callback are type
+//! parameters and the buffers are borrowed, so a task can own one.
+//!
+//! Cancellation: dropping a client's future drops the socket call it was
+//! waiting in. What the earlier socket calls did stays done, and the
+//! client's fields are as they were before that call (each is updated
+//! after the socket call it depends on returns):
+//!
+//! - in [`MqttClient::input`] or a payload read: nothing is lost, if the
+//!   socket's `recv` loses no data when its future is dropped (the bytes
+//!   received before are counted in `rx_buf_datalen` and
+//!   `remaining_payload`);
+//! - in a write (CONNECT, PUBLISH, PINGREQ, DISCONNECT): part of the
+//!   packet may have been sent, so the stream to the broker is out of
+//!   step; the state still says connected and the caller has to
+//!   [`MqttClient::abort`] before using the connection again;
+//! - in `socket()` or `connect()` of [`MqttClient::connect`]: the client
+//!   stays idle and does not close the socket (the socket's own drop has
+//!   to);
+//! - in the close of a disconnection: the state is not reset and no
+//!   DISCONNECT event is notified.
 //!
 //! What the C has that the Rust cannot express is left out: the NULL checks
 //! (`-EINVAL` for a NULL client or client id, `-ENOMEM` for NULL buffers:
@@ -72,24 +97,31 @@ pub const MQTT_MIN_CLEAN_SESSION: bool = false;
 
 /// The socket layer under the client (mqtt_min.h's `mqtt_min_sock_*()`,
 /// the calls of Zephyr's TCP transport): a TCP socket to the broker. Each
-/// call returns what the POSIX call returns, an error as its errno.
+/// call's future gives what the POSIX call returns, an error as its errno;
+/// it may be pending where the POSIX call blocks (or anywhere else: the
+/// client awaits each call before it makes the next).
 pub trait MqttMinSock {
     /// `socket(broker's family, SOCK_STREAM, IPPROTO_TCP)`.
-    fn socket(&mut self) -> Result<(), Errno>;
+    fn socket(&mut self) -> impl Future<Output = Result<(), Errno>>;
     /// `connect()` to the broker.
-    fn connect(&mut self) -> Result<(), Errno>;
+    fn connect(&mut self) -> impl Future<Output = Result<(), Errno>>;
     /// `send(data, flags 0)`: the number of bytes taken (1 to
     /// `data.len()`; 0 makes the client call again forever, as the C).
-    fn send(&mut self, data: &[u8]) -> Result<usize, Errno>;
+    fn send(&mut self, data: &[u8]) -> impl Future<Output = Result<usize, Errno>>;
     /// `sendmsg()` of two iovecs (the PUBLISH header and its payload; an
     /// iovec may be empty), flags 0: the number of bytes taken from their
     /// start.
-    fn sendmsg(&mut self, iov: &[&[u8]; 2]) -> Result<usize, Errno>;
+    fn sendmsg(&mut self, iov: &[&[u8]; 2]) -> impl Future<Output = Result<usize, Errno>>;
     /// `recv(buf, MSG_DONTWAIT if dontwait)`: the number of bytes read (at
-    /// most `buf.len()`), 0 when the peer has closed.
-    fn recv(&mut self, buf: &mut [u8], dontwait: bool) -> Result<usize, Errno>;
+    /// most `buf.len()`), 0 when the peer has closed; with `dontwait`,
+    /// `EAGAIN` instead of waiting for data.
+    fn recv(
+        &mut self,
+        buf: &mut [u8],
+        dontwait: bool,
+    ) -> impl Future<Output = Result<usize, Errno>>;
     /// `close()`.
-    fn close(&mut self) -> Result<(), Errno>;
+    fn close(&mut self) -> impl Future<Output = Result<(), Errno>>;
 }
 
 /// The client's millisecond clock (the C's `(uint32_t)k_uptime_get()`).

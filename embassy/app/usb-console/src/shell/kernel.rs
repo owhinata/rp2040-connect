@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! The generic commands of common/shell/kernel/kernel_shell.c ("id",
-//! "uptime", "sleep", "devmem", "reboot", "bootsel") and "version" of
+//! "uptime", "date", "sleep", "devmem", "reboot", "bootsel") and "version" of
 //! common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c, with the same
 //! syntax, help texts and output.
 
@@ -9,11 +9,12 @@ use shell::num::strtoul;
 use shell::{Entry, Subcmds, shell_error, shell_print};
 
 use super::{Cmd, Sh};
-use crate::{restart, unique_id};
+use crate::{restart, time_sync, unique_id};
 
 #[derive(Clone, Copy)]
 pub enum Id {
     Bootsel,
+    Date,
     Devmem,
     Hwinfo,
     Reboot,
@@ -36,6 +37,14 @@ pub const UPTIME: Entry<Cmd> = Entry::cmd(
     Subcmds::None,
     "Show the time since the start (TIMER) and the ticks",
     Some(Cmd::Uptime(Id::Uptime)),
+);
+pub const DATE: Entry<Cmd> = Entry::cmd_arg(
+    "date",
+    Subcmds::None,
+    "Show the date and time (UTC)",
+    Some(Cmd::Date(Id::Date)),
+    1,
+    0,
 );
 pub const SLEEP: Entry<Cmd> = Entry::cmd_arg(
     "sleep",
@@ -77,6 +86,7 @@ pub async fn run(id: Id, sh: &mut Sh, argv: &[&[u8]]) -> i32 {
     match id {
         Id::Hwinfo => cmd_id(sh).await,
         Id::Uptime => cmd_uptime(sh).await,
+        Id::Date => cmd_date(sh).await,
         Id::Sleep => cmd_sleep(sh, argv).await,
         Id::Devmem => cmd_devmem(sh, argv).await,
         Id::Reboot => cmd_reboot(sh).await,
@@ -108,6 +118,58 @@ async fn cmd_uptime(sh: &mut Sh) -> i32 {
         us % 1_000_000,
         now.as_ticks(),
         TICK_HZ
+    );
+    0
+}
+
+/// gmtime_r() of a count of seconds since 1970 (UTC): the year, month
+/// (0..11), day of the month, hours, minutes, seconds and day of the week
+/// (0: Sunday). The days to a civil date as in Howard Hinnant's
+/// days_from_civil() inverse (proleptic Gregorian, also before 1970).
+fn gmtime(t: i64) -> (i64, usize, i64, i64, i64, i64, usize) {
+    let days = t.div_euclid(86400);
+    let secs = t.rem_euclid(86400);
+    let wday = (days + 4).rem_euclid(7) as usize;
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let mday = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    (
+        year,
+        (month - 1) as usize,
+        mday,
+        secs / 3600,
+        secs / 60 % 60,
+        secs % 60,
+        wday,
+    )
+}
+
+/// The wall clock (UTC, set by the time synchronization), in the format of
+/// the NuttX build's "date" (strftime()'s "%a, %b %d %H:%M:%S %Y"). It
+/// counts from 1970 until the time is known.
+async fn cmd_date(sh: &mut Sh) -> i32 {
+    const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let (sec, _) = time_sync::realtime_timespec();
+    let (year, month, mday, hour, min, s, wday) = gmtime(sec);
+    shell_print!(
+        sh,
+        "{}, {} {:02} {:02}:{:02}:{:02} {}",
+        DAYS[wday],
+        MONTHS[month],
+        mday,
+        hour,
+        min,
+        s,
+        year
     );
     0
 }

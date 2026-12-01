@@ -10,7 +10,8 @@
  * The core is compiled with the host's <errno.h>; the simulation speaks
  * the board's numbers (newlib's): errors are translated at the boundary,
  * in both directions, and the results of the harness_c_*() entries are
- * the board's.  The locks do nothing: one thread runs the scenario.
+ * the board's.  The locks do nothing: one thread runs the scenario.  The
+ * sockets and the resolver are the other files' (harness_socket.c).
  */
 
 #include <errno.h>
@@ -19,6 +20,8 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "harness.h"
 
 #include "nina_proto.c"
 #include "nina_wait.c"
@@ -59,9 +62,16 @@ void harness_hook_request(void);
 static const struct {
 	int host, board;
 } errnos[] = {
-	{EIO, 5},        {EAGAIN, 11},    {ENOMEM, 12},     {EBUSY, 16},
-	{ENODEV, 19},    {EINVAL, 22},    {EPROTO, 71},     {ETIMEDOUT, 116},
-	{EALREADY, 120}, {EMSGSIZE, 122}, {ENOTSUP, 134},   {ECANCELED, 140},
+	{EIO, 5},           {EAGAIN, 11},        {ENOMEM, 12},       {EBUSY, 16},
+	{ENODEV, 19},       {EINVAL, 22},        {EPROTO, 71},       {ETIMEDOUT, 116},
+	{EALREADY, 120},    {EMSGSIZE, 122},     {ENOTSUP, 134},     {ECANCELED, 140},
+	/* The sockets'. */
+	{EPERM, 1},         {ENOENT, 2},        {EINTR, 4},          {EBADF, 9},         {EFAULT, 14},
+	{ENFILE, 23},       {EMFILE, 24},        {EPIPE, 32},        {EDOM, 33},
+	{HARNESS_EOPNOTSUPP, 95},                {ECONNRESET, 104},  {ENOBUFS, 105},
+	{EAFNOSUPPORT, 106}, {ENOPROTOOPT, 109}, {ECONNREFUSED, 111}, {EADDRINUSE, 112},
+	{ECONNABORTED, 113}, {ENETUNREACH, 114}, {EHOSTUNREACH, 118}, {EDESTADDRREQ, 121},
+	{EADDRNOTAVAIL, 125}, {EISCONN, 127},    {ENOTCONN, 128},
 };
 
 static int to_host(int r)

@@ -3,8 +3,11 @@
 //! a shell on the USB CDC ACM console (crates/shell, with the commands of
 //! src/shell), the key-value store (crates/kv, src/kv_store.rs), the
 //! RAM log (crates/log-ram, "dmesg"), I2C0 (crates/i2c-dw, "i2c",
-//! "i2c_dma"), the LSM6DSOX (crates/lsm6dso, src/lsm6dsox.rs) and the IMU
-//! service's acquisition (crates/imu, src/imu, "imu").
+//! "i2c_dma"), the LSM6DSOX (crates/lsm6dso, src/lsm6dsox.rs), the
+//! NINA-W102 with Wi-Fi and its sockets (crates/nina, src/net, "nina",
+//! "wifi", "ifconfig"), the time synchronization (crates/time-sync,
+//! src/time_sync.rs, "ntp", "date") and the IMU service: the acquisition
+//! and the MQTT sender (crates/imu, src/imu, "imu").
 //!
 //! The start follows the RTOS builds' (common/app/port/pico_sdk/
 //! usb_console.c): first the RAM log kept across the restart, then the
@@ -158,13 +161,15 @@ fn uptime_us() -> u64 {
 ///   NINA command waits for the module) and its capabilities;
 /// - the stored Wi-Fi credentials (the settings mounted: the "fs_nvs"
 ///   lines of the log), the "wifi" command's event callback;
-/// - the tasks of the RTOS builds' thread table: the Wi-Fi task and the
-///   Wi-Fi profile's reconnection, on the middle executor;
+/// - the tasks of the RTOS builds' thread table: the Wi-Fi task, the
+///   Wi-Fi profile's reconnection, the time synchronization and the MQTT
+///   sender, on the middle executor;
 /// - "USB console started", the store (already mounted: a store that
 ///   cannot be mounted, an area that holds something else or a wrong
 ///   linker script, is logged, and its calls then fail with the same
-///   error), the stored calibration, the Wi-Fi profile (the automatic
-///   connection about 4 s later).
+///   error), the stored calibration, the time synchronization's Wi-Fi
+///   events, the Wi-Fi profile (the automatic connection about 4 s
+///   later).
 #[embassy_executor::task]
 async fn start(upper: SendSpawner, middle: SendSpawner, int1: Peri<'static, PIN_24>) {
     let _ = lsm6dsox::lsm6dso_board_initialize().await;
@@ -178,6 +183,8 @@ async fn start(upper: SendSpawner, middle: SendSpawner, int1: Peri<'static, PIN_
     shell::wifi::wifi_shell_init();
     middle.spawn(net::nina_net::nina_wifi_task().unwrap());
     middle.spawn(wifi_profile::wifi_reconnect_task().unwrap());
+    middle.spawn(time_sync::time_sync_task().unwrap());
+    middle.spawn(imu::imu_raw_mqtt::imu_raw_mqtt_task().unwrap());
 
     log_inf!("USB console started");
     if let Err(e) = kv_store::lock().await.init() {
@@ -186,6 +193,9 @@ async fn start(upper: SendSpawner, middle: SendSpawner, int1: Peri<'static, PIN_
     if let Err(e) = imu::imu_cal::imu_cal_init().await {
         log_err!("Could not set up the IMU calibration: {}", e.neg());
     }
+    // The time synchronization's Wi-Fi events: before the Wi-Fi profile,
+    // so that the automatic connection's event is seen.
+    time_sync::time_sync_init();
     let _ = wifi_profile::wifi_profile_init().await;
 }
 

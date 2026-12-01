@@ -22,6 +22,12 @@ root I2C0_IRQ
 root DMA_IRQ_1
 root *_16embassy_executor3raw*11TaskStorage*_11usb_console3imu10imu_stream*4poll*
 root *_11usb_console4idle3run
+# The sending: the middle executor's poll of the MQTT sender's task (its
+# connection, the queue's take, the publish through the client, the
+# socket's send and poll, the NINA's protocol and bus), and the end of the
+# SPI's DMA transfers.
+root *_16embassy_executor3raw*11TaskStorage*_11usb_console3imu12imu_raw_mqtt*4poll*
+root DMA_IRQ_0
 
 # Cold: may stay in the flash; the walk does not go past them. Each is
 # reached from RAM only on an error or once per second.
@@ -33,6 +39,9 @@ cold *_4core6option13unwrap_failed
 cold *_4core6result13unwrap_failed
 cold *_4core4cell22panic_already_borrowed
 cold *_11usb_console7restart11restart_now
+# The network interface's addresses: read once per connection attempt of
+# the MQTT sender (the broker is the default gateway).
+cold *_11usb_console3net6net_if*
 # The RAM log (errors and warnings) and core::fmt under it.
 cold *_7log_ram*
 cold *_4core3fmt*
@@ -61,7 +70,7 @@ level thread Reset
 level P3 DefaultHandler_
 level P2 SWI_IRQ_1
 level P1 SWI_IRQ_0
-level P0 TIMER_IRQ_0 USBCTRL_IRQ I2C0_IRQ DMA_IRQ_1 IO_IRQ_BANK0
+level P0 TIMER_IRQ_0 USBCTRL_IRQ I2C0_IRQ DMA_IRQ_1 DMA_IRQ_0 IO_IRQ_BANK0
 level fault HardFault
 
 # The tasks each executor polls: the poll of the executor's run queue calls
@@ -70,6 +79,12 @@ tasks thread *11TaskStorage*_11usb_console12___start_task*4poll*
 tasks thread *11TaskStorage*_11usb_console3usb10___run_task*4poll*
 tasks thread *11TaskStorage*_11usb_console7console10___run_task*4poll*
 tasks P1 *11TaskStorage*_11usb_console3imu10imu_stream*4poll*
+tasks P1 *11TaskStorage*_11usb_console3net8nina_net*nina_irq_watcher*4poll*
+tasks P2 *11TaskStorage*_11usb_console3net8net_mgmt*4poll*
+tasks P2 *11TaskStorage*_11usb_console3net8nina_net*nina_wifi_task*4poll*
+tasks P2 *11TaskStorage*_11usb_console12wifi_profile*4poll*
+tasks P2 *11TaskStorage*_11usb_console9time_sync*4poll*
+tasks P2 *11TaskStorage*_11usb_console3imu12imu_raw_mqtt*4poll*
 
 # What the indirect calls reach (the first line that matches the caller
 # counts; a caller no line matches may reach any address-taken function
@@ -92,6 +107,9 @@ indirect I2C0_IRQ *_16embassy_executor3raw5waker* *_15embassy_futures*
 indirect DMA_IRQ_1 *_16embassy_executor3raw5waker* *_15embassy_futures*
 indirect *_6i2c_dw* *_16embassy_executor3raw5waker* *_15embassy_futures*
 indirect *_7lsm6dso* *_16embassy_executor3raw5waker* *_15embassy_futures*
+indirect *_4nina* *_16embassy_executor3raw5waker* *_15embassy_futures*
+indirect *_11usb_console9time_sync* *_16embassy_executor3raw5waker* *_15embassy_futures*
+indirect DMA_IRQ_0 *_16embassy_executor3raw5waker* *_15embassy_futures*
 indirect *_11usb_console3imu* *_16embassy_executor3raw5waker* *_15embassy_futures*
 indirect *_4core3ptr9drop_glue* *_16embassy_executor3raw5waker* *_15embassy_futures*
 indirect *_4core6future* *_16embassy_executor3raw5waker* *_15embassy_futures*

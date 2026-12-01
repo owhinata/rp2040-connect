@@ -809,11 +809,15 @@ fn random_setup(rng: &mut Rng) -> Setup {
     }
 }
 
-#[test]
-fn random_sequences() {
+/// Random sequences of calls for the seeds `seeds`, on a fake socket
+/// whose calls are pending 0 to `max_yields` times (chosen per seed):
+/// the calls compared, the events by type and the times a socket call was
+/// pending.
+fn random_run(seeds: std::ops::Range<u64>, max_yields: u32) -> (u64, [u64; 10], u64) {
     let mut steps = 0;
     let mut events = [0u64; 10];
-    for seed in 0..2000u64 {
+    let mut pendings = 0;
+    for seed in seeds {
         let mut rng = Rng(0xc0ff_ee00 + seed);
         let mut s = random_setup(&mut rng);
         if rng.chance(70) {
@@ -821,6 +825,9 @@ fn random_sequences() {
             s.tx_size = 512;
         }
         let mut p = Pair::new(&s);
+        if max_yields > 0 {
+            p.r.set_yields(1 + (seed % max_yields as u64) as u32);
+        }
         let mut now: u64 = rng.next_u64() % (1 << 33);
         p.both("time", |x| {
             x.time_set_ms(now);
@@ -974,8 +981,31 @@ fn random_sequences() {
         for (t, n) in events.iter_mut().zip(p.events) {
             *t += n;
         }
+        pendings += p.r.client.transport.pendings;
     }
+    (steps, events, pendings)
+}
+
+#[test]
+fn random_sequences() {
+    let (steps, events, pendings) = random_run(0..2000, 0);
     eprintln!("random_sequences: {steps} calls compared, events by type {events:?}");
     assert!(steps > 500_000, "{steps}");
     assert!(events.iter().all(|&n| n >= 100), "{events:?}");
+    assert_eq!(pendings, 0);
+}
+
+/// The same sequences with each socket call pending 1 to 3 times before
+/// it completes: the same calls, results, events, state and buffers as
+/// the C (and so as the socket that completes at once).
+#[test]
+fn random_sequences_yielding() {
+    let (steps, events, pendings) = random_run(0..300, 3);
+    eprintln!(
+        "random_sequences_yielding: {steps} calls compared, {pendings} pending socket calls, \
+         events by type {events:?}"
+    );
+    assert!(steps > 75_000, "{steps}");
+    assert!(events.iter().all(|&n| n >= 10), "{events:?}");
+    assert!(pendings > 100_000, "{pendings}");
 }

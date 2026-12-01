@@ -96,6 +96,31 @@ SECTIONS {
         *(.text.*_3imu*)
         *(.text.*_11usb_console3imu*)
 
+        /* The time synchronization's conversions of each batch and time
+         * point (src/time_sync.rs's readers and crates/time-sync's
+         * estimate and smoothed clock); not its task (the exchanges). */
+        *(.text.*_9time_sync*)
+        *(.text.*_11usb_console9time_sync17time_sync_unix_us*)
+
+        /* The sending: the MQTT sender's task with the client
+         * (src/imu/imu_raw_mqtt.rs, above with src/imu; crates/imu's
+         * mqtt_min, above with crates/imu), the NINA's sockets with the
+         * loops' waits (crates/nina's nina_sock, internal/nina_wait), its
+         * protocol (internal/nina_proto) and the board's bus: SPI1 with
+         * embassy-rp's DMA transfer, inlined into the bus's transceive,
+         * the end of the DMA (DMA_IRQ_0: embassy-rp's handler of the
+         * NINA's two channels) and READY's waits (embassy-rp's GPIO wait,
+         * above). The RTOS builds list the same parts
+         * (common/app/port/pico_sdk/ram_code.cmake). */
+        *(.text.DMA_IRQ_0)
+        *(.text.*_4nina9nina_sock*)
+        *(.text.*_4nina8internal9nina_wait*)
+        *(.text.*_4nina8internal10nina_proto*)
+        *(.text.*_4nina4port6rp2040*)
+        *(.text.*_10embassy_rp3spi*)
+        *(.text.*_10embassy_rp3dma*)
+        *(.text.*drop_glue*_10embassy_rp4gpio4Flex*)
+
         /* main()'s loop: the ordinary executor's poll and the idle wait
          * with the CPU load's window (src/idle.rs). */
         *(.text.*_11usb_console4idle*)

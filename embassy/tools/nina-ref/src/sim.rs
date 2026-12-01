@@ -27,6 +27,14 @@
 //! IRQ line ([`Config::irq_edges_us`]) or its end; the Wi-Fi task's wait
 //! to its end unless a post is pending. Faults ([`Faults`]) fail the n-th
 //! call of a kind with an error number.
+//!
+//! Another task's call during a socket loop's wait ([`Config::actions`]):
+//! a sleep or an event wait that ends at or after the action's time, while
+//! the module is neither selected nor held in reset (so not inside a
+//! request: the loops wait between their passes), leaves the action
+//! pending; each side runs it there ([`Sim::take_action`]), before the wait
+//! returns. The clock may not pass [`Config::limit_us`] (a loop that never
+//! ends fails the test).
 
 use nina::{NinaBusPin, NinaBusPinMode};
 
@@ -143,6 +151,8 @@ pub struct Net {
 #[derive(Clone, Debug)]
 pub struct Command {
     pub seq: usize,
+    /// The clock at its deselect.
+    pub t_us: u64,
     pub raw: Vec<u8>,
 }
 
@@ -323,6 +333,12 @@ pub struct Config {
     pub allowed: bool,
     /// What ip_set() returns (0 or the board's `-errno`).
     pub ip_set: i32,
+    /// Socket calls of another task, each at the first wait of a loop
+    /// that ends at or after its time (microseconds from the scenario's
+    /// start); they do not wait themselves.
+    pub actions: Vec<(u64, crate::sock::SockOp)>,
+    /// The clock's end (microseconds from the start).
+    pub limit_us: u64,
 }
 
 impl Default for Config {
@@ -341,6 +357,8 @@ impl Default for Config {
             hooks: true,
             allowed: true,
             ip_set: 0,
+            actions: Vec::new(),
+            limit_us: 600_000_000,
         }
     }
 }
@@ -378,6 +396,9 @@ pub struct Sim {
     armed: Option<bool>,
     events_since: Option<u64>,
     wifi_pending: bool,
+    /// The next action (index in `cfg.actions`) and the one due.
+    next_action: usize,
+    action: Option<(usize, crate::sock::SockOp)>,
     counts: Counts,
     pub events: Vec<Event>,
 }
@@ -401,6 +422,8 @@ impl Sim {
             armed: None,
             events_since: None,
             wifi_pending: false,
+            next_action: 0,
+            action: None,
             counts: Counts::default(),
             events: Vec::new(),
         }
@@ -427,6 +450,10 @@ impl Sim {
     }
 
     fn advance_to(&mut self, t: u64) {
+        assert!(
+            t <= self.start_us + self.cfg.limit_us,
+            "the clock passes the scenario's limit"
+        );
         if t > self.now_us {
             self.now_us = t;
         }
@@ -554,6 +581,7 @@ impl Sim {
                 self.counts.commands += 1;
                 let cmd = Command {
                     seq: self.counts.commands,
+                    t_us: self.now_us,
                     raw: rx,
                 };
                 let reply = (self.responder)(&cmd);
@@ -631,6 +659,30 @@ impl Sim {
         self.record(Ev::SleepMs(ms));
         let t = self.now_us + ms as u64 * 1000;
         self.advance_to(t);
+        self.due_action();
+    }
+
+    /// An action whose time has come, at a wait between two passes.
+    fn due_action(&mut self) {
+        if self.action.is_some() || self.in_reset || self.cs {
+            return;
+        }
+        if let Some((t, op)) = self.cfg.actions.get(self.next_action)
+            && self.start_us + t <= self.now_us
+        {
+            self.action = Some((self.next_action, op.clone()));
+            self.next_action += 1;
+        }
+    }
+
+    /// Whether an action is due.
+    pub fn action_pending(&self) -> bool {
+        self.action.is_some()
+    }
+
+    /// The due action and its number.
+    pub fn take_action(&mut self) -> Option<(usize, crate::sock::SockOp)> {
+        self.action.take()
     }
 
     pub fn ready_start(&mut self) -> i32 {
@@ -724,6 +776,7 @@ impl Sim {
                 took_us: self.now_us - t0,
             },
         );
+        self.due_action();
     }
 
     pub fn wifi_post(&mut self) {

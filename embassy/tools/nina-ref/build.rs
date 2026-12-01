@@ -3,13 +3,17 @@
 //! library: c/harness.c, which includes the RTOS builds' NINA core
 //! (common/drivers/nina: internal/nina_proto.c, internal/nina_wait.c and
 //! nina_wifi.c, read only, as they are) and implements its boundary
-//! (port/nina_bus.h, port/nina_os.h) on the test's simulated module, with
+//! (port/nina_bus.h, port/nina_os.h) on the test's simulated module; the
+//! sockets (c/harness_sock.c: nina_sock.c; c/harness_socket.c:
+//! port/zephyr/nina_socket.c on the fakes of c/zephyr and a descriptor
+//! table) and the resolver (c/harness_dns.c: nina_dns.c, with
+//! common/compat/libc_net/inet.c's inet_pton(), c/harness_inet.c); with
 //! the cc crate (the library is linked into the test programs, whose Rust
 //! side is the simulation). Only this host-only crate builds C; the
 //! firmware links none.
 //!
-//! The flags of common/tests/run.sh (-std=c17, -Wall -Wextra -Werror);
-//! -O1.
+//! The flags of common/tests/run.sh (-Wall -Wextra -Werror), -std=gnu17
+//! (the host's socket headers); -O1.
 
 use std::env;
 use std::path::PathBuf;
@@ -22,24 +26,45 @@ fn main() {
         .unwrap();
     let c = manifest.join("c");
 
+    let libc_net = manifest
+        .join("../../../common/compat/libc_net")
+        .canonicalize()
+        .unwrap();
+
     cc::Build::new()
-        .flag("-std=c17")
+        .flag("-std=gnu17")
         .flag("-Wall")
         .flag("-Wextra")
         .flag("-Werror")
         .flag("-O1")
         .warnings(false)
+        .include(&c)
+        .include(c.join("zephyr"))
         .include(&nina)
         .include(nina.join("include"))
         .include(nina.join("internal"))
         .include(nina.join("port"))
+        .include(&libc_net)
         .file(c.join("harness.c"))
+        .file(c.join("harness_sock.c"))
+        .file(c.join("harness_socket.c"))
+        .file(c.join("harness_dns.c"))
+        .file(c.join("harness_inet.c"))
         .compile("nina_ref");
 
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed={}", c.display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        libc_net.join("inet.c").display()
+    );
     for f in [
         "nina_wifi.c",
+        "nina_sock.c",
+        "nina_dns.c",
+        "include/nina_dns.h",
+        "internal/nina_sock.h",
+        "port/zephyr/nina_socket.c",
         "include/nina_wifi.h",
         "internal/nina_proto.c",
         "internal/nina_proto.h",

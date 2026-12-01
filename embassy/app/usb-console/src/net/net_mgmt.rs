@@ -11,7 +11,8 @@
 //! registration puts at its head (Zephyr's prepend, after removing it if
 //! it was there), as net_mgmt_add_event_callback() does: the "wifi"
 //! command's result output (registered at the start, and its scan output
-//! at each "wifi scan") and the Wi-Fi profile's connection result.
+//! at each "wifi scan"), the time synchronization's connection and
+//! disconnection results and the Wi-Fi profile's connection result.
 
 use core::cell::RefCell;
 
@@ -50,6 +51,8 @@ pub enum Callback {
     ShellScan,
     /// wifi_profile's wifi_events: connect results.
     Profile,
+    /// time_sync's wifi_events: connect and disconnect results.
+    TimeSync,
 }
 
 impl Callback {
@@ -64,6 +67,10 @@ impl Callback {
                 matches!(ev, NetEvent::ScanResult(_) | NetEvent::ScanDone(_))
             }
             Callback::Profile => matches!(ev, NetEvent::ConnectResult(_)),
+            Callback::TimeSync => matches!(
+                ev,
+                NetEvent::ConnectResult(_) | NetEvent::DisconnectResult(_)
+            ),
         }
     }
 
@@ -72,11 +79,12 @@ impl Callback {
             Callback::ShellMgmt => crate::shell::wifi::wifi_mgmt_event_handler(ev).await,
             Callback::ShellScan => crate::shell::wifi::wifi_mgmt_scan_event_handler(ev).await,
             Callback::Profile => crate::wifi_profile::wifi_event(ev).await,
+            Callback::TimeSync => crate::time_sync::time_sync_wifi_event(ev),
         }
     }
 }
 
-const CALLBACKS_MAX: usize = 3;
+const CALLBACKS_MAX: usize = 4;
 
 /// The list, head first.
 static CALLBACKS: Mutex<RefCell<[Option<Callback>; CALLBACKS_MAX]>> =

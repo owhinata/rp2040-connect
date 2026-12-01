@@ -10,9 +10,17 @@
 //! bytes sent, the events with all their fields, the client's state and
 //! its buffers. Errors are compared in the board's numbers (the harness
 //! maps the host's errno).
+//!
+//! The Rust client is asynchronous: [`RustSide`] polls each of its futures
+//! once with a no-op waker and fails if it is pending (the fake never
+//! waits), or, when the fake is set to yield ([`FakeSock::yields`]), runs
+//! it with `embassy_futures::block_on` while each socket call is pending
+//! that many times before it acts.
 
 use std::collections::VecDeque;
+use std::pin::pin;
 use std::sync::{Mutex, MutexGuard};
+use std::task::{Context, Poll, Waker};
 
 use imu::mqtt_min::{
     Errno, MqttClient, MqttEvt, MqttEvtCb, MqttEvtParam, MqttMinSock, MqttPublishMessage,
@@ -255,9 +263,13 @@ impl Tx {
     }
 }
 
-/// The Rust fake socket: the rules of c/harness.c's.
+/// The Rust fake socket: the rules of c/harness.c's. Each call is pending
+/// `yields` times (waking its waker) before it acts.
 #[derive(Debug, Default)]
 pub struct FakeSock {
+    pub yields: u32,
+    /// The times a call was pending, over the fake's life.
+    pub pendings: u64,
     pub socket_errno: i32,
     pub connect_errno: i32,
     pub close_errno: i32,
@@ -273,6 +285,13 @@ pub struct FakeSock {
 impl FakeSock {
     fn log(&mut self, kind: i32, a: u32, b: u32, ret: i32) {
         self.log.push(Call { kind, a, b, ret });
+    }
+
+    async fn pend(&mut self) {
+        for _ in 0..self.yields {
+            self.pendings += 1;
+            embassy_futures::yield_now().await;
+        }
     }
 
     fn fails(&mut self) -> bool {
@@ -292,19 +311,22 @@ impl FakeSock {
 }
 
 impl MqttMinSock for FakeSock {
-    fn socket(&mut self) -> Result<(), Errno> {
+    async fn socket(&mut self) -> Result<(), Errno> {
+        self.pend().await;
         let e = self.socket_errno;
         self.log(CALL_SOCKET, 0, 0, -e);
         if e != 0 { Err(Errno(e)) } else { Ok(()) }
     }
 
-    fn connect(&mut self) -> Result<(), Errno> {
+    async fn connect(&mut self) -> Result<(), Errno> {
+        self.pend().await;
         let e = self.connect_errno;
         self.log(CALL_CONNECT, 0, 0, -e);
         if e != 0 { Err(Errno(e)) } else { Ok(()) }
     }
 
-    fn send(&mut self, data: &[u8]) -> Result<usize, Errno> {
+    async fn send(&mut self, data: &[u8]) -> Result<usize, Errno> {
+        self.pend().await;
         if self.fails() {
             let e = self.fail_errno;
             self.log(CALL_SEND, data.len() as u32, 0, -e);
@@ -319,7 +341,8 @@ impl MqttMinSock for FakeSock {
         Ok(n)
     }
 
-    fn sendmsg(&mut self, iov: &[&[u8]; 2]) -> Result<usize, Errno> {
+    async fn sendmsg(&mut self, iov: &[&[u8]; 2]) -> Result<usize, Errno> {
+        self.pend().await;
         let (a, b) = (iov[0].len() as u32, iov[1].len() as u32);
         if self.fails() {
             let e = self.fail_errno;
@@ -339,7 +362,8 @@ impl MqttMinSock for FakeSock {
         Ok(taken)
     }
 
-    fn recv(&mut self, buf: &mut [u8], dontwait: bool) -> Result<usize, Errno> {
+    async fn recv(&mut self, buf: &mut [u8], dontwait: bool) -> Result<usize, Errno> {
+        self.pend().await;
         let len = buf.len() as u32;
         let dw = dontwait as u32;
         let r = match self.rxq.front_mut() {
@@ -373,7 +397,8 @@ impl MqttMinSock for FakeSock {
         r
     }
 
-    fn close(&mut self) -> Result<(), Errno> {
+    async fn close(&mut self) -> Result<(), Errno> {
+        self.pend().await;
         let e = self.close_errno;
         self.log(CALL_CLOSE, 0, 0, -e);
         if e != 0 { Err(Errno(e)) } else { Ok(()) }
@@ -582,6 +607,19 @@ fn count(r: Result<usize, Errno>) -> i32 {
     }
 }
 
+/// Runs a future of the Rust client to its end: with `block_on` if the
+/// fake yields, else in one poll (a pending future is a failure).
+fn drive<F: Future>(yields: bool, f: F) -> F::Output {
+    if yields {
+        return embassy_futures::block_on(f);
+    }
+    let f = pin!(f);
+    match f.poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(v) => v,
+        Poll::Pending => panic!("the client is pending on a socket that never waits"),
+    }
+}
+
 pub type RustClient = MqttClient<'static, FakeSock, FakeClock, EvtLog>;
 
 fn leak(v: &[u8]) -> &'static [u8] {
@@ -617,11 +655,26 @@ impl RustSide {
         side.setup(s);
         side
     }
+
+    /// Makes each socket call pending `n` times before it acts (kept by a
+    /// new fake and a new set-up).
+    pub fn set_yields(&mut self, n: u32) {
+        self.client.transport.yields = n;
+    }
+
+    fn yields(&self) -> bool {
+        self.client.transport.yields != 0
+    }
 }
 
 impl Side for RustSide {
     fn fake_reset(&mut self) {
-        self.client.transport = FakeSock::default();
+        let t = &mut self.client.transport;
+        *t = FakeSock {
+            yields: t.yields,
+            pendings: t.pendings,
+            ..FakeSock::default()
+        };
     }
     fn setup(&mut self, s: &Setup) {
         let fake = std::mem::take(&mut self.client.transport);
@@ -681,36 +734,46 @@ impl Side for RustSide {
         self.client.unacked_ping = n;
     }
     fn connect(&mut self) -> i32 {
-        code(self.client.connect())
+        let y = self.yields();
+        code(drive(y, self.client.connect()))
     }
     fn publish(&mut self, p: &Pub) -> i32 {
-        code(self.client.publish(&MqttPublishParam {
-            message: MqttPublishMessage {
-                topic: MqttTopic {
-                    topic: &p.topic,
-                    qos: p.qos,
+        let y = self.yields();
+        code(drive(
+            y,
+            self.client.publish(&MqttPublishParam {
+                message: MqttPublishMessage {
+                    topic: MqttTopic {
+                        topic: &p.topic,
+                        qos: p.qos,
+                    },
+                    payload: &p.payload,
                 },
-                payload: &p.payload,
-            },
-            message_id: p.message_id,
-            dup_flag: p.dup,
-            retain_flag: p.retain,
-        }))
+                message_id: p.message_id,
+                dup_flag: p.dup,
+                retain_flag: p.retain,
+            }),
+        ))
     }
     fn input(&mut self) -> i32 {
-        code(self.client.input())
+        let y = self.yields();
+        code(drive(y, self.client.input()))
     }
     fn live(&mut self) -> i32 {
-        code(self.client.live())
+        let y = self.yields();
+        code(drive(y, self.client.live()))
     }
     fn ping(&mut self) -> i32 {
-        code(self.client.ping())
+        let y = self.yields();
+        code(drive(y, self.client.ping()))
     }
     fn disconnect(&mut self) -> i32 {
-        code(self.client.disconnect())
+        let y = self.yields();
+        code(drive(y, self.client.disconnect()))
     }
     fn abort(&mut self) -> i32 {
-        self.client.abort();
+        let y = self.yields();
+        drive(y, self.client.abort());
         0
     }
     fn keepalive_time_left(&mut self) -> i32 {
@@ -718,16 +781,18 @@ impl Side for RustSide {
     }
     fn read_payload(&mut self, len: usize, blocking: bool) -> (i32, Vec<u8>) {
         let mut buf = vec![0u8; len];
+        let y = self.yields();
         let r = if blocking {
-            self.client.read_publish_payload_blocking(&mut buf)
+            drive(y, self.client.read_publish_payload_blocking(&mut buf))
         } else {
-            self.client.read_publish_payload(&mut buf)
+            drive(y, self.client.read_publish_payload(&mut buf))
         };
         (count(r), buf)
     }
     fn readall(&mut self, len: usize) -> (i32, Vec<u8>) {
         let mut buf = vec![0u8; len];
-        let r = self.client.readall_publish_payload(&mut buf);
+        let y = self.yields();
+        let r = drive(y, self.client.readall_publish_payload(&mut buf));
         (code(r), buf)
     }
     fn take_calls(&mut self) -> Vec<Call> {

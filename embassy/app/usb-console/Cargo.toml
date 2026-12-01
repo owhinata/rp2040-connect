@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 [package]
 name = "usb-console"
-description = "The firmware: the shell on a USB CDC ACM console, the key-value store, the RAM log, I2C0, the LSM6DSOX, the IMU acquisition, the NINA-W102 with Wi-Fi and its stored credentials"
+description = "The firmware: the shell on a USB CDC ACM console, the key-value store, the RAM log, I2C0, the LSM6DSOX, the IMU acquisition, the NINA-W102 with Wi-Fi, sockets and its stored credentials, the time synchronization and the MQTT sender"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
@@ -34,4 +34,5 @@ portable-atomic.workspace = true
 rp-pac.workspace = true
 shell.workspace = true
 static_cell.workspace = true
+time-sync.workspace = true
 wifi-credentials.workspace = true

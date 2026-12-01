@@ -6,16 +6,19 @@
 //! core's operations that put what happens on the interface (the IPv4
 //! address, netmask and gateway, dormant on and off) and raise the Wi-Fi
 //! events, the Wi-Fi management's operations (scan, connect, disconnect,
-//! status) that the requests of [`crate::net::wifi_mgmt`] call, and the
-//! interface's start ([`zephyr_net_initialize`]).
+//! status) that the requests of [`crate::net::wifi_mgmt`] call, the
+//! sockets ([`NINA_SOCKETS`]) and the interface's start
+//! ([`zephyr_net_initialize`]).
 
 use embassy_executor::SendSpawner;
+use nina::nina_sock::NinaSockets;
 use nina::nina_wifi::{
     NinaWifiConnectParams, NinaWifiDisconnectReason, NinaWifiOps, NinaWifiScanResult,
     NinaWifiSecurity, NinaWifiStatus,
 };
 use nina::port::rp2040::{NinaBoard, Rp2040Bus, Rp2040Os, Rp2040WifiOs};
 use nina::{Errno, NinaProto, NinaWifi};
+use nina::{NinaSockStatic, NinaSockStaticProto};
 use wifi_credentials::wifi_mgmt::*;
 
 use crate::irq::NinaDmaIrqs;
@@ -38,6 +41,25 @@ pub static NINA_PROTO: NinaProtoInstance = NinaProto::new(Rp2040Bus::new(), Rp20
 /// The Wi-Fi operations on it, with this binding's operations.
 pub static NINA_WIFI: NinaWifi<&'static NinaProtoInstance, Rp2040WifiOs, NinaNetOps> =
     NinaWifi::new(&NINA_PROTO, Rp2040WifiOs, NinaNetOps);
+
+/// The sockets on it (nina_sock.c with the loops of the RTOS builds'
+/// socket layer, port/zephyr/nina_socket.c): the MQTT sender's TCP socket
+/// and the time synchronization's UDP socket, from the middle executor.
+/// The protocol is reached through [`NinaStatic`] (no pointer in the
+/// static), so the table and buffers are zero at the start (.bss).
+pub static NINA_SOCKETS: NinaSockets<NinaSockStaticProto<NinaStatic>> =
+    NinaSockets::new(NinaSockStaticProto::new());
+
+/// The sockets' way to [`NINA_PROTO`].
+pub struct NinaStatic;
+
+impl NinaSockStatic for NinaStatic {
+    type Proto = NinaProtoInstance;
+
+    fn proto() -> &'static NinaProtoInstance {
+        &NINA_PROTO
+    }
+}
 
 /// The board's resources for the bus, from main() before any task runs
 /// (no register is touched; the bus starts at the first request).

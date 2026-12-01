@@ -23,9 +23,10 @@
 //! stay 0), no memory pool (one static buffer of the driver's stream
 //! size).
 //!
-//! The sensor's tick clock and time points are as the RTOS builds' with no
-//! time synchronization (crate::time_sync): every batch's Unix time is
-//! unavailable (counted), the time points' too.
+//! The sensor's tick clock and time points are converted to the server's
+//! time through the time synchronization (crate::time_sync) as the RTOS
+//! builds do: a batch whose time cannot be converted (no recent estimate)
+//! is counted as unix_unavailable.
 
 use core::cell::RefCell;
 
@@ -691,7 +692,7 @@ impl Acquisition {
         self.run.cpu_permille = cpu_load_get(false);
         self.run.running = false;
         let _ = self.report(ImuRawState::Stopped, !info_sent).await;
-        imu_raw_mqtt_stop();
+        imu_raw_mqtt_stop().await;
     }
 }
 
