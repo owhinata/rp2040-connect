@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: MIT
 //! The Embassy build of the firmware for the Arduino Nano RP2040 Connect:
 //! a shell on the USB CDC ACM console (crates/shell, with the commands of
-//! src/shell).
+//! src/shell), the key-value store (crates/kv, src/kv_store.rs) and the
+//! RAM log (crates/log-ram, "dmesg").
+//!
+//! The start follows the RTOS builds' (common/app/port/pico_sdk/
+//! usb_console.c): first the RAM log kept across the restart, then the
+//! board's flash (the unique ID, the key-value area's bounds from the
+//! linker script, no flash access), USB; then the tasks, the start task
+//! "main" first (as the RTOS builds' thread "main" runs before the
+//! console's), which logs "USB console started" and mounts the store
+//! (app_main() of common/app/app_main.c).
 //!
 //! main() owns the executor's loop: it polls the tasks, then sleeps in
 //! idle() until an interrupt or the pender's SEV wakes it.
@@ -10,6 +19,8 @@
 #![no_main]
 
 mod console;
+mod flash_kv;
+mod kv_store;
 mod restart;
 mod shell;
 mod unique_id;
@@ -20,7 +31,12 @@ use core::ptr;
 
 use cortex_m_rt::{entry, exception};
 use embassy_executor::raw::Executor;
+use embassy_rp::flash::Flash;
+use embassy_time::Instant;
+use log_ram::{log_err, log_inf};
 use static_cell::StaticCell;
+
+log_ram::log_module!(usb_console);
 
 static EXECUTOR: StaticCell<Executor> = StaticCell::new();
 
@@ -30,11 +46,19 @@ fn main() -> ! {
     // clk_usb 48 MHz) and the TIMER's 1 MHz count for embassy-time.
     let p = embassy_rp::init(Default::default());
 
-    unique_id::init(p.FLASH);
+    // The RAM log kept across the restart (emptied after a power-on), with
+    // the TIMER's microseconds as its time stamps.
+    log_ram::initialize(uptime_us);
+
+    // The board's flash: the unique ID, then the key-value area.
+    let mut flash = Flash::new_blocking(p.FLASH);
+    unique_id::init(&mut flash);
+    kv_store::initialize(flash);
     let (device, class) = usb::init(p.USB, unique_id::text());
 
     let executor: &'static Executor = EXECUTOR.init(Executor::new(ptr::null_mut()));
     let spawner = executor.spawner();
+    spawner.spawn(start().unwrap());
     spawner.spawn(usb::run(device).unwrap());
     spawner.spawn(console::run(class).unwrap());
 
@@ -43,6 +67,24 @@ fn main() -> ! {
         // pender or an interrupt, so it is never reentered.
         unsafe { executor.poll() };
         idle();
+    }
+}
+
+/// Microseconds since the start: the TIMER (embassy-time's clock, 1 MHz),
+/// from any context.
+fn uptime_us() -> u64 {
+    Instant::now().as_micros()
+}
+
+/// The start task: what the RTOS builds' thread "main" runs after the
+/// devices (app_main() of common/app/app_main.c, up to the store). A store
+/// that cannot be mounted (an area that holds something else, a wrong
+/// linker script) is logged, and its calls then fail with the same error.
+#[embassy_executor::task]
+async fn start() {
+    log_inf!("USB console started");
+    if let Err(e) = kv_store::lock().await.init() {
+        log_err!("Could not initialize settings: {}", e);
     }
 }
 

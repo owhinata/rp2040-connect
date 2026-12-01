@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "log-ram"
+description = "The RAM log of the RTOS builds (common/compat/log): the retained ring that \"dmesg\" shows and the log_*! macros that fill it (no_std, no allocation)"
+version = "0.1.0"
+edition.workspace = true
+# ring.rs and line.rs are translated from common/compat/log/log_ring.c
+# (Apache-2.0); each file says which.
+license = "MIT AND Apache-2.0"
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+critical-section.workspace = true
+
+[dev-dependencies]
+critical-section = { workspace = true, features = ["std"] }

@@ -10,6 +10,18 @@
 #   compiles with the host's C compiler: the bytes written for the same
 #   keys (line editing, history, Tab completion, help, errors, wildcards,
 #   random keys) must be the same.
+# - crates/kv: the key-value store's parts (the area's checks, the page
+#   split, the layout check, the bytes NVS and the settings write, the
+#   RP2040's bounds from the linker script).
+# - tools/kv-ref: the store against the RTOS builds' C store, settings and
+#   NVS (common/services/kv, common/compat/subsys, zephyr_flash_kv.c),
+#   which its build script compiles: the same results, flash images, flash
+#   operations and log lines for random operations, garbage collections,
+#   power cuts, failed operations, foreign and corrupted areas.
+# - crates/log-ram: the RAM log's ring, lines, levels and rate limit.
+# - tools/log-ram-ref: the RAM log against the RTOS builds' C
+#   (common/compat/log: log_ring.c, log_ram.c): the same ring contents,
+#   time stamps, lines and "dmesg" output.
 # - tools/elf2uf2: the UF2 blocks (magic numbers, flags, addresses, block
 #   numbers and count, family ID, padding), the refusals, the sizes, and
 #   that the boot2 embassy-rp links is the FreeRTOS build's (skipped
@@ -24,7 +36,7 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
 case "${1:-}" in
   "") ;;
-  -h|--help) sed -n '3,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '3,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
@@ -32,4 +44,5 @@ cd "$root"
 host="$(rustc -vV | sed -n 's/^host: //p')"
 [[ -n "$host" ]] || { printf 'host_tests.sh: cannot tell the host target from rustc -vV\n' >&2; exit 1; }
 export CARGO_TARGET_DIR="${root}/build/target"
-cargo test --locked --target "$host" -p shell -p shell-ref -p elf2uf2
+cargo test --locked --target "$host" -p shell -p shell-ref -p kv -p kv-ref -p log-ram \
+  -p log-ram-ref -p elf2uf2

@@ -29,6 +29,7 @@ mod console;
 mod exec;
 mod fnmatch;
 mod help;
+pub mod hex;
 pub mod num;
 mod session;
 mod tree;

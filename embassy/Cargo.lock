@@ -708,6 +708,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kv"
+version = "0.1.0"
+
+[[package]]
+name = "kv-ref"
+version = "0.1.0"
+dependencies = [
+ "kv",
+]
+
+[[package]]
 name = "lalrpop"
 version = "0.22.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -771,6 +782,21 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "log-ram"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+]
+
+[[package]]
+name = "log-ram-ref"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "log-ram",
+]
 
 [[package]]
 name = "loom"
@@ -1398,12 +1424,15 @@ version = "0.1.0"
 dependencies = [
  "cortex-m",
  "cortex-m-rt",
+ "critical-section",
  "embassy-executor",
  "embassy-futures",
  "embassy-rp",
  "embassy-sync",
  "embassy-time",
  "embassy-usb",
+ "kv",
+ "log-ram",
  "portable-atomic",
  "shell",
  "static_cell",

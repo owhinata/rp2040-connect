@@ -4,15 +4,17 @@
 //! dispatch of the handler ids.
 //!
 //! One module per directory of common/shell/<command>/ (kernel: "bootsel",
-//! "devmem", "id", "reboot", "sleep", "uptime", "version"); "help" is the
-//! shell's own (crates/shell). A module defines its `Id` (the handlers it
+//! "devmem", "id", "reboot", "sleep", "uptime", "version"; "dmesg"; "kv");
+//! "help" is the shell's own (crates/shell). A module defines its `Id` (the handlers it
 //! has), its root entries (naming handlers as `Cmd::<Variant>(Id::...)`)
 //! and `run(id, sh, argv)`. Registering a root command is one line of
 //! [`root_table!`] below: `Variant => module::ENTRY`, which makes the
 //! variant of [`Cmd`], its arm in the dispatch and its place in the table.
 
+mod dmesg;
 mod help;
 mod kernel;
+mod kv;
 
 use shell::{Entry, Handler};
 
@@ -47,8 +49,10 @@ macro_rules! root_table {
 root_table! {
     Bootsel => kernel::BOOTSEL,
     Devmem => kernel::DEVMEM,
+    Dmesg => dmesg::DMESG,
     Help => help::HELP,
     Id => kernel::ID,
+    Kv => kv::KV,
     Reboot => kernel::REBOOT,
     Sleep => kernel::SLEEP,
     Uptime => kernel::UPTIME,

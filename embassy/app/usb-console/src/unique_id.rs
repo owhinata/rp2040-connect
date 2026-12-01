@@ -3,12 +3,10 @@
 //! read once at the start, as the Pico SDK's pico_get_unique_board_id()
 //! reads it. It is the USB serial number and what "id" shows.
 
-use embassy_rp::Peri;
-use embassy_rp::flash::{Blocking, Flash};
-use embassy_rp::peripherals::FLASH;
 use embassy_sync::once_lock::OnceLock;
 
-const FLASH_SIZE: usize = 16 * 1024 * 1024;
+use crate::flash_kv::BoardFlash;
+
 /// 8 bytes, 16 hexadecimal digits.
 pub const LEN: usize = 8;
 
@@ -17,10 +15,10 @@ static ID: OnceLock<Option<[u8; LEN]>> = OnceLock::new();
 /// Its text (all zeros when it could not be read).
 static TEXT: OnceLock<[u8; 2 * LEN]> = OnceLock::new();
 
-/// Reads the ID (before anything else uses the flash).
-pub fn init(flash: Peri<'static, FLASH>) {
+/// Reads the ID with the board's flash driver (before the key-value store
+/// takes it).
+pub fn init(flash: &mut BoardFlash) {
     let mut id = [0u8; LEN];
-    let mut flash = Flash::<_, Blocking, FLASH_SIZE>::new_blocking(flash);
     // It fails only off core 0.
     let ok = flash.blocking_unique_id(&mut id).is_ok();
     let _ = ID.init(ok.then_some(id));

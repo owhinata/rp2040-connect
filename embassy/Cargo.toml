@@ -6,11 +6,22 @@
 #   crates/           libraries, built for the firmware and, for their tests,
 #                     for the host
 #   tools/            programs that run on the host (elf2uf2) and host-only
-#                     test crates (shell-ref: the shell against the C one)
+#                     test crates against the C of common/ (shell-ref: the
+#                     shell, kv-ref: the key-value store, log-ram-ref: the
+#                     RAM log)
 
 [workspace]
 resolver = "3"
-members = ["app/usb-console", "crates/shell", "tools/elf2uf2", "tools/shell-ref"]
+members = [
+  "app/usb-console",
+  "crates/kv",
+  "crates/log-ram",
+  "crates/shell",
+  "tools/elf2uf2",
+  "tools/kv-ref",
+  "tools/log-ram-ref",
+  "tools/shell-ref",
+]
 # A plain "cargo build" builds the firmware (the target in .cargo/config.toml).
 default-members = ["app/usb-console"]
 
@@ -20,10 +31,13 @@ license = "MIT"
 rust-version = "1.100"
 
 [workspace.dependencies]
+kv = { path = "crates/kv" }
+log-ram = { path = "crates/log-ram" }
 shell = { path = "crates/shell" }
 
 cortex-m = "0.7.7"
 cortex-m-rt = "0.7.7"
+critical-section = "1.2.0"
 embassy-executor = "0.10.0"
 embassy-futures = "0.1.2"
 embassy-rp = { version = "0.10.0", features = ["rp2040", "time-driver", "critical-section-impl", "boot2-w25q080"] }
@@ -47,3 +61,10 @@ incremental = false
 
 [profile.dev]
 panic = "abort"
+
+# The differential tests of the key-value store run many operation
+# sequences: optimize them a little.
+[profile.dev.package.kv]
+opt-level = 1
+[profile.dev.package.kv-ref]
+opt-level = 1

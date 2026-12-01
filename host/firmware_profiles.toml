@@ -50,7 +50,7 @@ prompt = "threadx:~$ "
 [[firmware]]
 # Embassy 版（embassy/app/usb-console、Rust）。プロンプトは "embassy:~$ "（USB）。
 # USB の製造者は "Raspberry Pi"、製品は "Embassy USB Console"。シェルの行編集・ヘルプ・エラーは
-# FreeRTOS 版と同じで、端末を開くと "\r\n" とプロンプトを送る。imu・kv のコマンドはまだ無い。
+# FreeRTOS 版と同じで、端末を開くと "\r\n" とプロンプトを送る。imu のコマンドはまだ無い。
 name = "embassy"
 usb_glob = "/dev/serial/by-id/usb-*Embassy_USB_Console*"
 prompt = "embassy:~$ "

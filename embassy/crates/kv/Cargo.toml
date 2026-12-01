@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "kv"
+description = "The key-value store in the RTOS builds' format: Zephyr's NVS and settings in the last 8 KiB of the flash (no_std, no allocation)"
+version = "0.1.0"
+edition.workspace = true
+# nvs.rs and settings.rs are translated from Zephyr's NVS and settings
+# (Apache-2.0); each file says which.
+license = "MIT AND Apache-2.0"
+rust-version.workspace = true
+publish = false
+
+[dependencies]
