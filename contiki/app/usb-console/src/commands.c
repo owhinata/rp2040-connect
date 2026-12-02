@@ -10,8 +10,11 @@
  * common/shell/dmesg/dmesg_shell.c, and the build's own "free" and "sleep"
  * (contiki/lib/shell/contiki_kernel_shell.c), common/shell/kv/kv_shell.c
  * ("kv", with "kv wipe"), "i2c" (contiki/lib/i2c-dw/shell/i2c_shell.c),
- * common/shell/i2c_dma/i2c_dma_shell.c ("i2c_dma") and "imu"
- * (contiki/lib/imu/shell/imu_shell.c).
+ * common/shell/i2c_dma/i2c_dma_shell.c ("i2c_dma"), "imu"
+ * (contiki/lib/imu/shell/imu_shell.c), "nina" (contiki/lib/nina/shell/
+ * nina_shell.c), "wifi" (contiki/lib/wifi/shell/wifi_shell.c, with "wifi
+ * cred" of common/shell/wifi/wifi_credentials_shell.c) and "ifconfig"
+ * (common/shell/net/ifconfig_shell.c).
  */
 
 #include <stddef.h>
@@ -28,11 +31,14 @@ SHELL_ENGINE_CMD_DECLARE(help);
 SHELL_ENGINE_CMD_DECLARE(i2c);
 SHELL_ENGINE_CMD_DECLARE(i2c_dma);
 SHELL_ENGINE_CMD_DECLARE(id);
+SHELL_ENGINE_CMD_DECLARE(ifconfig);
 SHELL_ENGINE_CMD_DECLARE(imu);
 SHELL_ENGINE_CMD_DECLARE(kv);
+SHELL_ENGINE_CMD_DECLARE(nina);
 SHELL_ENGINE_CMD_DECLARE(reboot);
 SHELL_ENGINE_CMD_DECLARE(uptime);
 SHELL_ENGINE_CMD_DECLARE(version);
+SHELL_ENGINE_CMD_DECLARE(wifi);
 
 /* All the commands, sorted by name (Zephyr's "help" lists them so). */
 /* One command per line. */
@@ -48,12 +54,15 @@ const struct shell_engine_cmd shell_engine_cmds[] = {
 	SHELL_ENGINE_CMD(i2c),
 	SHELL_ENGINE_CMD(i2c_dma),
 	SHELL_ENGINE_CMD(id),
+	SHELL_ENGINE_CMD(ifconfig),
 	SHELL_ENGINE_CMD(imu),
 	SHELL_ENGINE_CMD(kv),
+	SHELL_ENGINE_CMD(nina),
 	SHELL_ENGINE_CMD(reboot),
 	CONTIKI_SHELL_CMD(sleep),
 	SHELL_ENGINE_CMD(uptime),
 	SHELL_ENGINE_CMD(version),
+	SHELL_ENGINE_CMD(wifi),
 };
 /* clang-format on */
 

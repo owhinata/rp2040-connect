@@ -24,6 +24,11 @@
 #   (lib/nina/nina_os_contiki.c) on the platform's timers and the fakes'
 #   TIMER: the sleeps' times, READY's and the IRQ line's edges and the
 #   Wi-Fi task's post.
+# - nina_board: the board side (lib/nina/nina_bus_board.c with
+#   common/drivers/nina/port/pico_sdk/nina_bus_rp2040.c) on fakes of the
+#   SDK's GPIO, SPI, DMA and resets (tests/nina/board/hardware): SPI1's and
+#   the lines' start, the DMA threshold and the wake-up at DMA_IRQ_1, the
+#   time limit and an overrun, READY's and the IRQ line's edges.
 #
 # Contiki-NG is fetched into contiki/contiki-ng when it is missing.  The
 # tests are built in a temporary directory.  A few seconds.
@@ -40,7 +45,7 @@ verbose=0
 case "${1:-}" in
   "") ;;
   -v) verbose=1 ;;
-  -h|--help) sed -n '3,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '3,40p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
@@ -120,5 +125,19 @@ timeout 60 "$out/nina_os/test" >"$log" 2>&1 || { cat "$log"; exit 1; }
 (( verbose )) && cat "$log"
 total=$(( total + $(grep -c '^ok ' "$log") ))
 printf 'ok  nina_os (%s)\n' "$(tail -n 1 "$log")"
+
+# The board side, as nina.cmake compiles it, on tests/nina/board's fakes
+# (searched before tests/pico_fake for the quoted includes).
+opts=(-iquote tests/nina/board -Ilib/nina -Ilib/nina/include -I$nina/include -I$nina/internal
+      -I$nina/port -I$nina/port/pico_sdk -I../common/compat/include
+      -I../common/compat/port/generic -Ilib/compat)
+build nina_board lib/nina/nina_bus_board.c $nina/port/pico_sdk/nina_bus_rp2040.c \
+    lib/nina/nina_os_contiki.c tests/nina/board.c platform/executor.c platform/wtimer.c \
+    "$os"/sys/process.c tests/pico_fake/fake_pico.c
+log="$out/nina_board/log"
+timeout 60 "$out/nina_board/test" >"$log" 2>&1 || { cat "$log"; exit 1; }
+(( verbose )) && cat "$log"
+total=$(( total + $(grep -c '^ok ' "$log") ))
+printf 'ok  nina_board (%s)\n' "$(tail -n 1 "$log")"
 
 printf '%d tests passed\n' "$total"

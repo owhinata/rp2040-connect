@@ -27,7 +27,16 @@
 #   fatal error exit's part of this build (the running process's name, the
 #   stack's bottom), "i2c" and "i2c_dma" on the simulated chip of the I2C
 #   tests, the LSM6DSOX's start and "imu" (the acquisition with its
-#   counters, an overrun's recovery and I2C reads meanwhile) on that chip.
+#   counters, an overrun's recovery and I2C reads meanwhile) on that chip,
+#   "nina", "wifi" and "ifconfig" on a module that does not answer, and the
+#   start's log in the FreeRTOS build's order.
+# - wifi: the Wi-Fi (contiki/tests/wifi): lib/wifi and the NINA driver's
+#   Wi-Fi operations with the shared files the firmware adds, on a fake
+#   module, with the FreeRTOS build's inputs and expected text: the start
+#   with a module that does not answer, "wifi" and its refused options,
+#   the stored credentials (the settings' name and layout), connect,
+#   status, disconnect, scan (with the capability bits), the automatic
+#   connection and its intervals, "nina version", "ifconfig".
 # - i2c_ref, i2c_contiki: I2C0's differential test (contiki/tests/i2c_dw):
 #   the shared core with blocking waits and this build's protothread
 #   driver on the same simulated chip and scenarios; the transcripts must
@@ -35,10 +44,12 @@
 # - lsm6dso_ref, lsm6dso_contiki: the LSM6DSOX's differential test
 #   (contiki/tests/lsm6dso): the same for the sensor's driver, with a
 #   failure at each bus transfer of each scenario in turn.
+# - nina_ref, nina_contiki, nina_os, nina_board: the NINA-W102's tests
+#   (contiki/tests/nina/run.sh, which tells them).
 #
 # Contiki-NG is fetched into contiki/contiki-ng when it is missing, as the
 # firmware's build does (contiki/contiki-ng.cmake, with cmake -P).  The
-# tests are built in a temporary directory.  About 15 seconds.
+# tests are built in a temporary directory.  About 25 seconds.
 #
 #   contiki/script/host_tests.sh        run them
 #   contiki/script/host_tests.sh -v     also show the tests' output
@@ -49,7 +60,7 @@ verbose=0
 case "${1:-}" in
   "") ;;
   -v) verbose=1 ;;
-  -h|--help) sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,55p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
@@ -119,6 +130,13 @@ build() {
             */drivers/lsm6dso/*|lib/lsm6dso/lsm6dso_board.c|lib/lsm6dso/lsm6dso_*pt.c|\
             */services/imu/*|*/time_sync_null.c|*/libc_net/inet.c|lib/imu/*)
                 extra=(-include "$prelude") ;;
+            # As lib/wifi/wifi.cmake builds Wi-Fi and the shared files it adds.
+            lib/wifi/*|*/compat/zephyr_wifi_utils.c) extra=(-include "$prelude") ;;
+            */compat/wifi_credentials.c) extra=(-include "$prelude" -Wno-type-limits) ;;
+            */compat/wifi_credentials_backend_settings.c)
+                extra=(-include "$prelude" -Wno-sign-compare) ;;
+            */shell/wifi/wifi_credentials_shell.c)
+                extra=(-include "$prelude" -Wno-format -Wno-unused-parameter) ;;
             # glibc's mallinfo() is deprecated; newlib's, on the board, is not.
             */contiki_kernel_shell.c|*/kernel_shell_pico_sdk.c) extra=(-Wno-deprecated-declarations) ;;
         esac
@@ -220,12 +238,28 @@ PY
 # tests (tests/i2c_dw), whose progress runs in the fakes' WFI, and so is
 # the LSM6DSOX's start (lib/lsm6dso, with ST's register driver) and its
 # acquisition (lib/imu: the task, "imu", the null transport, with the
-# shared parts of the IMU service); INT1's GPIO is the test's.
+# shared parts of the IMU service); INT1's GPIO is the test's.  The NINA's
+# driver (lib/nina, with "nina") and Wi-Fi (lib/wifi with the shared files
+# of lib/wifi/wifi.cmake: "wifi", "wifi cred", "ifconfig", the stored
+# credentials, the automatic connection) are the firmware's, on a board
+# whose module never answers (tests/console/fake_nina.c).
 lsm=$common/drivers/lsm6dso
 cmake -P $lsm/lsm6dso_STdC.cmake >/dev/null
 st=$lsm/lsm6dso_STdC
 imu=$common/services/imu
-opts=(-Itests/console -Ilib/i2c-dw -Ilib/i2c-dw/include -Ilib/fair-mutex -I"$out/hooked"
+nina=$common/drivers/nina
+wifiopts=(-I$compat/net_offload/include -Ilib/nina -Ilib/nina/include -I$nina/include
+          -I$nina/internal -I$nina/port -Ilib/wifi/include
+          -I$common/services/wifi_profile/include -DCONFIG_WIFI_CREDENTIALS=1
+          -DCONFIG_WIFI_PROFILE=1)
+wifisrc=(lib/nina/nina_proto_pt.c lib/nina/nina_wait_pt.c lib/nina/nina_wifi_pt.c
+         lib/nina/nina_os_contiki.c lib/nina/shell/nina_shell.c lib/wifi/net_mgmt.c
+         lib/wifi/nina_net.c lib/wifi/wifi_mgmt.c lib/wifi/wifi_profile.c
+         lib/wifi/shell/wifi_shell.c $compat/net_offload/zephyr_net_if.c
+         $compat/zephyr_wifi_utils.c $compat/wifi_credentials.c
+         $compat/wifi_credentials_backend_settings.c $common/shell/wifi/wifi_credentials_shell.c
+         $common/shell/net/ifconfig_shell.c)
+opts=(-Itests/console "${wifiopts[@]}" -Ilib/i2c-dw -Ilib/i2c-dw/include -Ilib/fair-mutex -I"$out/hooked"
       -I$dw -I$dw/include -I$dw/internal -I$dw/port -Itests/i2c_dw
       -Ilib/lsm6dso -Ilib/lsm6dso/include -I$lsm/include -I$lsm/internal -I$lsm/port -I$st
       -Ilib/imu/include -I$imu/include -I$imu/internal -I$common/services/time_sync/include
@@ -266,9 +300,46 @@ build console "${kernel[@]}" "$os"/sys/stack-check.c "${platform[@]}" \
     $imu/internal/imu_raw_batch.c $imu/internal/imu_raw_packet.c $imu/imu_raw_time.c \
     $imu/internal/imu_tick_clock.c $imu/internal/imu_raw_queue.c $imu/imu_cal_codec.c \
     $common/services/time_sync/time_sync_null.c $compat/libc_net/inet.c lib/imu/imu_stream.c \
-    lib/imu/imu_cal.c lib/imu/imu_raw_mqtt_null.c lib/imu/shell/imu_shell.c \
-    tests/console/fake_usb.c tests/console/main.c
+    lib/imu/imu_cal.c lib/imu/imu_raw_mqtt_null.c lib/imu/shell/imu_shell.c "${wifisrc[@]}" \
+    tests/console/fake_nina.c tests/console/fake_usb.c tests/console/main.c
 run console
+
+# Wi-Fi (contiki/tests/wifi): lib/wifi and the NINA driver's Wi-Fi
+# operations (lib/nina/nina_wifi_pt.c, nina_os_contiki.c, "nina") with the
+# shared files of lib/wifi/wifi.cmake, as the firmware compiles them, on
+# the store over the fake flash, the platform's executors and timers, a
+# shell session, and a fake module (the test's nina_proto_request_pt() and
+# the rest of nina_proto_pt.c), with the inputs and the expected text of
+# the FreeRTOS build's test (freertos/tests/wifi).  A scan that never ends
+# gives up after 1 s here, as there (10 s on the board).  The output
+# functions are wrapped as in the console test.
+wifitest=()
+for src in "${wifisrc[@]}"; do
+    case $src in
+        lib/nina/nina_proto_pt.c|lib/nina/nina_wait_pt.c) ;;
+        *) wifitest+=("$src") ;;
+    esac
+done
+opts=(-Itests/wifi "${wifiopts[@]}" -Ilib/fair-mutex -Ilib/shell/include -Ilib/shell
+      -I$compat/libc_net/include -I$compat/lib/utils/getopt "${kvinc[@]}"
+      -DZ_SHELL_CMD_ROOT_GLOBAL -DCONFIG_GETOPT_LONG=1 -DNINA_SCAN_WAIT_MS=1000
+      -U_FORTIFY_SOURCE -ffunction-sections -fdata-sections)
+ldopts=(-Wl,--gc-sections "${kvld[@]}")
+for f in printf vprintf puts putchar fputs fwrite fputc putc fprintf vfprintf fflush; do
+    ldopts+=("-Wl,--wrap=$f")
+done
+build wifi "${kernel[@]}" platform/executor.c platform/wtimer.c platform/clock.c \
+    platform/int-master.c tests/pico_fake/fake_pico.c tests/pico_fake/fake_stdio.c \
+    $compat/port/pico_sdk/shell_stdio.c $compat/port/pico_sdk/stdio_wrap.c \
+    lib/compat/zephyr_kernel_os.c \
+    $compat/kernel_generic/zephyr_kernel.c $compat/kernel_generic/zephyr_mutex.c \
+    $compat/shell_engine/cli.c $compat/shell_engine/getopt_state.c \
+    $compat/shell_engine/shell_console.c $compat/shell_engine/shell_engine.c \
+    $compat/shell_engine/shell_argv.c $compat/shell_cmd/zshell.c $compat/shell_cmd/subcmd.c \
+    $compat/subsys/portability/posix/c_lib_ext/fnmatch.c $compat/lib/utils/getopt/getopt.c \
+    $compat/lib/utils/getopt/getopt_long.c lib/shell/shell_session.c "${kvsrc[@]}" \
+    lib/fair-mutex/fair_mutex.c $compat/libc_net/inet.c "${wifitest[@]}" tests/wifi/main.c
+run wifi
 
 # I2C0 (contiki/tests/i2c_dw): the firmware's driver (lib/i2c-dw: the
 # shared core with this build's boundary and protothreads, on the
@@ -338,5 +409,12 @@ if ! cmp -s "$out/lsm6dso_ref/transcript" "$out/lsm6dso_contiki/transcript"; the
     exit 1
 fi
 printf 'ok  lsm6dso: the same transcript (%s lines)\n' "$(wc -l <"$out/lsm6dso_ref/transcript")"
+
+# The NINA-W102 (contiki/tests/nina/run.sh, its own script): its lines and
+# count.
+log="$out/nina.log"
+tests/nina/run.sh $( (( verbose )) && echo -v) >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep -v ' tests passed$' "$log"
+total=$(( total + $(tail -n 1 "$log" | cut -d' ' -f1) ))
 
 printf '%d tests passed\n' "$total"

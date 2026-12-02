@@ -7,7 +7,7 @@ SDK and the Contiki-NG kernel. As `freertos/` and `threadx/`, it fetches what it
 
 For now it has Contiki-NG's platform (the clock, the real-time timer, the interrupt switch, the idle wait,
 two levels above the main loop), the USB shell with the generic commands and the RAM log, the key-value
-store, the record of fatal errors, I2C0 (`i2c`, `i2c_dma`), the LSM6DSOX and the IMU acquisition (`imu`). Wi-Fi and the MQTT transport are not there yet: the acquisition counts its batches and drops them. How it is made is in
+store, the record of fatal errors, I2C0 (`i2c`, `i2c_dma`), the LSM6DSOX and the IMU acquisition (`imu`), the NINA-W102 and Wi-Fi (`nina`, `wifi`, `ifconfig`). The MQTT transport is not there yet: the acquisition counts its batches and drops them. How it is made is in
 [`design/contiki-port.md`](../design/contiki-port.md).
 
 | Item | Contents |
@@ -50,9 +50,10 @@ contiki/script/host_tests.sh [-v]
 They build Contiki-NG's kernel and the platform (the clock, the wake-up of the event timers, the idle wait,
 the real-time timer, the levels with their timers and lock), the key-value store (reading and writing an area that another OS's firmware left)
 and the shell (the USB session, the commands, the commands that wait, the part of the Zephyr
-compatibility layer it uses, this build's part of the record of fatal errors, `imu`), I2C0 (the same register accesses as the C driver on a
-simulated chip) and the LSM6DSOX (the same bus traffic as the C driver on a simulated chip) with the host's `cc`, on
-fakes of the Pico SDK and the flash, and run them (about 15 seconds). No board is needed.
+compatibility layer it uses, this build's part of the record of fatal errors, `imu`), Wi-Fi (the FreeRTOS build's inputs and outputs on a fake module), I2C0 (the same register accesses as the C driver on a
+simulated chip) the LSM6DSOX (the same bus traffic as the C driver on a simulated chip) and the NINA-W102 (the same SPI traffic as the C driver on a
+simulated module; the board's DMA and line interrupts) with the host's `cc`, on
+fakes of the Pico SDK and the flash, and run them (about 25 seconds). No board is needed.
 
 ## Flashing
 
@@ -87,6 +88,10 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
 | `kv wipe confirm` | Erase the whole key-value area (the Wi-Fi credentials too) |
 | `i2c_dma mode [on\|off]`, `i2c_dma stats` | Switch or show the DMA reads of I2C0; show their counters |
 | `i2c read_byte i2c@40044000 6a 0f`, `i2c read`, `i2c write_byte`, `i2c scan`, `i2c speed i2c@40044000 <1-3>` and the rest | Zephyr's `i2c` command. `speed` changes the speed of the sensor's bus (1 = 100 kHz, 2 = 400 kHz, 3 = 1 MHz) |
+| `wifi scan`, `wifi connect -s <SSID> -k 1 -p <passphrase>` (`-k 0` for no key), `wifi disconnect`, `wifi status` | Scan, connect, disconnect and show the state of Wi-Fi (the syntax and output of Zephyr's `wifi` command) |
+| `wifi cred add -s <SSID> -k 1 -p <passphrase>`, `wifi cred delete <SSID>`, `wifi cred list`, `wifi cred auto_connect` | Store, delete and list Wi-Fi credentials in the key-value store (`list` shows the passphrase too), connect with them. With one stored, the board connects 4 seconds after the start and again after a loss |
+| `ifconfig [wlan0]` | The interface's MAC address, state, IPv4 address, default router and netmask |
+| `nina version` | The NINA-W102's firmware version and capability bits |
 | `imu start`, `imu stop`, `imu status`, `imu cal [reload\|zero]` | Start and stop the IMU acquisition, show its counters, show and reload the calibration (as in the Zephyr build) |
 | `fault` | The record of the fatal error that ended the last run |
 | `reboot` | Restart |
@@ -95,6 +100,7 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
 - Line editing, Tab completion and the history work as in the other builds' shell (Left and Right, Home and
   End, Delete, the up and down arrows, Tab, Ctrl-A, Ctrl-E, Ctrl-K, Ctrl-U, Ctrl-W and the like). Ctrl-C
   drops the line; typed while a command runs (`sleep`, `i2c`, `imu start`), it acts after the command, as in the FreeRTOS build.
+  `wifi` typed in two sessions at once runs in one after the other.
 - A fatal error (HardFault, `panic()`, an assertion, a stack overflow) leaves a record and restarts the
   board by itself. The record is shown when a terminal connects next, by `fault` and in `dmesg`. Its "In
   task" is the Contiki-NG process that was running (`main` outside the processes). A stack overflow is
@@ -106,7 +112,7 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
 - `imu start` reads the settings of the key-value store as the other builds (`imu.host`, `imu.port`,
   `imu.device`, `imu.odr`, `imu.watermark`) and acquires at 6667 Hz, but sends nothing yet: after about
   3 seconds of waiting for a connection it acquires only, and `imu status` counts every batch as dropped.
-- The other builds' `ps`, `sensor`, `wifi` and so on are not there yet.
+- The other builds' `ps`, `sensor`, `ntp`, `zperf`, `nina passthrough`, Telnet and so on are not there yet.
 
 ## Directories
 
@@ -118,6 +124,8 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
 | `lib/fair-mutex/` | The first-come lock across the levels |
 | `lib/i2c-dw/` | I2C0 (a protothread port of the shared core) and the `i2c` command |
 | `lib/lsm6dso/` | The LSM6DSOX (the shared core with protothreads for what waits) |
+| `lib/nina/` | The NINA-W102 (a protothread port of the shared core, SPI1's DMA and the lines' interrupts) and the `nina` command |
+| `lib/wifi/` | Wi-Fi (the interface, the events, the requests, the connection with the stored credentials, the automatic connection) and the `wifi` command |
 | `lib/imu/` | The IMU acquisition (a task of the upper level) and the `imu` command |
 | `platform/` | What runs Contiki-NG on the RP2040 with the Pico SDK: the kernel's build (`contiki_ng.cmake`), the configuration (`contiki-conf.h`), the start's stages and the idle wait, the interrupts' priorities, the levels (interrupt executors) and their timers, the clock, the real-time timer, the interrupt switch, the watchdog |
 | `contiki-ng.cmake` | Fetches Contiki-NG (version and hash) |

@@ -10,8 +10,11 @@
 # (contiki/lib/shell) with the commands of src/commands.c, on the part of
 # the Zephyr compatibility layer that needs no thread (contiki/lib/compat:
 # the shell engine, the consoles, the RAM log, the fatal error exit), the
-# key-value store of the other builds on the Pico SDK, and I2C0 with the
-# commands "i2c" and "i2c_dma" (contiki/lib/i2c-dw).
+# key-value store of the other builds on the Pico SDK, I2C0 with the
+# commands "i2c" and "i2c_dma" (contiki/lib/i2c-dw), the LSM6DSOX and the
+# IMU acquisition (contiki/lib/lsm6dso, contiki/lib/imu), and the NINA-W102
+# with Wi-Fi and the commands "nina", "wifi" and "ifconfig"
+# (contiki/lib/nina, contiki/lib/wifi).
 
 cmake_minimum_required(VERSION 3.13)
 
@@ -36,6 +39,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../lib/shell/shell.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../lib/i2c-dw/i2c_dw.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../lib/lsm6dso/lsm6dso.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../lib/imu/imu.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../lib/nina/nina.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../lib/wifi/wifi.cmake)
 
 # The key-value store, as the other builds on the Pico SDK have it
 # (common/app/port/pico_sdk/usb-console.cmake): the settings on the last
@@ -45,9 +50,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../lib/imu/imu.cmake)
 # parts), the store on them
 # (common/services/kv/port/pico_sdk/kv_store.cmake) and the "kv" command
 # (common/shell/kv/port/pico_sdk/kv_shell.cmake).  The area and its format
-# are the other builds': what they stored stays.  The Wi-Fi credentials,
-# which the other builds keep there too, come with Wi-Fi
-# (common/compat/port/pico_sdk/wifi.cmake).
+# are the other builds': what they stored stays, the Wi-Fi credentials
+# among it (contiki/lib/wifi).
 include(${COMMON_DIR}/compat/port/pico_sdk/kv.cmake)
 include(${COMMON_DIR}/services/kv/port/pico_sdk/kv_store.cmake)
 include(${COMMON_DIR}/shell/kv/port/pico_sdk/kv_shell.cmake)
@@ -57,8 +61,9 @@ set(app_sources
   src/commands.c
 )
 # The application's start shared by the builds (common/app/app_main.h):
-# app_main() logs its first line; the modules it starts besides are not
-# built (their CONFIG_* are not defined).
+# app_main() logs its first line, mounts the store, sets the IMU's
+# calibration and starts the automatic Wi-Fi connection (CONFIG_KV_STORE,
+# CONFIG_APP_IMU, CONFIG_WIFI_PROFILE).
 set(common_app_sources
   ${COMMON_DIR}/app/app_main.c
 )
@@ -73,6 +78,8 @@ contiki_common(usb-console pico_sdk_kv_shell)
 contiki_i2c_dw(usb-console)
 contiki_lsm6dso(usb-console)
 contiki_imu(usb-console)
+contiki_nina(usb-console)
+contiki_wifi(usb-console)
 
 target_include_directories(usb-console PRIVATE
   ${COMMON_DIR}/app

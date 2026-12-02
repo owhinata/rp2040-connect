@@ -223,6 +223,18 @@ static void run_idle(void)
 	drain();
 }
 
+/* run_idle() until the USB session has written more: the idle waits also
+ * end at the timers of the NINA's Wi-Fi task (its 2 s monitor).
+ */
+static void run_idle_until_output(void)
+{
+	size_t len = fake_usb_output_len;
+
+	do {
+		run_idle();
+	} while (fake_usb_output_len == len);
+}
+
 static void expect_text(const char *what, const char *got, const char *want)
 {
 	if (strcmp(got, want) != 0) {
@@ -456,17 +468,21 @@ static void test_commands(void)
 	type("help\r");
 	CHECK(strncmp(fake_usb_output, "help\r\nAvailable commands:\r\n", 27) == 0);
 	CHECK(strstr(fake_usb_output,
-		     "  bootsel  : Restart into the USB bootloader (BOOTSEL)\r\n") != NULL);
+		     "  bootsel   : Restart into the USB bootloader (BOOTSEL)\r\n") != NULL);
 	CHECK(strstr(fake_usb_output,
-		     "  free     : Show the use of malloc() and of the stack\r\n") != NULL);
+		     "  free      : Show the use of malloc() and of the stack\r\n") != NULL);
 	CHECK(strstr(fake_usb_output,
-		     "  sleep    : Sleep for <ms> milliseconds (Zephyr's kernel sleep)\r\n") !=
+		     "  sleep     : Sleep for <ms> milliseconds (Zephyr's kernel sleep)\r\n") !=
 	      NULL);
-	CHECK(strstr(fake_usb_output, "  version  : Show the versions of the kernel, SDK and "
-				      "compiler\r\n" PROMPT) != NULL);
+	CHECK(strstr(fake_usb_output, "  version   : Show the versions of the kernel, SDK and "
+				      "compiler\r\n") != NULL);
+	CHECK(strstr(fake_usb_output, "  ifconfig  : Show the network interface: ifconfig "
+				      "[wlan0]\r\n") != NULL);
+	CHECK(strstr(fake_usb_output, "  nina      : NINA Wi-Fi module\r\n") != NULL);
+	CHECK(strstr(fake_usb_output, "  wifi      : Wi-Fi commands\r\n" PROMPT) != NULL);
 	CHECK(strstr(fake_usb_output,
-		     "  fault    : Show the fatal error that ended the last run\r\n") != NULL);
-	CHECK(strstr(fake_usb_output, "  kv       : Application key-value storage\r\n") != NULL);
+		     "  fault     : Show the fatal error that ended the last run\r\n") != NULL);
+	CHECK(strstr(fake_usb_output, "  kv        : Application key-value storage\r\n") != NULL);
 	CHECK(strstr(fake_usb_output, "  ps ") == NULL);
 	expect_same("help");
 
@@ -515,18 +531,19 @@ static void test_commands(void)
 	fake_usb_output_clear();
 	memset(test_stack, 0xcd, sizeof(test_stack));
 
-	/* The RAM log from the start: the LSM6DSOX's start on the simulated
-	 * chip (the FreeRTOS build's lines and order), app_main()'s first
-	 * line, then the store's mount on the empty area.
+	/* The RAM log from the start, in the FreeRTOS build's lines and
+	 * order: the LSM6DSOX's start on the simulated chip, the store's
+	 * mount on the empty area by the Wi-Fi credentials, then app_main()'s
+	 * first line.  Nothing of the module that does not answer.
 	 */
 	type("dmesg\r");
 	expect("dmesg\r\n"
 	       "[01:11:34.968000] <inf> LSM6DSO: Initialize device lsm6dsox@6a\r\n"
 	       "[01:11:34.968028] <inf> LSM6DSO: chip id 0x6c\r\n"
-	       "[01:11:34.969044] <inf> usb_console: USB console started\r\n"
 	       "[01:11:34.969044] <inf> fs_nvs: 2 Sectors of 4096 bytes\r\n"
 	       "[01:11:34.969044] <inf> fs_nvs: alloc wra: 0, fe8\r\n"
-	       "[01:11:34.969044] <inf> fs_nvs: data wra: 0, 0\r\n" PROMPT);
+	       "[01:11:34.969044] <inf> fs_nvs: data wra: 0, 0\r\n"
+	       "[01:11:34.969044] <inf> usb_console: USB console started\r\n" PROMPT);
 
 	/* The last run's fatal error, then none. */
 	type("fault\r");
@@ -564,7 +581,7 @@ static void test_sleep(void)
 	/* The command runs: what comes is not taken. */
 	usb_type("id\r");
 	CHECK(strcmp(fake_usb_output, "sleep 30\r\n") == 0);
-	run_idle();
+	run_idle_until_output();
 	CHECK(time_us_64() - start >= 30000 && time_us_64() - start <= 31000);
 	CHECK(strcmp(fake_usb_output, "sleep 30\r\n" PROMPT "id\r\nE6614104035A9B2C\r\n" PROMPT) ==
 	      0);
@@ -577,14 +594,14 @@ static void test_sleep(void)
 	/* Ctrl-C while it runs comes after it, as in the other builds. */
 	usb_type("sleep 10\r\x03");
 	CHECK(strcmp(fake_usb_output, "sleep 10\r\n") == 0);
-	run_idle();
+	run_idle_until_output();
 	ref_type("sleep 10\r\x03");
 	expect_same("sleep and Ctrl-C");
 
 	/* A line after the command in the same read. */
 	usb_type("sleep 5\rid\r");
 	CHECK(strcmp(fake_usb_output, "sleep 5\r\n") == 0);
-	run_idle();
+	run_idle_until_output();
 	ref_type("sleep 5\rid\r");
 	expect_same("sleep and a line after it");
 
@@ -598,7 +615,7 @@ static void test_sleep(void)
 	start = time_us_64();
 	usb_type("sleep 4294967295\r");
 	CHECK(strcmp(fake_usb_output, "sleep 4294967295\r\n") == 0);
-	run_idle();
+	run_idle_until_output();
 	CHECK(time_us_64() - start >= UINT64_C(4294967295000) &&
 	      time_us_64() - start <= UINT64_C(4294967296000));
 	expect("sleep 4294967295\r\n" PROMPT);

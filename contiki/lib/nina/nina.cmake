@@ -15,11 +15,14 @@
 #   the shared core's headers as they are (include/, internal/, port/);
 # - the kernel services of the driver (nina_os_contiki.c, on the
 #   platform's level timers and wakers);
-# - the queued lock (contiki/lib/fair-mutex).
+# - the queued lock (contiki/lib/fair-mutex);
+# - the board's side of nina_bus_contiki.h: SPI1 and the four lines
+#   (common/drivers/nina/port/pico_sdk/nina_bus_rp2040.c, as it is), the
+#   long transfers by DMA and the edge interrupts of READY and the IRQ line
+#   (nina_bus_board.c);
+# - "nina" (shell/nina_shell.c: "version" as a protothread).
 #
-# The board's side of nina_bus_contiki.h (SPI1, its DMA, the lines and
-# their edge interrupts) is not in this function.  Every source is
-# compiled with -Wall -Wextra -Werror.
+# Every source is compiled with -Wall -Wextra -Werror.
 
 get_filename_component(CONTIKI_NINA_DIR ${CMAKE_CURRENT_LIST_DIR} ABSOLUTE)
 get_filename_component(CONTIKI_FAIR_MUTEX_DIR ${CMAKE_CURRENT_LIST_DIR}/../fair-mutex ABSOLUTE)
@@ -32,14 +35,18 @@ function(contiki_nina target)
     ${CONTIKI_NINA_DIR}/nina_wifi_pt.c
     ${CONTIKI_NINA_DIR}/nina_cmd.c
     ${CONTIKI_NINA_DIR}/nina_os_contiki.c
+    ${CONTIKI_NINA_DIR}/nina_bus_board.c
+    ${CONTIKI_NINA_DIR}/shell/nina_shell.c
+    ${nina}/port/pico_sdk/nina_bus_rp2040.c
     ${CONTIKI_FAIR_MUTEX_DIR}/fair_mutex.c
   )
   target_sources(${target} PRIVATE ${sources})
 
   # This directory (nina_os_contiki.h, nina_bus_contiki.h) and its
   # include/; the core's include/, internal/ and port/ (nina_proto.h,
-  # nina_wait.h, nina_wifi.h, nina_sock.h, nina_bus.h); the POSIX names
-  # that nina_sock.h uses (common/compat/libc_net).
+  # nina_wait.h, nina_wifi.h, nina_sock.h, nina_bus.h) and port/pico_sdk/
+  # (nina_board_rp2040.h, nina_bus_dma_rp2040.h); the POSIX names that
+  # nina_sock.h uses (common/compat/libc_net).
   target_include_directories(${target} PRIVATE
     ${CONTIKI_NINA_DIR}
     ${CONTIKI_NINA_DIR}/include
@@ -47,6 +54,7 @@ function(contiki_nina target)
     ${nina}/include
     ${nina}/internal
     ${nina}/port
+    ${nina}/port/pico_sdk
     ${CONTIKI_COMMON_DIR}/compat/libc_net/include
   )
 
@@ -55,6 +63,11 @@ function(contiki_nina target)
   )
 
   target_link_libraries(${target}
+    hardware_dma
+    hardware_gpio
+    hardware_irq
+    hardware_resets
+    hardware_spi
     hardware_sync
     hardware_timer
   )

@@ -33,11 +33,18 @@
  * LSM6DSOX (contiki/lib/lsm6dso: "Initialize device lsm6dsox@6a" and
  * "chip id 0x6c" in the RAM log, the chip's reset and the board's settings
  * over I2C0; the process waits for it, about a millisecond; a failure is
- * logged and leaves the device not ready), starts the IMU acquisition's
+ * logged and leaves the device not ready), starts the network
+ * (contiki/lib/wifi: the event process, the NINA's interface and the
+ * middle executor's task that starts the module, 760 ms, without waiting
+ * for it), the stored Wi-Fi credentials (the settings and NVS: the
+ * "fs_nvs" lines of "dmesg") and the "wifi" command's event callback, as
+ * the other builds' start does in this order
+ * (common/app/port/pico_sdk/usb_console.c), starts the IMU acquisition's
  * task (contiki/lib/imu, which waits for "imu start"), then runs the
  * application's start (common/app/app_main.h: app_main(), which writes its
- * first line to the RAM log, mounts the key-value store and sets the
- * calibration's lookup, as the other builds' thread "main" does).
+ * first line to the RAM log, mounts the key-value store, sets the
+ * calibration's lookup and starts the automatic Wi-Fi connection, as the
+ * other builds' thread "main" does).
  */
 
 #include <stdbool.h>
@@ -50,6 +57,8 @@
 
 #include "contiki.h"
 
+#include <zephyr/net/wifi_credentials.h>
+
 #include "app_log.h"
 #include "app_main.h"
 #include "console.h"
@@ -61,6 +70,7 @@
 #include "shell_console.h"
 #include "shell_session.h"
 #include "shell_stdio.h"
+#include "wifi_contiki.h"
 
 /* SHELL_SERIAL_POLL_MS of common/compat/include/shell_serial.h, the other
  * builds' delay from the terminal's open to the prompt.
@@ -71,6 +81,11 @@
  * leaves to the application.
  */
 void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts);
+
+/* "wifi"'s start (contiki/lib/wifi/shell/wifi_shell.c): its event
+ * callback.
+ */
+int wifi_shell_init(void);
 
 LOG_MODULE_DECLARE(usb_console, LOG_LEVEL_INF);
 
@@ -138,6 +153,12 @@ PROCESS_THREAD(console_process, ev, data)
 		LOG_ERR("Could not set up I2C0: %d", n);
 	}
 	PROCESS_PT_SPAWN(&sensor_start.pt, lsm6dso_contiki_initialize(&sensor_start));
+	n = nina_net_initialize();
+	if (n) {
+		LOG_ERR("Could not set up the NINA's network interface: %d", n);
+	}
+	(void)wifi_credentials_init();
+	(void)wifi_shell_init();
 	if (imu_stream_task_start() != 0) {
 		LOG_ERR("Could not start the IMU acquisition");
 	}
