@@ -43,6 +43,7 @@
 #include "imu_contiki.h"
 #include "imu_raw_batch.h"
 #include "imu_raw_mqtt.h"
+#include "imu_raw_mqtt_contiki.h"
 #include "imu_stream.h"
 #include "imu_tick_clock.h"
 #include "kv_store.h"
@@ -123,6 +124,8 @@ static struct {
 	struct lsm6dso_stream_step step;
 	struct lsm6dso_op op;
 	struct wtimer timer;
+	/* The transport's stop at the run's end. */
+	struct imu_raw_mqtt_stop mqtt_stop;
 	/* stream_once()'s. */
 	struct pt once_pt, sub_pt, wait_pt, step_pt;
 	int64_t next_report, next_time_point, next_flush, deadline, wait;
@@ -643,7 +646,7 @@ static PT_THREAD(stream_once(struct pt *pt))
 	a.run.cpu_permille = cpu_load_get(false);
 	a.run.running = false;
 	(void)report(IMU_RAW_STATE_STOPPED, !a.info_sent || a.batch.meta.epoch_id != a.info_epoch);
-	imu_raw_mqtt_stop();
+	PT_SPAWN(pt, &a.mqtt_stop.pt, imu_raw_mqtt_stop_pt(&a.mqtt_stop));
 	PT_END(pt);
 }
 
@@ -798,7 +801,7 @@ PT_THREAD(imu_stream_start_pt(struct imu_stream_start *s))
 		goto failed;
 	}
 	if (stop_requested) {
-		imu_raw_mqtt_stop();
+		PT_SPAWN(&s->pt, &s->mqtt_stop.pt, imu_raw_mqtt_stop_pt(&s->mqtt_stop));
 		s->step = IMU_STREAM_START_CANCELED;
 		s->ret = -ECANCELED;
 		goto failed;

@@ -20,6 +20,7 @@
 
 #include "contiki.h"
 
+#include "imu_raw_mqtt_contiki.h"
 #include "imu_stream.h"
 #include "lsm6dso_contiki.h"
 
@@ -41,6 +42,7 @@ struct imu_stream_start {
 
 	/* The rest is the service's. */
 	struct lsm6dso_op op;
+	struct imu_raw_mqtt_stop mqtt_stop;
 	int32_t odr;
 	unsigned long watermark;
 };

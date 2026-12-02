@@ -7,7 +7,7 @@ SDK and the Contiki-NG kernel. As `freertos/` and `threadx/`, it fetches what it
 
 For now it has Contiki-NG's platform (the clock, the real-time timer, the interrupt switch, the idle wait,
 two levels above the main loop), the USB shell with the generic commands and the RAM log, the key-value
-store, the record of fatal errors, I2C0 (`i2c`, `i2c_dma`), the LSM6DSOX and the IMU acquisition (`imu`), the NINA-W102 and Wi-Fi (`nina`, `wifi`, `ifconfig`). The MQTT transport is not there yet: the acquisition counts its batches and drops them. How it is made is in
+store, the record of fatal errors, I2C0 (`i2c`, `i2c_dma`), the LSM6DSOX and the IMU acquisition (`imu`), the NINA-W102 and Wi-Fi (`nina`, `wifi`, `ifconfig`), the time synchronization (`ntp`) and the MQTT transport. How it is made is in
 [`design/contiki-port.md`](../design/contiki-port.md).
 
 | Item | Contents |
@@ -52,8 +52,10 @@ the real-time timer, the levels with their timers and lock), the key-value store
 and the shell (the USB session, the commands, the commands that wait, the part of the Zephyr
 compatibility layer it uses, this build's part of the record of fatal errors, `imu`), Wi-Fi (the FreeRTOS build's inputs and outputs on a fake module), I2C0 (the same register accesses as the C driver on a
 simulated chip) the LSM6DSOX (the same bus traffic as the C driver on a simulated chip) and the NINA-W102 (the same SPI traffic as the C driver on a
-simulated module; the board's DMA and line interrupts) with the host's `cc`, on
-fakes of the Pico SDK and the flash, and run them (about 25 seconds). No board is needed.
+simulated module; the board's DMA and line interrupts), the sockets, the time synchronization and the MQTT
+transport (the same calls and traffic as the C on a simulated module and network; in the shell's test,
+`imu start`, `imu stop`, `ntp status` and `date` with a fake broker and NTP server) with the host's `cc`, on
+fakes of the Pico SDK and the flash, and run them (about 40 seconds). No board is needed.
 
 ## Flashing
 
@@ -93,6 +95,7 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
 | `ifconfig [wlan0]` | The interface's MAC address, state, IPv4 address, default router and netmask |
 | `nina version` | The NINA-W102's firmware version and capability bits |
 | `imu start`, `imu stop`, `imu status`, `imu cal [reload\|zero]` | Start and stop the IMU acquisition, show its counters, show and reload the calibration (as in the Zephyr build) |
+| `ntp status` | The state of the time synchronization (the output of the Zephyr build) |
 | `fault` | The record of the fatal error that ended the last run |
 | `reboot` | Restart |
 | `bootsel` | Restart into BOOTSEL (the `RPI-RP2` drive) |
@@ -110,9 +113,13 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
   they are. If the area holds other data, `kv` fails with `-138` and `dmesg` says what to do;
   `kv wipe confirm` erases it.
 - `imu start` reads the settings of the key-value store as the other builds (`imu.host`, `imu.port`,
-  `imu.device`, `imu.odr`, `imu.watermark`) and acquires at 6667 Hz, but sends nothing yet: after about
-  3 seconds of waiting for a connection it acquires only, and `imu status` counts every batch as dropped.
-- The other builds' `ps`, `sensor`, `ntp`, `zperf`, `nina passthrough`, Telnet and so on are not there yet.
+  `imu.device`, `imu.odr`, `imu.watermark`), acquires at 6667 Hz and sends over MQTT to `imu.host` (the
+  default gateway if not set), port `imu.port`. Topics and messages are those of the other builds, so
+  `imu-host` on the PC receives them as they are. Without a receiver it waits about 3 s, then only acquires
+  and counts the batches as dropped.
+- Once Wi-Fi is connected, the board asks the NTP server of the default gateway (the PC, UDP port 123) every
+  2 seconds and sets its time.
+- The other builds' `ps`, `sensor`, `zperf`, `nina passthrough`, Telnet and so on are not there yet.
 
 ## Directories
 
@@ -126,6 +133,9 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
 | `lib/lsm6dso/` | The LSM6DSOX (the shared core with protothreads for what waits) |
 | `lib/nina/` | The NINA-W102 (a protothread port of the shared core, SPI1's DMA and the lines' interrupts) and the `nina` command |
 | `lib/wifi/` | Wi-Fi (the interface, the events, the requests, the connection with the stored credentials, the automatic connection) and the `wifi` command |
+| `lib/sock/` | The NINA's sockets (a protothread port of the shared socket offload) |
+| `lib/time-sync/` | The time synchronization (a task of the middle level) |
+| `lib/mqtt/` | The MQTT transport (a task of the middle level) |
 | `lib/imu/` | The IMU acquisition (a task of the upper level) and the `imu` command |
 | `platform/` | What runs Contiki-NG on the RP2040 with the Pico SDK: the kernel's build (`contiki_ng.cmake`), the configuration (`contiki-conf.h`), the start's stages and the idle wait, the interrupts' priorities, the levels (interrupt executors) and their timers, the clock, the real-time timer, the interrupt switch, the watchdog |
 | `contiki-ng.cmake` | Fetches Contiki-NG (version and hash) |

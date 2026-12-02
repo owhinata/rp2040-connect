@@ -19,8 +19,7 @@
 # - the client's socket layer and its API calls as protothreads
 #   (mqtt_min_contiki.c, in place of internal/mqtt_min_sock.c) and the
 #   transport with its sender's task (imu_raw_mqtt.c: a protothread copy
-#   of common/services/imu/imu_raw_mqtt.c, in place of contiki/lib/imu's
-#   null transport).
+#   of common/services/imu/imu_raw_mqtt.c).
 #
 # The application starts the sender's task (imu_raw_mqtt_task_start())
 # once, at the start.  Every source is compiled with -Wall -Wextra -Werror.

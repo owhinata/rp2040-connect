@@ -28,8 +28,12 @@
 #   stack's bottom), "i2c" and "i2c_dma" on the simulated chip of the I2C
 #   tests, the LSM6DSOX's start and "imu" (the acquisition with its
 #   counters, an overrun's recovery and I2C reads meanwhile) on that chip,
-#   "nina", "wifi" and "ifconfig" on a module that does not answer, and the
-#   start's log in the FreeRTOS build's order.
+#   "nina", "wifi" and "ifconfig" on a module that does not answer, the
+#   start's log in the FreeRTOS build's order, and the MQTT transport
+#   (lib/mqtt) and the time synchronization (lib/time-sync) on the test's
+#   sockets (tests/console/fake_sock.c: a broker and an NTP server): "ntp"
+#   and "date" before and after the Wi-Fi's events, "imu start" to the
+#   broker, "imu stop" and the counters.
 # - wifi: the Wi-Fi (contiki/tests/wifi): lib/wifi and the NINA driver's
 #   Wi-Fi operations with the shared files the firmware adds, on a fake
 #   module, with the FreeRTOS build's inputs and expected text: the start
@@ -46,10 +50,16 @@
 #   failure at each bus transfer of each scenario in turn.
 # - nina_ref, nina_contiki, nina_os, nina_board: the NINA-W102's tests
 #   (contiki/tests/nina/run.sh, which tells them).
+# - sock_ref, sock_contiki: the sockets' differential test
+#   (contiki/tests/sock/run.sh).
+# - ts_ref, ts_contiki, ts_ref_name, ts_contiki_name: the time
+#   synchronization's differential tests (contiki/tests/time_sync/run.sh).
+# - mqtt_ref, mqtt_contiki: the MQTT transport's differential test
+#   (contiki/tests/mqtt/run.sh).
 #
 # Contiki-NG is fetched into contiki/contiki-ng when it is missing, as the
 # firmware's build does (contiki/contiki-ng.cmake, with cmake -P).  The
-# tests are built in a temporary directory.  About 25 seconds.
+# tests are built in a temporary directory.  About 40 seconds.
 #
 #   contiki/script/host_tests.sh        run them
 #   contiki/script/host_tests.sh -v     also show the tests' output
@@ -60,7 +70,7 @@ verbose=0
 case "${1:-}" in
   "") ;;
   -v) verbose=1 ;;
-  -h|--help) sed -n '2,55p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,65p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
@@ -125,11 +135,19 @@ build() {
             */drivers/i2c_dw/i2c_dw.c) extra=(-Wno-sign-compare) ;;
             # ST's register driver, as the firmware builds it.
             */lsm6dso_STdC/lsm6dso_reg.c) extra=(-w) ;;
-            # With the prelude of the shared sources, as lib/lsm6dso/lsm6dso.cmake
-            # and lib/imu/imu.cmake build them.
+            # As lib/mqtt/mqtt.cmake builds the MQTT client.
+            */services/imu/internal/mqtt_min.c) extra=(-include "$prelude" -Wno-sign-compare) ;;
+            # With the prelude of the shared sources, as lib/lsm6dso/lsm6dso.cmake,
+            # lib/imu/imu.cmake and lib/mqtt/mqtt.cmake build them.
             */drivers/lsm6dso/*|lib/lsm6dso/lsm6dso_board.c|lib/lsm6dso/lsm6dso_*pt.c|\
-            */services/imu/*|*/time_sync_null.c|*/libc_net/inet.c|lib/imu/*)
+            */services/imu/*|*/libc_net/inet.c|lib/imu/*|lib/mqtt/*)
                 extra=(-include "$prelude") ;;
+            # As lib/time-sync/time_sync.cmake builds the time synchronization,
+            # and common/shell/ntp/port/pico_sdk/ntp_shell.cmake "ntp".
+            lib/time-sync/time_sync.c) extra=(-include "$prelude" -Ilib/time-sync
+                                              -I$common/services/time_sync/internal) ;;
+            lib/time-sync/time_sync_net.c) extra=(-include "$prelude" -Ilib/time-sync) ;;
+            */time_sync/internal/time_offset.c|*/shell/ntp/ntp_shell.c) extra=(-include "$prelude") ;;
             # As lib/wifi/wifi.cmake builds Wi-Fi and the shared files it adds.
             lib/wifi/*|*/compat/zephyr_wifi_utils.c) extra=(-include "$prelude") ;;
             */compat/wifi_credentials.c) extra=(-include "$prelude" -Wno-type-limits) ;;
@@ -237,12 +255,16 @@ PY
 # (lib/i2c-dw, with "i2c" and "i2c_dma") on the simulated chip of the I2C
 # tests (tests/i2c_dw), whose progress runs in the fakes' WFI, and so is
 # the LSM6DSOX's start (lib/lsm6dso, with ST's register driver) and its
-# acquisition (lib/imu: the task, "imu", the null transport, with the
-# shared parts of the IMU service); INT1's GPIO is the test's.  The NINA's
+# acquisition (lib/imu: the task, "imu", with the shared parts of the IMU
+# service); INT1's GPIO is the test's.  The NINA's
 # driver (lib/nina, with "nina") and Wi-Fi (lib/wifi with the shared files
 # of lib/wifi/wifi.cmake: "wifi", "wifi cred", "ifconfig", the stored
 # credentials, the automatic connection) are the firmware's, on a board
-# whose module never answers (tests/console/fake_nina.c).
+# whose module never answers (tests/console/fake_nina.c).  The MQTT
+# transport (lib/mqtt) and the time synchronization (lib/time-sync, with
+# "ntp") are the firmware's, on the test's sockets
+# (tests/console/fake_sock.c) in place of lib/sock, which tests/sock
+# compares with the other builds'.
 lsm=$common/drivers/lsm6dso
 cmake -P $lsm/lsm6dso_STdC.cmake >/dev/null
 st=$lsm/lsm6dso_STdC
@@ -262,7 +284,8 @@ wifisrc=(lib/nina/nina_proto_pt.c lib/nina/nina_wait_pt.c lib/nina/nina_wifi_pt.
 opts=(-Itests/console "${wifiopts[@]}" -Ilib/i2c-dw -Ilib/i2c-dw/include -Ilib/fair-mutex -I"$out/hooked"
       -I$dw -I$dw/include -I$dw/internal -I$dw/port -Itests/i2c_dw
       -Ilib/lsm6dso -Ilib/lsm6dso/include -I$lsm/include -I$lsm/internal -I$lsm/port -I$st
-      -Ilib/imu/include -I$imu/include -I$imu/internal -I$common/services/time_sync/include
+      -Ilib/imu/include -I$imu/include -I$imu/internal -Ilib/mqtt/include -Ilib/sock/include
+      -Ilib/time-sync/include -I$common/services/time_sync/include
       -I$compat/libc_net/include -DCONFIG_APP_IMU=1
       -Ilib/shell/include -Ilib/compat -I$compat/port/pico_sdk
       -I$compat/port/generic -I$compat/include -I$compat/port -I$compat/internal
@@ -299,9 +322,12 @@ build console "${kernel[@]}" "$os"/sys/stack-check.c "${platform[@]}" \
     lib/lsm6dso/lsm6dso_pt.c lib/lsm6dso/lsm6dso_fifo_pt.c lib/lsm6dso/lsm6dso_stream_pt.c \
     $imu/internal/imu_raw_batch.c $imu/internal/imu_raw_packet.c $imu/imu_raw_time.c \
     $imu/internal/imu_tick_clock.c $imu/internal/imu_raw_queue.c $imu/imu_cal_codec.c \
-    $common/services/time_sync/time_sync_null.c $compat/libc_net/inet.c lib/imu/imu_stream.c \
-    lib/imu/imu_cal.c lib/imu/imu_raw_mqtt_null.c lib/imu/shell/imu_shell.c "${wifisrc[@]}" \
-    tests/console/fake_nina.c tests/console/fake_usb.c tests/console/main.c
+    $compat/libc_net/inet.c lib/imu/imu_stream.c lib/imu/imu_cal.c lib/imu/shell/imu_shell.c \
+    lib/mqtt/imu_raw_mqtt.c lib/mqtt/mqtt_min_contiki.c $imu/imu_raw_status.c \
+    $imu/internal/mqtt_min.c lib/time-sync/time_sync.c lib/time-sync/time_sync_net.c \
+    $common/services/time_sync/internal/time_offset.c $common/shell/ntp/ntp_shell.c \
+    "${wifisrc[@]}" tests/console/fake_nina.c tests/console/fake_sock.c tests/console/fake_usb.c \
+    tests/console/main.c
 run console
 
 # Wi-Fi (contiki/tests/wifi): lib/wifi and the NINA driver's Wi-Fi
@@ -412,9 +438,11 @@ printf 'ok  lsm6dso: the same transcript (%s lines)\n' "$(wc -l <"$out/lsm6dso_r
 
 # The NINA-W102 (contiki/tests/nina/run.sh, its own script): its lines and
 # count.
-log="$out/nina.log"
-tests/nina/run.sh $( (( verbose )) && echo -v) >"$log" 2>&1 || { cat "$log"; exit 1; }
-grep -v ' tests passed$' "$log"
-total=$(( total + $(tail -n 1 "$log" | cut -d' ' -f1) ))
+for part in nina sock time_sync mqtt; do
+    log="$out/$part.log"
+    tests/$part/run.sh $( (( verbose )) && echo -v) >"$log" 2>&1 || { cat "$log"; exit 1; }
+    grep -v ' tests passed$' "$log"
+    total=$(( total + $(tail -n 1 "$log" | cut -d' ' -f1) ))
+done
 
 printf '%d tests passed\n' "$total"

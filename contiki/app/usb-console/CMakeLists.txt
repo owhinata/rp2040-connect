@@ -12,9 +12,11 @@
 # the shell engine, the consoles, the RAM log, the fatal error exit), the
 # key-value store of the other builds on the Pico SDK, I2C0 with the
 # commands "i2c" and "i2c_dma" (contiki/lib/i2c-dw), the LSM6DSOX and the
-# IMU acquisition (contiki/lib/lsm6dso, contiki/lib/imu), and the NINA-W102
+# IMU acquisition (contiki/lib/lsm6dso, contiki/lib/imu), the NINA-W102
 # with Wi-Fi and the commands "nina", "wifi" and "ifconfig"
-# (contiki/lib/nina, contiki/lib/wifi).
+# (contiki/lib/nina, contiki/lib/wifi), its sockets (contiki/lib/sock), the
+# time synchronization with "ntp" (contiki/lib/time-sync) and the IMU's
+# MQTT transport (contiki/lib/mqtt).
 
 cmake_minimum_required(VERSION 3.13)
 
@@ -41,6 +43,9 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../lib/lsm6dso/lsm6dso.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../lib/imu/imu.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../lib/nina/nina.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../lib/wifi/wifi.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../lib/sock/sock.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../lib/time-sync/time_sync.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../lib/mqtt/mqtt.cmake)
 
 # The key-value store, as the other builds on the Pico SDK have it
 # (common/app/port/pico_sdk/usb-console.cmake): the settings on the last
@@ -55,6 +60,9 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../lib/wifi/wifi.cmake)
 include(${COMMON_DIR}/compat/port/pico_sdk/kv.cmake)
 include(${COMMON_DIR}/services/kv/port/pico_sdk/kv_store.cmake)
 include(${COMMON_DIR}/shell/kv/port/pico_sdk/kv_shell.cmake)
+# "ntp" (common/shell/ntp/ntp_shell.c, which does not wait), as the other
+# builds on the Pico SDK add it, on contiki/lib/time-sync's time_sync.h.
+include(${COMMON_DIR}/shell/ntp/port/pico_sdk/ntp_shell.cmake)
 
 set(app_sources
   src/console.c
@@ -80,6 +88,10 @@ contiki_lsm6dso(usb-console)
 contiki_imu(usb-console)
 contiki_nina(usb-console)
 contiki_wifi(usb-console)
+contiki_sock(usb-console)
+contiki_time_sync(usb-console)
+contiki_common(usb-console pico_sdk_ntp_shell)
+contiki_mqtt(usb-console)
 
 target_include_directories(usb-console PRIVATE
   ${COMMON_DIR}/app
@@ -131,7 +143,7 @@ pico_enable_stdio_uart(usb-console 0)
 # usb-console.uf2, .bin, .hex, .dis and .map
 pico_add_extra_outputs(usb-console)
 
-# The code on the I2C path (the executors, the timers, the lock, I2C0 and
-# its DMA) in RAM, checked after the link (ram_code.cmake).
+# The code on the acquisition's and the sending's paths in RAM, checked
+# after the link (ram_code.cmake).
 include(${CMAKE_CURRENT_LIST_DIR}/ram_code.cmake)
 contiki_ram_code(usb-console)

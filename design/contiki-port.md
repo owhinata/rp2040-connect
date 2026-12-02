@@ -12,8 +12,8 @@ timers of `os/sys`; the network is turned off with Contiki-NG's null parts (null
 The start, clocks and USB are the Pico SDK 2.3.1's. For now it has the USB shell with the generic commands
 and the RAM log, the key-value store, the record of fatal errors, two levels above the main loop (interrupt
 executors), I2C0 (`i2c`, `i2c_dma`), the LSM6DSOX and the IMU acquisition with `imu`, the NINA-W102's
-driver and Wi-Fi (`nina`, `wifi`, `ifconfig`, the stored credentials and the automatic connection). The
-sockets and the transport are not there yet: the batches are counted and dropped. The shared sources of `common/` are written on Zephyr's API; the other builds on the Pico
+driver and Wi-Fi (`nina`, `wifi`, `ifconfig`, the stored credentials and the automatic connection), the
+NINA's sockets, the time synchronization (`ntp`) and the MQTT transport. The shared sources of `common/` are written on Zephyr's API; the other builds on the Pico
 SDK run them on a layer that provides that API under Zephyr's names (the "compatibility layer",
 `common/compat`). Contiki-NG has no threads, so this build takes only the parts of the layer that need no
 thread of their own, and writes the shell's sessions itself.
@@ -31,8 +31,11 @@ thread of their own, and writes the shell's sessions itself.
 | `contiki/lib/lsm6dso/` | the LSM6DSOX (`lsm6dso.cmake`): the shared core's OS boundary (`lsm6dso_os_impl.h`, `lsm6dso_stream_req_impl.h`), the bus that replays ST's functions (`lsm6dso_bus.c`), the protothread copies of what waits (`lsm6dso_pt.c`, `lsm6dso_fifo_pt.c`, `lsm6dso_stream_pt.c`, `lsm6dso_pt.h`), the instance, start and INT1 (`lsm6dso_board.c`, `include/lsm6dso_contiki.h`) |
 | `contiki/lib/nina/` | the NINA-W102 (`nina.cmake`): the protothread copies of what waits in the shared core (`nina_proto_pt.c`, `nina_wait_pt.c`, `nina_wifi_pt.c`, `nina_cmd.c`, `include/nina_contiki.h`), the kernel services (`nina_os_contiki.c`, `nina_os_contiki.h`), the board part (`nina_bus_board.c`: the DMA, the interrupts of the READY and IRQ lines; `nina_bus_contiki.h`), `nina` (`shell/nina_shell.c`) |
 | `contiki/lib/wifi/` | Wi-Fi (`wifi.cmake`): the network events' process (`net_mgmt.c`), the NINA's interface and its level task (`nina_net.c`), the requests' protothreads and the connection with the stored credentials (`wifi_mgmt.c`, `include/wifi_contiki.h`), the automatic connection (`wifi_profile.c`), `wifi` (`shell/wifi_shell.c`) |
-| `contiki/lib/imu/` | the IMU service (`imu.cmake`): the acquisition's task (`imu_stream.c`), the calibration (`imu_cal.c`), the null transport (`imu_raw_mqtt_null.c`), `imu` (`shell/imu_shell.c`), the API (`include/imu_contiki.h`) |
-| `contiki/tests/` | host tests (`platform/`, `executor/`, `kv/`, `console/`, `wifi/`, `i2c_dw/`, `lsm6dso/`, `nina/`) and the fakes of the Pico SDK and the flash (`pico_fake/`) |
+| `contiki/lib/sock/` | the NINA's sockets (`sock.cmake`): the socket calls' protothreads (`nina_socket_pt.c`), the name resolution (`nina_dns_pt.c`), the API (`include/nina_socket_contiki.h`) |
+| `contiki/lib/time-sync/` | the time synchronization (`time_sync.cmake`): the middle level's task (`time_sync.c`), the Wi-Fi events and the gateway (`time_sync_net.c`, `time_sync_net.h`), the API (`include/time_sync_contiki.h`) |
+| `contiki/lib/mqtt/` | the MQTT transport (`mqtt.cmake`): the middle level's task (`imu_raw_mqtt.c`), `mqtt_min.c`'s socket layer and the replay (`mqtt_min_contiki.c`), the API (`include/imu_raw_mqtt_contiki.h`, `include/mqtt_min_contiki.h`) |
+| `contiki/lib/imu/` | the IMU service (`imu.cmake`): the acquisition's task (`imu_stream.c`), the calibration (`imu_cal.c`), `imu` (`shell/imu_shell.c`), the API (`include/imu_contiki.h`) |
+| `contiki/tests/` | host tests (`platform/`, `executor/`, `kv/`, `console/`, `wifi/`, `i2c_dw/`, `lsm6dso/`, `nina/`, `sock/`, `time_sync/`, `mqtt/`) and the fakes of the Pico SDK and the flash (`pico_fake/`) |
 | `contiki/script/` | `setup.sh`, `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
 
 `contiki/contiki-ng` (fetched at the configuration by `contiki/contiki-ng.cmake`), `contiki/pico-sdk`,
@@ -57,17 +60,24 @@ thread of their own, and writes the shell's sessions itself.
   SDK's `__StackBottom` and `__StackTop` (`--defsym` in `contiki_ng.cmake`). Its periodic process is off
   (`STACK_CHECK_CONF_PERIODIC_CHECKS 0`); `free` reads the result, and the idle wait and each level's
   handler at its exit check the stack's bottom (see "Fatal errors"). Every interrupt nests on this stack: on
-  top of the main loop (a shell command, about 2 KiB on the paths of the store's write and printf) one
-  handler of each level, 0xc0 (`tud_task()`), 0x80, 0x40 and 0x00 (estimated with GCC's `-fstack-usage`:
-  about 0.3 KiB for the upper level on the I2C path, about 0.2 KiB for a device handler, 32 bytes per
-  exception frame).
+  top of the main loop (a shell command, about 2.4 KiB on the paths of the store's write and printf) one
+  handler of each level, 0xc0 (`tud_task()`, about 0.3 KiB), 0x80, 0x40 and 0x00. A level runs its tasks one
+  after the other, so the middle level stacks one task's chain of protothreads only (estimated with GCC's
+  `-fstack-usage`: about 1.1 KiB for the middle level on the path of the MQTT transport, the sockets and the
+  NINA's commands, about 0.9 KiB for the upper level on the I2C path, about 0.3 KiB for a device handler,
+  each about 0.4 KiB more when it writes an error to the log, 32 bytes per exception frame; about 6.9 KiB
+  with every one of them logging at once).
 - The code in RAM: the other builds' mechanism (`common/app/port/pico_sdk/ram_code.cmake`, checked after the
   link) with this build's list (`contiki/app/usb-console/ram_code.cmake`: the levels, their timers, the lock,
   the Pico SDK's interrupt pend and alarms, I2C0 and its DMA, the GPIO interrupt, the LSM6DSOX's stream step and
-  FIFO reads with the core's FIFO parts, the acquisition's task with the batches, their time and the null
-  transport, the NINA's requests and transfers (`nina_proto_pt.c`, `nina_wait_pt.c`, `nina_os_contiki.c`,
-  `nina_bus_board.c`, `nina_bus_rp2040.c`, the Pico SDK's `spi.c`); not ST's register functions and their
-  protothreads, which only configure).
+  FIFO reads with the core's FIFO parts, the stack check (`fault_os.c`), the layer's clock, waits and
+  `k_mutex` (`zephyr_kernel_os.c`, `zephyr_kernel.c`, `zephyr_mutex.c`), the acquisition's task with the
+  batches and their time (`time_offset.c` and the readers of `time_sync.c` marked `__not_in_flash_func()`),
+  the transport (`imu_raw_mqtt.c`, `mqtt_min_contiki.c`, `imu_raw_packet.c`, `mqtt_min.c`), the sockets
+  (`nina_socket_pt.c`), the NINA's commands, requests and transfers (`nina_cmd.c`, `nina_proto_pt.c`,
+  `nina_wait_pt.c`, `nina_os_contiki.c`, `nina_bus_board.c`, `nina_bus_rp2040.c`, the Pico SDK's `spi.c`);
+  not ST's register functions and their protothreads, which only configure, nor the time synchronization's
+  task or the name resolution).
 
 ## The compatibility layer on one thread
 
@@ -98,7 +108,7 @@ Of `common/`, the build adds the files that need no thread of their own, unchang
 | `compat/shell_cmd/zshell.c`, `subcmd.c`, `fnmatch.c`, `getopt.c`, `getopt_long.c` | `compat/sensor_shell_stream.c`, the `zperf` server (threads) |
 | `compat/log/log_ram.c`, `log_ring.c` | |
 | `shell/kernel/kernel_shell.c` (its `sleep` and `free` are not in the table), `shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c` (`version`), `shell/dmesg/dmesg_shell.c` | `ps` |
-| `app/app_main.c` (its first log line, the store's mount, the calibration's lookup (`CONFIG_APP_IMU`) and the automatic connection (`CONFIG_WIFI_PROFILE`); the other modules it starts are not built) | `app/app_init.c` (it starts the threads; `console.c` calls its start of the Wi-Fi credentials and of `wifi` in the same order) |
+| `app/app_main.c` (its first log line, the store's mount, the calibration's lookup (`CONFIG_APP_IMU`), the time synchronization's init and the automatic connection (`CONFIG_WIFI_PROFILE`); the other modules it starts are not built) | `app/app_init.c` (it starts the threads; `console.c` calls its start of the Wi-Fi credentials and of `wifi` in the same order) |
 | the key-value store with the functions of `compat/port/pico_sdk/kv.cmake` (`zephyr_flash_kv.c`, the copies of Zephyr's settings, NVS and CRC-8, `chip/rp2040/rp2040_flash_kv.c`, `chip/rp2040/port/pico_sdk/rp2040_flash_kv_os.c`, the linker script parts), `services/kv/port/pico_sdk/kv_store.cmake` (`kv_store.c`, `port/generic/kv_store_wipe.c`) and `shell/kv/port/pico_sdk/kv_shell.cmake` (`kv_shell.c`, `compat/lib/utils/hex.c`) | |
 | Wi-Fi (`contiki/lib/wifi/wifi.cmake`, with the options of the other builds' `compat/port/pico_sdk/wifi.cmake` and `shell/wifi/port/pico_sdk/wifi_shell.cmake`): `compat/net_offload/zephyr_net_if.c`, `compat/zephyr_wifi_utils.c`, `compat/wifi_credentials.c`, `wifi_credentials_backend_settings.c`, `shell/wifi/wifi_credentials_shell.c` (`wifi cred`), `shell/net/ifconfig_shell.c` | `compat/zephyr_net_mgmt.c`, `zephyr_wifi_mgmt.c`, `net_offload/zephyr_net_init.c`, `drivers/nina/port/zephyr/nina_net.c`, `services/wifi_profile/wifi_profile.c`, `shell/wifi/wifi_shell.c` (threads, or waits in a handler: replaced by the copies of `contiki/lib/wifi`) |
 
@@ -138,6 +148,8 @@ The tasks and processes (and the other builds' threads they stand for):
 |---|---|---|---|
 | upper (0x40) | `imu_stream` | the IMU acquisition (`contiki/lib/imu/imu_stream.c`) | the stream thread and the FIFO worker |
 | middle (0x80) | `nina_wifi` | the NINA's start, then the Wi-Fi task (connection requests, scans, the link's check every 2 s) (`contiki/lib/wifi/nina_net.c`) | `nina_wifi_tid` and `iface_init()` |
+| middle (0x80) | `imu_raw_mqtt` | the MQTT transport (`contiki/lib/mqtt/imu_raw_mqtt.c`) | the `imu_raw_mqtt` thread |
+| middle (0x80) | `time_sync` | the time synchronization (`contiki/lib/time-sync/time_sync.c`) | the `time_sync` thread |
 | main loop | `console` | the USB session, the start (`console.c`) | the shell's thread, the thread "main" |
 | main loop | `net_mgmt` | calls the network events' callbacks (`contiki/lib/wifi/net_mgmt.c`) | `net_mgmt` |
 | main loop | `wifi_stored` | the connection with the stored credentials (`wifi cred auto_connect`, the automatic connection) (`contiki/lib/wifi/wifi_mgmt.c`) | in the calling thread |
@@ -263,7 +275,7 @@ shared core is built as it is; the functions that wait are copied as protothread
 
 | From `common/`, as it is | Written for this build |
 |---|---|
-| `services/imu`: `internal/imu_raw_batch.c`, `internal/imu_raw_packet.c`, `imu_raw_time.c`, `internal/imu_tick_clock.c`, `internal/imu_raw_queue.c`, `imu_cal_codec.c`; `services/time_sync/time_sync_null.c`; `compat/libc_net/inet.c` (`inet_pton()`, `inet_ntop()`) | `imu_stream.c` (a copy of `services/imu/imu_stream.c`: the same constants, settings, counters, checks and order, its waits as protothreads), `imu_cal.c` (`imu_cal.c` on this build's device), `imu_raw_mqtt_null.c` (a copy of `imu_raw_mqtt_null.c` with `executor_lock()` for its locks), `shell/imu_shell.c` (a copy of `shell/imu/imu_shell.c`; `start` and `cal zero` as protothreads), `include/imu_contiki.h` |
+| `services/imu`: `internal/imu_raw_batch.c`, `internal/imu_raw_packet.c`, `imu_raw_time.c`, `internal/imu_tick_clock.c`, `internal/imu_raw_queue.c`, `imu_cal_codec.c`; `compat/libc_net/inet.c` (`inet_pton()`, `inet_ntop()`) | `imu_stream.c` (a copy of `services/imu/imu_stream.c`: the same constants, settings, counters, checks and order, its waits as protothreads), `imu_cal.c` (`imu_cal.c` on this build's device), `shell/imu_shell.c` (a copy of `shell/imu/imu_shell.c`; `start` and `cal zero` as protothreads), `include/imu_contiki.h` |
 
 - One task on the upper level does what the other builds' stream thread and FIFO worker do, as the Embassy
   build: it waits for whichever comes first of the stream's work (INT1, the submit), the stream's poll (20 ms
@@ -279,9 +291,11 @@ shared core is built as it is; the functions that wait are copied as protothread
   poll, as the C's worker reschedules itself, 2 s at most; a stream that has not ended by then is cancelled and no start is taken until a restart.
 - An overrun or an I2C error ends the stream; the task starts it again in a new epoch (`recoveries`), as in
   the other builds.
-- The transport is the null one for now: every batch counts as unsent (`dropped_batches`), and the address
-  is the default gateway's (`server: none:<port>`) unless `imu.host` is set. The batches reach the transport
-  through `imu_raw_mqtt_submit()`, called in the task by `imu_raw_batch.c`.
+- The batches go into the transport's queue through `imu_raw_mqtt_submit()`, called in the task by
+  `imu_raw_batch.c` (see "The MQTT transport"). Before it starts the FIFO, the task looks at the transport's
+  connection every 20 ms for up to 3 s, as the C does. The transport's stop (`imu_raw_mqtt_stop_pt()`) is
+  waited for with `PT_SPAWN()` at the task's end and in a cancelled start; its state is in the task's and the
+  start's state structures.
 - The key-value store may be written while a measurement runs, as in the FreeRTOS and Embassy builds. A
   sector's erase holds the interrupts off for 34-40 ms, and the FIFO (512 words, about 13,300 words a second
   at 6667 Hz) is full after about 38 ms: an erase can cause an overrun, which starts a new epoch.
@@ -348,11 +362,95 @@ same checks and results come in the same order from protothreads.
   started by `app_main()`: after a connection request or a disconnection it waits 4 s, connects with the
   stored credentials, and while there is no address tries again every 32 s (a check each second).
   `wifi disconnect` stops it until the next connection request.
-- What starts after a connection (the time synchronization and the like) adds a callback of
-  `NET_EVENT_WIFI_CONNECT_RESULT` to `net_mgmt`.
+- What starts after a connection (the time synchronization, the automatic connection) adds a callback of
+  `NET_EVENT_WIFI_CONNECT_RESULT` to `net_mgmt`. As in Zephyr, a callback is added in front and the last added
+  is called first (the time synchronization is added in `app_main()` before the automatic connection, so it
+  is called after it: the FreeRTOS build's order). The MQTT transport takes no events; it reads the gateway
+  at each connection.
 - What `wifi` waits for runs in protothreads. The request's state (about 290 bytes) does not fit in a
   session's state (256 bytes), so one is static and taken in turn with a `fair_mutex` (two sessions' `wifi`
   run one after the other).
+
+## The sockets
+
+`contiki/lib/sock`: the other builds' socket offload (the table and one pass of
+`common/drivers/nina/nina_sock.c`, the loops and waits of `port/zephyr/nina_socket.c`, and `nina_dns.c`) as
+one layer of protothreads, run with `PT_SPAWN()` on the caller's `struct nina_socket_call` from any level or
+the main loop (`include/nina_socket_contiki.h`). The module's commands are `contiki/lib/nina`'s
+`nina_cmd_*_pt()`. The commands, parameters, checks, order, constants, deadlines, clock reads and errors are
+the C's.
+
+- A socket is an index of the module's table (`g_nina_sockets`, 10 entries); there is no descriptor table.
+  A call on a closed socket fails with `EBADF`, as `zsock_*()` fails before the offload.
+- The table lock (`contiki/lib/fair-mutex`) is held for one pass only, never across a wait; the order is
+  "table, then NINA". Each pass checks under it that the socket was not closed since the call found it (its
+  generation): `EBADF` before the call's first wait, `EINTR` after one. Another task's close does not end a
+  wait early. The send turn is also looked at and taken under it.
+- `sendmsg` joins the iovecs into one buffer (`NINA_TCP_MAX_IO`, 3584 bytes) and sends them with one
+  command, as the C does.
+- The layer does not watch the Wi-Fi (as in the C, the module's commands report the loss). The name
+  resolution (`nina_dns_getaddrinfo_pt()`) puts its result in the caller's structure.
+
+## The time synchronization
+
+`contiki/lib/time-sync`, with `ntp status` and `date` (both from `common/shell`, as they are): a copy of
+`common/services/time_sync/time_sync.c` whose thread is the middle level's task `time_sync`, with the C's
+constants, order, checks and results.
+
+| From `common/`, as it is | Written for this build |
+|---|---|
+| `services/time_sync/internal/time_offset.c`, `shell/ntp/ntp_shell.c` (`pico_sdk_ntp_shell()` through `contiki_common()`) | `time_sync.c` (a copy of `time_sync.c`), `time_sync_net.c` and `time_sync_net.h` (the Wi-Fi's connect and disconnect results, the default gateway), `include/time_sync_contiki.h` (the task's start) |
+
+- The task waits for a request (the C's `sync_request`, a flag here) that the Wi-Fi's connect result (a
+  `net_mgmt` callback) gives. While connected: the server (the default gateway, or the name of
+  `CONFIG_NINA_NTP_SERVER` resolved by the module), a UDP socket, a new estimate, then one exchange every
+  `CONFIG_NINA_NTP_INTERVAL_MS` (2 s) until the connection's generation changes. An error closes the socket
+  and tries again 5 s later or at the next event.
+- The exchange: the request, then the reply read without waiting (`MSG_DONTWAIT`) every 1 ms until it
+  matches, for at most 250 ms of uptime. The waits are the level timers (exact microseconds; the C's
+  `k_sleep()` waits one tick more). A request sent short is `-EIO` (as the Embassy build).
+- The lock (the C's `sync_lock`) is `executor_lock()`. Only the task writes; the upper level's acquisition
+  task and the main loop (`ntp status`) read. Neither level runs a task while it is held, so a read on the
+  upper level never sees half an update and never waits. The readers the acquisition calls for each batch
+  and time point (`time_sync_mono_us()`, `time_sync_unix_us()`, `time_sync_estimate_us()`) are in RAM.
+- The start: `app_main()` calls `time_sync_init()` (the callback's registration), then the process "console"
+  starts the task. `net_mgmt` delivers events only after the process "console" returns, and a request stays
+  in its flag, so none is lost.
+
+## The MQTT transport
+
+`contiki/lib/mqtt`: a copy of `common/services/imu/imu_raw_mqtt.c` as protothreads, whose sending thread is
+the middle level's task `imu_raw_mqtt`, with the C's constants, topics, packets, order, counters and log
+lines.
+
+| From `common/`, as it is | Written for this build |
+|---|---|
+| `services/imu/internal/mqtt_min.c` (the MQTT client), `imu_raw_status.c` (the JSON) | `imu_raw_mqtt.c` (a copy of `imu_raw_mqtt.c`), `mqtt_min_contiki.c` (`mqtt_min.c`'s socket layer and the replay of the API's calls), `include/imu_raw_mqtt_contiki.h`, `include/mqtt_min_contiki.h` |
+
+- The task waits for a start, connects (the address of `imu.host`, or the default gateway read again for
+  each attempt: `-ENETUNREACH` while there is none), then loops: the info when pending, the status every
+  second or at once on a change of state, one batch from the queue, the broker's input and the keep-alive
+  every 100 ms, 5 ms of sleep when the queue was empty. A failure aborts the connection and is counted,
+  logged once for each kind in a row, and the next attempt follows 1 s later. The waits are exact on the
+  level timers (the C's `k_sleep()` waits one tick more).
+- `mqtt_min.c` is used unchanged. Its socket layer is a set of blocking calls (`socket`, `connect`, `send`,
+  `sendmsg`, `recv`, `close`), so `mqtt_min_contiki.c` makes each API call (connect, publish, input,
+  keep-alive, abort) a protothread that runs the call again from its beginning: at a socket call with no
+  result yet it notes the call and returns, completes it with `contiki/lib/sock`'s protothread, notes the
+  result and runs the API call again; a noted call returns its noted result. An API call is run until it
+  needs no further socket call.
+- The locks: the queue, the acquisition's reports and the publish counters are shared by the acquisition's
+  task (upper level: `imu_raw_mqtt_submit()`, the reports, the stop), the sender (middle level) and the main
+  loop (the start, the counters), all with `executor_lock()`. As in the C, a put and a take copy the batch
+  (2.4 KiB) inside it.
+- The start (`imu_raw_mqtt_start()`) gets `imu.host` and `imu.port`, which `imu start` reads from the store in
+  the main loop. The acquisition's task waits up to 3 s for the connection (as the FreeRTOS build). The stop
+  is `imu_raw_mqtt_stop_pt()`: it waits for the rest of the queue and the status "stopped" to be sent,
+  looking every 10 ms for up to 500 ms, and the connection is closed.
+- One batch's publish is `mqtt_min.c`'s `sendmsg` (two iovecs: the header and the payload), joined by the
+  socket layer into one NINA send command (two SPI exchanges, the request and the reply; the payload by
+  DMA): as many as the C (the sockets' and the NINA's differential tests compare the SPI bytes and how the
+  transfers are split).
 
 ## The key-value store
 
@@ -503,6 +601,8 @@ The commands' syntax and the form of their output are the FreeRTOS build's. What
 | A full queue of network events (5) | dropped after 10 ms | dropped at once |
 | SPI1's DMA limit | (3 + length / 256) ticks | (3 + length / 256) ms |
 | `wifi` in two sessions | runs at once | one after the other (one request state) |
+| The waits of the time synchronization and the MQTT transport (the reply's 1 ms, the 5 ms between batches, the 1 s before a reconnection, ...) | `k_sleep()` (one tick longer) | exact on the level timers (as the Embassy build) |
+| An NTP request sent short | `-errno` | `-EIO` (as the Embassy build) |
 
 ## Host tests
 
@@ -516,10 +616,13 @@ operation checked to come with the interrupts off, inside the area and aligned),
 | `platform` | the kernel on the platform: the start's stages with the RAM log's start and the last fault's record, the clock, polls and events, the idle wait with the stack check, the event timers' wake-up, the callback and real-time timers, the critical sections |
 | `executor` | the levels: the priorities after the start; the executors' lock (the wakes held and run at the unlock); the table's order, rounds until no wake is left and no wake lost (one while running included), an ended task, the table's limit; the upper level preempting the middle one and a device interrupt both; the wakers (task and process); the level timers (order of expiry, microseconds, due at once, stop, set again); the lock (first come across three levels, handed over on unlock, no limit); the idle time (the WFI idle, the levels' handlers busy); the stack check at a handler's exit |
 | `kv` | the store as the firmware builds it, on the layer's primitives for one thread: an area another OS's firmware left (Zephyr's NVS, written byte by byte in the test) mounted and read without a write; a new key and a changed value appended in Zephyr's format with the rest untouched; delete; garbage collection that keeps the other entries (a Wi-Fi credential); data of another format not used, not touched, reported; the wipe |
-| `console` | the shell, built as the firmware builds it: the USB session's open; the same transcript as the other builds' serial session for the same keys (editing, Tab completion, history, Ctrl-C, the longest line, the commands' errors); each command's output with the FreeRTOS shell and key-value tests' inputs (`fault`, `kv` on the fake flash with the store mounted at the start, `dmesg` with the mount's lines); the banner of the last fault; `nina`, `wifi`, `ifconfig` and the help's table on a module that does not answer; `sleep` (no prompt and no input while it waits, Ctrl-C and a line after it, 0 and the longest); two sessions that sleep without holding each other up; cancel; `i2c` and `i2c_dma` on the simulated chip of the I2C tests, with the FreeRTOS I2C test's inputs and outputs (speed, read_byte, write_byte, a DMA read's hexdump, no device, a scan with one-byte reads, recover), the device's name in the help of a wrong argument count, the node label, a NACK, the limit of read's count, `i2c_dma mode` and `stats`; the LSM6DSOX's start on that chip (its `dmesg` lines) and `imu` with the FreeRTOS sensor test's inputs and outputs (`status`, `stop`, `cal`, an `imu.host` that is not an address, the start's message, `Already running` and `cal zero` in another session, the counters while the FIFO is read at each poll, `i2c read_byte` meanwhile, an overrun's new epoch, the stop, a session counter that is not 4 bytes); the layer's primitives on one thread; `fault_os.c` (the running process's name, `main` outside, nothing for what is outside the RAM and the flash; the stack's bottom overwritten ends in the exit, also from the idle wait) |
+| `console` | the shell, built as the firmware builds it: the USB session's open; the same transcript as the other builds' serial session for the same keys (editing, Tab completion, history, Ctrl-C, the longest line, the commands' errors); each command's output with the FreeRTOS shell and key-value tests' inputs (`fault`, `kv` on the fake flash with the store mounted at the start, `dmesg` with the mount's lines); the banner of the last fault; `nina`, `wifi`, `ifconfig` and the help's table on a module that does not answer; `sleep` (no prompt and no input while it waits, Ctrl-C and a line after it, 0 and the longest); two sessions that sleep without holding each other up; cancel; `i2c` and `i2c_dma` on the simulated chip of the I2C tests, with the FreeRTOS I2C test's inputs and outputs (speed, read_byte, write_byte, a DMA read's hexdump, no device, a scan with one-byte reads, recover), the device's name in the help of a wrong argument count, the node label, a NACK, the limit of read's count, `i2c_dma mode` and `stats`; the LSM6DSOX's start on that chip (its `dmesg` lines) and `imu` with the FreeRTOS sensor test's inputs and outputs (`status`, `stop`, `cal`, an `imu.host` that is not an address, the start's message, `Already running` and `cal zero` in another session, the counters while the FIFO is read at each poll, `i2c read_byte` meanwhile, an overrun's new epoch, the stop, a session counter that is not 4 bytes, the 3 s wait while the broker refuses the connection); the time synchronization and the MQTT transport (`lib/time-sync`, `lib/mqtt` as the firmware builds them) on the test's sockets (`tests/console/fake_sock.c`: a broker and an NTP server over calls that answer at once; the socket layer is the `sock` test's): `ntp status` before Wi-Fi (the FreeRTOS time synchronization test's expected text), the exchanges after the connection's event, `ntp status`, `date` at the server's time, the next query 2 s later, the socket closed and the queries stopped at the disconnection; `imu start` connecting at once and sending CONNECT, the info (QoS 1, retained), the status and the batches, `imu stop` sending the rest and "stopped" and closing, the mqtt and time items of `imu status`, `published` equal to what the broker received, the `dmesg` line of a refused connection (once while the broker refuses); the layer's primitives on one thread; `fault_os.c` (the running process's name, `main` outside, nothing for what is outside the RAM and the flash; the stack's bottom overwritten ends in the exit, also from the idle wait) |
 | `wifi` | Wi-Fi built as the firmware builds it (`contiki/lib/wifi`, the NINA's Wi-Fi operations with `nina`, the shared files `wifi.cmake` adds), on the store over the fake flash, the levels and timers, a shell session and a fake module (`nina_proto_request_pt()` and the rest answering at once), with the FreeRTOS Wi-Fi test's inputs and outputs: the start with a module that does not answer; the help of `wifi` and the options it refuses; the stored credentials (the settings' name and layout, `list`, `delete`, the refused options); `connect` (the event, the address, `-EALREADY`); `status` (the SSID as text); `disconnect`; `scan` with each set of capability bits (the link kept, asynchronous with its state every 100 ms, the failures, one that never ends, the link lost during it, 3.0.2); an open network; `auto_connect` and the automatic connection (the loss seen twice by the check every 2 s, a connection 4 s after the disconnection); `nina version`; `ifconfig`; the credentials after the store's garbage collection |
 | `i2c_ref`, `i2c_contiki` | I2C0's differential test: on the same simulated chip (`contiki/tests/i2c_dw/sim.c`, a C copy of the Embassy build's `embassy/tools/i2c-dw-ref/src/sim.rs`), the shared core with blocking waits (the Embassy build's differential test harness `embassy/tools/i2c-dw-ref/c`, as it is) and this build's I2C0 (the core and protothreads built as the firmware builds them, on the levels, timers, wakers and lock, its operations run on the upper level and in the main loop in turn) run the same scenarios (those of the Embassy build's `diff.rs`, the 150 random ones included); their transcripts (every register access and DMA call with its time, the results, the bytes read, the DMA counters, the quarantine, the log) must match byte for byte |
 | `lsm6dso_ref`, `lsm6dso_contiki` | the LSM6DSOX's differential test: on the same simulated chip (`contiki/tests/lsm6dso/chip.c`, a C copy of the Embassy build's `embassy/tools/lsm6dso-ref/src/chip.rs`), the shared core and stream with blocking waits (the Embassy build's `embassy/tools/lsm6dso-ref/c/traffic_harness.c` with its boundary, as they are) and this build's driver (the core, the protothreads and the replaying bus as the firmware builds them, with an I2C0 that does each transfer at once) run the same scenarios (those of the Embassy build's `lsm6dso_traffic.rs` but the ranges and the single reads: the start in its variants and on random registers, the rates, the FIFO, INT1's route, the timestamp, the gyro bias at rest, the stream with its failures of INT1 and of the clock), each again with a failure at each of its bus transfers (`-EIO`, `-EAGAIN`); their transcripts (every transfer with its bank, register, bytes and result, the waits, the clocks, INT1, the calibration's lookups, the batches and ends, the results) must match (40,809 runs) |
 | `nina_ref`, `nina_contiki` | the NINA's differential test (`contiki/tests/nina/run.sh`): on the same simulated module (`contiki/tests/nina/sim.c`, a C copy of `sim.rs` and `module.rs` of the Embassy build's `embassy/tools/nina-ref`), the shared core with blocking waits (the Embassy build's differential test harness) and this build's protothreads (on the levels and in the main loop in turn) run the same scenarios; their transcripts (every SPI byte, line operation, sleep and wait with its time, the callbacks, the results) must match. Requests from three levels at once |
+| `sock_ref`, `sock_contiki` | the sockets' differential test (`contiki/tests/sock/run.sh`): the other builds' socket offload (`nina_socket.c` on `nina_sock.c`, and `nina_dns.c`, as the Embassy build's differential test harness `embassy/tools/nina-ref/c` builds them) and this build's protothreads (on the upper and middle levels and in a process in turn; another task's calls on the next level) on the same simulated module (`tests/nina`'s with a model of lwIP's sockets) with the same scenarios (the Embassy build's `tests/sock.rs` and the Wi-Fi's loss); every SPI byte, line operation, clock read, sleep and wait with its time, and each call's result and output must match |
+| `ts_ref`, `ts_contiki`, `ts_ref_name`, `ts_contiki_name` | the time synchronization's differential test (`contiki/tests/time_sync/run.sh`): the other builds' `time_sync.c` (its blocking thread, on the fake headers of the Embassy build's differential test, in virtual time) and this build's task (on the levels and their timers) on the same model of the network and the NTP server (replies in time, lost, late, malformed, from other senders, duplicated; sends and sockets that fail; the server's clock fast, slow, stepped and in the era of 2036; the gateway missing or changing; the Wi-Fi lost and back, within an exchange too; hundreds of queries in a row); every socket call with its time and bytes, the network's events, and the whole state `time_sync.h` gives at each call and every 1.3 s must match. `_name`: a server name (`CONFIG_NINA_NTP_SERVER`) and the resolver |
+| `mqtt_ref`, `mqtt_contiki` | the MQTT transport's differential test (`contiki/tests/mqtt/run.sh`): the other builds' transport (`imu_raw_mqtt.c` with `mqtt_min.c` and its socket layer, the queue and the JSON, as they are, on a kernel of Zephyr's API made of coroutines in simulated time) and this build's (on the levels, their timers and the wakers) on the same simulated network (the link and its gateway, the sockets, a broker that decodes the packets) with the same scenarios (batches, the status every second, congestion, the broker's close, CONNACK refused, in two reads or missing, TCP refused, Wi-Fi lost and back, no network at the start, a fixed server, the start's checks, a stop while the module takes nothing, sends taken in pieces); every socket call with its arguments and time, the bytes the broker decodes, the log lines and the results must match |
 | `nina_os` | `nina_os_contiki.c`: the sleeps' times, READY's edge (one before the wait too), the IRQ line's events (every waiter woken), the Wi-Fi task's post |
 | `nina_board` | the board part (`nina_bus_board.c` with `nina_bus_rp2040.c`) on fakes of the GPIO, SPI, DMA and resets: the start of SPI1 and the lines, the channels after I2C0's, the DMA threshold (63 bytes by the CPU, 64 by DMA, the waiter woken by `DMA_IRQ_1`), the limit (the channels aborted, `-EIO`) and an overrun, the waiters woken by the READY and IRQ lines' edges |

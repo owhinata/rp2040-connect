@@ -29,6 +29,12 @@
  *   it (the C writes it outside its lock).
  * - The Wi-Fi events come through time_sync_net.h (time_sync_net.c).
  *
+ * The readers that the IMU acquisition calls for each batch and time point
+ * (time_sync_mono_us(), time_sync_unix_us(), time_sync_estimate_us()) run
+ * from RAM (__not_in_flash_func(), contiki/app/usb-console/ram_code.cmake),
+ * as the Embassy build's; the rest stays in the flash, as in the other
+ * builds on the Pico SDK.
+ *
  * Differences from the C: a send that takes less than the whole request is
  * -EIO (the Embassy build's; the C returns -errno); the server's address
  * text comes from inet_ntop().
@@ -43,6 +49,8 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+
+#include "pico.h"
 
 #include "contiki.h"
 
@@ -100,17 +108,17 @@ static EXECUTOR_TASK(time_sync_task, "time_sync", EXECUTOR_MIDDLE, sync_thread);
 /* The RP2040's 1 MHz hardware timer, read through its raw registers (no
  * latching, so any context may read it; common/chip/rp2040).
  */
-int64_t time_sync_mono_us(void)
+int64_t __not_in_flash_func(time_sync_mono_us)(void)
 {
 	return (int64_t)rp2040_timer_us();
 }
 
-static bool estimate_recent(void)
+static bool __not_in_flash_func(estimate_recent)(void)
 {
 	return estimate.samples && k_uptime_get() - last_sample_uptime <= NTP_MAX_AGE_MS;
 }
 
-bool time_sync_unix_us(int64_t mono_us, int64_t *unix_us, uint32_t *delay_us)
+bool __not_in_flash_func(time_sync_unix_us)(int64_t mono_us, int64_t *unix_us, uint32_t *delay_us)
 {
 	int64_t raw;
 	bool ok, key;
@@ -122,7 +130,8 @@ bool time_sync_unix_us(int64_t mono_us, int64_t *unix_us, uint32_t *delay_us)
 	return ok;
 }
 
-bool time_sync_estimate_us(int64_t mono_us, int64_t *unix_us, uint32_t *delay_us)
+bool __not_in_flash_func(time_sync_estimate_us)(int64_t mono_us, int64_t *unix_us,
+						uint32_t *delay_us)
 {
 	bool ok, key;
 

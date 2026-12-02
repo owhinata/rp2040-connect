@@ -6,7 +6,7 @@ Arduino Nano RP2040 Connect 向けに、Raspberry Pi Pico SDK と Contiki-NG の
 ビルドする環境です。`freertos/`、`threadx/` と同じく、必要なものを `contiki/` の下に取得します。
 
 いまあるのは、Contiki-NG のプラットフォーム（時計、rtimer、割り込みの停止、アイドル、メインループの上の 2 つの段）と、USB のシェル（汎用のコマンドと RAM ログ）、
-KV、異常停止の記録、I2C0（`i2c`、`i2c_dma`）、LSM6DSOX と IMU の取得（`imu`）、NINA-W102 と Wi-Fi（`nina`、`wifi`、`ifconfig`）です。MQTT の送信はまだ無く、取得したバッチは数えて捨てます。作りは [`design/contiki-port-ja.md`](../design/contiki-port-ja.md) にあります。
+KV、異常停止の記録、I2C0（`i2c`、`i2c_dma`）、LSM6DSOX と IMU の取得（`imu`）、NINA-W102 と Wi-Fi（`nina`、`wifi`、`ifconfig`）、時刻同期（`ntp`）、MQTT の送信です。作りは [`design/contiki-port-ja.md`](../design/contiki-port-ja.md) にあります。
 
 | 項目 | 内容 |
 |---|---|
@@ -47,7 +47,7 @@ contiki/script/host_tests.sh [-v]
 
 Contiki-NG のカーネルとプラットフォーム（時計、イベントタイマーの起こし方、アイドル、rtimer、段とそのタイマーとロック）、KV（ほかの OS のファームウェアが
 残した領域の読み書き）、シェル（USB のセッション、コマンド、待つコマンド、Zephyr の API を共有のソースに提供する互換層のうち
-使う部分、異常停止の記録のこのビルドの部分、`imu`）、Wi-Fi（偽のモジュールの上で FreeRTOS 版と同じ入力と出力になること）、I2C0（模擬のチップの上で C のドライバーと同じレジスターの読み書きになること）、LSM6DSOX（模擬のチップの上で C のドライバーと同じバスのやり取りになること）、NINA-W102（模擬のモジュールの上で C のドライバーと同じ SPI のやり取りになること、ボードの DMA と線の割り込み）を、Pico SDK とフラッシュの偽物の上でホストの `cc` でビルドして走らせます（約 25 秒）。ボードは要りません。
+使う部分、異常停止の記録のこのビルドの部分、`imu`）、Wi-Fi（偽のモジュールの上で FreeRTOS 版と同じ入力と出力になること）、I2C0（模擬のチップの上で C のドライバーと同じレジスターの読み書きになること）、LSM6DSOX（模擬のチップの上で C のドライバーと同じバスのやり取りになること）、NINA-W102（模擬のモジュールの上で C のドライバーと同じ SPI のやり取りになること、ボードの DMA と線の割り込み）、ソケット・時刻同期・MQTT の送信（模擬のモジュールやネットワークの上で C と同じ呼び出しとやり取りになること。シェルのテストでは偽のブローカーと NTP サーバーの上で `imu start`・`imu stop`・`ntp status`・`date`）を、Pico SDK とフラッシュの偽物の上でホストの `cc` でビルドして走らせます（約 40 秒）。ボードは要りません。
 
 ## 書き込み
 
@@ -86,6 +86,7 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 | `ifconfig [wlan0]` | インターフェースの MAC アドレス、状態、IPv4 アドレス、デフォルトゲートウェイ、ネットマスク |
 | `nina version` | NINA-W102 のファームウェアのバージョンと能力のビット |
 | `imu start`、`imu stop`、`imu status`、`imu cal [reload\|zero]` | IMU の取得の開始・停止、カウンターの表示、校正値の表示と読み直し（Zephyr 版と同じ） |
+| `ntp status` | 時刻同期の状態（Zephyr 版と同じ出力） |
 | `fault` | 前回の実行を止めた異常停止の記録 |
 | `reboot` | 再起動 |
 | `bootsel` | BOOTSEL（`RPI-RP2` ドライブ）で再起動 |
@@ -100,8 +101,10 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
   ほかの OS のファームウェアが書いた値（校正値、`imu.port` など）をそのまま読みます。領域に別のデータがあると `kv` は `-138` で
   失敗し、`dmesg` に案内が出ます。消すのは `kv wipe confirm` です。
 - `imu start` は、ほかの OS のファームウェアと同じく KV の設定（`imu.host`、`imu.port`、`imu.device`、`imu.odr`、`imu.watermark`）を
-  読み、6667 Hz で取得しますが、まだ送りません: 接続を約 3 秒待ったあと取得だけを続け、`imu status` はどのバッチも捨てた数に数えます。
-- ほかの OS のファームウェアの `ps`、`sensor`、`ntp`、`zperf`、`nina passthrough`、Telnet などは、まだありません。
+  読み、6667 Hz で取得して、`imu.host`（無ければ既定のゲートウェイ）の `imu.port` へ MQTT で送ります。トピックとメッセージはほかの OS の
+  ファームウェアと同じで、PC 側の `imu-host` がそのまま受けられます。受信側がいなければ、約 3 秒待ってから取得だけを続け、バッチは破棄として数えます。
+- Wi-Fi が繋がると、既定のゲートウェイ（PC）の NTP（UDP 123 番）に 2 秒ごとに問い合わせて時刻を合わせます。
+- ほかの OS のファームウェアの `ps`、`sensor`、`zperf`、`nina passthrough`、Telnet などは、まだありません。
 
 ## ディレクトリー
 
@@ -115,6 +118,9 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 | `lib/lsm6dso/` | LSM6DSOX（共有のコアと、待つ部分の protothread） |
 | `lib/nina/` | NINA-W102（共有のコアの protothread のポート、SPI1 の DMA と線の割り込み）と `nina` コマンド |
 | `lib/wifi/` | Wi-Fi（インターフェース、イベント、要求、保存した資格情報での接続、自動の接続）と `wifi` コマンド |
+| `lib/sock/` | NINA のソケット（共有のソケットの offload の protothread のポート） |
+| `lib/time-sync/` | 時刻同期（中の段のタスク） |
+| `lib/mqtt/` | MQTT の送信（中の段のタスク） |
 | `lib/imu/` | IMU の取得（上の段のタスク）と `imu` コマンド |
 | `platform/` | Pico SDK の上の RP2040 で Contiki-NG を動かす部分: カーネルのビルド（`contiki_ng.cmake`）、設定（`contiki-conf.h`）、起動の段階とアイドル、割り込みの優先度、段（割り込みの executor）とそのタイマー、時計、rtimer、割り込みの停止、watchdog |
 | `contiki-ng.cmake` | Contiki-NG の取得（バージョンとハッシュ） |

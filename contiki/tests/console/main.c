@@ -79,12 +79,18 @@
 #include "contiki.h"
 #include "sys/platform.h"
 
+#include <arpa/inet.h>
+
 #include <zephyr/kernel.h>
+#include <zephyr/net/net_if.h>
+#include <zephyr/net/net_mgmt.h>
+#include <zephyr/net/wifi_mgmt.h>
 #include <zephyr/sys/clock.h>
 
 #include "cli.h"
 #include "fake_flash.h"
 #include "fake_pico.h"
+#include "fake_sock.h"
 #include "fake_usb.h"
 #include "fault.h"
 #include "fault_os_stack.h"
@@ -100,6 +106,7 @@
 #include "shell_session.h"
 #include "sim.h"
 #include "test.h"
+#include "time_sync.h"
 
 PROCESS_NAME(console_process);
 
@@ -1033,8 +1040,8 @@ static void test_imu(void)
 	term_expect("imu cal zero\r\nA measurement is running; it tracks the gyro bias "
 		    "itself\r\n" TERM_PROMPT);
 
-	/* After the transport's wait (3 s: the null transport never
-	 * connects), the stream; then the counters.
+	/* After the transport's wait (3 s: the broker refuses the
+	 * connection), the stream; then the counters.
 	 */
 	CHECK(imu_status_shows("imu status\r\nstate: running\r\n", 3, 5000));
 	CHECK(imu_counter("accel") == imu_counter("fifo_packets"));
@@ -1105,6 +1112,192 @@ static void test_imu(void)
 	test_ok("imu: status, stop, cal, start's errors, the start in another session, the "
 		"counters while running, I2C reads meanwhile, an overrun's recovery, the stop, the "
 		"session's check");
+}
+
+/* "ntp" and "date" -------------------------------------------------------------*/
+
+static bool starts_with(const char *text, const char *prefix)
+{
+	return strncmp(text, prefix, strlen(prefix)) == 0;
+}
+
+/* One line of "ntp status": "  <name>:" padded to 27, a space, the value. */
+static const char *ntp_item(const char *name, const char *value)
+{
+	static char line[96];
+	char item[32];
+
+	snprintf(item, sizeof(item), "%s:", name);
+	snprintf(line, sizeof(line), "\r\n  %-27s %s\r\n", item, value);
+	return line;
+}
+
+static void wifi_event(uint64_t event)
+{
+	struct wifi_status status = {.status = 0};
+
+	net_mgmt_event_notify_with_info(event, net_if_get_default(), &status, sizeof(status));
+}
+
+/* 2027-01-01 00:00:00 UTC */
+#define NTP_SERVER_UNIX 1798761600LL
+
+static void test_ntp(void)
+{
+	struct net_in_addr gw = {.s_addr = htonl(0x0a2a0001)};
+	struct timespec behind = {.tv_sec = 1795350896};
+	unsigned int requests;
+	uint64_t until;
+
+	/* Before Wi-Fi: nothing sent, the FreeRTOS build's lines. */
+	usb_type("ntp status\r");
+	expect("ntp status\r\n"
+	       "state: not synchronized\r\n"
+	       "  server:                     none:123 (default gateway)\r\n"
+	       "  interval_ms:                2000\r\n"
+	       "exchanges:\r\n"
+	       "  queries:                    0\r\n"
+	       "  replies:                    0\r\n"
+	       "  timeouts:                   0\r\n"
+	       "  rejected:                   0\r\n"
+	       "  last_error:                 0\r\n" PROMPT);
+	usb_type("ntp\r");
+	CHECK(strstr(fake_usb_output, "ntp - Network time synchronization\r\n") != NULL);
+	CHECK(strstr(fake_usb_output, "  status  : Show time synchronization status\r\n") != NULL);
+	fake_usb_output_clear();
+	CHECK(fake_sock_seen.udp_sockets == 0 && fake_sock_seen.ntp_requests == 0);
+
+	/* A connection (the event as the NINA's interface raises it, through
+	 * the process "net_mgmt"), the default gateway 10.42.0.1: a request
+	 * to its port 123 at once, the reply, the estimate, the realtime
+	 * clock (behind) stepped to the server's time.
+	 */
+	CHECK(sys_clock_settime(SYS_CLOCK_REALTIME, &behind) == 0);
+	net_if_ipv4_set_gw(net_if_get_default(), &gw);
+	fake_sock_ntp = true;
+	fake_sock_ntp_offset_us = NTP_SERVER_UNIX * 1000000 - (int64_t)time_us_64();
+	wifi_event(NET_EVENT_WIFI_CONNECT_RESULT);
+	for (int i = 0; i < 10 && !time_sync_is_ready(); i++) {
+		run_idle();
+	}
+	CHECK(time_sync_is_ready());
+	CHECK(fake_sock_seen.udp_sockets == 1 && fake_sock_seen.ntp_requests == 1 &&
+	      fake_sock_seen.ntp_port == 123 && fake_sock_seen.ntp_host == 1);
+	usb_type("date\r");
+	CHECK(starts_with(fake_usb_output, "date\r\nFri, Jan 01 00:00:0"));
+	CHECK(strcmp(fake_usb_output + 26, " 2027\r\n" PROMPT) == 0);
+	fake_usb_output_clear();
+	usb_type("ntp status\r");
+	CHECK(starts_with(fake_usb_output, "ntp status\r\nstate: synchronized\r\n"));
+	CHECK(strstr(fake_usb_output, ntp_item("server", "10.42.0.1:123 (default gateway)")));
+	CHECK(strstr(fake_usb_output, "  unix_time:                  17987616"));
+	CHECK(strstr(fake_usb_output, ntp_item("queries", "1")));
+	CHECK(strstr(fake_usb_output, ntp_item("replies", "1")));
+	CHECK(strstr(fake_usb_output, ntp_item("timeouts", "0")));
+	CHECK(strstr(fake_usb_output, ntp_item("rejected", "0")));
+	CHECK(strstr(fake_usb_output, ntp_item("last_error", "0")));
+	CHECK(strstr(fake_usb_output, "\r\nround_trip:\r\n"));
+	CHECK(strstr(fake_usb_output, ntp_item("rate_valid", "0")));
+	CHECK(strstr(fake_usb_output, ntp_item("steps", "0")));
+	CHECK(strstr(fake_usb_output, ntp_item("realtime_clock_steps", "1")));
+	fake_usb_output_clear();
+
+	/* The next request CONFIG_NINA_NTP_INTERVAL_MS (2 s) later, on the
+	 * same socket.
+	 */
+	until = time_us_64() + 2500000;
+	while (fake_sock_seen.ntp_requests < 2 && time_us_64() < until) {
+		run_idle();
+	}
+	CHECK(fake_sock_seen.ntp_requests == 2 && fake_sock_seen.udp_sockets == 1);
+
+	/* A disconnection: the socket closed, no more requests; the estimate
+	 * is kept.
+	 */
+	wifi_event(NET_EVENT_WIFI_DISCONNECT_RESULT);
+	drain();
+	CHECK(fake_sock_seen.udp_closes == 1);
+	requests = fake_sock_seen.ntp_requests;
+	until = time_us_64() + 3000000;
+	while (time_us_64() < until) {
+		run_idle();
+	}
+	CHECK(fake_sock_seen.ntp_requests == requests);
+	usb_type("ntp status\r");
+	CHECK(starts_with(fake_usb_output, "ntp status\r\nstate: synchronized\r\n"));
+	CHECK(strstr(fake_usb_output, ntp_item("replies", "2")));
+	fake_usb_output_clear();
+	test_ok("ntp: status before Wi-Fi, the connection's exchanges, date, the disconnection");
+}
+
+/* The sending: "imu start", the batches to the broker, "imu stop" ----------*/
+
+static void test_send(void)
+{
+	unsigned long published;
+	uint64_t until;
+
+	/* The FIFO: one word at each read again. */
+	sim_set_reg(0x3a, 1);
+	sim_set_reg(0x3b, 0x80);
+	fake_sock_broker = true;
+	memset(&fake_sock_seen, 0, sizeof(fake_sock_seen));
+	fake_usb_output_clear();
+	i2c_type("imu start\r");
+	expect("imu start\r\nStreaming 6667 Hz to 10.42.0.1, port 18831, as "
+	       "imu/test-1/raw\r\n" PROMPT);
+
+	/* The connection at once (the acquisition does not wait the 3 s), the
+	 * CONNECT of "imu-test-1", the info (QoS 1, retained), the status,
+	 * the batches.
+	 */
+	CHECK(imu_status_shows("  connected:              1\r\n", 3, 1000));
+	until = time_us_64() + 2000000;
+	while ((fake_sock_seen.raw < 5 || fake_sock_seen.status < 2) && time_us_64() < until) {
+		run_idle();
+	}
+	CHECK(fake_sock_seen.tcp_connects == 1 && fake_sock_seen.mqtt_connects == 1);
+	CHECK(strcmp(fake_sock_seen.client_id, "imu-test-1") == 0);
+	CHECK(fake_sock_seen.info == 1 && fake_sock_seen.info_flags == 0x03);
+	CHECK(fake_sock_seen.raw >= 5 && fake_sock_seen.status >= 2 && fake_sock_seen.other == 0);
+	CHECK(strstr(fake_sock_seen.status_json, "\"state\":\"measuring\"") != NULL);
+	CHECK(imu_status_shows("time:\r\n  synchronized:           1\r\n", 0, 1000));
+	CHECK(strstr(fake_usb_output, "  connects:               1\r\n"
+				      "  failures:               0\r\n") != NULL);
+	fake_usb_output_clear();
+
+	/* The stop: the rest of the queue and the status "stopped" go first,
+	 * then the connection is closed.
+	 */
+	sim_set_reg(0x3a, 0);
+	usb_type("imu stop\r");
+	expect("imu stop\r\n" PROMPT);
+	CHECK(imu_status_shows("state: stopped\r\n", 0, 5000));
+	for (int i = 0; i < 10 && fake_sock_seen.closes == 0; i++) {
+		run_idle();
+	}
+	CHECK(fake_sock_seen.closes == 1);
+	CHECK(strstr(fake_sock_seen.status_json, "\"state\":\"stopped\"") != NULL);
+	CHECK(strstr(fake_usb_output,
+		     "mqtt:\r\n  server:                 10.42.0.1:18831\r\n"
+		     "  connected:              0\r\n  connects:               1\r\n"
+		     "  failures:               0\r\n") != NULL);
+	published = imu_counter("published");
+	CHECK(published == fake_sock_seen.raw && published == imu_counter("batches"));
+	CHECK(imu_counter("dropped_batches") == 0 && imu_counter("queued") == 0);
+	CHECK(fake_sock_seen.raw_bytes > 0);
+	fake_usb_output_clear();
+
+	/* The refused connections of the "imu" test are in the log, once. */
+	usb_type("dmesg\r");
+	CHECK(strstr(fake_usb_output, "<wrn> imu_raw_mqtt: MQTT connect failed: -111\r\n") != NULL);
+	CHECK(strstr(strstr(fake_usb_output, "MQTT connect failed") + 1, "MQTT connect failed") ==
+	      NULL);
+	fake_usb_output_clear();
+	usb_type("kv delete imu.session\r");
+	fake_usb_output_clear();
+	test_ok("send: \"imu start\" connects at once, CONNECT, info, status, batches, \"imu "
+		"stop\" sends the rest and closes, the counters, the log");
 }
 
 /* The layer's primitives (contiki/lib/compat) --------------------------------*/
@@ -1340,6 +1533,8 @@ int main(void)
 	test_kv();
 	test_i2c();
 	test_imu();
+	test_ntp();
+	test_send();
 	test_compat();
 	test_fault_os();
 	return test_done();

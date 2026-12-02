@@ -13,8 +13,9 @@
  * common/shell/i2c_dma/i2c_dma_shell.c ("i2c_dma"), "imu"
  * (contiki/lib/imu/shell/imu_shell.c), "nina" (contiki/lib/nina/shell/
  * nina_shell.c), "wifi" (contiki/lib/wifi/shell/wifi_shell.c, with "wifi
- * cred" of common/shell/wifi/wifi_credentials_shell.c) and "ifconfig"
- * (common/shell/net/ifconfig_shell.c).
+ * cred" of common/shell/wifi/wifi_credentials_shell.c), "ifconfig"
+ * (common/shell/net/ifconfig_shell.c) and "ntp"
+ * (common/shell/ntp/ntp_shell.c).
  */
 
 #include <stddef.h>
@@ -35,6 +36,7 @@ SHELL_ENGINE_CMD_DECLARE(ifconfig);
 SHELL_ENGINE_CMD_DECLARE(imu);
 SHELL_ENGINE_CMD_DECLARE(kv);
 SHELL_ENGINE_CMD_DECLARE(nina);
+SHELL_ENGINE_CMD_DECLARE(ntp);
 SHELL_ENGINE_CMD_DECLARE(reboot);
 SHELL_ENGINE_CMD_DECLARE(uptime);
 SHELL_ENGINE_CMD_DECLARE(version);
@@ -58,6 +60,7 @@ const struct shell_engine_cmd shell_engine_cmds[] = {
 	SHELL_ENGINE_CMD(imu),
 	SHELL_ENGINE_CMD(kv),
 	SHELL_ENGINE_CMD(nina),
+	SHELL_ENGINE_CMD(ntp),
 	SHELL_ENGINE_CMD(reboot),
 	CONTIKI_SHELL_CMD(sleep),
 	SHELL_ENGINE_CMD(uptime),

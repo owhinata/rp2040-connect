@@ -20,9 +20,7 @@
 # - the include directories of the service's users (include/,
 #   common/services/time_sync/include).
 #
-# It replaces the null implementation (common/services/time_sync/
-# time_sync_null.c), which the application then leaves out.  The
-# application starts the task (time_sync_task_start()) once, after
+# The application starts the task (time_sync_task_start()) once, after
 # time_sync_init() (app_main()).  "ntp" is common/shell/ntp's, as it is
 # (pico_sdk_ntp_shell(), through contiki_common()).  Every source is
 # compiled with -Wall -Wextra -Werror.

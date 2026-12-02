@@ -40,11 +40,17 @@
  * "fs_nvs" lines of "dmesg") and the "wifi" command's event callback, as
  * the other builds' start does in this order
  * (common/app/port/pico_sdk/usb_console.c), starts the IMU acquisition's
- * task (contiki/lib/imu, which waits for "imu start"), then runs the
+ * task (contiki/lib/imu, which waits for "imu start") and its MQTT
+ * sender's (contiki/lib/mqtt, which waits for the acquisition's start), as
+ * the other builds' app_threads_start() starts their threads, runs the
  * application's start (common/app/app_main.h: app_main(), which writes its
  * first line to the RAM log, mounts the key-value store, sets the
- * calibration's lookup and starts the automatic Wi-Fi connection, as the
- * other builds' thread "main" does).
+ * calibration's lookup, asks for the Wi-Fi events of the time
+ * synchronization and starts the automatic Wi-Fi connection, as the other
+ * builds' thread "main" does), then starts the time synchronization's task
+ * (contiki/lib/time-sync, which waits for a Wi-Fi connection: the events
+ * come from the process "net_mgmt", which runs only after this process
+ * returns, so none is missed).
  */
 
 #include <stdbool.h>
@@ -66,10 +72,12 @@
 #include "flash_kv_os.h"
 #include "i2c_dw_contiki.h"
 #include "imu_contiki.h"
+#include "imu_raw_mqtt_contiki.h"
 #include "lsm6dso_contiki.h"
 #include "shell_console.h"
 #include "shell_session.h"
 #include "shell_stdio.h"
+#include "time_sync_contiki.h"
 #include "wifi_contiki.h"
 
 /* SHELL_SERIAL_POLL_MS of common/compat/include/shell_serial.h, the other
@@ -162,7 +170,13 @@ PROCESS_THREAD(console_process, ev, data)
 	if (imu_stream_task_start() != 0) {
 		LOG_ERR("Could not start the IMU acquisition");
 	}
+	if (imu_raw_mqtt_task_start() != 0) {
+		LOG_ERR("Could not start the IMU's MQTT transport");
+	}
 	app_main();
+	if (time_sync_task_start() != 0) {
+		LOG_ERR("Could not start the time synchronization");
+	}
 
 	for (;;) {
 		PROCESS_WAIT_EVENT_UNTIL(ev == PROCESS_EVENT_POLL);
