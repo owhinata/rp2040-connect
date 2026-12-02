@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """KV（設定と校正値）をボードのシェルから退避し、書き戻す。
 
-Zephyr 版・NuttX 版・FreeRTOS 版・ThreadX 版は、フラッシュ末尾 8 KB の KV を同じ形式（Zephyr の
-NVS と settings）で持つ。ほかの OS のファームウェアに書き換えても KV はそのまま残るので、この 4 つの
+Zephyr 版・NuttX 版・FreeRTOS 版・ThreadX 版・Embassy 版・Contiki-NG 版は、フラッシュ末尾 8 KB の KV を同じ形式（Zephyr の
+NVS と settings）で持つ。ほかの OS のファームウェアに書き換えても KV はそのまま残るので、この 6 つの
 ファームウェアの間の書き換えにこのスクリプトは要らない。要るのは KV 領域が失われる、または使えない場面:
 
   - 別のファームウェア（OpenMV 版など）が KV 領域を上書きする前に退避し、戻した後で書き戻す。
@@ -14,7 +14,7 @@ NVS と settings）で持つ。ほかの OS のファームウェアに書き換
 
 手順:
   1. 値を読めるファームウェアが動いている状態で backup を実行する（Zephyr 版・NuttX 版・
-     FreeRTOS 版・ThreadX 版のどれでもよい）。
+     FreeRTOS 版・ThreadX 版・Embassy 版・Contiki-NG 版のどれでもよい）。
   2. ファームウェアを書き換える（必要なら `kv wipe confirm`）。
   3. restore を実行する。KV を書き戻し、Wi-Fi の資格情報を `wifi cred add` で登録する。
 
@@ -491,14 +491,14 @@ def dry_run(args, out=None):
     return 0
 
 
-EPILOG = '''Zephyr 版・NuttX 版・FreeRTOS 版・ThreadX 版の間で書き換えるだけなら不要です（KV の形式が同じ）。
+EPILOG = '''Zephyr 版・NuttX 版・FreeRTOS 版・ThreadX 版・Embassy 版・Contiki-NG 版の間で書き換えるだけなら不要です（KV の形式が同じ）。
 
 例:
   # 別のファームウェアを書く前に退避する（USB、デバイスは自動で探す）
   host/.venv/bin/python script/kv_transfer.py backup --usb
   # Telnet で、出力先を指定して
   host/.venv/bin/python script/kv_transfer.py backup --board 10.42.0.23 --out kv.json
-  # Zephyr 版・NuttX 版・FreeRTOS 版・ThreadX 版に戻したあとで書き戻す（パスワードは端末で入力）
+  # Zephyr 版・NuttX 版・FreeRTOS 版・ThreadX 版・Embassy 版・Contiki-NG 版に戻したあとで書き戻す（パスワードは端末で入力）
   host/.venv/bin/python script/kv_transfer.py restore --usb
   # パスワードをパイプで渡し、SSID を変える
   pass show wifi/ap | host/.venv/bin/python script/kv_transfer.py restore --usb --ssid my-ap
