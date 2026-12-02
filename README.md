@@ -15,7 +15,8 @@ raw values, adds the PC's time, and sends it over Wi-Fi with MQTT.
 See the [IMU RAW and MQTT design](design/imu-raw-mqtt-design.md) for the details and
 the READMEs of the drivers ([LSM6DSO](common/drivers/lsm6dso/README.md), [I2C](common/drivers/i2c_dw/README.md),
 [NINA](common/drivers/nina/README.md)). The same firmware also has a NuttX build (`nuttx/`), a Pico SDK + FreeRTOS build (`freertos/`), a
-Pico SDK + ThreadX build (`threadx/`) and the Embassy build (`embassy/`), rewritten in Rust and built on Embassy ("The four OS
+Pico SDK + ThreadX build (`threadx/`) the Embassy build (`embassy/`), rewritten in Rust and built on Embassy, and a Pico SDK + Contiki-NG build (`contiki/`),
+on an event-driven OS ("The four OS
 builds, the Embassy build and `common/`" below).
 
 This is experimental. Measurements are started and stopped by hand from the shell, and the
@@ -63,8 +64,8 @@ routines (`CONFIG_RP2040_ROM_MEM_OPS`), integer division the hardware divider (`
 and `CONFIG_NINA_PASSTHROUGH` adds `nina passthrough confirm` (all on by default).
 
 The UF2 goes in through the bootloader mode (BOOTSEL), in which a USB drive named `RPI-RP2` appears.
-`flash.sh` (shared with the NuttX, FreeRTOS, ThreadX and Embassy builds: `script/flash_uf2.sh`) copies the UF2 to that
-drive. Without the drive, it sends `bootsel` to the USB shell of whichever of the four OS builds and the Embassy build is
+`flash.sh` (shared with the NuttX, FreeRTOS, ThreadX, Embassy and Contiki-NG builds: `script/flash_uf2.sh`) copies the UF2 to that
+drive. Without the drive, it sends `bootsel` to the USB shell of whichever of the four OS builds, the Embassy build and the Contiki-NG build is
 running (not when the console is open in another program), waits for the drive and its mount, and
 after the copy prints the new USB console. When no shell answers, it shows how to enter BOOTSEL by
 hand and waits: press RESET twice quickly, or, if that does not do it either, press RESET while `REC`
@@ -354,6 +355,7 @@ the RAM log's ring and the key-value store (`common/tests/run.sh`) run first.
 
 The Embassy build's host tests are `embassy/script/host_tests.sh`: the Rust crates' tests and the tests that give the
 same inputs to the C of `common/` and to the Rust and compare the results ([`embassy/README.md`](embassy/README.md)).
+The Contiki-NG build's are `contiki/script/host_tests.sh` ([`contiki/README.md`](contiki/README.md)).
 
 To check on hardware, follow the usage steps with the receiver running and look at its
 summary (missing batches, valid and reversed times) and at the errors in `imu status`.
@@ -382,11 +384,12 @@ summary (missing batches, valid and reversed times) and at the errors in `imu st
 | `freertos/` | The Pico SDK + FreeRTOS build |
 | `threadx/` | The Pico SDK + ThreadX build |
 | `embassy/` | The Embassy build (Rust) |
+| `contiki/` | The Pico SDK + Contiki-NG build |
 | `openmv/` | Build environment for the OpenMV MicroPython firmware ([`openmv/README.md`](openmv/README.md)) |
 | `design/` | Design and investigation notes |
 | `firmware/nina-fw/` | Fixes and build for the NINA firmware |
 | `host/` | PC-side tools and the display application `ImuStudio` |
-| `script/` | Temporary access point on the PC, backup and restore of the key-value store, the UF2 writing shared by the four OS builds and the Embassy build |
+| `script/` | Temporary access point on the PC, backup and restore of the key-value store, the UF2 writing shared by the four OS builds, the Embassy build and the Contiki-NG build |
 
 ## The four OS builds, the Embassy build and `common/`
 
@@ -404,6 +407,13 @@ output, and the KV store at the same place in the same format. Host tests that g
 `common/` and to the Rust and compare the results check that they are the same. Its internals are described in
 [`design/embassy-port.md`](design/embassy-port.md).
 
+The Contiki-NG build (`contiki/`) is the same firmware built on Pico SDK 2.3.1 and Contiki-NG release/v5.2. Contiki-NG is
+an event-driven OS without threads, with one stack. What waits is written again inside `contiki/` as protothreads
+(functions that remember where they wait and come back there), and the parts of `common/` that do not wait (the drivers'
+cores, the KV store, the line editing, the commands that do not wait and so on) are compiled unchanged. The behaviour
+above, the commands (the FreeRTOS build's 23) with their syntax and output, and the place and format of the KV store are
+the same. Its internals are described in [`design/contiki-port.md`](design/contiki-port.md).
+
 | Build | Usage | What differs for the user |
 |---|---|---|
 | Zephyr | this README | The other commands are Zephyr's standard ones (`wifi`, `net`, `kernel`, `zperf` and so on) |
@@ -411,8 +421,9 @@ output, and the KV store at the same place in the same format. Host tests that g
 | FreeRTOS | [`freertos/README.md`](freertos/README.md) | The other commands have short names (`version`, `reboot`, `ps`, `ifconfig` and so on); `zperf` is TCP only |
 | ThreadX | [`threadx/README.md`](threadx/README.md) | The FreeRTOS build's commands; the priority numbers and the rows of `ps` differ slightly |
 | Embassy | [`embassy/README.md`](embassy/README.md) | The FreeRTOS build's commands; what `version`, `ps` (tasks and executor levels, not threads) and `free` (no heap) show differs |
+| Contiki-NG | [`contiki/README.md`](contiki/README.md) | The FreeRTOS build's commands; what `version`, `ps` (tasks and processes, not threads) and `free` (one stack) show differs |
 
-The PC tools work with every build, the Embassy build included ("Board firmware" in [`host/README.md`](host/README.md)). Section 9.1 of the
+The PC tools work with every build, the Embassy and Contiki-NG builds included ("Board firmware" in [`host/README.md`](host/README.md)). Section 9.1 of the
 [design](design/imu-raw-mqtt-design.md) describes the layout of `common/`, sections 9.2 to 9.5 the design differences of each
 build. What a port to
 another OS writes on its own side (the kernel part, the console, the log, the key-value flash, the start, and each
@@ -429,14 +440,16 @@ and from 2026-12-01 for the Embassy build. The TCP rates were taken with IMU str
 sending 1024 bytes at a time. The NINA runs the firmware with patches 0001 to 0007 (0001 to 0006 when the TCP rates of the four
 OS builds were taken).
 
-| Item | Zephyr build | NuttX build | FreeRTOS build | ThreadX build | Embassy build |
-|---|---|---|---|---|---|
-| `cpu_active` while sending (2026-12-02; the Embassy build 2026-12-01) | 14.4%, 14.4% | 17.0%, 17.0% | 12.9%, 12.9% | 11.6%, 11.6% | 10.1%, 10.1% |
-| `cpu_active` at rest | not measured | not measured | 0.7% (30 seconds, 3 runs) | 0.5% (17 seconds, 1 run) | 0.4 to 0.5% (32 seconds, 3 runs) |
-| TCP send (board to PC) | 3.36 and 3.47 Mbit/s (`zperf`) | 3.34 Mbit/s (`iperf`, 1 run) | 3.47 to 3.84 Mbit/s (`zperf`, 3 runs) | 3.62 Mbit/s (`zperf`, 1 run) | 3.44 to 3.59 Mbit/s (`zperf`, 3 runs) |
-| TCP receive (PC to board) | 1.89 and 1.99 Mbit/s (`zperf`) | 1.22 Mbit/s (`iperf`, 1 run) | 2.41 to 2.52 Mbit/s (`zperf`, 3 runs) | 2.52 Mbit/s (`zperf`, 1 run) | 2.26 to 2.32 Mbit/s (`zperf`, 3 runs) |
-| Image size (`.bin`, 2026-11-23) | 378,392 bytes | 287,224 bytes | 240,968 bytes | 248,580 bytes (2026-11-24) | 371,288 bytes (2026-12-01; the range written to the flash) |
+| Item | Zephyr build | NuttX build | FreeRTOS build | ThreadX build | Embassy build | Contiki-NG build |
+|---|---|---|---|---|---|---|
+| `cpu_active` while sending (2026-12-02; the Embassy build 2026-12-01) | 14.4%, 14.4% | 17.0%, 17.0% | 12.9%, 12.9% | 11.6%, 11.6% | 10.1%, 10.1% | 9.6%, 9.6% |
+| `cpu_active` at rest | not measured | not measured | 0.7% (30 seconds, 3 runs) | 0.5% (17 seconds, 1 run) | 0.4 to 0.5% (32 seconds, 3 runs) | not measured |
+| TCP send (board to PC) | 3.36 and 3.47 Mbit/s (`zperf`) | 3.34 Mbit/s (`iperf`, 1 run) | 3.47 to 3.84 Mbit/s (`zperf`, 3 runs) | 3.62 Mbit/s (`zperf`, 1 run) | 3.44 to 3.59 Mbit/s (`zperf`, 3 runs) | 3.51 Mbit/s (`zperf`, 1 run) |
+| TCP receive (PC to board) | 1.89 and 1.99 Mbit/s (`zperf`) | 1.22 Mbit/s (`iperf`, 1 run) | 2.41 to 2.52 Mbit/s (`zperf`, 3 runs) | 2.52 Mbit/s (`zperf`, 1 run) | 2.26 to 2.32 Mbit/s (`zperf`, 3 runs) | 2.43 Mbit/s (`zperf`, 1 run) |
+| Image size (`.bin`, 2026-11-23) | 378,392 bytes | 287,224 bytes | 240,968 bytes | 248,580 bytes (2026-11-24) | 371,288 bytes (2026-12-01; the range written to the flash) | 261,964 bytes (2026-12-02) |
 
+- The Contiki-NG build's values are from the image of 2026-12-02 (`cpu_active` while sending in the same way as above, two
+  runs, neither with a missing batch; the image keeps the run times for `ps`; the TCP rates with the NINA's patches 0001 to 0007).
 - The Embassy build's value while sending is from the image that keeps the run time of each task for `ps` (the four OS builds
   also keep the run times of `ps`). Before that accounting was added it measured 9.1% and 9.1%.
 - The four OS builds' values while sending are from after the work per FIFO word was made lighter (the images of 2026-12-01
@@ -470,19 +483,22 @@ OS builds were taken).
 Counted from the sections of each build's ELF, in bytes (the RAM is 270,336 bytes). The Embassy build is the image of 2026-12-01,
 the four OS builds are those built on 2026-11-30.
 
-| Item | Zephyr build | NuttX build | FreeRTOS build | ThreadX build | Embassy build |
-|---|---|---|---|---|---|
-| Code in RAM | 56,136 | in `.data` | in `.data` | in `.data` | 96,572 |
-| Initialized data (`.data` and the like) | 5,688 | 48,896 | 56,492 | 57,244 | 2,368 |
-| Zero-initialized data (`.bss`) | 90,119 | 98,772 | 108,328 | 107,084 | 80,744 |
-| Areas kept across a restart and the like | 52,672 (`noinit`, with the thread stacks) | 8,400 | 4,504 | 4,504 | 4,312 |
-| Reserve of the interrupt and start-up stacks | included above | in `.bss` and others | 6,144 | 4,368 | 24,576 (the one stack) |
-| Minimum reserve of the heap | included above | all of the free RAM below | 2,048 | 2,048 | none |
-| Free | 65,464 | 114,268 (the heap; thread stacks are taken from it) | 90,760 | 91,252 | 61,632 |
+| Item | Zephyr build | NuttX build | FreeRTOS build | ThreadX build | Embassy build | Contiki-NG build |
+|---|---|---|---|---|---|---|
+| Code in RAM | 56,136 | in `.data` | in `.data` | in `.data` | 96,572 | in `.data` |
+| Initialized data (`.data` and the like) | 5,688 | 48,896 | 56,492 | 57,244 | 2,368 | 57,796 |
+| Zero-initialized data (`.bss`) | 90,119 | 98,772 | 108,328 | 107,084 | 80,744 | 81,724 |
+| Areas kept across a restart and the like | 52,672 (`noinit`, with the thread stacks) | 8,400 | 4,504 | 4,504 | 4,312 | 4,504 |
+| Reserve of the interrupt and start-up stacks | included above | in `.bss` and others | 6,144 | 4,368 | 24,576 (the one stack) | 8,192 (one stack) |
+| Minimum reserve of the heap | included above | all of the free RAM below | 2,048 | 2,048 | none | 2,048 |
+| Free | 65,464 | 114,268 (the heap; thread stacks are taken from it) | 90,760 | 91,252 | 61,632 | 116,060 |
 
 - The `.data` of the NuttX, FreeRTOS and ThreadX builds includes the code placed in RAM (about 46 to 49 kB).
 - The free RAM of the FreeRTOS and ThreadX builds is what `malloc()` can still take.
 - The Embassy build has no stack per thread. What a task keeps across a wait is in fixed areas inside `.bss` (23,776 bytes for
   13 tasks), and the depth of the calls shares one stack (24,576 bytes reserved; 4,932 bytes used at most after two streaming
   runs). The FreeRTOS build has 32,624 bytes of stacks for its 17 threads (with their TCBs) and 2,048 bytes of interrupt stack.
+- The Contiki-NG build (the image of 2026-12-02) has no stack per thread either. What a protothread keeps across a wait is in
+  `.bss`, and the depth of the calls shares one stack (8,192 bytes reserved; 1,568 bytes used at most after streaming, Telnet
+  and `zperf`). Its `.data` includes the code placed in RAM; its free RAM is what `malloc()` can still take.
 - The Embassy build places the code of the hot path in RAM by whole crates, which is why it has more code in RAM.

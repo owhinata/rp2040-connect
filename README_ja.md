@@ -14,7 +14,7 @@ PC の時刻を付けて Wi-Fi 経由の MQTT で送信します。
 設計の詳細は [IMU RAW・MQTT 配信の設計](design/imu-raw-mqtt-design-ja.md)、ドライバー
 は [LSM6DSO](common/drivers/lsm6dso/README_ja.md)・[I²C](common/drivers/i2c_dw/README_ja.md)・[NINA](common/drivers/nina/README_ja.md) の各 README を
 参照してください。同じファームウェアの NuttX 版（`nuttx/`）、Pico SDK + FreeRTOS 版（`freertos/`）、Pico SDK + ThreadX 版（`threadx/`）と、
-Rust で書き直して Embassy の上でビルドした Embassy 版（`embassy/`）もあります（下の「4 つの OS のファームウェア、Embassy 版と `common/`」）。
+Rust で書き直して Embassy の上でビルドした Embassy 版（`embassy/`）、イベント型の OS の上でビルドした Pico SDK + Contiki-NG 版（`contiki/`）もあります（下の「4 つの OS のファームウェア、Embassy 版と `common/`」）。
 
 現状は実験段階です。計測の開始・停止はシェルからの手動操作で、PC 側には検証用の受信
 スクリプトしかありません。確認できた範囲と未確認の範囲は設計書にまとめています。
@@ -60,8 +60,8 @@ west build -b arduino_nano_connect app/usb-console -d build/usb-console
 `nina passthrough confirm` は `CONFIG_NINA_PASSTHROUGH` で入ります（どれも既定で有効）。
 
 UF2 はブートローダーモード（BOOTSEL。`RPI-RP2` という USB ストレージが現れる状態）から書きます。
-`flash.sh`（NuttX 版・FreeRTOS 版・ThreadX 版・Embassy 版と共通の `script/flash_uf2.sh`）は、このストレージに UF2 をコピーします。
-ストレージが無ければ、4 つの OS のファームウェアと Embassy 版のどれが動いていても、その USB のシェルに `bootsel` を送り（コンソールを別の
+`flash.sh`（NuttX 版・FreeRTOS 版・ThreadX 版・Embassy 版・Contiki-NG 版と共通の `script/flash_uf2.sh`）は、このストレージに UF2 をコピーします。
+ストレージが無ければ、4 つの OS のファームウェア・Embassy 版・Contiki-NG 版のどれが動いていても、その USB のシェルに `bootsel` を送り（コンソールを別の
 プログラムで開いているときは送りません）、ストレージが現れてマウントされるのを待ち、コピーのあと新しい USB
 コンソールを表示します。シェルが応答しないときは、BOOTSEL への入り方を表示して待ちます。RESET ボタンを素早く
 2 回押すか、それでも入れない場合は、`REC` と `GND` をジャンパー線で接続したまま RESET ボタンを押し、
@@ -82,7 +82,7 @@ NINA-W102 側は、Arduino の NINA ファームウェア 3.0.2 にこのリポ�
 ### NINA のファームウェアの読み書き
 
 `nina passthrough confirm` でボードが再起動し、USB のシリアルが NINA の UART に繋がります（4 つの OS のファームウェアと Embassy 版とも。
-RP2040 のファームウェアと KV はそのまま。Embassy 版での esptool の読み書きは未確認）。PC の esptool で読み書きします（下の例はリポジトリのルートで実行）。esptool 5.3.0 は `--before no-reset` では
+RP2040 のファームウェアと KV はそのまま。Embassy 版での esptool の読み書きは未確認。Contiki-NG 版も同じコマンドですが、実機では確かめていません）。PC の esptool で読み書きします（下の例はリポジトリのルートで実行）。esptool 5.3.0 は `--before no-reset` では
 繋がらないので、RTS を有効にしたままにする設定ファイルを使います。
 
 ```bash
@@ -339,7 +339,8 @@ NuttX 版・FreeRTOS 版・ThreadX 版と共有するソースと、Zephyr の A
 OS に依存しない部分のテスト（`common/tests/run.sh`）を先に実行します。
 
 Embassy 版のホストテストは `embassy/script/host_tests.sh` です。Rust のクレートのテストと、同じ入力を `common/` の C と Rust に
-与えて結果を比べるテストを実行します（[`embassy/README_ja.md`](embassy/README_ja.md)）。
+与えて結果を比べるテストを実行します（[`embassy/README_ja.md`](embassy/README_ja.md)）。Contiki-NG 版は `contiki/script/host_tests.sh` です
+（[`contiki/README_ja.md`](contiki/README_ja.md)）。
 
 実機での確認は、上の「使い方」の手順で受信器を動かし、終了時の集計（欠番、時刻の有効数と
 逆行、`imu status` のエラー）を見ます。
@@ -368,11 +369,12 @@ Embassy 版のホストテストは `embassy/script/host_tests.sh` です。Rust
 | `freertos/` | Pico SDK + FreeRTOS 版 |
 | `threadx/` | Pico SDK + ThreadX 版 |
 | `embassy/` | Embassy 版（Rust） |
+| `contiki/` | Pico SDK + Contiki-NG 版 |
 | `openmv/` | OpenMV 版 MicroPython のビルド環境（[`openmv/README_ja.md`](openmv/README_ja.md)） |
 | `design/` | 設計と調査手順 |
 | `firmware/nina-fw/` | NINA ファームウェアの修正とビルド |
 | `host/` | PC 側のツールと表示用のアプリ `ImuStudio` |
-| `script/` | PC を一時的な AP にするスクリプト、KV の退避と書き戻し、4 つの OS のファームウェアと Embassy 版が共有する UF2 の書き込み |
+| `script/` | PC を一時的な AP にするスクリプト、KV の退避と書き戻し、4 つの OS のファームウェア・Embassy 版・Contiki-NG 版が共有する UF2 の書き込み |
 
 ## 4 つの OS のファームウェア、Embassy 版と `common/`
 
@@ -387,6 +389,11 @@ Embassy 版（`embassy/`）は、同じファームウェアを Rust で書き�
 （FreeRTOS 版と同じ 23 個）の構文と出力、KV の場所と形式を同じにしてあります。同じであることは、同じ入力を `common/` の C と Rust に
 与えて結果を比べるホストテストで確かめます。内部は [`design/embassy-port-ja.md`](design/embassy-port-ja.md) にあります。
 
+Contiki-NG 版（`contiki/`）は、同じファームウェアを Pico SDK 2.3.1 と Contiki-NG release/v5.2 の上でビルドしたものです。Contiki-NG は
+スレッドを持たないイベント型の OS で、スタックは 1 本です。待つ処理を protothread（待つ場所を覚えて戻る関数）で `contiki/` の中に
+書き直し、`common/` は待たない部分（ドライバーのコア、KV、行編集、待たないコマンドなど）を変えずにビルドします。上の動作、コマンド
+（FreeRTOS 版と同じ 23 個）の構文と出力、KV の場所と形式は同じです。内部は [`design/contiki-port-ja.md`](design/contiki-port-ja.md) にあります。
+
 | ファームウェア | 使い方 | 使う側から見た違い |
 |---|---|---|
 | Zephyr 版 | この README | それ以外のコマンドは Zephyr 標準（`wifi`、`net`、`kernel`、`zperf` など） |
@@ -394,8 +401,9 @@ Embassy 版（`embassy/`）は、同じファームウェアを Rust で書き�
 | FreeRTOS 版 | [`freertos/README_ja.md`](freertos/README_ja.md) | それ以外のコマンドは短い名前（`version`、`reboot`、`ps`、`ifconfig` など）、`zperf` は TCP だけ |
 | ThreadX 版 | [`threadx/README_ja.md`](threadx/README_ja.md) | FreeRTOS 版と同じコマンド。`ps` の優先度の数と行が少し違う |
 | Embassy 版 | [`embassy/README_ja.md`](embassy/README_ja.md) | FreeRTOS 版と同じコマンド。`version`、`ps`（スレッドではなくタスクと実行器の段）、`free`（ヒープが無い）の中身が違う |
+| Contiki-NG 版 | [`contiki/README_ja.md`](contiki/README_ja.md) | FreeRTOS 版と同じコマンド。`version`、`ps`（スレッドではなくタスクと process）、`free`（スタックは 1 本）の中身が違う |
 
-PC 側のツールは、どの OS のファームウェアにも Embassy 版にも使えます（[`host/README_ja.md`](host/README_ja.md) の「ボードのファームウェア」）。`common/` の構成は
+PC 側のツールは、どの OS のファームウェアにも Embassy 版・Contiki-NG 版にも使えます（[`host/README_ja.md`](host/README_ja.md) の「ボードのファームウェア」）。`common/` の構成は
 [設計書](design/imu-raw-mqtt-design-ja.md)の §9.1、OS ごとの設計上の違いは §9.2〜§9.5 にあります。別の OS へ移植するときに
 その OS の側で書くもの（カーネルの部分、コンソール、ログ、KV、起動、各ドライバーのコアをその OS につなぐグルーコード）は、
 [共有のコードと OS の境界](design/os-boundary-ja.md)にまとめています。
@@ -409,14 +417,16 @@ PC 側のツールは、どの OS のファームウェアにも Embassy 版に�
 Embassy 版が 2026-12-01 の値です。TCP の速度は IMU の送信を止めた状態で、約 10 秒、ボードからの送信は 1024 バイトずつです。
 NINA は 0001〜0007 のファームウェアです（4 つの OS のファームウェアの TCP の速度は 0001〜0006 のとき）。
 
-| 項目 | Zephyr 版 | NuttX 版 | FreeRTOS 版 | ThreadX 版 | Embassy 版 |
-|---|---|---|---|---|---|
-| 送信中の `cpu_active`（2026-12-02。Embassy 版は 2026-12-01） | 14.4 %、14.4 % | 17.0 %、17.0 % | 12.9 %、12.9 % | 11.6 %、11.6 % | 10.1 %、10.1 % |
-| 静止時の `cpu_active` | 測っていない | 測っていない | 0.7 %（30 秒、3 回） | 0.5 %（17 秒、1 回） | 0.4〜0.5 %（32 秒、3 回） |
-| TCP の送信（ボード → PC） | 3.36、3.47 Mbit/s（`zperf`） | 3.34 Mbit/s（`iperf`、1 回） | 3.47〜3.84 Mbit/s（`zperf`、3 回） | 3.62 Mbit/s（`zperf`、1 回） | 3.44〜3.59 Mbit/s（`zperf`、3 回） |
-| TCP の受信（PC → ボード） | 1.89、1.99 Mbit/s（`zperf`） | 1.22 Mbit/s（`iperf`、1 回） | 2.41〜2.52 Mbit/s（`zperf`、3 回） | 2.52 Mbit/s（`zperf`、1 回） | 2.26〜2.32 Mbit/s（`zperf`、3 回） |
-| イメージの大きさ（`.bin`、2026-11-23） | 378,392 バイト | 287,224 バイト | 240,968 バイト | 248,580 バイト（2026-11-24） | 371,288 バイト（2026-12-01。フラッシュに書く範囲） |
+| 項目 | Zephyr 版 | NuttX 版 | FreeRTOS 版 | ThreadX 版 | Embassy 版 | Contiki-NG 版 |
+|---|---|---|---|---|---|---|
+| 送信中の `cpu_active`（2026-12-02。Embassy 版は 2026-12-01） | 14.4 %、14.4 % | 17.0 %、17.0 % | 12.9 %、12.9 % | 11.6 %、11.6 % | 10.1 %、10.1 % | 9.6 %、9.6 % |
+| 静止時の `cpu_active` | 測っていない | 測っていない | 0.7 %（30 秒、3 回） | 0.5 %（17 秒、1 回） | 0.4〜0.5 %（32 秒、3 回） | 測っていない |
+| TCP の送信（ボード → PC） | 3.36、3.47 Mbit/s（`zperf`） | 3.34 Mbit/s（`iperf`、1 回） | 3.47〜3.84 Mbit/s（`zperf`、3 回） | 3.62 Mbit/s（`zperf`、1 回） | 3.44〜3.59 Mbit/s（`zperf`、3 回） | 3.51 Mbit/s（`zperf`、1 回） |
+| TCP の受信（PC → ボード） | 1.89、1.99 Mbit/s（`zperf`） | 1.22 Mbit/s（`iperf`、1 回） | 2.41〜2.52 Mbit/s（`zperf`、3 回） | 2.52 Mbit/s（`zperf`、1 回） | 2.26〜2.32 Mbit/s（`zperf`、3 回） | 2.43 Mbit/s（`zperf`、1 回） |
+| イメージの大きさ（`.bin`、2026-11-23） | 378,392 バイト | 287,224 バイト | 240,968 バイト | 248,580 バイト（2026-11-24） | 371,288 バイト（2026-12-01。フラッシュに書く範囲） | 261,964 バイト（2026-12-02） |
 
+- Contiki-NG 版の値は 2026-12-02 のイメージのものです（送信中の `cpu_active` は上と同じ手順で 2 回、どちらも欠番 0。`ps` の実行時間の
+  計測を含みます。TCP の速度は NINA が 0001〜0007 のとき）。
 - Embassy 版の送信中の値は、`ps` のタスクごとの実行時間の計測を含むイメージのものです（4 つの OS のファームウェアも、`ps` の実行時間の
   記録を有効にしています）。この計測を入れる前のイメージでは 9.1 %、9.1 % でした。
 - 4 つの OS のファームウェアの送信中の値は、FIFO word ごとの処理を軽くしたあとのものです（2026-12-01 のイメージでは 21.5 %、27.2〜27.3 %、
@@ -446,19 +456,22 @@ NINA は 0001〜0007 のファームウェアです（4 つの OS のファー�
 各ファームウェアの ELF のセクションから数えた値です（バイト。RAM は全部で 270,336 バイト）。Embassy 版は 2026-12-01 のイメージ、
 4 つの OS のファームウェアは 2026-11-30 のビルドです。
 
-| 項目 | Zephyr 版 | NuttX 版 | FreeRTOS 版 | ThreadX 版 | Embassy 版 |
-|---|---|---|---|---|---|
-| RAM に置いたコード | 56,136 | `.data` に含む | `.data` に含む | `.data` に含む | 96,572 |
-| 初期値つきのデータ（`.data` など） | 5,688 | 48,896 | 56,492 | 57,244 | 2,368 |
-| 0 で始まるデータ（`.bss`） | 90,119 | 98,772 | 108,328 | 107,084 | 80,744 |
-| 再起動をまたいで残す領域など | 52,672（`noinit`。スレッドのスタックを含む） | 8,400 | 4,504 | 4,504 | 4,312 |
-| 割り込み用・起動用のスタックの確保 | 上に含む | `.bss` などに含む | 6,144 | 4,368 | 24,576（スタックは 1 本） |
-| ヒープの最小の確保 | 上に含む | 下の空きの全部 | 2,048 | 2,048 | なし |
-| 空き | 65,464 | 114,268（ヒープ。スレッドのスタックもここから取る） | 90,760 | 91,252 | 61,632 |
+| 項目 | Zephyr 版 | NuttX 版 | FreeRTOS 版 | ThreadX 版 | Embassy 版 | Contiki-NG 版 |
+|---|---|---|---|---|---|---|
+| RAM に置いたコード | 56,136 | `.data` に含む | `.data` に含む | `.data` に含む | 96,572 | `.data` に含む |
+| 初期値つきのデータ（`.data` など） | 5,688 | 48,896 | 56,492 | 57,244 | 2,368 | 57,796 |
+| 0 で始まるデータ（`.bss`） | 90,119 | 98,772 | 108,328 | 107,084 | 80,744 | 81,724 |
+| 再起動をまたいで残す領域など | 52,672（`noinit`。スレッドのスタックを含む） | 8,400 | 4,504 | 4,504 | 4,312 | 4,504 |
+| 割り込み用・起動用のスタックの確保 | 上に含む | `.bss` などに含む | 6,144 | 4,368 | 24,576（スタックは 1 本） | 8,192（スタックは 1 本） |
+| ヒープの最小の確保 | 上に含む | 下の空きの全部 | 2,048 | 2,048 | なし | 2,048 |
+| 空き | 65,464 | 114,268（ヒープ。スレッドのスタックもここから取る） | 90,760 | 91,252 | 61,632 | 116,060 |
 
 - NuttX 版・FreeRTOS 版・ThreadX 版の `.data` には、RAM に置いたコード（約 46〜49 kB）が入っています。
 - FreeRTOS 版と ThreadX 版の空きは、`malloc()` がこれから取れる範囲です。
 - Embassy 版にはスレッドごとのスタックがありません。タスクが待ちをまたいで持つ状態は `.bss` の中の固定の領域（13 タスクで 23,776 バイト）にあり、
   関数の呼び出しの深さの分は 1 本のスタックを共有します（確保 24,576 バイト、送信を 2 回動かしたあとの最大の使用量は 4,932 バイト）。
   FreeRTOS 版はスレッド 17 本のスタック（TCB を含む）が 32,624 バイト、割り込み用のスタックが 2,048 バイトです。
+- Contiki-NG 版（2026-12-02 のイメージ）にもスレッドごとのスタックがありません。protothread が待ちをまたいで持つ状態は `.bss` にあり、
+  関数の呼び出しの深さの分は 1 本のスタックを共有します（確保 8,192 バイト、送信・Telnet・`zperf` を動かしたあとの最大の使用量は 1,568 バイト）。
+  `.data` には RAM に置いたコードが入っています。空きは `malloc()` がこれから取れる範囲です。
 - Embassy 版は、よく通る経路のコードをクレートの単位で RAM に置くので、RAM に置いたコードが多くなっています。

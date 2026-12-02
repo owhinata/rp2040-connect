@@ -18,7 +18,7 @@ PC 側で IMU の RAW データを受信するツールです。ボードが MQT
 ボードのファームウェアは、同じ機能を 4 つの OS の上でそれぞれビルドしたもの、Rust で書き直したもの、Contiki-NG の上でビルドしたもので、Zephyr 版（`zephyr/app/usb-console`）、
 NuttX 版（[`../nuttx/`](../nuttx/README_ja.md)）、FreeRTOS 版（Pico SDK + FreeRTOS。[`../freertos/`](../freertos/README_ja.md)）、
 ThreadX 版（Pico SDK + ThreadX。[`../threadx/`](../threadx/README_ja.md)）、Embassy 版（Rust と Embassy。[`../embassy/`](../embassy/README_ja.md)）、
-Contiki-NG 版（Pico SDK + Contiki-NG。[`../contiki/`](../contiki/README_ja.md)。作成中）の
+Contiki-NG 版（Pico SDK + Contiki-NG。[`../contiki/`](../contiki/README_ja.md)）の
 どれでも使えます（下の「ボードのファームウェア」）。
 
 ## 必要なもの

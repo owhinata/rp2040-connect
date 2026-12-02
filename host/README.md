@@ -20,7 +20,7 @@ NuttX build ([`../nuttx/`](../nuttx/README.md)), the FreeRTOS build
 ([`../freertos/`](../freertos/README.md)), the ThreadX build
 ([`../threadx/`](../threadx/README.md)), the Embassy build (Rust on Embassy,
 [`../embassy/`](../embassy/README.md)) and the Contiki-NG build (Pico SDK + Contiki-NG,
-[`../contiki/`](../contiki/README.md); in progress);
+[`../contiki/`](../contiki/README.md));
 see "Board firmware" below.
 
 ## Requirements

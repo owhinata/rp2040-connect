@@ -21,6 +21,9 @@ FreeRTOS and ThreadX builds compile them on a layer that provides that API under
 the layer, except its OS-independent RAM log (`common/compat/log`, with the Zephyr part in
 `common/compat/port/zephyr/`); it appears only where it has a file of its own. The Embassy build (`embassy/`), rewritten
 in Rust, does not compile `common/` and is outside this boundary ([`embassy-port.md`](embassy-port.md)).
+The Contiki-NG build (`contiki/`), on an OS without threads, compiles unchanged only the files of `common/` that do not
+wait, and writes what waits (the blocking calls that the headers of this boundary assume) as protothreads inside
+`contiki/`; it does not implement this boundary ([`contiki-port.md`](contiki-port.md)).
 
 Paths below `nuttx/boards/arduino-nano-rp2040-connect/` are shortened to `N-board/`.
 
