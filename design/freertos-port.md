@@ -391,7 +391,7 @@ Given as `freertos/script/build.sh -DNAME=VALUE` (kept until `--clean`).
 | `socket` | The NINA's sockets on the layer: descriptors, wait loops, options, poll, the descriptor's lock (released by the waits; a close ends a waiting call with `EINTR`), name resolution |
 | `wifi` | Interface, events, credentials, reconnection, `wifi` and `ifconfig`, the scans by the firmware's bits (link kept, asynchronous, failures, one that never ends, the link lost during it, 3.0.2) |
 | `telnet` | The Telnet protocol, one client, reconnections, the input left when a client goes, `zperf` (with the host's python3 and iperf3; that part is skipped without iperf3) |
-| `sensor_shell` | The `sensor` command, two sessions (also `sensor stream on` from both at once, and the stream of a terminal that has gone), Tab completion of its dynamic sets, calibration, the `imu` command on the IMU service (start, stop, status) (skipped without ST's `lsm6dso_reg.c`) |
+| `sensor_shell` | The `sensor` command, two sessions (`sensor stream on` again while a stream runs, from either session or from both at once, refused; `on` after the stream of a terminal that has gone and after one ended by a FIFO overrun), Tab completion of its dynamic sets, calibration, the `imu` command on the IMU service (start, stop, status) (skipped without ST's `lsm6dso_reg.c`) |
 
 The OS-independent body of `compat` is `common/tests/zephyr_kernel/` (`zephyr_kernel_test.h` lists what an OS's
 part and a platform's part provide; `kernel_generic/zephyr_kernel_test_os.h`, its items on the primitives);

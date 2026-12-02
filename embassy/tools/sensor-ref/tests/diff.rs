@@ -7,7 +7,8 @@
 //! channels, of named, numbered, repeated and unknown channels, a device
 //! that is not ready, a failed fetch; attributes set and read, with odd
 //! word counts and bad values, every channel with every attribute; the
-//! stream's start, refusals, cancellations and their handle; triggers),
+//! stream's start, refusals (of the driver, and of "on" while it runs),
+//! cancellations, ends with an error and their handle; triggers),
 //! the processing of FIFO stream buffers (random words, rates,
 //! conversions, watermark flags), the Q value and "%.6f" formats, the
 //! parsers on random words, and the dynamic subcommands' names.
@@ -168,10 +169,27 @@ fn streams_and_triggers() {
     p += &s(&[DEV, b"on", b"data_ready", b"incl"]);
     p += &s(&[DEV, b"on", b"fifo_wm", b"drop"]);
     p += &s(&[DEV, b"on", b"fifo_wm", b"incl"]);
-    // A second "on" while the first runs: canceled, and refused (the
-    // stream still serves the first until its next step).
+    // "on" while the stream runs: refused before the check of its
+    // trigger, and the stream goes on, as after a wrong operation.
+    p += &s(&[DEV, b"on", b"fifo_wm", b"incl"]);
+    p += &s(&[DEV, b"on", b"tilt", b"incl"]);
+    p += &s(&[DEV, b"on"]);
+    p += &s(&[DEV, b"go", b"fifo_wm", b"incl"]);
+    p += "step\n";
+    p += &s(&[DEV, b"on", b"fifo_wm", b"incl"]);
+    // "off" stops it; a second "off" has nothing to stop; an "on" before
+    // the stream's next step is refused by the driver, which still serves
+    // the canceled request.
+    p += &s(&[DEV, b"off"]);
+    p += &s(&[DEV, b"off"]);
     p += &s(&[DEV, b"on", b"fifo_wm", b"incl"]);
     p += "step\n";
+    // A stream that ended with an error does not run: "on" starts one.
+    p += &s(&[DEV, b"on", b"fifo_wm", b"incl"]);
+    p += "end -139\n";
+    p += &s(&[DEV, b"on", b"fifo_wm", b"incl"]);
+    p += "end -105\n";
+    p += &s(&[DEV, b"off"]);
     p += &s(&[DEV, b"on", b"fifo_wm", b"incl"]);
     p += &s(&[DEV, b"off"]);
     p += "step\n";
@@ -430,6 +448,7 @@ fn random_commands() {
                 );
             }
             1 => p += "step\n",
+            2 => p += &format!("end {}\n", *rng.pick(&[-139, -105, -5])),
             _ => {
                 let name = *rng.pick(&["get", "attr_set", "attr_get", "stream", "trig"]);
                 let mut words: Vec<&[u8]> = vec![if rng.below(6) == 0 {

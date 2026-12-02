@@ -12,9 +12,9 @@
 //! As in [`crate::sensor_shell`], a word past the end of the line is the
 //! empty word ("Invalid trigger ()" for "on" without a trigger).
 
-use shell::{Shell, Terminal, shell_info, shell_print};
+use shell::{Shell, Terminal, shell_error, shell_info, shell_print};
 
-use crate::errno::{ECANCELED, EINVAL, ENODEV};
+use crate::errno::{EBUSY, ECANCELED, EINVAL, ENODEV};
 use crate::sensor::{
     SENSOR_STREAM_DATA_DROP, SENSOR_STREAM_DATA_INCLUDE, SENSOR_STREAM_DATA_NOP,
     SENSOR_TRIG_DATA_READY, SENSOR_TRIG_DELTA, SENSOR_TRIG_DOUBLE_TAP, SENSOR_TRIG_FIFO_FULL,
@@ -34,12 +34,15 @@ pub trait StreamControl {
     /// device_get_binding(): `None` for no ready device of that name,
     /// `Some(true)` for the sensor, `Some(false)` for another device.
     fn device_get_binding(&self, name: &[u8]) -> Option<bool>;
-    /// The command's streaming handle has been set (it is never cleared:
-    /// the C keeps the last stream's handle).
-    fn handle_valid(&self) -> bool;
-    /// rtio_sqe_cancel() of that handle: a stream still running stops at
-    /// its next step; nothing for one that has ended.
-    fn cancel(&mut self);
+    /// The command's stream runs (sensor_shell_stream_running()): its
+    /// handle names a request whose submission is still allocated. The
+    /// submission is freed by its completion of an error (the driver's,
+    /// or its refusal of the stream) or of its cancellation.
+    fn running(&self) -> bool;
+    /// "off": rtio_sqe_cancel() of the handle (a stream still running
+    /// stops at its next step; nothing for one that has ended), and the
+    /// handle cleared.
+    fn stop(&mut self);
     /// sensor_stream() of the device with one trigger, its data option and
     /// the command's session (and the number of its terminal) as the
     /// processing context: sets the handle and submits. `Some(result)` when the submission completed at once
@@ -64,13 +67,14 @@ const TRIGGERS: [(&[u8], u32); 12] = [
 ];
 
 /// cmd_sensor_stream(): "<device> off" cancels the stream, "<device> on
-/// <trigger> <incl|drop|nop>" cancels it and starts a new one, under the
-/// command's lock (two sessions' "on" would otherwise both find no stream,
-/// and the one the driver refuses would leave its handle and session in
-/// place of the running stream's). A refusal of the submission is the
+/// <trigger> <incl|drop|nop>" starts one, or fails with -EBUSY while one
+/// runs (which goes on), under the command's lock (two sessions' "on"
+/// would otherwise both find no running stream, and the one the driver
+/// refuses would leave its handle and session in place of the running
+/// stream's). A refusal of the submission is the
 /// processing's "Read failed: %d", printed on this session before the
 /// command returns (the C's processing thread has the higher priority).
-/// Returns 0 or the parsing's error.
+/// Returns 0, -EBUSY or the parsing's error.
 pub async fn cmd_sensor_stream<T: Terminal, H: Copy, C: StreamControl>(
     sh: &mut Shell<T, H>,
     argv: &[&[u8]],
@@ -114,12 +118,11 @@ async fn sensor_shell_stream<T: Terminal, H: Copy, C: StreamControl>(
         return -ENODEV;
     };
 
-    if ctl.handle_valid() {
-        shell_info!(sh, "Disabling existing stream");
-        ctl.cancel();
-    }
-
     if word(2) == b"off" {
+        if ctl.running() {
+            shell_info!(sh, "Disabling existing stream");
+        }
+        ctl.stop();
         return 0;
     }
     if word(2) != b"on" {
@@ -133,6 +136,12 @@ async fn sensor_shell_stream<T: Terminal, H: Copy, C: StreamControl>(
         )
         .await;
         return -EINVAL;
+    }
+
+    // A running stream goes on; its trigger is not touched.
+    if ctl.running() {
+        shell_error!(sh, "A stream is already running");
+        return -EBUSY;
     }
 
     let Some(&(_, trigger)) = TRIGGERS.iter().find(|(name, _)| *name == word(3)) else {

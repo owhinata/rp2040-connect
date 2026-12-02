@@ -818,7 +818,10 @@ channel type=3(accel_xyz) index=0 shift=4 num_samples=1 value=<時刻>ns, (<x>, 
   プロンプトの後に結果を出し、プロンプトを描き直します。nsh はプロンプトを描き直せないので、こうしています。
 - `sensor stream` の出力は、プロンプトに戻った後も続きます。nsh はプロンプトや入力中の行を描き直さないので、
   入力の途中に出力が挟まります（Zephyr 版は 1 行ごとにプロンプトと入力中の行を描き直します）。止めるには、
-  どの端末からでも `sensor stream lsm6dsox@6a off` を実行します（`reboot` でも止まります）。
+  どの端末からでも `sensor stream lsm6dsox@6a off` を実行します（`reboot` でも止まります）。動いている間の
+  `sensor stream ... on` は、どの端末からでも `A stream is already running`（`-16`）で失敗し、ストリームは続きます。
+  `off` のあとと、ストリームが終わったあと（エラーの `Read failed: ...`、または始めた Telnet のクライアントが去った）は、
+  `on` で始まります（Zephyr 版と同じ）。
 - Telnet のクライアントが切れると、出力は捨て（端末の装置が無く開けない）、そのクライアントから始めた `sensor stream` は
   次のバッチで `off` と同じように止まります（装置はクライアントごとに登録し直すので i-node 番号が変わる。Zephyr 版も同じ）。
   処理スレッドは書く間しか端末を開いていないので、次の接続を妨げません（`Telnet client already connected.` になりません）。

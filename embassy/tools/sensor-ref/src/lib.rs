@@ -217,17 +217,19 @@ impl StreamControl for Stream<'_> {
         (name == b"i2c@40044000").then_some(false)
     }
 
-    fn handle_valid(&self) -> bool {
-        self.state.borrow().handle.is_some()
+    fn running(&self) -> bool {
+        let s = self.state.borrow();
+        s.handle.is_some() && s.handle == s.live.map(|(n, _)| n)
     }
 
-    fn cancel(&mut self) {
+    fn stop(&mut self) {
         let mut s = self.state.borrow_mut();
         if let (Some(h), Some((live, _))) = (s.handle, s.live)
             && h == live
         {
             s.live = Some((live, true));
         }
+        s.handle = None;
     }
 
     fn stream(&mut self, sensor: bool, trigger: u32, opt: u32) -> Option<i32> {
@@ -364,6 +366,17 @@ pub fn run_rust(program: &str) -> String {
                 // nothing.
                 if let Some((_, true)) = s.live {
                     s.live = None;
+                }
+            }
+            "end" => {
+                // The request the driver serves ends with an error (its
+                // submission freed), printed by the processing.
+                let rc: i32 = words[1].parse().unwrap();
+                if stream.borrow_mut().live.take().is_some() {
+                    embassy_futures::block_on(sensor_shell::sensor_shell_processing_callback(
+                        &mut sh, rc, None,
+                    ));
+                    out.push_str(&take(&mut sh));
                 }
             }
             "fifo" => {

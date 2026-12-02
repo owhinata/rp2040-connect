@@ -27,13 +27,18 @@
  *   both in the values that "sensor get" prints and in "imu cal".
  * - "sensor stream ... on fifo_wm incl" from one session: the batches on
  *   that session's console with their trigger line; "sensor get" from the
- *   other meanwhile ("Read failed: -16", the FIFO is the stream's); the
- *   first session's terminal gone (its text dropped) while the processing
+ *   other meanwhile ("Read failed: -16", the FIFO is the stream's); "on"
+ *   again from either session refused ("A stream is already running",
+ *   also with a wrong trigger) while the batches go on; the first
+ *   session's terminal gone (its text dropped) while the processing
  *   thread goes on (the other session's commands still work); "off" from
  *   the other session ("Disabling existing stream"), the stream ends.
  * - a stream of another RTIO context (as "imu start" makes one,
  *   common/services/imu/imu_stream.c): "sensor get", "sensor stream" and
  *   "sensor attr_set" get -EBUSY.
+ * - "on" from both sessions at once: the second refused; after a stream
+ *   that ended by the loss of its terminal or by an error (a FIFO
+ *   overrun, "Read failed: -EOVERFLOW"), "on" starts a new one.
  * - "imu start", "imu stop" and "imu status" (imu_stream_start(),
  *   imu_stream_stop(), imu_stream_status_get() through the command): idle,
  *   not running, a refused imu.host, the settings of the key-value store
@@ -445,6 +450,7 @@ enum {
 static uint8_t regs[3][256];
 static uint8_t fifo_data[LSM6DSO_FIFO_MAX_WORDS * LSM6DSO_FIFO_WORD_SIZE];
 static size_t fifo_words;
+static bool fifo_overrun;
 static uint32_t timestamp;
 static SemaphoreHandle_t fake_lock;
 
@@ -489,7 +495,8 @@ static uint8_t read_byte(int b, uint8_t reg)
 		uint16_t wtm = regs[USER][LSM6DSO_FIFO_CTRL1] |
 			       (uint16_t)(regs[USER][LSM6DSO_FIFO_CTRL2] & 1) << 8;
 
-		return (uint8_t)((fifo_words >> 8) & 3) | (wtm && fifo_words >= wtm ? 0x80 : 0);
+		return (uint8_t)((fifo_words >> 8) & 3) | (wtm && fifo_words >= wtm ? 0x80 : 0) |
+		       (fifo_overrun ? 0x48 : 0);
 	}
 	return regs[b][reg];
 }
@@ -1030,6 +1037,14 @@ static bool stream_active(void)
 	return stats.active;
 }
 
+static bool wait_stream_active(void)
+{
+	for (int i = 0; i < 1000 && !stream_active(); i++) {
+		vTaskDelay(pdMS_TO_TICKS(1));
+	}
+	return stream_active();
+}
+
 static bool wait_stream_ended(void)
 {
 	for (int i = 0; i < 2000; i++) {
@@ -1082,6 +1097,29 @@ static void test_stream(void)
 	expect(b, "imu start\r\nThe IMU FIFO is in use (sensor stream?)\r\nb$ ");
 	run(b, "imu status");
 	expect(b, "imu status\r\nstate: idle\r\nb$ ");
+
+	/* "on" again, from either session and before the check of its
+	 * trigger: refused, the stream goes on on session a.  A wrong
+	 * operation leaves it too.
+	 */
+	run(b, "sensor stream lsm6dsox@6a on fifo_wm incl");
+	expect(b, "sensor stream lsm6dsox@6a on fifo_wm incl\r\n"
+		  "A stream is already running\r\nb$ ");
+	run(b, "sensor stream lsm6dsox@6a on bad incl");
+	expect(b, "sensor stream lsm6dsox@6a on bad incl\r\nA stream is already running\r\nb$ ");
+	run(b, "sensor stream lsm6dsox@6a maybe");
+	expect(b, "sensor stream lsm6dsox@6a maybe\r\nUnknown streaming operation (maybe)\r\nb$ ");
+	run(a, "sensor stream lsm6dsox@6a on fifo_wm incl");
+	expect(a, "sensor stream lsm6dsox@6a on fifo_wm incl\r\n"
+		  "A stream is already running\r\na$ ");
+	CHECK(stream_active());
+	clear(a);
+	clear(b);
+	push_pairs(20);
+	CHECK(wait_for(a, "(gyro_xyz) index=0 shift=", 2000));
+	CHECK(starts(a, "Trigger (10 / fifo_wm) detected\r\n"
+			"channel type=3(accel_xyz) index=0 shift="));
+	CHECK(b->len == 0);
 
 	/* Session a's terminal goes away: its text is dropped, the processing
 	 * thread goes on, session b still works.
@@ -1140,21 +1178,19 @@ static void test_other_stream(void)
 	/* "sensor stream" (which does not wait, as in Zephyr) submits the
 	 * stream, which the driver refuses at once in the command's task; the
 	 * processing thread, of a higher priority, prints the refusal before
-	 * the command returns.  The earlier stream's handle is still kept by
-	 * the copied sensor_shell_stream.c after its "off", so it is cancelled
-	 * again first ("Disabling existing stream", as in Zephyr).
+	 * the command returns.  The refused stream does not run: "off" has
+	 * nothing to stop.
 	 */
 	run(a, "sensor stream lsm6dsox@6a on fifo_wm incl");
 	snprintf(want, sizeof(want),
 		 "sensor stream lsm6dsox@6a on fifo_wm incl\r\n"
-		 "Disabling existing stream\r\n"
 		 "Enabling stream...\r\n"
 		 "Read failed: %d\r\n"
 		 "a$ ",
 		 -EBUSY);
 	expect(a, want);
 	run(a, "sensor stream lsm6dsox@6a off");
-	expect(a, "sensor stream lsm6dsox@6a off\r\nDisabling existing stream\r\na$ ");
+	expect(a, "sensor stream lsm6dsox@6a off\r\na$ ");
 	run(a, "imu cal zero");
 	CHECK(strstr(a->text, "The sensor is streaming; the bias is tracked from the stream\r\n") !=
 	      NULL);
@@ -1174,9 +1210,8 @@ static void test_other_stream(void)
 }
 
 /* "sensor stream ... on" from both sessions at once: the second waits for
- * the first to submit its stream, then finds it ("Disabling existing
- * stream"); whatever the driver makes of the second (it serves one stream,
- * and the first ends only at its next step), "off" stops what runs.
+ * the first to submit its stream, then finds it running and is refused;
+ * "off" from the second session stops it.
  */
 static void test_stream_two_sessions(void)
 {
@@ -1195,12 +1230,11 @@ static void test_stream_two_sessions(void)
 	a->hold_at = NULL;
 	wait_prompt(a);
 	wait_prompt(b);
-	snprintf(want, sizeof(want), "%s\r\nDisabling existing stream\r\nEnabling stream...\r\na$ ",
-		 on);
+	snprintf(want, sizeof(want), "%s\r\nEnabling stream...\r\na$ ", on);
 	expect(a, want);
-	snprintf(want, sizeof(want), "%s\r\nDisabling existing stream\r\nEnabling stream...\r\n",
-		 on);
-	CHECK(starts(b, want));
+	snprintf(want, sizeof(want), "%s\r\nA stream is already running\r\nb$ ", on);
+	expect(b, want);
+	CHECK(stream_active());
 	run(b, "sensor stream lsm6dsox@6a off");
 	expect(b, "sensor stream lsm6dsox@6a off\r\nDisabling existing stream\r\nb$ ");
 	CHECK(wait_stream_ended());
@@ -1209,13 +1243,12 @@ static void test_stream_two_sessions(void)
 /* The terminal of the session that started the stream goes (as the Telnet
  * client's does, shell_console_terminal_changed()): the next batch cancels
  * the stream, as "off" would, and is not printed; then there is no stream
- * for "off".
+ * for "off", and "on" from the other session starts one.
  */
 static void test_stream_terminal_gone(void)
 {
 	run(a, "sensor stream lsm6dsox@6a on fifo_wm incl");
-	expect(a, "sensor stream lsm6dsox@6a on fifo_wm incl\r\nDisabling existing stream\r\n"
-		  "Enabling stream...\r\na$ ");
+	expect(a, "sensor stream lsm6dsox@6a on fifo_wm incl\r\nEnabling stream...\r\na$ ");
 	for (int i = 0; i < 1000 && !stream_active(); i++) {
 		vTaskDelay(pdMS_TO_TICKS(1));
 	}
@@ -1232,8 +1265,51 @@ static void test_stream_terminal_gone(void)
 	fifo_words = 0;
 	xSemaphoreGive(fake_lock);
 	update_int1();
+	run(b, "sensor stream lsm6dsox@6a on fifo_wm incl");
+	expect(b, "sensor stream lsm6dsox@6a on fifo_wm incl\r\nEnabling stream...\r\nb$ ");
+	CHECK(wait_stream_active());
+	clear(b);
+	push_pairs(20);
+	CHECK(wait_for(b, "(gyro_xyz) index=0 shift=", 2000));
+	run(b, "sensor stream lsm6dsox@6a off");
+	expect(b, "sensor stream lsm6dsox@6a off\r\nDisabling existing stream\r\nb$ ");
+	CHECK(wait_stream_ended());
 	run(a, "sensor get lsm6dsox@6a accel_xyz");
 	CHECK(strstr(a->text, "(accel_xyz) index=0 shift=4 num_samples=1 value=") != NULL);
+}
+
+/* A stream that ends with an error (a FIFO overrun) does not run: "on"
+ * starts a new one, without "Disabling existing stream".
+ */
+static void test_stream_error_end(void)
+{
+	char want[96];
+
+	run(a, "sensor stream lsm6dsox@6a on fifo_wm incl");
+	expect(a, "sensor stream lsm6dsox@6a on fifo_wm incl\r\nEnabling stream...\r\na$ ");
+	CHECK(wait_stream_active());
+	clear(a);
+	xSemaphoreTake(fake_lock, portMAX_DELAY);
+	fifo_overrun = true;
+	xSemaphoreGive(fake_lock);
+	snprintf(want, sizeof(want), "Read failed: %d\r\n", -EOVERFLOW);
+	CHECK(wait_for(a, want, 2000));
+	CHECK(wait_stream_ended());
+	xSemaphoreTake(fake_lock, portMAX_DELAY);
+	fifo_overrun = false;
+	xSemaphoreGive(fake_lock);
+
+	run(a, "sensor stream lsm6dsox@6a on fifo_wm incl");
+	expect(a, "sensor stream lsm6dsox@6a on fifo_wm incl\r\nEnabling stream...\r\na$ ");
+	CHECK(wait_stream_active());
+	clear(a);
+	push_pairs(20);
+	CHECK(wait_for(a, "(gyro_xyz) index=0 shift=", 2000));
+	run(a, "sensor stream lsm6dsox@6a off");
+	expect(a, "sensor stream lsm6dsox@6a off\r\nDisabling existing stream\r\na$ ");
+	CHECK(wait_stream_ended());
+	run(a, "sensor stream lsm6dsox@6a off");
+	expect(a, "sensor stream lsm6dsox@6a off\r\na$ ");
 }
 
 /* Waits up to MS for "imu status" on S to show WHAT. */
@@ -1481,6 +1557,7 @@ static void test_main(void *arg)
 	test_other_stream();
 	test_stream_two_sessions();
 	test_stream_terminal_gone();
+	test_stream_error_end();
 	test_imu();
 	_exit(0);
 }

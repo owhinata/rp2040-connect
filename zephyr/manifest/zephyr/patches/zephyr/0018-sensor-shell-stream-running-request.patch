@@ -1,4 +1,4 @@
-Subject: [PATCH] drivers: sensor: shell: one sensor stream command at a time
+Subject: [PATCH] drivers: sensor: shell: one sensor stream at a time
 
 Local patch of this workspace (zephyr/manifest/zephyr/patches.yml), not
 meant for upstream.
@@ -12,11 +12,23 @@ to the other session. The handle and the context now live beside a
 mutex, which the command holds from the check of the existing stream to
 the submission.
 
+An "on" while the stream runs canceled it and submitted the new stream
+at once, which the driver refused with -EBUSY ("Read failed: -16"), as
+it serves the canceled request until its next step: the stream stopped.
+Such an "on" now leaves the running stream alone and fails with -EBUSY
+("A stream is already running"). The stream runs while its handle names
+an allocated submission (rtio_iodev_sqe_from_handle()): the multishot
+submission is freed by its completion of an error or of its
+cancellation, and "off" clears the handle, so that an "on" after "off"
+or after an error starts a stream. "off" prints "Disabling existing
+stream" only for a running stream, and an unknown operation no longer
+cancels it.
+
 diff --git a/drivers/sensor/sensor_shell_stream.c b/drivers/sensor/sensor_shell_stream.c
-index 70e8077..465e15f 100644
+index 70e8077..c2761b6 100644
 --- a/drivers/sensor/sensor_shell_stream.c
 +++ b/drivers/sensor/sensor_shell_stream.c
-@@ -24,6 +24,14 @@ static struct sensor_read_config iodev_sensor_shell_stream_config = {
+@@ -24,6 +24,25 @@ static struct sensor_read_config iodev_sensor_shell_stream_config = {
  RTIO_IODEV_DEFINE(iodev_sensor_shell_stream, &__sensor_iodev_api,
  		  &iodev_sensor_shell_stream_config);
  
@@ -28,10 +40,21 @@ index 70e8077..465e15f 100644
 +static rtio_sqe_handle_t current_streaming_handle = RTIO_SQE_HANDLE_INVALID;
 +static struct sensor_shell_processing_context ctx;
 +
++/* Whether the command's stream runs: its handle still names an allocated
++ * submission.  The multishot submission is freed with its completion of an
++ * error (the driver's, or its refusal of the stream) or of its
++ * cancellation; "off" and the loss of the stream's terminal clear the
++ * handle as they cancel it.
++ */
++static bool sensor_shell_stream_running(void)
++{
++	return rtio_iodev_sqe_from_handle(&sensor_read_rtio, current_streaming_handle) != NULL;
++}
++
  static void sensor_shell_processing_entry_point(void *a, void *b, void *c)
  {
  	ARG_UNUSED(a);
-@@ -38,10 +46,8 @@ static void sensor_shell_processing_entry_point(void *a, void *b, void *c)
+@@ -38,10 +57,8 @@ static void sensor_shell_processing_entry_point(void *a, void *b, void *c)
  K_THREAD_DEFINE(sensor_shell_tid, CONFIG_SENSOR_SHELL_THREAD_STACK_SIZE,
  		sensor_shell_processing_entry_point, NULL, NULL, NULL, 0, 0, 0);
  
@@ -43,7 +66,38 @@ index 70e8077..465e15f 100644
  	const struct device *dev = device_get_binding(argv[1]);
  
  	if (argc != 5 && argc != 3) {
-@@ -124,3 +130,17 @@ int cmd_sensor_stream(const struct shell *sh, size_t argc, char *argv[])
+@@ -54,12 +71,12 @@ int cmd_sensor_stream(const struct shell *sh, size_t argc, char *argv[])
+ 		return -ENODEV;
+ 	}
+ 
+-	if (current_streaming_handle != RTIO_SQE_HANDLE_INVALID) {
+-		shell_info(sh, "Disabling existing stream");
+-		rtio_sqe_cancel(&sensor_read_rtio, current_streaming_handle);
+-	}
+-
+ 	if (strcmp("off", argv[2]) == 0) {
++		if (sensor_shell_stream_running()) {
++			shell_info(sh, "Disabling existing stream");
++			rtio_sqe_cancel(&sensor_read_rtio, current_streaming_handle);
++		}
++		current_streaming_handle = RTIO_SQE_HANDLE_INVALID;
+ 		return 0;
+ 	}
+ 
+@@ -68,6 +85,12 @@ int cmd_sensor_stream(const struct shell *sh, size_t argc, char *argv[])
+ 		return -EINVAL;
+ 	}
+ 
++	/* A running stream goes on; its trigger below is not touched. */
++	if (sensor_shell_stream_running()) {
++		shell_error(sh, "A stream is already running");
++		return -EBUSY;
++	}
++
+ 	if (strcmp("double_tap", argv[3]) == 0) {
+ 		iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_DOUBLE_TAP;
+ 	} else if (strcmp("data_ready", argv[3]) == 0) {
+@@ -124,3 +147,17 @@ int cmd_sensor_stream(const struct shell *sh, size_t argc, char *argv[])
  	}
  	return rc;
  }
@@ -52,9 +106,9 @@ index 70e8077..465e15f 100644
 +{
 +	int rc;
 +
-+	/* Two sessions' "on" would otherwise both find no stream, and the one
-+	 * the driver refuses (it serves one stream) would leave its handle and
-+	 * context in place of the running stream's.
++	/* Two sessions' "on" would otherwise both find no running stream, and
++	 * the one the driver refuses (it serves one stream) would leave its
++	 * handle and context in place of the running stream's.
 +	 */
 +	k_mutex_lock(&stream_lock, K_FOREVER);
 +	rc = sensor_shell_stream(sh, argc, argv);

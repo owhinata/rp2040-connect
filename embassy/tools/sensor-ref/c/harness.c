@@ -17,6 +17,8 @@
  *                           subcommand), then the completions it left
  *   step                    the stream's next step: a canceled request
  *                           ends (-ECANCELED)
+ *   end <rc>                the request the driver serves ends with the
+ *                           error RC
  *   fifo <hex>              the processing of a FIFO stream buffer
  *   priq <q> <shift>        "%" PRIq(6) of PRIq_arg(q, 6, shift)
  *   f6 <val1> <val2>        "%.6f" of sensor_value_to_double()
@@ -404,6 +406,15 @@ int main(void)
 
 				live = NULL;
 				rtio_iodev_sqe_err(sqe, -ECANCELED);
+			}
+			process_completions();
+			flush_out();
+		} else if (strcmp(words[0], "end") == 0) {
+			if (live != NULL) {
+				struct rtio_iodev_sqe *sqe = live;
+
+				live = NULL;
+				rtio_iodev_sqe_err(sqe, atoi(words[1]));
 			}
 			process_completions();
 			flush_out();

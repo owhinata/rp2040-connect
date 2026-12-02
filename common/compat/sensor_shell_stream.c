@@ -7,11 +7,12 @@
 /* Port: a copy of Zephyr v4.5.0's drivers/sensor/sensor_shell_stream.c
  * with the Zephyr build's local patches 0006 (the thread's name,
  * sensor_shell_tid, which fits the name column of "ps"), 0018 (one
- * command at a time has the stream) and 0019 (the stream ends when the
- * terminal it was started from goes: sensor_shell_os_terminal() of the
- * OS's sensor_shell_os.h), as the Zephyr build has it (it uses that file),
- * on the Zephyr compatibility layer (common/compat), with this note and,
- * in the processing thread, the OS's callback
+ * command at a time has the stream, and "on" refuses while it runs) and
+ * 0019 (the stream ends when the terminal it was started from goes:
+ * sensor_shell_os_terminal() of the OS's sensor_shell_os.h), as the Zephyr
+ * build has it (it uses that file), on the Zephyr compatibility layer
+ * (common/compat), with this note and, in the processing thread, the OS's
+ * callback
  * (sensor_shell_os_processing_callback(): sensor_shell_processing_callback()
  * and the end of a waiting "sensor get"; NuttX's is in
  * common/shell/sensor/port/nuttx/sensor_shell_nuttx.c) added.  The thread
@@ -50,6 +51,17 @@ static K_MUTEX_DEFINE(stream_lock);
 static rtio_sqe_handle_t current_streaming_handle = RTIO_SQE_HANDLE_INVALID;
 static struct sensor_shell_processing_context ctx;
 static uint32_t stream_terminal;
+
+/* Whether the command's stream runs: its handle still names an allocated
+ * submission.  The multishot submission is freed with its completion of an
+ * error (the driver's, or its refusal of the stream) or of its
+ * cancellation; "off" and the loss of the stream's terminal clear the
+ * handle as they cancel it.
+ */
+static bool sensor_shell_stream_running(void)
+{
+	return rtio_iodev_sqe_from_handle(&sensor_read_rtio, current_streaming_handle) != NULL;
+}
 
 /* Whether the session that started the stream has lost its terminal since
  * (its Telnet client went, or another came): the stream is then canceled,
@@ -110,18 +122,24 @@ static int sensor_shell_stream(const struct shell *sh, size_t argc, char *argv[]
 		return -ENODEV;
 	}
 
-	if (current_streaming_handle != RTIO_SQE_HANDLE_INVALID) {
-		shell_info(sh, "Disabling existing stream");
-		rtio_sqe_cancel(&sensor_read_rtio, current_streaming_handle);
-	}
-
 	if (strcmp("off", argv[2]) == 0) {
+		if (sensor_shell_stream_running()) {
+			shell_info(sh, "Disabling existing stream");
+			rtio_sqe_cancel(&sensor_read_rtio, current_streaming_handle);
+		}
+		current_streaming_handle = RTIO_SQE_HANDLE_INVALID;
 		return 0;
 	}
 
 	if (strcmp("on", argv[2]) != 0) {
 		shell_error(sh, "Unknown streaming operation (%s)", argv[2]);
 		return -EINVAL;
+	}
+
+	/* A running stream goes on; its trigger below is not touched. */
+	if (sensor_shell_stream_running()) {
+		shell_error(sh, "A stream is already running");
+		return -EBUSY;
 	}
 
 	if (strcmp("double_tap", argv[3]) == 0) {
@@ -186,9 +204,9 @@ int cmd_sensor_stream(const struct shell *sh, size_t argc, char *argv[])
 {
 	int rc;
 
-	/* Two sessions' "on" would otherwise both find no stream, and the one
-	 * the driver refuses (it serves one stream) would leave its handle and
-	 * context in place of the running stream's.
+	/* Two sessions' "on" would otherwise both find no running stream, and
+	 * the one the driver refuses (it serves one stream) would leave its
+	 * handle and context in place of the running stream's.
 	 */
 	k_mutex_lock(&stream_lock, K_FOREVER);
 	rc = sensor_shell_stream(sh, argc, argv);

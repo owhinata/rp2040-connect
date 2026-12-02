@@ -30,9 +30,10 @@
 //! builds read more at once when the printing is slow.
 //!
 //! The C's request ends at the step after its cancellation ("sensor stream
-//! ... off", or another "on"): its INT1 or its 20 ms poll; the stop's
-//! completion (-ECANCELED) prints nothing. The commands take the stream one
-//! at a time (the C's stream_lock). A completion (a batch or the end) for a
+//! ... off"): its INT1 or its 20 ms poll; the stop's completion
+//! (-ECANCELED) prints nothing. The commands take the stream one at a time
+//! (the C's stream_lock); an "on" while the request is allocated (not yet
+//! ended by an error or by its cancellation) is refused and leaves it. A completion (a batch or the end) for a
 //! session whose terminal has changed since the "on" (the Telnet client
 //! went, or another came) cancels the request instead, as "off" would, and
 //! prints nothing. A batch completed after the
@@ -63,7 +64,8 @@ use crate::lsm6dsox::{Int1, LSM6DSOX, LSM6DSOX_STREAM};
 /// The command's request and its context.
 #[derive(Clone, Copy)]
 struct State {
-    /// current_streaming_handle: the last stream's number, kept once set.
+    /// current_streaming_handle: the last stream's number, cleared by "off"
+    /// and when the stream's terminal goes.
     handle: Option<u32>,
     /// The request the FIFO stream serves (its submission is allocated):
     /// its number and whether it was canceled.
@@ -134,14 +136,19 @@ impl StreamControl for ShellStream {
         super::device_get_binding(name)
     }
 
-    fn handle_valid(&self) -> bool {
-        state(|s| s.handle.is_some())
+    /// rtio_iodev_sqe_from_handle() of the handle: it names the request
+    /// the stream serves (allocated until its end).
+    fn running(&self) -> bool {
+        state(|s| s.handle.is_some() && s.handle == s.live.map(|(n, _)| n))
     }
 
     /// rtio_sqe_cancel(): marks the request canceled if the handle still
-    /// names the one the stream serves.
-    fn cancel(&mut self) {
-        state(cancel_handle);
+    /// names the one the stream serves; the handle cleared.
+    fn stop(&mut self) {
+        state(|s| {
+            cancel_handle(s);
+            s.handle = None;
+        });
     }
 
     /// sensor_stream(): a new request with this session (and the number of

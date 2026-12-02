@@ -66,7 +66,7 @@ index 82c68b7..0ec5807 100644
 +
  #endif /* SENSOR_SHELL_OS_H_ */
 diff --git a/drivers/sensor/sensor_shell_stream.c b/drivers/sensor/sensor_shell_stream.c
-index 465e15f..7794ea9 100644
+index c2761b6..8e08d5f 100644
 --- a/drivers/sensor/sensor_shell_stream.c
 +++ b/drivers/sensor/sensor_shell_stream.c
 @@ -4,6 +4,8 @@
@@ -78,7 +78,7 @@ index 465e15f..7794ea9 100644
  #include <stdlib.h>
  #include <string.h>
  
-@@ -24,13 +26,45 @@ static struct sensor_read_config iodev_sensor_shell_stream_config = {
+@@ -24,13 +26,14 @@ static struct sensor_read_config iodev_sensor_shell_stream_config = {
  RTIO_IODEV_DEFINE(iodev_sensor_shell_stream, &__sensor_iodev_api,
  		  &iodev_sensor_shell_stream_config);
  
@@ -93,7 +93,13 @@ index 465e15f..7794ea9 100644
  static rtio_sqe_handle_t current_streaming_handle = RTIO_SQE_HANDLE_INVALID;
  static struct sensor_shell_processing_context ctx;
 +static uint32_t stream_terminal;
-+
+ 
+ /* Whether the command's stream runs: its handle still names an allocated
+  * submission.  The multishot submission is freed with its completion of an
+@@ -43,6 +46,37 @@ static bool sensor_shell_stream_running(void)
+ 	return rtio_iodev_sqe_from_handle(&sensor_read_rtio, current_streaming_handle) != NULL;
+ }
+ 
 +/* Whether the session that started the stream has lost its terminal since
 + * (its Telnet client went, or another came): the stream is then canceled,
 + * as "off" would, and USERDATA's completion dropped.  While a command has
@@ -124,10 +130,11 @@ index 465e15f..7794ea9 100644
 +	}
 +	sensor_shell_processing_callback(result, buf, buf_len, userdata);
 +}
- 
++
  static void sensor_shell_processing_entry_point(void *a, void *b, void *c)
  {
-@@ -40,7 +74,7 @@ static void sensor_shell_processing_entry_point(void *a, void *b, void *c)
+ 	ARG_UNUSED(a);
+@@ -51,7 +85,7 @@ static void sensor_shell_processing_entry_point(void *a, void *b, void *c)
  
  	while (true) {
  		sensor_processing_with_callback(&sensor_read_rtio,
@@ -136,7 +143,7 @@ index 465e15f..7794ea9 100644
  	}
  }
  K_THREAD_DEFINE(sensor_shell_tid, CONFIG_SENSOR_SHELL_THREAD_STACK_SIZE,
-@@ -121,6 +155,7 @@ static int sensor_shell_stream(const struct shell *sh, size_t argc, char *argv[]
+@@ -138,6 +172,7 @@ static int sensor_shell_stream(const struct shell *sh, size_t argc, char *argv[]
  
  	ctx.dev = dev;
  	ctx.sh = sh;

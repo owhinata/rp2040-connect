@@ -328,7 +328,7 @@ tick の割り込みは負荷に入ります（Zephyr 版・NuttX 版にはこ�
 | `socket` | 互換層の上の NINA のソケット: fd、待ちのループ、オプション、poll、fd のロック（待ちの間は放す。close は待っている呼び出しを `EINTR` で終わらせる）、名前解決 |
 | `wifi` | インターフェース、イベント、資格情報、再接続、`wifi`・`ifconfig`、ファームウェアのビットによるスキャン（接続を保つ、非同期、失敗、終わらない、スキャン中の切断、3.0.2） |
 | `telnet` | Telnet のプロトコル、1 接続、再接続、クライアントが去ったときに残った入力、`zperf`（ホストの python3 と iperf3。iperf3 が無ければその部分を skip） |
-| `sensor_shell` | `sensor` コマンド、2 つのセッション（両方から同時の `sensor stream on`、端末が去ったストリームも）、動的なサブコマンドの Tab 補完、校正、IMU のサービスの上の `imu` コマンド（開始・停止・状態）（ST の `lsm6dso_reg.c` が無ければ skip） |
+| `sensor_shell` | `sensor` コマンド、2 つのセッション（ストリームが動いている間の `sensor stream on` はどちらのセッションからでも、両方から同時でも断られる。端末が去ったストリームと FIFO のオーバーランで終わったストリームのあとの `on`）、動的なサブコマンドの Tab 補完、校正、IMU のサービスの上の `imu` コマンド（開始・停止・状態）（ST の `lsm6dso_reg.c` が無ければ skip） |
 
 `compat` のうち OS に依存しない本体は `common/tests/zephyr_kernel/`（OS の部分とプラットフォームの部分が用意するものは
 `zephyr_kernel_test.h`、基本の操作の上の項目は `kernel_generic/zephyr_kernel_test_os.h`）で、FreeRTOS 版の部分は `freertos/tests/compat/` です。

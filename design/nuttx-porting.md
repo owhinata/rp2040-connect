@@ -967,7 +967,10 @@ stack, started by init at boot) writes them.
 - The output of `sensor stream` goes on after the prompt has come back. nsh does not draw the
   prompt or the line being typed again, so the output comes in the middle of what is typed (the
   Zephyr build draws the prompt and the line again after each line). `sensor stream
-  lsm6dsox@6a off`, from any terminal, stops it (so does `reboot`).
+  lsm6dsox@6a off`, from any terminal, stops it (so does `reboot`). While it runs, `sensor stream
+  ... on` from any terminal fails with `A stream is already running` (`-16`) and the stream goes
+  on; after `off`, or once the stream has ended (an error, `Read failed: ...`, or its Telnet
+  client gone), `on` starts one (as in the Zephyr build).
 - When the Telnet client goes, the output is dropped (there is no terminal device to open), and a
   `sensor stream` started from that client stops at its next batch, as `off` would (the device is
   registered again for each client, so its inode number changes; the Zephyr build does the same).

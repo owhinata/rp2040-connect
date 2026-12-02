@@ -206,7 +206,7 @@ Zephyr 本体とモジュールの一部の変更は、Zephyr の `west patch` �
 | `zephyr/0015-wifi-shell-printable-ssid.patch` | zephyr | SSID を文字として表示する: 表示できる ASCII（0x20〜0x7e）はそのまま、`\` とほかのバイトは `\xNN`。`wifi scan`・`wifi status`・`wifi ap status`（`wifi_shell.c`。SSID の長さで表示するので NUL も見える）と `wifi cred list`・`wifi cred delete`（`wifi_credentials_shell.c`）。近くのアクセスポイントの SSID が端末に制御のシーケンスを送れない。スキャンの表は、表示できる文字の SSID なら 32 桁のまま。`common/shell/wifi/wifi_shell.c` も同じ関数を持つ |
 | `zephyr/0016-zperf-iperf3-server-listen-failure.patch` | zephyr | zperf の iperf3 のサーバー（`subsys/net/lib/zperf/zperf_iperf3_server.c`）: 最後の待ち受けのソケットが失敗したらサーバーを止める（テストを終え、`enabled` を消す）。次の `zperf tcp download` が新しいソケットを開く |
 | `zephyr/0017-zperf-shell-attached-option-values.patch` | zephyr | `zperf ... upload`・`upload2`（`subsys/net/lib/zperf/zperf_shell.c`）: オプションが実際に使ったワードの数を数えるので、値を付けた形（`-S5`）でも位置引数がずれない |
-| `zephyr/0018-sensor-shell-stream-running-request.patch` | zephyr | `sensor stream`（`drivers/sensor/sensor_shell_stream.c`）: 既存のストリームの確認から提出までを 1 つのコマンドだけが行うので、保存された handle とセッションは動いている要求のもの |
+| `zephyr/0018-sensor-shell-stream-running-request.patch` | zephyr | `sensor stream`（`drivers/sensor/sensor_shell_stream.c`）: 既存のストリームの確認から提出までを 1 つのコマンドだけが行うので、保存された handle とセッションは動いている要求のもの。ストリームが動いている間（handle が確保されたままの submission を指す間）の `on` は、動いているストリームに触れず `A stream is already running`（`-EBUSY`）で失敗する。`off` のあとと、エラーでストリームが終わったあとの `on` は始まる |
 | `zephyr/0019-shell-telnet-sensor-stream-client.patch` | zephyr | Telnet のシェルから始めたストリームは、そのクライアントが去ると止まる: Telnet のバックエンドがクライアントを数え（`shell_telnet_terminal()`）、ストリームの処理が完了のたびに番号を比べる |
 
 - **当て方**: `source script/setup.sh` が `west patch apply` で各モジュールの作業ツリーに当てます（commit は作りません。

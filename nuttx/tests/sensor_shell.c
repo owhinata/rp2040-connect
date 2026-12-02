@@ -24,8 +24,10 @@
  *   leading zeros, signs, invalid text), unknown channel or attribute, the
  *   driver's errors, "%.6f" values, -EBUSY while a stream runs.
  * - stream: the argument errors, "Enabling stream...", a batch printed by
- *   the processing thread's callback with its trigger line, "off" and the
- *   cancellation that prints nothing.
+ *   the processing thread's callback with its trigger line, "on" refused
+ *   while the stream runs (before the check of the trigger) and the stream
+ *   going on, "off" and the cancellation that prints nothing, "on" after
+ *   "off" and after an error (a FIFO overrun) that ended the stream.
  * - trig: the driver has no trigger_set (-ENOSYS) and the slot stays taken,
  *   as in the copied code.
  */
@@ -450,12 +452,49 @@ static void test_streaming(void)
 	assert(strstr(text, "ns, (0.273977, 0.000000, 9.810572)\n"
 			    "channel type=7(gyro_xyz) index=0 shift=9 num_samples=30 value=") != NULL);
 	assert(lines() == 3);
+	/* While it runs: "on" is refused, even with a wrong trigger, and the
+	 * stream goes on.
+	 */
+	assert(run("stream", "lsm6dsox@6a", "on", "fifo_wm", "incl") == EXIT_FAILURE);
+	expect("A stream is already running\n");
+	assert(run("stream", "lsm6dsox@6a", "on", "bad", "incl") == EXIT_FAILURE);
+	expect("A stream is already running\n");
+	assert(d->stream.active);
+	term_clear();
+	push_pairs(30);
+	drain();
+	assert(strncmp(text, "Trigger (10 / fifo_wm) detected\n", 32) == 0 && lines() == 3);
 	/* While it runs: the attributes are refused. */
 	assert(run("attr_set", "lsm6dsox", "all", "fifo_watermark", "32") == EXIT_SUCCESS);
 	snprintf(want, sizeof(want), "Failed to set channel(all) attribute(fifo_watermark): %d\n",
 		 -EBUSY);
 	expect(want);
 	/* Off: the stream ends with a cancellation, which prints nothing. */
+	assert(run("stream", "lsm6dsox@6a", "off") == EXIT_SUCCESS);
+	test_timeout_fire(&d->stream.work.timeout);
+	drain();
+	expect("Disabling existing stream\n");
+	assert(!d->stream.active);
+	fifo_words = 0;
+	update_int1();
+	/* Then "off" has nothing to stop, and "on" starts a stream. */
+	assert(run("stream", "lsm6dsox@6a", "off") == EXIT_SUCCESS);
+	expect("");
+	assert(run("stream", "lsm6dsox@6a", "on", "fifo_wm", "incl") == EXIT_SUCCESS);
+	expect("Enabling stream...\n");
+	assert(d->stream.active);
+	/* An overrun ends the stream with an error; then "on" starts one. */
+	term_clear();
+	fifo_overrun = true;
+	test_timeout_fire(&d->stream.work.timeout);
+	drain();
+	fifo_overrun = false;
+	snprintf(want, sizeof(want), "Read failed: %d\n", -EOVERFLOW);
+	expect(want);
+	assert(!d->stream.active);
+	assert(run("stream", "lsm6dsox@6a", "on", "fifo_wm", "incl") == EXIT_SUCCESS);
+	expect("Enabling stream...\n");
+	assert(d->stream.active);
 	assert(run("stream", "lsm6dsox@6a", "off") == EXIT_SUCCESS);
 	test_timeout_fire(&d->stream.work.timeout);
 	drain();

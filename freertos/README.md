@@ -155,8 +155,9 @@ The console is the USB CDC ACM port (UART0 is not used). Opening a terminal show
   connection is closed at once.
 - After the start, set the sampling frequency before `sensor get` (for example
   `sensor attr_set lsm6dsox@6a accel_xyz sampling_frequency 104 gyro_xyz sampling_frequency 104`). The stream
-  is `sensor stream lsm6dsox@6a on fifo_wm incl` and `off`. During a measurement (`imu start`) the reads of
-  `sensor` are refused (-16).
+  is `sensor stream lsm6dsox@6a on fifo_wm incl` and `off`. While it runs, another `on` is refused
+  (`A stream is already running`) and the stream goes on; stop it with `off` first. During a measurement
+  (`imu start`) the reads of `sensor` are refused (-16).
 - Reading an address that does not exist with `devmem` ends in a fatal error (for example
   `devmem 30000000`).
 

@@ -147,7 +147,8 @@ USB の CDC ACM ポートがコンソールです（UART0 は使いません）�
   出ません（Enter でプロンプト）。エコーと行の編集はクライアント側です。2 本目の接続はすぐ閉じられます。
 - `sensor get` は、起動直後は先にサンプリング周波数を設定してから使います
   （例: `sensor attr_set lsm6dsox@6a accel_xyz sampling_frequency 104 gyro_xyz sampling_frequency 104`）。ストリームは
-  `sensor stream lsm6dsox@6a on fifo_wm incl` と `off` です。計測中（`imu start`）は `sensor` の読み出しは使えません（-16）。
+  `sensor stream lsm6dsox@6a on fifo_wm incl` と `off` です。動いている間の `on` は断られ（`A stream is already running`）、
+  動いているストリームはそのまま続きます（先に `off` で止めます）。計測中（`imu start`）は `sensor` の読み出しは使えません（-16）。
 - `devmem` で存在しないアドレスを読むと異常停止します（例: `devmem 30000000`）。
 
 - 接続中の `wifi scan` は接続を切りません（NINA のファームウェアが対応している場合。`nina version` の 2 行目で分かります）。スキャンの
