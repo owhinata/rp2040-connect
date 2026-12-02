@@ -87,6 +87,14 @@ static uint32_t handle;
 static struct sensor_shell_processing_context ctx;
 static uint32_t stream_terminal;
 
+/* The same of the "on" that waits for the previous request's end (CTX and
+ * STREAM_TERMINAL stay that request's until the printer has taken its
+ * end), and whether it waits (ON_WAKER, its session's process).
+ */
+static struct sensor_shell_processing_context next_ctx;
+static uint32_t next_terminal;
+static bool on_waiting;
+
 /* The request: from its hand-over to the task (BUSY set, the number
  * REQUEST) until the printer has taken its end.  START asks the task to
  * submit it; HANDED says that the task has left an outcome (a batch or the
@@ -194,6 +202,9 @@ static void sensor_shell_stream_print(void)
 		free(live.buf);
 		live.buf = NULL;
 		busy = false;
+		if (on_waiting) {
+			waker_wake(&on_waker);
+		}
 	}
 	first_done();
 }
@@ -232,7 +243,9 @@ static PT_THREAD(stream_on_thread(struct pt *pt, const struct shell *sh))
 {
 	PT_BEGIN(pt);
 	on_waker = waker_current();
+	on_waiting = true;
 	PT_WAIT_UNTIL(pt, !busy || !handle_valid || shell_pt_cancelled(sh));
+	on_waiting = false;
 	if (!handle_valid) {
 		/* "off" or the loss of the terminal came first. */
 		PT_EXIT(pt);
@@ -248,6 +261,8 @@ static PT_THREAD(stream_on_thread(struct pt *pt, const struct shell *sh))
 		PT_EXIT(pt);
 	}
 	live.size = LSM6DSO_STREAM_BUFFER_SIZE;
+	ctx = next_ctx;
+	stream_terminal = next_terminal;
 	if (++request == 0) {
 		request = 1;
 	}
@@ -338,9 +353,9 @@ static int sensor_shell_stream(const struct shell *sh, size_t argc, char *argv[]
 
 	shell_print(sh, "Enabling stream...");
 
-	ctx.dev = dev;
-	ctx.sh = sh;
-	stream_terminal = sensor_shell_os_terminal(sh);
+	next_ctx.dev = dev;
+	next_ctx.sh = sh;
+	next_terminal = sensor_shell_os_terminal(sh);
 	handle_valid = true;
 	handle = 0;
 

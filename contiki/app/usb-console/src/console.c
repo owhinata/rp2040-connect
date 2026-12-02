@@ -202,10 +202,11 @@ PROCESS_THREAD(console_process, ev, data)
 	}
 
 	for (;;) {
-		PROCESS_WAIT_EVENT_UNTIL(ev == PROCESS_EVENT_POLL);
-
-		/* Again after any input: a terminal that opened or closed the
-		 * port while a command ran has had its poll taken by the command.
+		/* Before the first wait too: a terminal that opened the port
+		 * during the start above has had its poll taken there.  Again
+		 * after any input and after the open delay, for the same reason:
+		 * a terminal that opened or closed the port while a command ran
+		 * or during the delay.
 		 */
 		do {
 			again = false;
@@ -215,6 +216,7 @@ PROCESS_THREAD(console_process, ev, data)
 					etimer_set(&timer,
 						   CONSOLE_OPEN_DELAY_MS * CLOCK_SECOND / 1000);
 					PROCESS_WAIT_EVENT_UNTIL(etimer_expired(&timer));
+					again = true;
 					shell_console_write(&session.console, "\r\n", 2);
 					console_banner();
 					shell_session_prompt(&session);
@@ -227,6 +229,7 @@ PROCESS_THREAD(console_process, ev, data)
 				again = true;
 			}
 		} while (again);
+		PROCESS_WAIT_EVENT_UNTIL(ev == PROCESS_EVENT_POLL);
 	}
 
 	PROCESS_END();

@@ -1429,6 +1429,27 @@ static void test_sensor_stream(void)
 	i2c_type("sensor stream lsm6dsox@6a off\r");
 	CHECK(starts_with(fake_usb_output,
 			  "sensor stream lsm6dsox@6a off\r\nDisabling existing stream\r\n"));
+
+	/* "on" at once from the other session, before the stream has ended:
+	 * it waits for the end, then submits; the batches of the new stream
+	 * go to its session and none to the USB session.
+	 */
+	fake_usb_output_clear();
+	capture_clear(&term_out);
+	term_line("sensor stream lsm6dsox@6a on fifo_wm incl\r");
+	term_expect(
+		"sensor stream lsm6dsox@6a on fifo_wm incl\r\nEnabling stream...\r\n" TERM_PROMPT);
+	CHECK(stream_requested_is(true, 1000));
+	for (int i = 0; i < 2000 && strstr(term_out.text, "(accel_xyz) index=0 shift=") == NULL;
+	     i++) {
+		run_idle();
+	}
+	CHECK(strstr(term_out.text, "(accel_xyz) index=0 shift=") != NULL);
+	CHECK(strstr(fake_usb_output, "Trigger") == NULL);
+	capture_clear(&term_out);
+	term_line("sensor stream lsm6dsox@6a off\r");
+	CHECK(strstr(term_out.text, "Disabling existing stream\r\n") != NULL);
+	capture_clear(&term_out);
 	CHECK(stream_requested_is(false, 1000));
 	set_fifo(0, false);
 	for (int i = 0; i < 5; i++) {

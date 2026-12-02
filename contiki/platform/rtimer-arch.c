@@ -31,9 +31,13 @@ void rtimer_arch_init(void)
 void rtimer_arch_schedule(rtimer_clock_t t)
 {
 	uint64_t now = time_us_64();
-	uint64_t at = now + (int64_t)RTIMER_CLOCK_DIFF(t, (rtimer_clock_t)now);
+	int64_t diff = RTIMER_CLOCK_DIFF(t, (rtimer_clock_t)now);
 
-	if (hardware_alarm_set_target(CLOCK_ARCH_RTIMER_ALARM, from_us_since_boot(at))) {
+	/* A time before now runs at once; early after the start, now + diff
+	 * would be before 0.
+	 */
+	if (diff <= 0 ||
+	    hardware_alarm_set_target(CLOCK_ARCH_RTIMER_ALARM, from_us_since_boot(now + diff))) {
 		hardware_alarm_force_irq(CLOCK_ARCH_RTIMER_ALARM);
 	}
 }
