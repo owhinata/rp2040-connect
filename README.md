@@ -430,7 +430,7 @@ OS builds were taken).
 
 | Item | Zephyr build | NuttX build | FreeRTOS build | ThreadX build | Embassy build |
 |---|---|---|---|---|---|
-| `cpu_active` while sending (2026-12-02; the Embassy build 2026-12-01) | 14.4%, 14.4% | 20.4%, 20.5% | 12.9%, 12.9% | 11.6%, 11.6% | 10.1%, 10.1% |
+| `cpu_active` while sending (2026-12-02; the Embassy build 2026-12-01) | 14.4%, 14.4% | 17.0%, 17.0% | 12.9%, 12.9% | 11.6%, 11.6% | 10.1%, 10.1% |
 | `cpu_active` at rest | not measured | not measured | 0.7% (30 seconds, 3 runs) | 0.5% (17 seconds, 1 run) | 0.4 to 0.5% (32 seconds, 3 runs) |
 | TCP send (board to PC) | 3.36 and 3.47 Mbit/s (`zperf`) | 3.34 Mbit/s (`iperf`, 1 run) | 3.47 to 3.84 Mbit/s (`zperf`, 3 runs) | 3.62 Mbit/s (`zperf`, 1 run) | 3.44 to 3.59 Mbit/s (`zperf`, 3 runs) |
 | TCP receive (PC to board) | 1.89 and 1.99 Mbit/s (`zperf`) | 1.22 Mbit/s (`iperf`, 1 run) | 2.41 to 2.52 Mbit/s (`zperf`, 3 runs) | 2.52 Mbit/s (`zperf`, 1 run) | 2.26 to 2.32 Mbit/s (`zperf`, 3 runs) |
@@ -439,7 +439,8 @@ OS builds were taken).
 - The Embassy build's value while sending is from the image that keeps the run time of each task for `ps` (the four OS builds
   also keep the run times of `ps`). Before that accounting was added it measured 9.1% and 9.1%.
 - The four OS builds' values while sending are from after the work per FIFO word was made lighter (the images of 2026-12-01
-  measured 21.5%, 27.2 to 27.3%, 19.6% and 18.4%). Why the NuttX build is above the others is not known.
+  measured 21.5%, 27.2 to 27.3%, 19.6% and 18.4%). The NuttX build's value is from after its hot kernel code was placed
+  together in the flash.
 - The TCP rates come from different commands (`zperf` in the Zephyr and FreeRTOS builds speaks the iperf 3
   protocol, `iperf` in the NuttX build the iperf 2 protocol), so they are a rough comparison.
 - The image sizes of the four OS builds are from the images of 2026-11-23 (after the NINA's SPI transfers

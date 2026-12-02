@@ -382,7 +382,7 @@ datagrams at 512 bytes or less, as in `-u -l 500`.
 | `date get` | `date` | For example `Sat, Nov 14 03:23:03 2026` |
 | `date set 2026-11-14 03:23:03` | `date -s "Nov 14 03:23:03 2026"` | |
 | `i2c ...` (`scan`, `read_byte`, `read`, `direct_read`, `write_byte`, `write`, `speed`, `recover`) | Same | `i2c speed i2c@40044000 <1-3>` changes the speed of the sensor's bus (1 = 100 kHz, 2 = 400 kHz, 3 = 1 MHz) |
-| `devmem <address>` (read) | `xd <hex address> <bytes>` | No write |
+| `devmem <address> [32 <value>]` | `mw <hex address>[=<hex value>] [<hex bytes>]` | 32-bit words; prints the value, and with `=` writes it and prints the value read back (`xd <hex address> <bytes>` dumps bytes) |
 | `retval` | `echo $?` | |
 | `rem <text>` | `# <text>` | |
 | `help` | `help` | |

@@ -265,11 +265,12 @@ if [[ "$(config_value CONFIG_RP2040_PICO_DIVIDER)" == y ]]; then
 fi
 # The code in RAM (the list in the board's linker script): every listed
 # object's code in RAM and nothing else, none of it before the copy of
-# .data or with an svc, and the heap that is left.
+# .data or with an svc, and the heap that is left.  The hot flash code (the
+# other list): every listed object's code in its block, at most 8 KiB.
 python3 "${root}/script/check_ram_code.py" \
   --ld "${root}/${board_rel}/scripts/arduino-nano-rp2040-connect-flash.ld" \
   --map "$map" --elf "$elf" --config "$config" || \
-  die "the code in RAM does not pass the check (check_ram_code.py)"
+  die "the code in RAM or the hot flash code does not pass the check (check_ram_code.py)"
 printf '.boot2 0x%08x, 256 bytes; image 0x%08x-0x%08x (%d bytes, %d bytes left before 0x%08x)\n' \
   "$flash_base" "$flash_base" $((image_end - 1)) "$bin_size" $((image_limit - image_end)) "$image_limit"
 

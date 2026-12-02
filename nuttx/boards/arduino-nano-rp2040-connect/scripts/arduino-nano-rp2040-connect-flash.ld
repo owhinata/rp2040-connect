@@ -56,6 +56,24 @@
  *   among them), so that a fault report does not depend on code in RAM.
  *   nuttx/script/build.sh checks the list, these rules and the heap that
  *   is left after the link (nuttx/script/check_ram_code.py).
+ * - Hot flash code: the kernel code that runs most while streaming stays
+ *   in flash, because it executes "svc 0" or is on the fault path (the
+ *   rules above): the semaphores, sched_lock()/sched_unlock(), the
+ *   interrupt entry and dispatch, the tickless timer, the idle loop, the
+ *   usrsock calls.  The XIP cache has 16 KiB in 2 ways of 8-byte lines,
+ *   so the set of an address repeats every 8 KiB; spread over .text, that
+ *   code evicts itself in ways that depend on the layout of the whole
+ *   image.  The objects listed in .text between "Hot flash code begin"
+ *   and "Hot flash code end" are placed together right after the vectors
+ *   (__hot_flash_start..__hot_flash_end), so their layout does not
+ *   follow other changes.  The block must not take more than 1024 cache
+ *   lines (8 KiB): then no two of its lines share a set, and the other
+ *   way of every set is left to the rest of the flash.  The list is the
+ *   objects of the flash functions with the most samples in a PC-sampling
+ *   profile taken while streaming, most samples first.  An object that
+ *   is in the RAM code list must not be listed here (this list would
+ *   keep it in flash).  check_ram_code.py also checks that every pattern
+ *   matches, that the listed code is in the block and the block's size.
  *
  * This script also links boot2 (arch/arm/src/rp2040/boot2/
  * rp2040_boot_stage2.cmake), whose code is in .text; keep it free of
@@ -98,6 +116,43 @@ SECTIONS
     .text : {
         _stext = ABSOLUTE(.);
         *(.vectors)
+
+        /* The hot flash code (see "Hot flash code" at the top), at most
+         * 8 KiB.  nuttx/script/build.sh checks it after the link.
+         */
+
+        __hot_flash_start = ABSOLUTE(.);
+
+        /* Hot flash code begin */
+
+        *libboard.a:rp2040_idle_cpuload.c.o(.text .text.*)
+        *libsched.a:sem_tickwait.c.o(.text .text.*)
+        *libsched.a:sem_wait.c.o(.text .text.*)
+        *libsched.a:sem_post.c.o(.text .text.*)
+        *libsched.a:sched_unlock.c.o(.text .text.*)
+        *libarch.a:arm_doirq.c.o(.text .text.*)
+        *libsched.a:sched_sleep.c.o(.text .text.*)
+        *libsched.a:sched_processtickless.c.o(.text .text.*)
+        *libsched.a:sem_reset.c.o(.text .text.*)
+        *libboard.a:rp2040_oneshot.c.o(.text .text.*)
+        *libc.a:sem_wait.c.o(.text .text.*)
+        *libc.a:sem_post.c.o(.text .text.*)
+        *libc.a:lib_mutex.c.o(.text .text.*)
+        *libc.a:arch_atomic.c.o(.text .text.*)
+        *libsched.a:sched_lock.c.o(.text .text.*)
+        *libarch.a:rp2040_gpio.c.o(.text .text.*)
+        *libnet.a:usrsock_sendmsg.c.o(.text .text.*)
+        *libsched.a:irq_dispatch.c.o(.text .text.*)
+        *libarch.a:arm_trigger_irq.c.o(.text .text.*)
+        *libdrivers.a:arch_alarm.c.o(.text .text.*)
+        *libnet.a:usrsock_devif.c.o(.text .text.*)
+        *libnet.a:net_lock.c.o(.text .text.*)
+        *libarch.a:arm_exception.S.o(.text .text.*)
+
+        /* Hot flash code end */
+
+        __hot_flash_end = ABSOLUTE(.);
+
         EXCLUDE_FILE(
             /* RAM code begin */
 

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Check the code in RAM after the link (nuttx/script/build.sh runs it).
+"""Check the code in RAM and the hot flash code after the link.
+
+nuttx/script/build.sh runs it.
 
 The board's linker script (scripts/arduino-nano-rp2040-connect-flash.ld)
 lists, in .text's EXCLUDE_FILE between "RAM code begin" and "RAM code end",
@@ -21,8 +23,19 @@ ELF, and fails when:
 - the heap (from the end of the IDLE stack after .bss to the end of RAM)
   is smaller than HEAP_MIN.
 
+The same script lists, in .text between "Hot flash code begin" and "Hot
+flash code end", the objects whose code is placed together right after the
+vectors (__hot_flash_start..__hot_flash_end), so that it does not evict
+itself from the XIP cache.  It fails when:
+
+- a listed pattern matches no object with code (an object renamed
+  upstream), or an object is in both lists;
+- a listed object's code is not in the block, or code that is not listed
+  is in it (veneers aside);
+- the block takes more than HOT_LINES_MAX lines of the XIP cache.
+
 It prints the RAM code's size, the number of long-branch veneers (between
-RAM and flash) and the heap.
+RAM and flash), the heap, and the hot flash code's size.
 """
 
 import argparse
@@ -40,6 +53,13 @@ import sys
 # for fragmentation and for the ring's 16 KiB in one piece.
 
 HEAP_MIN = 80 * 1024
+
+# The XIP cache: 16 KiB, 2 ways of 8-byte lines, so 1024 sets whose index
+# repeats every 8 KiB.  The hot flash code takes at most one line per set
+# (one way), and leaves the other way to the rest of the flash.
+
+XIP_LINE = 8
+HOT_LINES_MAX = 1024
 
 RAM_START = 0x20000000
 
@@ -61,8 +81,8 @@ FAULT_ROOTS = ("exception_common", "arm_doirq", "irq_dispatch",
 
 
 def fail(errors):
-    print("check_ram_code.py: the code in RAM is not as listed:",
-          file=sys.stderr)
+    print("check_ram_code.py: the code in RAM or the hot flash code is not "
+          "as listed:", file=sys.stderr)
     for e in errors:
         print("  " + e, file=sys.stderr)
     sys.exit(1)
@@ -76,6 +96,28 @@ def read_list(path):
         fail(["no \"RAM code begin\" ... \"RAM code end\" in " + path])
     body = re.sub(r"/\*.*?\*/", " ", m.group(1), flags=re.S)
     patterns = body.split()
+    for p in patterns:
+        if ":" not in p:
+            fail([f"{p}: not an archive:object pattern ({path})"])
+    return patterns
+
+
+def read_hot_list(path):
+    """The patterns between "Hot flash code begin" and "Hot flash code end",
+    each written as <archive>:<object>(.text .text.*)."""
+    text = open(path).read()
+    m = re.search(r"/\* Hot flash code begin \*/(.*?)/\* Hot flash code end "
+                  r"\*/", text, re.S)
+    if not m:
+        fail(["no \"Hot flash code begin\" ... \"Hot flash code end\" in " +
+              path])
+    body = re.sub(r"/\*.*?\*/", " ", m.group(1), flags=re.S)
+    entry = re.compile(r"(\S+)\(\.text \.text\.\*\)")
+    patterns = entry.findall(body)
+    rest = entry.sub(" ", body).split()
+    if rest:
+        fail([f"{' '.join(rest)}: not an <archive>:<object>(.text .text.*) "
+              f"line ({path})"])
     for p in patterns:
         if ":" not in p:
             fail([f"{p}: not an archive:object pattern ({path})"])
@@ -187,11 +229,12 @@ def main():
         return RAM_START <= addr < ram_end
 
     patterns = read_list(args.ld)
+    hot_patterns = read_hot_list(args.ld)
     sections = read_map(args.map)
     syms, funcs, calls, svc, veneers = read_elf(args.elf)
     errors = []
 
-    def listed(archive, member):
+    def listed(archive, member, patterns=patterns):
         for p in patterns:
             arch, mem = p.split(":", 1)
             if fnmatch.fnmatchcase(archive, arch) and \
@@ -229,6 +272,57 @@ def main():
     for p in patterns:
         if p not in matched:
             errors.append(f"{p}: matches no object with code")
+
+    # The hot flash code: every listed object's code in the block, nothing
+    # else in it but the veneers, the block within HOT_LINES_MAX lines.
+
+    hot_start = syms.get("__hot_flash_start")
+    hot_end = syms.get("__hot_flash_end")
+    if hot_start is None or hot_end is None:
+        errors.append("__hot_flash_start or __hot_flash_end is missing from "
+                      "the ELF")
+        hot_start = hot_end = 0
+    hot_lines = ((hot_end - 1) // XIP_LINE - hot_start // XIP_LINE + 1
+                 if hot_end > hot_start else 0)
+    if in_ram(hot_start):
+        errors.append("the hot flash code is in RAM")
+    if hot_lines > HOT_LINES_MAX:
+        errors.append(f"the hot flash code takes {hot_lines} lines of "
+                      f"{XIP_LINE} bytes ({hot_end - hot_start} bytes), more "
+                      f"than {HOT_LINES_MAX}: two of its lines share a set "
+                      "of the XIP cache")
+    hot_matched = set()
+    hot_outside = set()
+    hot_both = set()
+    hot_other = set()
+    for addr, size, archive, member in sections:
+        inside = hot_start <= addr and addr + size <= hot_end
+        if member == "linker stubs":
+            continue
+        where = archive.rsplit("/", 1)[-1] + "(" + member + ")"
+        p = listed(archive, member, hot_patterns)
+        if p:
+            hot_matched.add(p)
+            if listed(archive, member):
+                hot_both.add(where)
+            if not inside:
+                hot_outside.add(where)
+        elif hot_start <= addr < hot_end:
+            hot_other.add(where)
+    for where in sorted(hot_both):
+        errors.append(f"{where}: in both the RAM code and the hot flash "
+                      "code lists")
+    for where in sorted(hot_outside):
+        errors.append(f"{where}: listed as hot flash code, but (some of) "
+                      "its code is not between __hot_flash_start and "
+                      "__hot_flash_end")
+    for where in sorted(hot_other):
+        errors.append(f"{where}: its code is in the hot flash code but not "
+                      "listed")
+    for p in hot_patterns:
+        if p not in hot_matched:
+            errors.append(f"{p}: hot flash code, matches no object with "
+                          "code")
 
     def in_ram_func(name):
         return name in funcs and in_ram(funcs[name])
@@ -292,6 +386,9 @@ def main():
           f"{stub_bytes} bytes of veneers; veneers: {to_ram} from flash "
           f"to RAM, {len(veneers) - to_ram} from RAM to flash; heap "
           f"{heap} bytes (minimum {HEAP_MIN})")
+    print(f"Hot flash code: {len(hot_matched)} patterns, "
+          f"{hot_end - hot_start} bytes at 0x{hot_start:08x}, {hot_lines} "
+          f"lines of the XIP cache (maximum {HOT_LINES_MAX})")
 
 
 if __name__ == "__main__":

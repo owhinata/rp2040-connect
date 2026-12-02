@@ -68,7 +68,8 @@ is installed). The script does the following:
    (section "The C library's `memcpy` and `memset`"). With `CONFIG_RP2040_PICO_DIVIDER` it checks that the six
    `__wrap___aeabi_*` are there and that no libgcc division (`__aeabi_idiv`, `__divsi3`, `__udivmoddi4` and
    so on) is left in the image (section "Integer division"). `script/check_ram_code.py` checks the code
-   in RAM against the list in the linker script and the heap that is left (section "Code in RAM").
+   in RAM against the list in the linker script and the heap that is left, and the hot flash code
+   against its list and its size limit (section "Code in RAM").
 4. Converts `nuttx/build/cmake/nuttx.bin` (raw image from 0x10000000, boot2 included) to
    `nuttx/build/nuttx.uf2` with `nuttx/script/bin2uf2.py` and prints the path and size. The
    converter checks the boot2 checksum first and writes 256-byte payloads with the RP2040 family
@@ -1397,18 +1398,53 @@ shell, the Telnet daemon and session, `nina_event`, each command while it runs, 
 the NINA passthrough mode's two threads and its 16 KiB ring) and the TCBs, task groups and file lists:
 together an estimated 55 KiB at most.
 
-`build.sh` runs `script/check_ram_code.py` after the link. It reads the list from the linker script and
+### Hot flash code
+
+The kernel code that runs most while streaming cannot go to RAM: it executes `svc 0` or is on the fault
+path (the semaphores, `sched_lock()` and `sched_unlock()`, the exception entry and `arm_doirq()`,
+`irq_dispatch()`, the tickless timer and the board's oneshot timer, the idle loop with its CPU load
+count, the usrsock calls). The XIP cache has 16 KiB in 2 ways of 8-byte lines, so 1024 sets whose index
+repeats every 8 KiB of address. Spread over `.text`, that code evicts itself or not depending on the
+layout of the whole image, and an unrelated change moves the misses and `cpu_active`. So the objects
+listed in the linker script between "Hot flash code begin" and "Hot flash code end" (lines
+`*<archive>:<object>(.text .text.*)`, placed before `.text`'s `EXCLUDE_FILE` line) are placed together
+right after the vectors, between `__hot_flash_start` and `__hot_flash_end`: their layout no longer
+follows the rest of the image.
+
+The block may take at most 1024 lines of the cache (8 KiB): then no two of its lines share a set, and the
+other way of every set is left to the rest of the flash. (With 2 ways a block of up to 16 KiB could still
+hold itself, but it would leave nothing for the other code in the sets it fills twice.) The list holds
+the objects of the flash functions with the most samples in a PC-sampling profile taken while streaming,
+most samples first: 23 objects of `libsched.a`, `libc.a`, `libarch.a`, `libboard.a`, `libnet.a` and
+`libdrivers.a`, about 6.6 KiB. An object of the RAM code list must not be in it (this list comes first in
+`.text` and would keep the object in flash). Placing code here changes only its address in the flash;
+`rp2040_gpio.c`, which runs before `.data` is copied, can be in the block.
+
+### The check
+
+`build.sh` runs `script/check_ram_code.py` after the link. It reads the lists from the linker script and
 fails when a listed pattern matches no object with code, a listed object's code is not in RAM, code that
 is not listed is in RAM, a function of the early code, of the fault path or with an `svc` (direct calls
 from the disassembly; the assertion paths are not followed from the early code) is in RAM, or the heap is
-smaller than 80 KiB (the estimate above plus room for fragmentation and for the ring in one piece). It
-prints the RAM code's size, the veneers and the heap.
+smaller than 80 KiB (the estimate above plus room for fragmentation and for the ring in one piece). For
+the hot flash code it fails when a listed pattern matches no object with code (for example an object
+renamed upstream), an object is in both lists, a listed object's code is not between `__hot_flash_start`
+and `__hot_flash_end`, code that is not listed is in that block (veneers aside), or the block takes more
+than 1024 lines of the cache. It prints the RAM code's size, the veneers and the heap, and the hot flash
+code's size, address and lines:
 
-The XIP cache's counters (hits at 0x1400000c, accesses at 0x14000010) can be read with nsh's `xd`
-(`xd 0x1400000c 8`: the two words, little-endian, read byte by byte; not yet tried on the board). This
-build has no command that writes memory (`mw` is disabled), so they cannot be cleared from the shell:
-they count from the chip's reset and saturate at 0xffffffff (at about 8 million accesses a second, after
-about 9 minutes). Take the difference of two readings a few seconds apart, before they saturate.
+```
+Hot flash code: 23 patterns, 6760 bytes at 0x100001c0, 845 lines of the XIP cache (maximum 1024)
+```
+
+### Counting the XIP cache's misses
+
+The XIP cache's counters (hits at 0x1400000c, accesses at 0x14000010) are read and cleared with nsh's
+`mw` (32-bit words; addresses, values and the byte count in hexadecimal, `0x` optional). They count from
+the chip's reset and saturate at 0xffffffff, and writing any value clears them. While sending, clear both
+(`mw 1400000c=0 8`: it prints each word's value, writes 0 and prints the value read back, which has
+already counted again), read them about 15 s later (`mw 1400000c 8`: the hits, then the accesses), and
+take the misses as the accesses minus the hits.
 
 ## Signal handlers
 

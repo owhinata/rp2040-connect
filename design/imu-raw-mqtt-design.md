@@ -95,7 +95,7 @@ the same way: flash, wait for the connection and the time synchronization, then 
 
 | Zephyr build | NuttX build | FreeRTOS build | ThreadX build | Embassy build |
 |---|---|---|---|---|
-| 14.4% | 20.4 to 20.5% | 12.9% | 11.6% | 10.1% |
+| 14.4% | 17.0% | 12.9% | 11.6% | 10.1% |
 
 The NINA's SPI moves the transfers of 64 bytes or more by DMA while the calling thread waits, and polls the
 shorter ones (the OS sections of [the NINA-W102 driver](../common/drivers/nina/README.md#the-bindings-of-each-os)). In a run with every payload byte set to a known value and checked on
