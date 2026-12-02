@@ -4,8 +4,9 @@
 # USB bootloader (BOOTSEL, the RPI-RP2 drive).  No sudo.
 #
 # The shared part of zephyr/script/flash.sh, nuttx/script/flash.sh,
-# freertos/script/flash.sh, threadx/script/flash.sh and
-# embassy/script/flash.sh, which run it with --target.  Whichever of these
+# freertos/script/flash.sh, threadx/script/flash.sh,
+# embassy/script/flash.sh and contiki/script/flash.sh, which run it with
+# --target.  Whichever of these
 # builds is running, its shell's "bootsel" command restarts the board into
 # BOOTSEL, so any of them can be written over any other.
 #
@@ -31,20 +32,22 @@ nuttx_glob='usb-*NuttX_USB_Console*'
 freertos_glob='usb-*FreeRTOS_USB_Console*'
 threadx_glob='usb-*ThreadX_USB_Console*'
 embassy_glob='usb-*Embassy_USB_Console*'
+contiki_glob='usb-*Contiki-NG_USB_Console*'
 declare -A build_name=([zephyr]=Zephyr [nuttx]=NuttX [freertos]=FreeRTOS [threadx]=ThreadX
-  [embassy]=Embassy)
+  [embassy]=Embassy [contiki]=Contiki-NG)
 declare -A build_glob=([zephyr]="$zephyr_glob" [nuttx]="$nuttx_glob" [freertos]="$freertos_glob"
-  [threadx]="$threadx_glob" [embassy]="$embassy_glob")
+  [threadx]="$threadx_glob" [embassy]="$embassy_glob" [contiki]="$contiki_glob")
 declare -A build_uf2=(
   [zephyr]="${repo}/zephyr/build/usb-console/zephyr/zephyr.uf2"
   [nuttx]="${repo}/nuttx/build/nuttx.uf2"
   [freertos]="${repo}/freertos/build/usb-console/usb-console.uf2"
   [threadx]="${repo}/threadx/build/usb-console/usb-console.uf2"
   [embassy]="${repo}/embassy/build/usb-console/usb-console.uf2"
+  [contiki]="${repo}/contiki/build/usb-console/usb-console.uf2"
 )
-builds=(zephyr nuttx freertos threadx embassy)
-# The shells' prompts (Zephyr, NuttX, FreeRTOS, ThreadX, Embassy).
-prompt_re='uart:~\$ |nsh\$ |freertos:~\$ |threadx:~\$ |embassy:~\$ '
+builds=(zephyr nuttx freertos threadx embassy contiki)
+# The shells' prompts (Zephyr, NuttX, FreeRTOS, ThreadX, Embassy, Contiki-NG).
+prompt_re='uart:~\$ |nsh\$ |freertos:~\$ |threadx:~\$ |embassy:~\$ |contiki:~\$ '
 drive_label=RPI-RP2
 uf2_family=e48bff56          # RP2040
 probe_s=2                    # for the shell's answer to Ctrl-C
@@ -63,7 +66,7 @@ Usage: ${prog} [options] [UF2]
 Write UF2 ${def} to the board:
   1. If an RPI-RP2 drive (RP2040 in BOOTSEL) is present, copy to it.
   2. Otherwise, if the USB console of one of the builds (Zephyr, NuttX,
-     FreeRTOS, ThreadX, Embassy) is present and not open in another program,
+     FreeRTOS, ThreadX, Embassy, Contiki-NG) is present and not open in another program,
      send it Ctrl-C; when its shell answers with a prompt, send "bootsel"
      and wait for the drive.
   3. Otherwise (no console, or no answer: an old or stuck image, the NINA
@@ -92,7 +95,7 @@ wait_s=60
 help=0
 while (( $# )); do
   case "$1" in
-    --target) shift; target="${1:?--target needs zephyr, nuttx, freertos, threadx or embassy}" ;;
+    --target) shift; target="${1:?--target needs zephyr, nuttx, freertos, threadx, embassy or contiki}" ;;
     --target=*) target="${1#--target=}" ;;
     --build) build=1 ;;
     --dry-run) dry=1 ;;
@@ -108,7 +111,7 @@ while (( $# )); do
   shift
 done
 if [[ -n "$target" && -z "${build_name[$target]:-}" ]]; then
-  printf 'Unknown target: %s (zephyr, nuttx, freertos, threadx or embassy)\n' "$target" >&2
+  printf 'Unknown target: %s (zephyr, nuttx, freertos, threadx, embassy or contiki)\n' "$target" >&2
   exit 2
 fi
 if (( help )); then
@@ -140,7 +143,7 @@ run_build() {
         .venv/bin/west build -b arduino_nano_connect app/usb-console -d build/usb-console
       )
       ;;
-    nuttx | freertos | threadx | embassy)
+    nuttx | freertos | threadx | embassy | contiki)
       "${repo}/${target}/script/build.sh"
       ;;
   esac
@@ -321,7 +324,7 @@ console_in_use() {
 # Ctrl-C drops whatever is on the command line in all the shells (Zephyr's
 # metakeys, NuttX's readline with patches/apps/0003, the command line of the
 # shell engine of the FreeRTOS and ThreadX builds, the Embassy build's line
-# reader) and they answer with a new prompt.  Only then is "bootsel" sent;
+# reader, the Contiki-NG build's prompt) and they answer with a new prompt.  Only then is "bootsel" sent;
 # no prompt (an old or stuck
 # image, the NINA passthrough, where the bytes go to the module's UART)
 # sends nothing more.  The port is set to 115200 before it

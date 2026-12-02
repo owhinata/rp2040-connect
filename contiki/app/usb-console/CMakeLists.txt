@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: Apache-2.0
+# The USB console on the Raspberry Pi Pico SDK and Contiki-NG, for the
+# Arduino Nano RP2040 Connect.  Built by contiki/script/build.sh, which
+# sets PICO_SDK_PATH and PICO_TOOLCHAIN_PATH (contiki/script/setup.sh);
+# Contiki-NG is fetched at the configuration (contiki/contiki-ng.cmake).
+#
+# Contiki-NG's main() (os/contiki-main.c) starts the platform
+# (contiki/platform) and runs this directory's process "console"
+# (src/console.c): the prompt on the USB CDC ACM port and the commands
+# "bootsel", "reboot" and "version" (src/commands.c).
+
+cmake_minimum_required(VERSION 3.13)
+
+set(PICO_BOARD arduino_nano_rp2040_connect)
+
+# Before project(): it sets up the toolchain.
+include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
+
+project(usb_console C CXX ASM)
+set(CMAKE_C_STANDARD 11)
+
+pico_sdk_init()
+
+get_filename_component(COMMON_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../common ABSOLUTE)
+
+# Contiki-NG's kernel and the RP2040 platform (contiki/platform).
+include(${CMAKE_CURRENT_LIST_DIR}/../../platform/contiki_ng.cmake)
+
+set(app_sources
+  src/console.c
+  src/prompt.c
+  src/commands.c
+  src/restart.c
+)
+add_executable(usb-console ${app_sources})
+
+contiki_ng(usb-console ${CMAKE_CURRENT_LIST_DIR})
+
+set_property(SOURCE ${app_sources} APPEND PROPERTY COMPILE_OPTIONS -Wall -Wextra -Werror)
+# "version" shows Contiki-NG's version as contiki-main.c has it.
+set_property(SOURCE src/commands.c APPEND PROPERTY COMPILE_DEFINITIONS
+  CONTIKI_VERSION_STRING="${CONTIKI_NG_VERSION_STRING}"
+)
+
+# The boot stage 2 is the board's (the Pico SDK's board header
+# arduino_nano_rp2040_connect.h: W25Q080 with PICO_FLASH_SPI_CLKDIV 2), as
+# in the FreeRTOS and ThreadX builds.
+
+# The one stack (Contiki-NG's processes, and the interrupts' handlers on
+# top of them): 8 KiB instead of the Pico SDK's 2 KiB, at its default
+# place, crt0's .stack at the top of SCRATCH_Y.  The 4 KiB of SCRATCH_Y
+# cannot hold it: the region is made to span both banks of the scratch
+# RAM, SCRATCH_X (core 1's stack, which this build never starts) included,
+# and SCRATCH_X has no room left.  The linker fails if anything is put
+# there.
+target_compile_definitions(usb-console PRIVATE
+  PICO_STACK_SIZE=0x2000
+)
+pico_set_linker_script_var(usb-console SCRATCH_X_LENGTH 0)
+pico_set_linker_script_var(usb-console SCRATCH_Y_ORIGIN 0x20040000)
+pico_set_linker_script_var(usb-console SCRATCH_Y_LENGTH 0x2000)
+
+# The name under /dev/serial/by-id (contiki/script/flash.sh looks for it).
+# The Pico SDK cuts USB strings to USBD_DESC_STR_MAX - 1 characters (19 by
+# default).
+target_compile_definitions(usb-console PRIVATE
+  USBD_PRODUCT="Contiki-NG USB Console"
+  USBD_DESC_STR_MAX=32
+)
+
+# The image keeps out of the key-value area, the last 8 KiB of the 16 MiB
+# flash that the other builds keep their settings in (Wi-Fi credentials,
+# calibration; common/compat/include/flash_kv.h): the linker script's
+# parts of the builds on the Pico SDK (common/chip/rp2040/port/pico_sdk/ld:
+# the FLASH region ends where the area starts, and the check that the
+# image ends before it).  The area is not used yet.
+pico_add_linker_script_override_path(usb-console ${COMMON_DIR}/chip/rp2040/port/pico_sdk/ld
+  FILES pico_flash_region.ld section_extra_post_end.incl
+)
+
+target_link_libraries(usb-console
+  pico_stdlib
+  pico_bootrom
+  hardware_watchdog
+)
+
+# The console is the USB CDC ACM port; UART0 (GPIO0/1) is left alone.
+pico_enable_stdio_usb(usb-console 1)
+pico_enable_stdio_uart(usb-console 0)
+
+# usb-console.uf2, .bin, .hex, .dis and .map
+pico_add_extra_outputs(usb-console)

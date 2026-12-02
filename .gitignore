@@ -69,3 +69,18 @@
 # "cargo build" in embassy/).
 /embassy/target/
 /embassy/crates/*/target/
+
+# The Pico SDK + Contiki-NG workspace: fetched by contiki/script/setup.sh
+# (the Pico SDK, the toolchain, clang-format) and by
+# contiki/contiki-ng.cmake (Contiki-NG, its lock and temporary clone).
+/contiki/contiki-ng/
+/contiki/contiki-ng.tmp/
+/contiki/contiki-ng.lock
+/contiki/pico-sdk/
+/contiki/pico-sdk.tmp/
+/contiki/toolchain/
+/contiki/.venv/
+# picotool's source, fetched by the Pico SDK at the first build.
+/contiki/picotool/
+# Output of contiki/script/build.sh.
+/contiki/build/
