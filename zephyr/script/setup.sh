@@ -6,11 +6,12 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
 fi
 
 # The local patches of manifest/zephyr/patches.yml (Zephyr's "west patch"): applied to the
-# working trees of zephyr/ and the modules, never committed there.  "west patch apply" skips
-# the patches already applied, so sourcing this again changes nothing.  .west/local-patches
-# keeps a copy of the set last applied: when patches.yml or a patch changes, that set is
-# taken back first, so a patch removed from the list does not stay in a tree.  A copy under
-# the earlier name, .west/nano-patches, is moved to the new one first.
+# working trees of zephyr/ and the modules, never committed there.  .west/local-patches
+# keeps a copy of the set last applied: while it is the set of patches.yml, sourcing this
+# again changes nothing ("west patch apply" is not run again: it cannot tell that a patch is
+# applied once a later patch has changed the same file); when patches.yml or a patch
+# changes, that set is taken back first, so a patch removed from the list does not stay in a
+# tree.  A copy under the earlier name, .west/nano-patches, is moved to the new one first.
 _zephyr_patch() {  # root west
   local root=$1 west=$2 yml base rec oldrec
   yml="${root}/manifest/zephyr/patches.yml"
@@ -42,16 +43,16 @@ _zephyr_patch() {  # root west
     rm -rf "$rec" || return 1
   fi
   [[ -f "$yml" ]] || return 0
+  # The record is the set of patches.yml: it is applied.
+  [[ ! -f "${rec}/patches.yml" ]] || return 0
 
   if ! (cd "$root" && "$west" -q patch apply); then
     printf 'Applying the local patches failed; taking back those of them applied.\n' >&2
     (cd "$root" && "$west" -q patch reverse)
     return 1
   fi
-  if [[ ! -f "${rec}/patches.yml" ]]; then
-    mkdir -p "$rec" && cp -- "$yml" "${rec}/patches.yml" && \
-      { [[ ! -d "$base" ]] || cp -r -- "$base" "${rec}/patches"; } || return 1
-  fi
+  mkdir -p "$rec" && cp -- "$yml" "${rec}/patches.yml" && \
+    { [[ ! -d "$base" ]] || cp -r -- "$base" "${rec}/patches"; } || return 1
 }
 
 _zephyr_setup() {
