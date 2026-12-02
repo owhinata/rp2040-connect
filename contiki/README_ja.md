@@ -5,8 +5,8 @@
 Arduino Nano RP2040 Connect 向けに、Raspberry Pi Pico SDK と Contiki-NG のカーネルでファームウェアを
 ビルドする環境です。`freertos/`、`threadx/` と同じく、必要なものを `contiki/` の下に取得します。
 
-いまは土台だけです: Contiki-NG のプラットフォーム（時計、rtimer、割り込みの停止、アイドル）、USB のコンソールと最小のプロンプト、
-`bootsel`・`reboot`・`version`。シェル、KV、センサーの取得、Wi-Fi と MQTT の送信はまだありません。
+いまあるのは、Contiki-NG のプラットフォーム（時計、rtimer、割り込みの停止、アイドル）と、USB のシェル（汎用のコマンドと RAM ログ）です。
+KV、センサーの取得、Wi-Fi と MQTT の送信はまだありません。作りは [`design/contiki-port-ja.md`](../design/contiki-port-ja.md) にあります。
 
 | 項目 | 内容 |
 |---|---|
@@ -45,8 +45,8 @@ contiki/script/build.sh [--clean] [-j N] [-v] [-DNAME=VALUE ...] [APP]
 contiki/script/host_tests.sh [-v]
 ```
 
-Contiki-NG のカーネルとプラットフォーム（時計、イベントタイマーの起こし方、アイドル、rtimer）と、コンソールのプロセス（プロンプト、
-行の処理、コマンド）を、Pico SDK の偽物の上でホストの `cc` でビルドして走らせます（数秒）。ボードは要りません。
+Contiki-NG のカーネルとプラットフォーム（時計、イベントタイマーの起こし方、アイドル、rtimer）と、シェル（USB のセッション、
+コマンド、待つコマンド、Zephyr の API を共有のソースに提供する互換層のうち使う部分）を、Pico SDK の偽物の上でホストの `cc` でビルドして走らせます（数秒）。ボードは要りません。
 
 ## 書き込み
 
@@ -63,22 +63,34 @@ contiki/script/flash.sh [--build] [--wait 秒] [--dry-run] [UF2]
 
 ## コンソール
 
-USB の CDC ACM ポートがコンソールです。端末を開くとプロンプト `contiki:~$ ` が出ます。いま使えるコマンドは次の 3 つです。
-行の編集は Backspace と Ctrl-C（行を捨てる）だけです。
+USB の CDC ACM ポートがコンソールです。端末を開くとプロンプト `contiki:~$ ` が出ます。
 
 | コマンド | 内容 |
 |---|---|
-| `bootsel` | USB のブートローダー（`RPI-RP2` ドライブ）で再起動する |
-| `reboot` | 再起動する |
-| `version` | Contiki-NG、Pico SDK、GCC のバージョンを表示する |
+| `help` | コマンドの一覧 |
+| `version` | Contiki-NG、Pico SDK、コンパイラーのバージョン |
+| `id` | ボードの固有 ID（16 桁の 16 進数） |
+| `uptime` | 起動からの時間と tick の数 |
+| `sleep <ms>` | ms ミリ秒眠る |
+| `date` | 日付と時刻（UTC。NuttX 版と同じ形式。時刻同期の前は 1970 年から数える） |
+| `devmem <address> [<width> [<value>]]` | メモリーの読み書き。アドレスと値は 16 進、幅は 8・16・32 ビット（省略時 32）。値を付けると書き込み |
+| `dmesg` | RAM ログ（4 KB。再起動をまたいで残る） |
+| `free` | `malloc()` の使用量とまだ取れる量、スタックの大きさと最大の使用量 |
+| `reboot` | 再起動 |
+| `bootsel` | BOOTSEL（`RPI-RP2` ドライブ）で再起動 |
 
-ほかの OS のファームウェアのコマンド（`help`、`kv`、`imu`、`wifi` など）は、まだありません。
+- 行の編集、Tab 補完、履歴は、ほかの OS のファームウェアのシェルと同じです（←→、Home・End、Delete、上下の矢印、Tab、
+  Ctrl-A・Ctrl-E・Ctrl-K・Ctrl-U・Ctrl-W など）。Ctrl-C は行を捨てます。コマンド（`sleep`）の実行中に打った Ctrl-C は、
+  FreeRTOS 版と同じく、コマンドが終わってから効きます。
+- ほかの OS のファームウェアの `ps`、`fault`、`kv`、`imu`、`wifi` などは、まだありません。
 
 ## ディレクトリー
 
 | 場所 | 内容 |
 |---|---|
-| `app/usb-console/` | アプリ: ビルド（`CMakeLists.txt`）、Contiki-NG のアプリの設定（`project-conf.h`）、コンソールのプロセスとコマンド（`src/`） |
+| `app/usb-console/` | アプリ: ビルド（`CMakeLists.txt`）、Contiki-NG のアプリの設定（`project-conf.h`）、USB のコンソールのプロセスとコマンドの表（`src/`） |
+| `lib/compat/` | Zephyr 互換層（`common/compat`）のうち、このビルドが使う部分と、スレッドを持たない OS のためのプリミティブ |
+| `lib/shell/` | シェルのセッション、待つコマンド（protothread）、このビルドの `sleep` と `free` |
 | `platform/` | Pico SDK の上の RP2040 で Contiki-NG を動かす部分: カーネルのビルド（`contiki_ng.cmake`）、設定（`contiki-conf.h`）、起動の段階とアイドル、時計、rtimer、割り込みの停止、watchdog |
 | `contiki-ng.cmake` | Contiki-NG の取得（バージョンとハッシュ） |
 | `tests/` | ホストテストと、Pico SDK の偽物 |

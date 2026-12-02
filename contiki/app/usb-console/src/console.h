@@ -1,17 +1,15 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* The console on the USB CDC ACM port: Contiki-NG's process "console"
- * (console.c), which shows the prompt when a terminal opens the port,
- * reads the characters when they arrive and runs each line (commands.h).
+/* The shell on the USB CDC ACM port: Contiki-NG's process "console"
+ * (console.c), the session of contiki/lib/shell/include/shell_session.h on
+ * the Pico SDK's stdio_usb, as the other builds' serial session
+ * (common/compat/include/shell_serial.h).  Its console "usb" is the default
+ * console (common/compat/include/shell_console.h) and the stdio of the
+ * build (common/compat/port/pico_sdk/shell_stdio.h).
  */
 
 #ifndef CONSOLE_H
 #define CONSOLE_H
 
-#include <stddef.h>
-
 #define CONSOLE_PROMPT "contiki:~$ "
-
-/* Writes to the terminal; dropped while no terminal has the port open. */
-void console_write(const char *buf, size_t len);
 
 #endif /* CONSOLE_H */

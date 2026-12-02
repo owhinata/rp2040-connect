@@ -5,9 +5,10 @@ English | [日本語](README_ja.md)
 The environment that builds the firmware for the Arduino Nano RP2040 Connect with the Raspberry Pi Pico
 SDK and the Contiki-NG kernel. As `freertos/` and `threadx/`, it fetches what it needs under `contiki/`.
 
-For now it has the foundation only: Contiki-NG's platform (the clock, the real-time timer, the interrupt
-switch, the idle wait), the USB console with a minimal prompt, and `bootsel`, `reboot` and `version`. The
-shell, the key-value store, the sensor's acquisition, Wi-Fi and the MQTT transport are not there yet.
+For now it has Contiki-NG's platform (the clock, the real-time timer, the interrupt switch, the idle wait)
+and the USB shell with the generic commands and the RAM log. The key-value store, the sensor's
+acquisition, Wi-Fi and the MQTT transport are not there yet. How it is made is in
+[`design/contiki-port.md`](../design/contiki-port.md).
 
 | Item | Contents |
 |---|---|
@@ -47,7 +48,8 @@ contiki/script/host_tests.sh [-v]
 ```
 
 They build Contiki-NG's kernel and the platform (the clock, the wake-up of the event timers, the idle wait,
-the real-time timer) and the console's process (the prompt, the line, the commands) with the host's `cc`, on
+the real-time timer) and the shell (the USB session, the commands, the commands that wait, the part of the
+Zephyr compatibility layer it uses) with the host's `cc`, on
 fakes of the Pico SDK, and run them (a few seconds). No board is needed.
 
 ## Flashing
@@ -66,22 +68,34 @@ store, shared with the other builds) is not.
 
 ## Console
 
-The USB CDC ACM port is the console. When a terminal opens it, the prompt `contiki:~$ ` appears. These three
-commands are available now; the line editing is Backspace and Ctrl-C (drops the line) only.
+The USB CDC ACM port is the console. When a terminal opens it, the prompt `contiki:~$ ` appears.
 
 | Command | Description |
 |---|---|
-| `bootsel` | Restart into the USB bootloader (the `RPI-RP2` drive) |
-| `reboot` | Restart the board |
-| `version` | Show the versions of Contiki-NG, the Pico SDK and GCC |
+| `help` | List the commands |
+| `version` | Versions of Contiki-NG, the Pico SDK and the compiler |
+| `id` | The board's unique ID (16 hexadecimal digits) |
+| `uptime` | Time since the start and the number of ticks |
+| `sleep <ms>` | Sleep for ms milliseconds |
+| `date` | Date and time (UTC, in the format of the NuttX build; counts from 1970 until the time is synchronized) |
+| `devmem <address> [<width> [<value>]]` | Read or write memory. Address and value in hexadecimal, width 8, 16 or 32 bits (default 32). A value writes |
+| `dmesg` | The RAM log (4 KB; kept across restarts) |
+| `free` | Use of `malloc()`, how much more it could take, and the stack's size and the most it has used |
+| `reboot` | Restart |
+| `bootsel` | Restart into BOOTSEL (the `RPI-RP2` drive) |
 
-The other builds' commands (`help`, `kv`, `imu`, `wifi`, ...) are not there yet.
+- Line editing, Tab completion and the history work as in the other builds' shell (Left and Right, Home and
+  End, Delete, the up and down arrows, Tab, Ctrl-A, Ctrl-E, Ctrl-K, Ctrl-U, Ctrl-W and the like). Ctrl-C
+  drops the line; typed while a command runs (`sleep`), it acts after the command, as in the FreeRTOS build.
+- The other builds' `ps`, `fault`, `kv`, `imu`, `wifi` and so on are not there yet.
 
 ## Directories
 
 | Path | Contents |
 |---|---|
-| `app/usb-console/` | The application: the build (`CMakeLists.txt`), Contiki-NG's application settings (`project-conf.h`), the console's process and commands (`src/`) |
+| `app/usb-console/` | The application: the build (`CMakeLists.txt`), Contiki-NG's application settings (`project-conf.h`), the USB console's process and the table of commands (`src/`) |
+| `lib/compat/` | The part of the Zephyr compatibility layer (`common/compat`) the build uses, with the primitives for an OS without threads |
+| `lib/shell/` | The shell's sessions, the commands that wait (protothreads) and this build's `sleep` and `free` |
 | `platform/` | What runs Contiki-NG on the RP2040 with the Pico SDK: the kernel's build (`contiki_ng.cmake`), the configuration (`contiki-conf.h`), the start's stages and the idle wait, the clock, the real-time timer, the interrupt switch, the watchdog |
 | `contiki-ng.cmake` | Fetches Contiki-NG (version and hash) |
 | `tests/` | The host tests and the Pico SDK's fakes |

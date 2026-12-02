@@ -10,6 +10,8 @@
 extern unsigned int fake_wfi_count;
 extern unsigned int fake_wfi_with_pending;
 extern unsigned int fake_stdio_inits;
+/* WFE calls (__wfe(), best_effort_wfe_or_timeout()). */
+extern unsigned int fake_wfe_count;
 /* The time spent in busy_wait_us() and busy_wait_us_32(). */
 extern uint64_t fake_busy_wait_us;
 

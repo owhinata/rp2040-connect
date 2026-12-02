@@ -16,10 +16,15 @@
 #include "sys/platform.h"
 
 #include "clock-arch.h"
+#include "log_ram.h"
 
-/* Before the clock and the kernel's processes. */
+/* Before the clock and the kernel's processes: the RAM log kept across the
+ * restart (common/compat/include/log_ram.h), first, as the other builds on
+ * the Pico SDK check it first in main().
+ */
 void platform_init_stage_one(void)
 {
+	log_ram_initialize();
 }
 
 /* After the kernel's processes and before the network: the console, the

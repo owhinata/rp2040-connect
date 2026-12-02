@@ -30,7 +30,8 @@
 # and the null network, MAC and routing.  What contiki-main.c starts
 # besides is turned off by Contiki-NG's configuration (contiki-conf.h,
 # project-conf.h): the packet queue (QUEUEBUF_CONF_ENABLED), the stack
-# check (PLATFORM_CONF_SUPPORTS_STACK_CHECK), the energy estimation and
+# check's periodic process (STACK_CHECK_CONF_PERIODIC_CHECKS), the energy
+# estimation and
 # the ECC (off by default), the shell, CoAP, SNMP, Orchestra and the RPL
 # border router (their BUILD_WITH_* come from module-macros.h of modules
 # that are not built), and its log (LOG_CONF_LEVEL_MAIN; Contiki-NG's
@@ -52,7 +53,8 @@ function(contiki_ng target app_dir)
   # The kernel: the start and the main loop, the processes, the timers
   # (event, callback, real-time, plain and seconds), the autostart list, the
   # node ID, the mutexes and atomic operations on the platform's critical
-  # sections, and the lists and the random numbers they use.
+  # sections, the stack check, and the lists and the random numbers they
+  # use.
   set(kernel_sources
     ${os}/contiki-main.c
     ${os}/sys/process.c
@@ -65,6 +67,7 @@ function(contiki_ng target app_dir)
     ${os}/sys/node-id.c
     ${os}/sys/mutex.c
     ${os}/sys/atomic.c
+    ${os}/sys/stack-check.c
     ${os}/lib/list.c
     ${os}/lib/random.c
     ${os}/lib/sfc32-prng.c
@@ -138,6 +141,16 @@ function(contiki_ng target app_dir)
     ${os}/net/routing/nullrouting/nullrouting.c
     ${os}/dev/nullradio.c
     APPEND PROPERTY COMPILE_OPTIONS -Wno-unused-parameter
+  )
+
+  # The stack check's bounds (os/sys/stack-check.c), from the Pico SDK's
+  # linker script: the one stack, crt0's .stack, from __StackBottom up to
+  # __StackTop (the application sets its size and place).  Contiki-NG fills
+  # it with a pattern at the start (contiki-main.c: stack_check_init()) and
+  # finds the deepest byte used (stack_check_get_usage()).
+  target_link_options(${target} PRIVATE
+    -Wl,--defsym=_stack=__StackBottom
+    -Wl,--defsym=_stack_origin=__StackTop
   )
 
   target_link_libraries(${target}

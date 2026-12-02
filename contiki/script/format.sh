@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Format the C sources under contiki/app/, contiki/platform/ and
-# contiki/tests/ with clang-format and contiki/.clang-format (the Zephyr
+# Format the C sources under contiki/app/, contiki/lib/, contiki/platform/
+# and contiki/tests/ with clang-format and contiki/.clang-format (the Zephyr
 # project's style, as the ThreadX and FreeRTOS builds).  Contiki-NG's own
 # files (contiki/contiki-ng) and the Pico SDK are not touched.  Run it from
 # anywhere; it sources contiki/script/setup.sh itself, which installs
@@ -29,7 +29,7 @@ setup_status=$?
 set -eu
 (( setup_status == 0 )) || { printf 'format.sh: contiki/script/setup.sh failed\n' >&2; exit 1; }
 
-mapfile -t files < <(find "${root}/app" "${root}/platform" "${root}/tests" -type f \
+mapfile -t files < <(find "${root}/app" "${root}/lib" "${root}/platform" "${root}/tests" -type f \
   \( -name '*.c' -o -name '*.h' \) | sort)
 (( ${#files[@]} )) || { printf 'format.sh: no sources under %s\n' "${root}" >&2; exit 1; }
 

@@ -6,8 +6,10 @@
 #
 # Contiki-NG's main() (os/contiki-main.c) starts the platform
 # (contiki/platform) and runs this directory's process "console"
-# (src/console.c): the prompt on the USB CDC ACM port and the commands
-# "bootsel", "reboot" and "version" (src/commands.c).
+# (src/console.c): the shell's session on the USB CDC ACM port
+# (contiki/lib/shell) with the commands of src/commands.c, on the part of
+# the Zephyr compatibility layer that needs no thread (contiki/lib/compat:
+# the shell engine, the consoles, the RAM log).
 
 cmake_minimum_required(VERSION 3.13)
 
@@ -23,23 +25,40 @@ pico_sdk_init()
 
 get_filename_component(COMMON_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../common ABSOLUTE)
 
-# Contiki-NG's kernel and the RP2040 platform (contiki/platform).
+# Contiki-NG's kernel and the RP2040 platform (contiki/platform), the part
+# of the Zephyr compatibility layer the build uses (contiki/lib/compat) and
+# the shell (contiki/lib/shell).
 include(${CMAKE_CURRENT_LIST_DIR}/../../platform/contiki_ng.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../lib/compat/compat.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../lib/shell/shell.cmake)
 
 set(app_sources
   src/console.c
-  src/prompt.c
   src/commands.c
-  src/restart.c
 )
-add_executable(usb-console ${app_sources})
+# The application's start shared by the builds (common/app/app_main.h):
+# app_main() logs its first line; the modules it starts besides are not
+# built (their CONFIG_* are not defined).
+set(common_app_sources
+  ${COMMON_DIR}/app/app_main.c
+)
+add_executable(usb-console ${app_sources} ${common_app_sources})
 
 contiki_ng(usb-console ${CMAKE_CURRENT_LIST_DIR})
+contiki_compat(usb-console)
+contiki_shell(usb-console)
 
-set_property(SOURCE ${app_sources} APPEND PROPERTY COMPILE_OPTIONS -Wall -Wextra -Werror)
-# "version" shows Contiki-NG's version as contiki-main.c has it.
-set_property(SOURCE src/commands.c APPEND PROPERTY COMPILE_DEFINITIONS
-  CONTIKI_VERSION_STRING="${CONTIKI_NG_VERSION_STRING}"
+target_include_directories(usb-console PRIVATE
+  ${COMMON_DIR}/app
+)
+
+set_property(SOURCE ${app_sources} ${common_app_sources}
+  APPEND PROPERTY COMPILE_OPTIONS -Wall -Wextra -Werror
+)
+# app_log.h's LOG_INF() uses NULL without <stddef.h>, which app_main.c
+# gets only through the headers of the modules it starts.
+set_property(SOURCE ${common_app_sources}
+  APPEND PROPERTY COMPILE_OPTIONS -include ${CONTIKI_COMMON_PRELUDE} -include stddef.h
 )
 
 # The boot stage 2 is the board's (the Pico SDK's board header
@@ -73,15 +92,13 @@ target_compile_definitions(usb-console PRIVATE
 # calibration; common/compat/include/flash_kv.h): the linker script's
 # parts of the builds on the Pico SDK (common/chip/rp2040/port/pico_sdk/ld:
 # the FLASH region ends where the area starts, and the check that the
-# image ends before it).  The area is not used yet.
+# image ends before it).
 pico_add_linker_script_override_path(usb-console ${COMMON_DIR}/chip/rp2040/port/pico_sdk/ld
   FILES pico_flash_region.ld section_extra_post_end.incl
 )
 
 target_link_libraries(usb-console
   pico_stdlib
-  pico_bootrom
-  hardware_watchdog
 )
 
 # The console is the USB CDC ACM port; UART0 (GPIO0/1) is left alone.

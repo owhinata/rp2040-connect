@@ -1,68 +1,47 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* The console's commands (commands.h).  The messages of "reboot" and
- * "bootsel" are those of the other builds (common/shell/kernel/
- * kernel_shell.c); "version" is the kernel's, the Pico SDK's and the
- * compiler's versions.
+/* The table of the commands of the Contiki-NG build's shell
+ * (shell_engine_cmds[], common/compat/include/shell_engine.h), as the other
+ * builds on the Pico SDK list theirs (common/app/port/pico_sdk/commands.c),
+ * each from its source: "help" of the shell engine
+ * (common/compat/shell_engine/shell_engine.c), the generic commands of
+ * common/shell/kernel/kernel_shell.c ("bootsel", "date", "devmem", "id",
+ * "reboot", "uptime"), "version" of
+ * common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c,
+ * common/shell/dmesg/dmesg_shell.c, and the build's own "free" and "sleep"
+ * (contiki/lib/shell/contiki_kernel_shell.c).
  */
 
-#include <stdio.h>
-#include <string.h>
+#include <stddef.h>
 
-#include "pico/version.h"
+#include "contiki_kernel_shell.h"
+#include "shell_engine.h"
 
-#include "commands.h"
-#include "console.h"
-#include "restart.h"
+SHELL_ENGINE_CMD_DECLARE(bootsel);
+SHELL_ENGINE_CMD_DECLARE(date);
+SHELL_ENGINE_CMD_DECLARE(devmem);
+SHELL_ENGINE_CMD_DECLARE(dmesg);
+SHELL_ENGINE_CMD_DECLARE(help);
+SHELL_ENGINE_CMD_DECLARE(id);
+SHELL_ENGINE_CMD_DECLARE(reboot);
+SHELL_ENGINE_CMD_DECLARE(uptime);
+SHELL_ENGINE_CMD_DECLARE(version);
 
-static void put(const char *s)
-{
-	console_write(s, strlen(s));
-}
-
-static enum commands_next cmd_bootsel(void)
-{
-	put("Entering BOOTSEL (the RPI-RP2 drive)\r\n");
-	return COMMANDS_BOOTSEL;
-}
-
-static enum commands_next cmd_reboot(void)
-{
-	put("Rebooting\r\n");
-	restart_reboot(COMMANDS_RESTART_DELAY_MS);
-	return COMMANDS_WAIT_RESTART;
-}
-
-static enum commands_next cmd_version(void)
-{
-	put(CONTIKI_VERSION_STRING ", Pico SDK " PICO_SDK_VERSION_STRING ", GCC " __VERSION__
-				   "\r\n");
-	return COMMANDS_PROMPT;
-}
-
-static const struct {
-	const char *name;
-	enum commands_next (*handler)(void);
-} commands[] = {
-	{"bootsel", cmd_bootsel},
-	{"reboot", cmd_reboot},
-	{"version", cmd_version},
+/* All the commands, sorted by name (Zephyr's "help" lists them so). */
+/* One command per line. */
+/* clang-format off */
+const struct shell_engine_cmd shell_engine_cmds[] = {
+	SHELL_ENGINE_CMD(bootsel),
+	SHELL_ENGINE_CMD(date),
+	SHELL_ENGINE_CMD(devmem),
+	SHELL_ENGINE_CMD(dmesg),
+	CONTIKI_SHELL_CMD(free),
+	SHELL_ENGINE_CMD(help),
+	SHELL_ENGINE_CMD(id),
+	SHELL_ENGINE_CMD(reboot),
+	CONTIKI_SHELL_CMD(sleep),
+	SHELL_ENGINE_CMD(uptime),
+	SHELL_ENGINE_CMD(version),
 };
+/* clang-format on */
 
-enum commands_next commands_execute(char *line)
-{
-	char *word = line + strspn(line, " ");
-	size_t len = strcspn(word, " ");
-
-	if (len == 0) {
-		return COMMANDS_PROMPT;
-	}
-	word[len] = '\0';
-	for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); i++) {
-		if (strcmp(word, commands[i].name) == 0) {
-			return commands[i].handler();
-		}
-	}
-	put(word);
-	put(": command not found\r\n");
-	return COMMANDS_PROMPT;
-}
+const size_t shell_engine_cmd_count = sizeof(shell_engine_cmds) / sizeof(shell_engine_cmds[0]);

@@ -1,41 +1,48 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* The console on the USB CDC ACM port (console.h): Contiki-NG's process
- * "console", the application's only process (AUTOSTART_PROCESSES).
+/* The shell on the USB CDC ACM port (console.h): Contiki-NG's process
+ * "console", the application's only process (AUTOSTART_PROCESSES).  It
+ * behaves as the other builds' serial session
+ * (common/compat/shell_engine/shell_serial.c with the console transport of
+ * the builds on the Pico SDK, common/compat/port/pico_sdk/
+ * shell_serial_os_impl.h).
  *
  * The Pico SDK's stdio_usb runs TinyUSB in an interrupt of its own and
- * calls back from there: when characters have arrived
- * (stdio_set_chars_available_callback()) and when the terminal opens or
- * closes the port (TinyUSB's tud_cdc_line_state_cb(), DTR).  Both only
- * poll the process, which reads the characters and the port's state
- * itself.  When a terminal opens the port, the process waits
- * CONSOLE_OPEN_DELAY_MS (a host's tty echoes what it receives until the
- * program that opened it has set it to raw mode, as the other builds'
- * serial session waits for it), then writes "\r\n", the prompt and the
- * line typed so far.  A line is run when it ends (commands.h).
+ * calls back from there: when characters have arrived (the driver's
+ * set_chars_available_callback()) and when the terminal opens or closes the
+ * port (TinyUSB's tud_cdc_line_state_cb(), DTR).  Both only poll the
+ * process, which reads the characters and the port's state itself.  When a
+ * terminal opens the port, the process waits CONSOLE_OPEN_DELAY_MS (a
+ * host's tty echoes what it receives until the program that opened it has
+ * set it to raw mode, as the other builds' serial session waits for it),
+ * then writes "\r\n", the prompt and the line typed so far.  The characters
+ * go to the session (shell_session.h), which runs the lines and their
+ * commands in this process.  The output goes to stdio_usb, which drops it
+ * while no terminal has the port open and waits up to 500 ms for one that
+ * has stopped reading (PICO_STDIO_USB_STDOUT_TIMEOUT_US).
+ *
+ * At the start the process writes the application's first line to the RAM
+ * log (common/app/app_main.h: app_main()).
  */
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-#include "pico/stdio.h"
 #include "pico/stdio/driver.h"
 #include "pico/stdio_usb.h"
 
 #include "contiki.h"
 
-#include "commands.h"
+#include "app_main.h"
 #include "console.h"
-#include "prompt.h"
-#include "restart.h"
+#include "shell_console.h"
+#include "shell_session.h"
+#include "shell_stdio.h"
 
 /* SHELL_SERIAL_POLL_MS of common/compat/include/shell_serial.h, the other
  * builds' delay from the terminal's open to the prompt.
  */
 #define CONSOLE_OPEN_DELAY_MS 50
-
-/* Characters taken from stdio_usb at a time (its receive buffer has 64). */
-#define CONSOLE_READ_SIZE 64
 
 /* TinyUSB's callback (class/cdc/cdc_device.h, weak there), which stdio_usb
  * leaves to the application.
@@ -45,13 +52,12 @@ void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts);
 PROCESS(console_process, "console");
 AUTOSTART_PROCESSES(&console_process);
 
-static struct prompt prompt;
+static struct shell_session session;
 
-void console_write(const char *buf, size_t len)
+static void usb_out(struct shell_console *con, const char *buf, size_t len)
 {
-	if (len > 0) {
-		stdio_usb.out_chars(buf, (int)len);
-	}
+	(void)con;
+	stdio_usb.out_chars(buf, (int)len);
 }
 
 static void console_chars_available(void *param)
@@ -71,53 +77,46 @@ void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts)
 PROCESS_THREAD(console_process, ev, data)
 {
 	static struct etimer timer;
-	static char buf[CONSOLE_READ_SIZE];
-	static int n;
-	static int i;
 	static bool connected;
-	static enum commands_next next;
-	char *line;
+	static bool again;
+	static int n;
 
 	(void)data;
 
 	PROCESS_BEGIN();
 
-	prompt_init(&prompt, CONSOLE_PROMPT);
-	stdio_set_chars_available_callback(console_chars_available, NULL);
+	shell_session_init(&session, "usb", CONSOLE_PROMPT, usb_out, NULL);
+	shell_console_set_default(&session.console);
+	shell_stdio_init(&stdio_usb);
+	stdio_usb.set_chars_available_callback(console_chars_available, NULL);
+
+	app_main();
 
 	for (;;) {
 		PROCESS_WAIT_EVENT_UNTIL(ev == PROCESS_EVENT_POLL);
 
-		if (stdio_usb_connected() != connected) {
-			connected = !connected;
-			if (connected) {
-				etimer_set(&timer, CONSOLE_OPEN_DELAY_MS * CLOCK_SECOND / 1000);
-				PROCESS_WAIT_EVENT_UNTIL(etimer_expired(&timer));
-				console_write("\r\n", 2);
-				prompt_show(&prompt);
-			}
-		}
-
-		while ((n = stdio_usb.in_chars(buf, sizeof(buf))) > 0) {
-			for (i = 0; i < n; i++) {
-				line = prompt_input(&prompt, buf[i]);
-				if (line == NULL) {
-					continue;
-				}
-				next = commands_execute(line);
-				if (next == COMMANDS_BOOTSEL) {
+		/* Again after any input: a terminal that opened or closed the
+		 * port while a command ran has had its poll taken by the command.
+		 */
+		do {
+			again = false;
+			if (stdio_usb_connected() != connected) {
+				connected = !connected;
+				if (connected) {
 					etimer_set(&timer,
-						   COMMANDS_RESTART_DELAY_MS * CLOCK_SECOND / 1000);
+						   CONSOLE_OPEN_DELAY_MS * CLOCK_SECOND / 1000);
 					PROCESS_WAIT_EVENT_UNTIL(etimer_expired(&timer));
-					restart_bootsel();
+					shell_console_write(&session.console, "\r\n", 2);
+					shell_session_prompt(&session);
 				}
-				if (next != COMMANDS_PROMPT) {
-					/* Until the watchdog restarts the board. */
-					PROCESS_WAIT_UNTIL(false);
-				}
-				prompt_next(&prompt);
 			}
-		}
+			while ((n = stdio_usb.in_chars(shell_session_buf(&session),
+						       SHELL_SESSION_READ_SIZE)) > 0) {
+				shell_session_received(&session, (size_t)n);
+				PROCESS_PT_SPAWN(&session.pt, shell_session_input(&session));
+				again = true;
+			}
+		} while (again);
 	}
 
 	PROCESS_END();

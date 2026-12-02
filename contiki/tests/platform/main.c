@@ -7,7 +7,8 @@
  *
  * The kernel is started as os/contiki-main.c starts it, and run as its main
  * loop runs it (run(): process_run() until nothing is left, then one
- * platform_idle()).
+ * platform_idle()).  The RAM log's start (log_ram_initialize(), common/
+ * compat/log) is the test's: it counts the calls.
  */
 
 #include <stdbool.h>
@@ -23,9 +24,19 @@
 #include "fake_pico.h"
 #include "hardware/sync.h"
 #include "hardware/timer.h"
+#include "log_ram.h"
 #include "test.h"
 
 #define LOG_MAX 16
+
+static unsigned int log_ram_starts;
+
+void log_ram_initialize(void)
+{
+	/* The first thing of the start, before the stdio. */
+	CHECK(fake_stdio_inits == 0);
+	log_ram_starts++;
+}
 
 struct log_entry {
 	process_event_t ev;
@@ -298,12 +309,13 @@ int main(void)
 	CHECK(fake_alarms[CLOCK_ARCH_ETIMER_ALARM].claimed);
 	CHECK(fake_alarms[CLOCK_ARCH_RTIMER_ALARM].claimed);
 	CHECK(fake_stdio_inits == 1);
+	CHECK(log_ram_starts == 1);
 
 	test_event = process_alloc_event();
 	process_start(&test_process, NULL);
 	while (process_run() > 0) {
 	}
-	test_ok("start: the stages, the clock's and the rtimer's alarms, stdio");
+	test_ok("start: the stages, the RAM log, the clock's and the rtimer's alarms, stdio");
 
 	test_clock();
 	test_poll_and_events();

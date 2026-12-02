@@ -48,9 +48,14 @@
  */
 typedef uint32_t uip_stats_t;
 
-/* Contiki-NG's stack check needs the linker symbols _stack and
- * _stack_origin, which the Pico SDK's linker script does not define.
+/* Contiki-NG's stack check (os/sys/stack-check.c) on the one stack, whose
+ * bounds _stack and _stack_origin the build defines from the Pico SDK's
+ * linker symbols (contiki_ng.cmake).  Its periodic process is left out: it
+ * only logs, through Contiki-NG's log, which is off; the shell's "free"
+ * shows the use (contiki/lib/shell).
  */
-#define PLATFORM_CONF_SUPPORTS_STACK_CHECK 0
+#ifndef STACK_CHECK_CONF_PERIODIC_CHECKS
+#define STACK_CHECK_CONF_PERIODIC_CHECKS 0
+#endif
 
 #endif /* CONTIKI_CONF_H */
