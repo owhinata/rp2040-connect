@@ -34,6 +34,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../platform/contiki_ng.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../lib/compat/compat.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../lib/shell/shell.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../lib/i2c-dw/i2c_dw.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../lib/lsm6dso/lsm6dso.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../lib/imu/imu.cmake)
 
 # The key-value store, as the other builds on the Pico SDK have it
 # (common/app/port/pico_sdk/usb-console.cmake): the settings on the last
@@ -69,6 +71,8 @@ contiki_common(usb-console pico_sdk_kv)
 contiki_common(usb-console pico_sdk_kv_store)
 contiki_common(usb-console pico_sdk_kv_shell)
 contiki_i2c_dw(usb-console)
+contiki_lsm6dso(usb-console)
+contiki_imu(usb-console)
 
 target_include_directories(usb-console PRIVATE
   ${COMMON_DIR}/app

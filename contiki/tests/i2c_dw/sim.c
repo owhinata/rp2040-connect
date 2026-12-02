@@ -156,6 +156,17 @@ void sim_reset(const struct sim_script *script, char *out, size_t size)
 	sim.intr_mask = 0x8ff;
 }
 
+void sim_transcript_clear(void)
+{
+	sim.len = 0;
+	sim.out[0] = '\0';
+}
+
+void sim_set_reg(uint8_t reg, uint8_t value)
+{
+	sim.regs[reg] = value;
+}
+
 void sim_set_dma_irq(bool nvic)
 {
 	sim.dma_nvic = nvic;

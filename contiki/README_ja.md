@@ -6,7 +6,7 @@ Arduino Nano RP2040 Connect 向けに、Raspberry Pi Pico SDK と Contiki-NG の
 ビルドする環境です。`freertos/`、`threadx/` と同じく、必要なものを `contiki/` の下に取得します。
 
 いまあるのは、Contiki-NG のプラットフォーム（時計、rtimer、割り込みの停止、アイドル、メインループの上の 2 つの段）と、USB のシェル（汎用のコマンドと RAM ログ）、
-KV、異常停止の記録、I2C0（`i2c`、`i2c_dma`）です。センサーの取得、Wi-Fi と MQTT の送信はまだありません。作りは [`design/contiki-port-ja.md`](../design/contiki-port-ja.md) にあります。
+KV、異常停止の記録、I2C0（`i2c`、`i2c_dma`）、LSM6DSOX と IMU の取得（`imu`）です。Wi-Fi と MQTT の送信はまだ無く、取得したバッチは数えて捨てます。作りは [`design/contiki-port-ja.md`](../design/contiki-port-ja.md) にあります。
 
 | 項目 | 内容 |
 |---|---|
@@ -47,7 +47,7 @@ contiki/script/host_tests.sh [-v]
 
 Contiki-NG のカーネルとプラットフォーム（時計、イベントタイマーの起こし方、アイドル、rtimer、段とそのタイマーとロック）、KV（ほかの OS のファームウェアが
 残した領域の読み書き）、シェル（USB のセッション、コマンド、待つコマンド、Zephyr の API を共有のソースに提供する互換層のうち
-使う部分、異常停止の記録のこのビルドの部分）、I2C0（模擬のチップの上で C のドライバーと同じレジスターの読み書きになること）を、Pico SDK とフラッシュの偽物の上でホストの `cc` でビルドして走らせます（約 10 秒）。ボードは要りません。
+使う部分、異常停止の記録のこのビルドの部分、`imu`）、I2C0（模擬のチップの上で C のドライバーと同じレジスターの読み書きになること）、LSM6DSOX（模擬のチップの上で C のドライバーと同じバスのやり取りになること）を、Pico SDK とフラッシュの偽物の上でホストの `cc` でビルドして走らせます（約 15 秒）。ボードは要りません。
 
 ## 書き込み
 
@@ -81,12 +81,13 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 | `kv wipe confirm` | KV の領域全体（Wi-Fi の資格情報も）を消す |
 | `i2c_dma mode [on\|off]`、`i2c_dma stats` | I2C0 の DMA 読み出しの切り替えと表示、回数の表示 |
 | `i2c read_byte i2c@40044000 6a 0f`、`i2c read`、`i2c write_byte`、`i2c scan`、`i2c speed i2c@40044000 <1〜3>` など | Zephyr の `i2c` コマンド。`speed` はセンサーのバスの速さを変える（1 = 100 kHz、2 = 400 kHz、3 = 1 MHz） |
+| `imu start`、`imu stop`、`imu status`、`imu cal [reload\|zero]` | IMU の取得の開始・停止、カウンターの表示、校正値の表示と読み直し（Zephyr 版と同じ） |
 | `fault` | 前回の実行を止めた異常停止の記録 |
 | `reboot` | 再起動 |
 | `bootsel` | BOOTSEL（`RPI-RP2` ドライブ）で再起動 |
 
 - 行の編集、Tab 補完、履歴は、ほかの OS のファームウェアのシェルと同じです（←→、Home・End、Delete、上下の矢印、Tab、
-  Ctrl-A・Ctrl-E・Ctrl-K・Ctrl-U・Ctrl-W など）。Ctrl-C は行を捨てます。コマンド（`sleep`、`i2c`）の実行中に打った Ctrl-C は、
+  Ctrl-A・Ctrl-E・Ctrl-K・Ctrl-U・Ctrl-W など）。Ctrl-C は行を捨てます。コマンド（`sleep`、`i2c`、`imu start`）の実行中に打った Ctrl-C は、
   FreeRTOS 版と同じく、コマンドが終わってから効きます。
 - 異常停止（HardFault、`panic()`、アサート、スタックのあふれ）が起こると、記録を残して自動で再起動します。記録は、次に端末を
   つないだときの表示、`fault`、`dmesg` で見られます。記録の「In task」は、止まったときに走っていた Contiki-NG のプロセスの名前
@@ -94,7 +95,9 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 - KV はフラッシュの末尾 8 KB にあり、形式はほかの OS のファームウェアと同じです。別の OS のファームウェアに書き換えても残り、
   ほかの OS のファームウェアが書いた値（校正値、`imu.port` など）をそのまま読みます。領域に別のデータがあると `kv` は `-138` で
   失敗し、`dmesg` に案内が出ます。消すのは `kv wipe confirm` です。
-- ほかの OS のファームウェアの `ps`、`sensor`、`imu`、`wifi` などは、まだありません。
+- `imu start` は、ほかの OS のファームウェアと同じく KV の設定（`imu.host`、`imu.port`、`imu.device`、`imu.odr`、`imu.watermark`）を
+  読み、6667 Hz で取得しますが、まだ送りません: 接続を約 3 秒待ったあと取得だけを続け、`imu status` はどのバッチも捨てた数に数えます。
+- ほかの OS のファームウェアの `ps`、`sensor`、`wifi` などは、まだありません。
 
 ## ディレクトリー
 
@@ -105,6 +108,8 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 | `lib/shell/` | シェルのセッション、待つコマンド（protothread）、このビルドの `sleep` と `free` |
 | `lib/fair-mutex/` | 段をまたぐ来た順のロック |
 | `lib/i2c-dw/` | I2C0（共有のコアの protothread のポート）と `i2c` コマンド |
+| `lib/lsm6dso/` | LSM6DSOX（共有のコアと、待つ部分の protothread） |
+| `lib/imu/` | IMU の取得（上の段のタスク）と `imu` コマンド |
 | `platform/` | Pico SDK の上の RP2040 で Contiki-NG を動かす部分: カーネルのビルド（`contiki_ng.cmake`）、設定（`contiki-conf.h`）、起動の段階とアイドル、割り込みの優先度、段（割り込みの executor）とそのタイマー、時計、rtimer、割り込みの停止、watchdog |
 | `contiki-ng.cmake` | Contiki-NG の取得（バージョンとハッシュ） |
 | `tests/` | ホストテストと、Pico SDK の偽物 |

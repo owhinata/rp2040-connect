@@ -96,4 +96,15 @@ void executor_task_wake(struct executor_task *task);
  */
 struct executor_task *executor_current(void);
 
+/* Keeps the executors' tasks from running until executor_unlock(): a wake
+ * meanwhile waits, and its task runs at the unlock.  Device interrupts go
+ * on.  For short sections that the main loop or a task shares with the
+ * tasks of both executors (a driver's state, a snapshot of counters),
+ * where PRIMASK would hold the device interrupts up for too long.  From
+ * thread mode or a task; nested, each unlock with its lock's value; no
+ * wait in between.
+ */
+bool executor_lock(void);
+void executor_unlock(bool key);
+
 #endif /* CONTIKI_PLATFORM_EXECUTOR_H */

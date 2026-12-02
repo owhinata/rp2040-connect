@@ -9,7 +9,8 @@ Contiki-NG の上でビルドするもの（`contiki/`）の内部を説明し�
 
 Contiki-NG は release/v5.2 のカーネルだけを使います: `os/contiki-main.c` をそのままと、`os/sys` のプロセスとタイマー。ネットワークは
 Contiki-NG の null の部品（nullnet、nullmac、nullrouting）で切ってあります。起動、クロック、USB は Pico SDK 2.3.1 のものです。いまあるのは
-USB のシェル（汎用のコマンドと RAM ログ）、KV、異常停止の記録、メインループの上の 2 つの段（割り込みの executor）と I2C0（`i2c`、`i2c_dma`）です。`common/` の共有のソースは Zephyr の API で書いてあり、Pico SDK の上のほかの OS の
+USB のシェル（汎用のコマンドと RAM ログ）、KV、異常停止の記録、メインループの上の 2 つの段（割り込みの executor）、I2C0（`i2c`、`i2c_dma`）、LSM6DSOX と、IMU の取得と `imu`（ネットワークはまだ無く、
+バッチは数えて捨てる）です。`common/` の共有のソースは Zephyr の API で書いてあり、Pico SDK の上のほかの OS の
 ファームウェアは、その API を Zephyr の名前で提供する層（「互換層」、`common/compat`）の上でそれを動かします。Contiki-NG には
 スレッドが無いので、このビルドは互換層のうち自分のスレッドを要らない部分だけを使い、シェルのセッションは自分で書きます。
 
@@ -23,7 +24,9 @@ USB のシェル（汎用のコマンドと RAM ログ）、KV、異常停止の
 | `contiki/lib/shell/` | シェル（`shell.cmake`）: セッションと待つコマンド（`shell_session.c`、`include/shell_session.h`、`include/shell_pt.h`）、このビルドの `sleep` と `free`（`contiki_kernel_shell.c`）、汎用のコマンドの OS の部分（`kernel_shell_os_impl.h`、`kernel_shell_pico_sdk_os.c`） |
 | `contiki/lib/fair-mutex/` | 段をまたぐ FIFO のロック（`fair_mutex.c`、`fair_mutex.h`） |
 | `contiki/lib/i2c-dw/` | I2C0（`i2c_dw.cmake`）: 共有のコアの OS の境界（`i2c_dw_os_impl.h`）、protothread の転送とインスタンス（`i2c_dw_instance.h`、`include/i2c_dw_contiki.h`）、リセットとピン（`i2c_dw_board.c`）、`i2c` コマンド（`shell/i2c_shell.c`） |
-| `contiki/tests/` | ホストテスト（`platform/`、`executor/`、`kv/`、`console/`、`i2c_dw/`）と Pico SDK とフラッシュの偽物（`pico_fake/`） |
+| `contiki/lib/lsm6dso/` | LSM6DSOX（`lsm6dso.cmake`）: 共有のコアの OS の境界（`lsm6dso_os_impl.h`、`lsm6dso_stream_req_impl.h`）、ST の関数を再実行するバス（`lsm6dso_bus.c`）、待つ部分の protothread のコピー（`lsm6dso_pt.c`、`lsm6dso_fifo_pt.c`、`lsm6dso_stream_pt.c`、`lsm6dso_pt.h`）、インスタンスと起動と INT1（`lsm6dso_board.c`、`include/lsm6dso_contiki.h`） |
+| `contiki/lib/imu/` | IMU のサービス（`imu.cmake`）: 取得のタスク（`imu_stream.c`）、校正（`imu_cal.c`）、null の送信（`imu_raw_mqtt_null.c`）、`imu`（`shell/imu_shell.c`）、API（`include/imu_contiki.h`） |
+| `contiki/tests/` | ホストテスト（`platform/`、`executor/`、`kv/`、`console/`、`i2c_dw/`、`lsm6dso/`）と Pico SDK とフラッシュの偽物（`pico_fake/`） |
 | `contiki/script/` | `setup.sh`、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
 
 `contiki/contiki-ng`（構成のときに `contiki/contiki-ng.cmake` が取得）、`contiki/pico-sdk`、`contiki/toolchain`、`contiki/picotool` は
@@ -45,7 +48,9 @@ Git の管理外です。Contiki-NG のソースは変えずにビルドしま�
   コマンド。KV の書き込みと printf の経路で約 2 KiB）の上に、0xc0（`tud_task()`）、0x80、0x40、0x00 のハンドラーが 1 つずつ入れ子になりえます
   （GCC の `-fstack-usage` での見積もり: I2C の経路で上の段は約 0.3 KiB、デバイスのハンドラーは約 0.2 KiB、例外フレームは 1 つ 32 バイト）。
 - RAM に置くコード: ほかの OS と同じ仕組み（`common/app/port/pico_sdk/ram_code.cmake`。リンクのあとに検査）を、このビルドの一覧
-  （`contiki/app/usb-console/ram_code.cmake`: 段、段のタイマー、ロック、Pico SDK の割り込みの保留とアラーム、I2C0 と DMA）で使います。
+  （`contiki/app/usb-console/ram_code.cmake`: 段、段のタイマー、ロック、Pico SDK の割り込みの保留とアラーム、I2C0 と DMA、GPIO の割り込み、
+  LSM6DSOX のストリームの 1 ステップと FIFO の読み出しとコアの FIFO の部分、取得のタスクとバッチとその時刻と null の送信。設定だけに使う ST のレジスターの
+  関数とその protothread は入れない）で使います。
 
 ## スレッド 1 つの上の互換層
 
@@ -69,13 +74,13 @@ Contiki-NG のプロセスは protothread で、メインループが 1 つの�
 
 | 足したもの | 足さないもの（理由） |
 |---|---|
-| `compat/kernel_generic/zephyr_kernel.c`、`zephyr_mutex.c` | `compat/zephyr_init.c`、`zephyr_work.c`、`zephyr_rtio_workq.c`（ワークキューのスレッド） |
+| `compat/kernel_generic/zephyr_kernel.c`、`zephyr_mutex.c` | `compat/zephyr_init.c`（その `k_uptime_get()` は `contiki/lib/compat/zephyr_kernel_os.c` にある）、`zephyr_work.c`、`zephyr_rtio_workq.c`（ワークキューのスレッド） |
 | `compat/port/pico_sdk/zephyr_sys_clock.c`、`zephyr_hwinfo.c`、`shell_stdio.c`、`stdio_wrap.c`、`fault.c`、`idle.c`（アイドルの時間と LED）、`compat/log/fault_record.c` | `irq_stack.c`（`ps` の割り込みスタック。このビルドのスタック 1 つは stack-check が見る） |
 | `compat/shell_engine/cli.c`、`getopt_state.c`、`shell_console.c`、`shell_engine.c`、`shell_argv.c` | `compat/shell_engine/shell_serial.c`、`shell_telnet.c`（セッションごとのスレッド。`contiki/lib/shell` で置き換える） |
 | `compat/shell_cmd/zshell.c`、`subcmd.c`、`fnmatch.c`、`getopt.c`、`getopt_long.c` | `compat/sensor_shell_stream.c`、`zephyr_net_mgmt.c`、`zperf` のサーバー（スレッド） |
 | `compat/log/log_ram.c`、`log_ring.c` | |
 | `shell/kernel/kernel_shell.c`（その `sleep` と `free` は表に入れない）、`shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c`（`version`）、`shell/dmesg/dmesg_shell.c` | `ps` |
-| `app/app_main.c`（最初のログの行と KV のマウント。そこから始めるほかのモジュールはビルドしない） | `app/app_init.c`（Wi-Fi の資格情報とスレッド） |
+| `app/app_main.c`（最初のログの行、KV のマウント、校正の lookup（`CONFIG_APP_IMU`）。そこから始めるほかのモジュールはビルドしない） | `app/app_init.c`（Wi-Fi の資格情報とスレッド） |
 | KV: `compat/port/pico_sdk/kv.cmake`（`zephyr_flash_kv.c`、Zephyr の settings・NVS・CRC-8 のコピー、`chip/rp2040/rp2040_flash_kv.c`、`chip/rp2040/port/pico_sdk/rp2040_flash_kv_os.c`、リンカースクリプトの部分）、`services/kv/port/pico_sdk/kv_store.cmake`（`kv_store.c`、`port/generic/kv_store_wipe.c`）、`shell/kv/port/pico_sdk/kv_shell.cmake`（`kv_shell.c`、`compat/lib/utils/hex.c`）の関数で足す | Wi-Fi の資格情報（`compat/wifi_credentials*.c`。ほかのビルドと同じく Wi-Fi といっしょに `compat/port/pico_sdk/wifi.cmake` で足す） |
 
 セッションは `common/compat/internal/cli.h`（行の編集）を `contiki/lib/shell/include/shell_session.h` から読みます。
@@ -97,7 +102,7 @@ RP2040 の空いている割り込みのハンドラーの中で protothread を
 | `USBCTRL_IRQ` | 0x00 | TinyUSB のハンドラー（イベントを取って下の stdio_usb の割り込みを保留にするだけ） |
 | `I2C0_IRQ` | 0x00 | I2C0 の転送のバイトを動かす |
 | `DMA_IRQ_1` | 0x00 | I2C0 の DMA 読み出しの終わり |
-| `IO_IRQ_BANK0` | 0x00 | GPIO の端（3b 以降: LSM6DSOX の INT1、NINA の READY と IRQ） |
+| `IO_IRQ_BANK0` | 0x00 | GPIO の端: LSM6DSOX の INT1（あとで NINA の READY と IRQ） |
 | 26（`SPARE_IRQ_0`） | 0x40 | 上の段の executor |
 | 27（`SPARE_IRQ_1`） | 0x80 | 中の段の executor |
 | 31（`SPARE_IRQ_5`） | 0xc0 | stdio_usb の worker（TinyUSB の `tud_task()`。`PICO_STDIO_USB_LOW_PRIORITY_IRQ=31`、`platform_init_stage_two()` が 0xc0 にする） |
@@ -115,6 +120,10 @@ RP2040 の空いている割り込みのハンドラーの中で protothread を
   Embassy の `InterruptExecutor` と同じ考えです。
 - 終わったタスク（`PT_ENDED`）は、`executor_task_start()` でもう一度始めるまで走りません。`executor_current()` は走っているいちばん内側のタスク（メインループでは NULL）。
 - ハンドラーの出口でもスタックの底の 32 バイトを確かめます（`fault_os_stack_check()`。アイドルと同じ）。
+- `executor_lock()` と `executor_unlock(key)`（key で入れ子にできる）は、段のタスクと共有するメインループの短い区間のあいだ、段を止めます: フラグが
+  立っている間、段のハンドラーはタスクを走らせず、その間の起床は残って、解除のときに起床のある段の割り込みを保留にして走ります。デバイスの割り込みは
+  止めません。IMU の数、送信のキュー、センサーのコアの状態に使います。NVIC の許可のビットは使いません: Pico SDK の `irq_set_enabled()` は許可する
+  ときに保留を消すので、起床を失います。
 
 ### waker（`contiki/platform/waker.h`）
 
@@ -164,6 +173,55 @@ TIMER のアラーム 2 の上のマイクロ秒のタイマーです。イベ�
 - C の I2C の振る舞い（レジスターの読み書きの順と値、結果、読んだバイト、DMA の数、隔離）は、ホストテストで C と同じであることを確かめます（「ホストテスト」）。
 - コマンド: `i2c`（scan、read、read_byte、direct_read、write、write_byte、recover、speed）と `i2c_dma`（mode、stats）。構文と出力は FreeRTOS 版と同じです。
   待つ部分は protothread で、状態はセッションの `SHELL_PT_STATE`（240 バイト。`SHELL_PT_STATE_SIZE` は 256）です。
+
+## LSM6DSOX
+
+`contiki/lib/lsm6dso`。センサーは I2C0 の 0x6a、INT1 は GPIO24（立ち上がり、`IO_IRQ_BANK0`）。値はボードの devicetree のもの（8 g、2000 dps、
+高性能のモード、開始までは両方止める）です。共有のコアはそのままビルドし、待つ関数だけを protothread にコピーします。
+
+| `common/` からそのまま | このビルドで書いたもの |
+|---|---|
+| `drivers/lsm6dso/lsm6dso.c`（コア: レートと感度の表、使っている校正、FIFO の状態と数、ジャイロのバイアスの追従。待たない関数だけを呼ぶ）、`lsm6dso_fifo.c`（FIFO word）、`lsm6dso_cal.c`、`lsm6dso_stream.c`（要求、停止の要求、ウォーターマーク、INT1 のハンドラー。`lsm6dso_stream_run()` は使わない）、`internal/`、`include/`、`port/` | `lsm6dso_os_impl.h`（境界: コアの mutex は `executor_lock()`、spinlock は PRIMASK、work item はフラグと起こすタスク。コア自身の待ちは使うとリンクで止まる）、`lsm6dso_stream_req_impl.h`（要求は利用側の `struct lsm6dso_stream_live`: バッファーと 1 ステップの結果） |
+| ST の `lsm6dso_reg.c`（`lsm6dso_STdC.cmake` が取得。ほかの OS と同じく `-w`） | `lsm6dso_bus.c`（再実行するバスの上の ST の `read_reg` と `write_reg`） |
+| `compat/port/pico_sdk/gpio_os_rp2040.c`（GPIO の割り込み） | `lsm6dso_pt.c`（起動、レート、静止時のジャイロのバイアス、FIFO の開始・一時停止・停止、INT1 の経路）、`lsm6dso_fifo_pt.c`（FIFO の状態と読み出し、タイムスタンプの読み出し。RAM に置く）、`lsm6dso_stream_pt.c`（`lsm6dso_stream_run()` を 1 ステップとして。ほかの OS では `port/zephyr/lsm6dso_decoder.c` にある `lsm6dso_fifo_buffer_words()`） |
+| | `lsm6dso_board.c`（インスタンス、起動、INT1）、`include/lsm6dso_contiki.h`（API） |
+
+- ST の関数は、再実行するバスの上で動かします: 関数（たとえば `lsm6dso_xl_data_rate_set()`。読んで、変えて、書く）を呼び、まだしていない最初の転送を
+  呼び出し側の protothread が I2C0 で行い、関数を最初から呼び直します。済んだ転送は記録（32 個、書き込みはほかの OS のバスと同じく 15 バイトまで）
+  から返し、新しい転送を求めなくなるまで繰り返します。ST の関数は引数と読んだバイトだけで決まるので、毎回同じ判断をします。n 回転送する関数は
+  n + 1 回走ります。使うのは設定だけです（FIFO の読み出しは I2C0 を直接使う）。Embassy 版は ST の関数を書き直しましたが、ここでは `lsm6dso_reg.c` を
+  そのまま使います。
+- 1 つの操作の転送のあいだはデバイスのロック（`fair_mutex`）を持ちます（C は呼び出しのあいだ `fifo_lock` を持つ）。コアの状態は `executor_lock()` の
+  中で変えるので、それを読む共有の関数（`lsm6dso_get_fifo_stats()` など）は変更をまとめて見ます。静止時のジャイロのバイアスの読み取りは、バイアスの
+  ロックを変更のときだけ取り、眠る間は持ちません。
+- 眠るのは段のタイマーです（マイクロ秒の単位で正確）。
+- 起動（`lsm6dso_contiki_initialize()`）はプロセス "console" の中で I2C0 のあと、`app_main()` の前に走ります。`dmesg` にはほかの OS と同じく
+  「Initialize device lsm6dsox@6a」と「chip id 0x6c」が出ます。プロセスはこれを待ちます（実機で約 1 ms）。失敗はログに残し（「failed to initialize
+  chip」）、デバイスは使えないままにします。そのとき `imu` はそう表示します。
+- INT1 の立ち上がりは `lsm6dso_stream_int1()` を呼び、ストリームの処理を保留にして、要求を出したタスクを起こします。
+
+## IMU の取得
+
+`contiki/lib/imu`。コマンドは `imu`（`start`、`stop`、`status`、`cal [reload|zero]`）。
+
+| `common/` からそのまま | このビルドで書いたもの |
+|---|---|
+| `services/imu`: `internal/imu_raw_batch.c`、`internal/imu_raw_packet.c`、`imu_raw_time.c`、`internal/imu_tick_clock.c`、`internal/imu_raw_queue.c`、`imu_cal_codec.c`。`services/time_sync/time_sync_null.c`。`compat/libc_net/inet.c`（`inet_pton()`、`inet_ntop()`） | `imu_stream.c`（`services/imu/imu_stream.c` のコピー: 定数、設定、数、検査、順序は同じで、待ちを protothread に）、`imu_cal.c`（`imu_cal.c` をこのビルドのデバイスの上で）、`imu_raw_mqtt_null.c`（`imu_raw_mqtt_null.c` のコピー。ロックは `executor_lock()`）、`shell/imu_shell.c`（`shell/imu/imu_shell.c` のコピー。`start` と `cal zero` は protothread）、`include/imu_contiki.h` |
+
+- 上の段の 1 つのタスクが、ほかの OS のストリームのスレッドと FIFO の worker の処理をします（Embassy 版と同じ）: ストリームの処理（INT1、要求）、
+  ストリームの poll（終わらなかった 1 ステップの 20 ms あと）、停止、次の報告・時刻の点・flush のうち先に来たものを待ち、ストリームの 1 ステップを自分で走らせ、
+  そのバッチをすぐに処理します。そのため完了のキューは無く（`dropped_completions` と `bufferless_completions` は 0 のまま）、バッファーは 1 つ
+  （FIFO 1 杯分、3.6 KiB）です。
+- 開始（`imu_stream_start_pt()`）はシェルのプロセスで走ります: KV の設定、センサーのレートとウォーターマーク、セッションの数の書き戻し、送信の開始。
+  そのあとフラグと起床でタスクに渡します。タスクは KV を呼びません。数はメインループが `executor_lock()` の中でコピーします。`cpu_active` は
+  Pico SDK の上のほかの OS と同じく `cpu_load_get()` です。
+- 停止: 停止を要求し、ストリームの poll ごとに 1 ステップ（バッチの一時停止、残りの読み出し、終わり）を走らせます。C の worker が自分を予約し直すのと
+  同じ間隔で、長くて 2 s。それまでに終わらないストリームは取り消し、再起動まで開始を受け付けません。
+- オーバーランか I2C のエラーはストリームを終わらせ、タスクは新しい epoch で始め直します（`recoveries`）。ほかの OS と同じです。
+- 送信はいまは null です: どのバッチも送れなかった数（`dropped_batches`）に入り、`imu.host` が無ければアドレスはデフォルトゲートウェイのもの
+  （`server: none:<port>`）です。バッチは、タスクの中で `imu_raw_batch.c` が呼ぶ `imu_raw_mqtt_submit()` で送信に渡ります。
+- 計測の間も KV に書けます（FreeRTOS 版、Embassy 版と同じ）。セクターの消去は割り込みを 34〜40 ms 止め、FIFO（512 word。6667 Hz で毎秒約
+  13,300 word）は約 38 ms で満ちるので、消去でオーバーランが起きえます。そのときは新しい epoch で続けます。
 
 ## KV
 
@@ -282,6 +340,9 @@ static PT_THREAD(sleep_thread(struct pt *pt, const struct shell *sh))
 | 起動のあとの `dmesg` | settings の `fs_nvs` の行が「USB console started」の前（Wi-Fi の資格情報が先にマウントする） | あと（Wi-Fi の資格情報がまだ無く、`app_main()` がマウントする） |
 | `sleep` | セッションのタスクが `k_sleep()` で待つ | イベントタイマーの上の protothread。待つ長さは同じ（ms から ms + 1） |
 | DTR からプロンプトまでの待ち | セッションのスレッドが 50 ms ごとに見る | 50 ms のイベントタイマー |
+| センサーの起動 | スレッド "main" の中。その間コンソールのスレッドが動きうる | プロセス "console" の中で、これを待つ（約 1 ms） |
+| セッションの外の `imu start`、`imu cal zero` | ハンドラーの中で待つ | `i2c` と同じく `-EINVAL` |
+| 取得 | ストリームのスレッド、ワークキューの FIFO の worker、完了のキュー | Embassy 版と同じく上の段のタスク 1 つ（`dropped_completions`、`bufferless_completions` は常に 0） |
 
 ## ホストテスト
 
@@ -292,7 +353,8 @@ KV の領域をファームウェアが読むアドレスに置き、SDK の書�
 | テスト | 範囲 |
 |---|---|
 | `platform` | プラットフォームの上のカーネル: 起動の段階と RAM ログの開始と前回の異常停止の記録、時計、poll とイベント、アイドルとスタックの検査、イベントタイマーの起こし方、ctimer と rtimer、割り込みを止める区間 |
-| `executor` | 段: 起動のあとの優先度、表の順、起床が無くなるまでの繰り返しと失われない起床（走っている間の起床を含む）、終わったタスク、表の上限、上の段が中の段に割り込みデバイスが両方に割り込むこと、waker（タスクとプロセス）、段のタイマー（期限順、マイクロ秒、期限切れ、停止、置き直し）、ロック（3 つの段をまたぐ来た順、解除で次へ渡す、上限なし）、アイドルの時間（WFI はアイドル、段のハンドラーは使用中）、ハンドラーの出口のスタックの検査 |
+| `executor` | 段: 起動のあとの優先度、executor のロック（起床を残して解除のときに走らせる）、表の順、起床が無くなるまでの繰り返しと失われない起床（走っている間の起床を含む）、終わったタスク、表の上限、上の段が中の段に割り込みデバイスが両方に割り込むこと、waker（タスクとプロセス）、段のタイマー（期限順、マイクロ秒、期限切れ、停止、置き直し）、ロック（3 つの段をまたぐ来た順、解除で次へ渡す、上限なし）、アイドルの時間（WFI はアイドル、段のハンドラーは使用中）、ハンドラーの出口のスタックの検査 |
 | `kv` | ファームウェアと同じにビルドした KV を、スレッド 1 つの上の互換層で: ほかの OS のファームウェアが残した領域（Zephyr の NVS。テストが 1 バイトずつ書く）を、書き込みなしにマウントして読む。新しいキーと変えた値は Zephyr の形式で後ろに足され、ほかは変わらない。削除。ほかの項目（Wi-Fi の資格情報）を残すガベージコレクション。別の形式のデータは使わず、触れず、知らせる。消去 |
-| `console` | ファームウェアと同じにビルドしたシェル: USB のセッションの開始。同じキーに対して、ほかの OS のファームウェアのシリアルのセッションと同じ出力になること（行の編集、Tab 補完、履歴、Ctrl-C、いちばん長い行、コマンドのエラー）。FreeRTOS 版のシェルと KV のテストの入力での各コマンドの出力（`fault`、偽のフラッシュの上で起動時にマウントした KV の `kv`、マウントの行を含む `dmesg`）。前回の異常停止の表示。`sleep`（待つ間はプロンプトを出さず入力を取らない、Ctrl-C とあとに続く行、0 といちばん長い値）。眠っても互いを止めない 2 つのセッション。取り消し。`i2c` と `i2c_dma`（I2C のテストの模擬のチップの上で。FreeRTOS 版の I2C のテストの入力と出力: speed、read_byte、write_byte、DMA の read の hexdump、デバイスなし、1 バイトの読み出しの scan、recover。引数の数の help のデバイス名、ノードのラベル、NACK、read の数の制限、`i2c_dma mode` と `stats`）。スレッド 1 つの上の互換層のプリミティブ。`fault_os.c`（走っているプロセスの名前、外では `main`、RAM とフラッシュの外のものは読まない。スタックの底が書き換わると出口に入る。アイドルからも） |
+| `console` | ファームウェアと同じにビルドしたシェル: USB のセッションの開始。同じキーに対して、ほかの OS のファームウェアのシリアルのセッションと同じ出力になること（行の編集、Tab 補完、履歴、Ctrl-C、いちばん長い行、コマンドのエラー）。FreeRTOS 版のシェルと KV のテストの入力での各コマンドの出力（`fault`、偽のフラッシュの上で起動時にマウントした KV の `kv`、マウントの行を含む `dmesg`）。前回の異常停止の表示。`sleep`（待つ間はプロンプトを出さず入力を取らない、Ctrl-C とあとに続く行、0 といちばん長い値）。眠っても互いを止めない 2 つのセッション。取り消し。`i2c` と `i2c_dma`（I2C のテストの模擬のチップの上で。FreeRTOS 版の I2C のテストの入力と出力: speed、read_byte、write_byte、DMA の read の hexdump、デバイスなし、1 バイトの読み出しの scan、recover。引数の数の help のデバイス名、ノードのラベル、NACK、read の数の制限、`i2c_dma mode` と `stats`）。そのチップの上の LSM6DSOX の起動（`dmesg` の行）と、FreeRTOS 版のセンサーのテストの入力と出力での `imu`（`status`、`stop`、`cal`、アドレスでない `imu.host`、開始の表示、ほかのセッションの `Already running` と `cal zero`、poll ごとに FIFO を読む間の数、その間の `i2c read_byte`、オーバーランの新しい epoch、停止、4 バイトでないセッションの数）。スレッド 1 つの上の互換層のプリミティブ。`fault_os.c`（走っているプロセスの名前、外では `main`、RAM とフラッシュの外のものは読まない。スタックの底が書き換わると出口に入る。アイドルからも） |
 | `i2c_ref`、`i2c_contiki` | I2C0 の差分テスト: 同じ模擬のチップ（`contiki/tests/i2c_dw/sim.c`。Embassy 版の `embassy/tools/i2c-dw-ref/src/sim.rs` の C のコピー）の上で、待ちを止めて待つ共有のコア（Embassy 版の差分テストのハーネス `embassy/tools/i2c-dw-ref/c` をそのまま使う）と、このビルドの I2C0（ファームウェアと同じにビルドしたコアと protothread。段、タイマー、waker、ロックの上で、操作を上の段とメインループで交互に走らせる）に、同じシナリオ（Embassy 版の `diff.rs` と同じもの。乱数の 150 個を含む）を流し、記録（すべてのレジスターの読み書きと DMA の呼び出しとその時刻、結果、読んだバイト、DMA の数、隔離、ログ）がバイト単位で一致することを確かめる |
+| `lsm6dso_ref`、`lsm6dso_contiki` | LSM6DSOX の差分テスト: 同じ模擬のチップ（`contiki/tests/lsm6dso/chip.c`。Embassy 版の `embassy/tools/lsm6dso-ref/src/chip.rs` の C のコピー）の上で、待ちを止めて待つ共有のコアとストリーム（Embassy 版の `embassy/tools/lsm6dso-ref/c/traffic_harness.c` と境界をそのまま使う）と、このビルドのドライバー（ファームウェアと同じにビルドしたコア、protothread、再実行するバス。I2C0 は転送をすぐに行う）に、同じシナリオ（Embassy 版の `lsm6dso_traffic.rs` のうち、レンジと単発の読み出しを除いたもの: 起動の種類と乱数のレジスターの上の起動、レート、FIFO、INT1 の経路、タイムスタンプ、静止時のジャイロのバイアス、INT1 と時計の失敗を含むストリーム）を流し、さらにそれぞれのバスの転送を 1 つずつ失敗させて（`-EIO`、`-EAGAIN`）流し、記録（すべての転送のバンク・レジスター・バイト・結果、待ち、時計、INT1、校正の lookup、バッチと終わり、結果）が一致することを確かめる（40,809 回） |

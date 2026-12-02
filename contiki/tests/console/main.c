@@ -39,6 +39,15 @@
  *   "recover"), the help of a wrong argument count with the device's name,
  *   the node label, a NACK, the count of "read" limited as the Embassy
  *   build limits it, "i2c_dma mode" and "stats";
+ * - the LSM6DSOX's start on that chip (its lines in "dmesg", in the
+ *   FreeRTOS build's order) and "imu" on it, with the inputs and the
+ *   expected text of the FreeRTOS build's sensor test
+ *   (freertos/tests/sensor_shell: "status", "stop", "cal", imu.host that
+ *   is not an address, the start's message, "Already running" and "cal
+ *   zero" in another session, the counters while running, the stop, a
+ *   session's counter that is not 4 bytes): the acquisition reads the
+ *   chip's FIFO at each poll, "i2c read_byte" goes through meanwhile, and
+ *   an overrun starts a new epoch;
  * - the layer's primitives for one thread (contiki/lib/compat): k_mutex,
  *   k_sem with a timeout and given from an interrupt handler, k_sleep(), no
  *   thread start;
@@ -83,7 +92,9 @@
 #include "hardware/irq.h"
 #include "hardware/sync.h"
 #include "hardware/timer.h"
+#include "gpio_os.h"
 #include "i2c_dw_contiki_board.h"
+#include "lsm6dso_contiki.h"
 #include "shell_console.h"
 #include "shell_engine.h"
 #include "shell_session.h"
@@ -504,15 +515,18 @@ static void test_commands(void)
 	fake_usb_output_clear();
 	memset(test_stack, 0xcd, sizeof(test_stack));
 
-	/* The RAM log from the start: app_main()'s first line, then the
-	 * store's mount on the empty area.
+	/* The RAM log from the start: the LSM6DSOX's start on the simulated
+	 * chip (the FreeRTOS build's lines and order), app_main()'s first
+	 * line, then the store's mount on the empty area.
 	 */
 	type("dmesg\r");
 	expect("dmesg\r\n"
-	       "[01:11:34.968000] <inf> usb_console: USB console started\r\n"
-	       "[01:11:34.968000] <inf> fs_nvs: 2 Sectors of 4096 bytes\r\n"
-	       "[01:11:34.968000] <inf> fs_nvs: alloc wra: 0, fe8\r\n"
-	       "[01:11:34.968000] <inf> fs_nvs: data wra: 0, 0\r\n" PROMPT);
+	       "[01:11:34.968000] <inf> LSM6DSO: Initialize device lsm6dsox@6a\r\n"
+	       "[01:11:34.968028] <inf> LSM6DSO: chip id 0x6c\r\n"
+	       "[01:11:34.969044] <inf> usb_console: USB console started\r\n"
+	       "[01:11:34.969044] <inf> fs_nvs: 2 Sectors of 4096 bytes\r\n"
+	       "[01:11:34.969044] <inf> fs_nvs: alloc wra: 0, fe8\r\n"
+	       "[01:11:34.969044] <inf> fs_nvs: data wra: 0, 0\r\n" PROMPT);
 
 	/* The last run's fatal error, then none. */
 	type("fault\r");
@@ -729,6 +743,30 @@ void i2c_dw_contiki_board_prepare(void)
 {
 }
 
+/* The LSM6DSOX's INT1 (gpio_os.h): low, and its interrupt never comes. */
+static unsigned int int1_configures;
+
+int gpio_os_configure_input(unsigned int pin, bool pull_up, bool pull_down)
+{
+	(void)pull_up;
+	(void)pull_down;
+	CHECK(pin == 24);
+	return 0;
+}
+
+uint32_t gpio_os_get_all(void)
+{
+	return 0;
+}
+
+int gpio_os_irq_configure(unsigned int pin, uint32_t events)
+{
+	(void)events;
+	CHECK(pin == 24);
+	int1_configures++;
+	return 0;
+}
+
 /* The chip's progress while the CPU waits (the fakes' WFI): until it
  * raises an interrupt, or has nothing to do.
  */
@@ -891,6 +929,165 @@ static void test_i2c(void)
 
 	test_ok("i2c: speed, read_byte, write_byte, write, read by DMA, direct_read, i2c_dma, no "
 		"device, NACK, scan, recover, the node label, the help's device");
+}
+
+/* "imu" ----------------------------------------------------------------------*/
+
+/* A counter of "imu status"'s output: its value after "  NAME: ". */
+static unsigned long imu_counter(const char *name)
+{
+	char key[64];
+	const char *at;
+
+	snprintf(key, sizeof(key), "  %s:", name);
+	at = strstr(fake_usb_output, key);
+	CHECK(at != NULL);
+	return strtoul(at + strlen(key), NULL, 10);
+}
+
+/* "imu status" until it shows WHAT and fifo_packets reaches PACKETS (at
+ * most MS); its output stays.
+ */
+static bool imu_status_shows(const char *what, unsigned long packets, unsigned int ms)
+{
+	uint64_t end = time_us_64() + (uint64_t)ms * 1000U;
+
+	do {
+		sim_transcript_clear();
+		fake_usb_output_clear();
+		i2c_type("imu status\r");
+		if (strstr(fake_usb_output, what) != NULL &&
+		    imu_counter("fifo_packets") >= packets) {
+			return true;
+		}
+		run_idle();
+	} while (time_us_64() < end);
+	return false;
+}
+
+static void test_imu(void)
+{
+	static const uint8_t word[7] = {2 << 3, 0x10, 0x00, 0xf0, 0xff, 0x00, 0x10};
+	char want[160];
+
+	usb_type("imu status\r");
+	expect("imu status\r\nstate: idle\r\n" PROMPT);
+	usb_type("imu stop\r");
+	expect("imu stop\r\nNot running\r\n" PROMPT);
+	usb_type("imu cal\r");
+	expect("imu cal\r\n"
+	       "conversion:\r\n"
+	       "  accel: nominal (244 ug/LSB, key imu.cal.accel.244)\r\n"
+	       "  gyro:  nominal (70000 udps/LSB, key imu.cal.gyro.70000)\r\n"
+	       "  gyro bias: 0.00 0.00 0.00 LSB (none, 0 rejected)\r\n" PROMPT);
+
+	/* imu.host that is not an address: refused, nothing stored. */
+	usb_type("kv set imu.host 10.42.0\r");
+	fake_usb_output_clear();
+	i2c_type("imu start\r");
+	expect("imu start\r\nimu.host is not an IPv4 address\r\n" PROMPT);
+	usb_type("kv get imu.session\r");
+	expect("kv get imu.session\r\nKV read failed: -2\r\n" PROMPT);
+
+	/* The simulated chip's FIFO: one word (an accelerometer sample) and
+	 * the watermark's flag at each read, so that each poll of the stream
+	 * reads one.
+	 */
+	sim_set_reg(0x3a, 1);
+	sim_set_reg(0x3b, 0x80);
+	for (unsigned int i = 0; i < sizeof(word); i++) {
+		sim_set_reg((uint8_t)(0x78 + i), word[i]);
+	}
+	usb_type("kv set imu.host 10.42.0.1\r");
+	usb_type("kv set imu.port 18831\r");
+	usb_type("kv set imu.device test-1\r");
+	usb_type("kv set imu.watermark 1\r");
+	fake_usb_output_clear();
+	i2c_type("imu start\r");
+	expect("imu start\r\nStreaming 6667 Hz to 10.42.0.1, port 18831, as "
+	       "imu/test-1/raw\r\n" PROMPT);
+	usb_type("kv get imu.session\r");
+	expect("kv get imu.session\r\n00000001\r\n" PROMPT);
+
+	/* Another session: refused while it runs. */
+	term_type("imu start\r");
+	term_expect("imu start\r\nAlready running\r\n" TERM_PROMPT);
+	term_type("imu cal zero\r");
+	term_expect("imu cal zero\r\nA measurement is running; it tracks the gyro bias "
+		    "itself\r\n" TERM_PROMPT);
+
+	/* After the transport's wait (3 s: the null transport never
+	 * connects), the stream; then the counters.
+	 */
+	CHECK(imu_status_shows("imu status\r\nstate: running\r\n", 3, 5000));
+	CHECK(imu_counter("accel") == imu_counter("fifo_packets"));
+	CHECK(imu_counter("gyro") == 0 && imu_counter("dropped_accel") > 0);
+	snprintf(want, sizeof(want),
+		 "  session:                %s\r\n  epoch:                  0\r\n",
+		 "e6614104035a9b2c0000000100000000");
+	CHECK(strstr(fake_usb_output, want) != NULL);
+	CHECK(strstr(fake_usb_output, "errors:\r\n  stream:                 0\r\n") != NULL);
+	CHECK(strstr(fake_usb_output, "time:\r\n  synchronized:           0\r\n") != NULL);
+	CHECK(strstr(fake_usb_output, "mqtt:\r\n  server:                 10.42.0.1:18831\r\n"
+				      "  connected:              0\r\n") != NULL);
+	CHECK(strstr(fake_usb_output, "  cpu_active:             ") != NULL);
+	fake_usb_output_clear();
+
+	/* The shell's I2C reads go through while the stream reads the FIFO:
+	 * the device's queued lock and I2C0's take turns.
+	 */
+	for (int i = 0; i < 5; i++) {
+		i2c_type("i2c read_byte i2c@40044000 6a 0f\r");
+		expect("i2c read_byte i2c@40044000 6a 0f\r\nOutput: 0x6c\r\n" PROMPT);
+		run_idle();
+	}
+
+	/* An overrun: the driver ends the stream and stops the FIFO; the
+	 * acquisition starts it again in a new epoch.
+	 */
+	sim_set_reg(0x3b, 0x80 | 0x40);
+	for (int i = 0; i < 3; i++) {
+		sim_transcript_clear();
+		run_idle();
+	}
+	sim_set_reg(0x3b, 0x80);
+	CHECK(imu_status_shows("  recoveries:             1\r\n", 0, 2000));
+	snprintf(want, sizeof(want), "  last_recovery_error:    %d\r\n", -EOVERFLOW);
+	CHECK(strstr(fake_usb_output, want) != NULL);
+	CHECK(strstr(fake_usb_output, "  epoch:                  1\r\n") != NULL);
+	CHECK(strstr(fake_usb_output, "errors:\r\n  stream:                 0\r\n") != NULL);
+	snprintf(want, sizeof(want),
+		 "  session:                %s\r\n  epoch:                  1\r\n",
+		 "e6614104035a9b2c0000000100000000");
+	fake_usb_output_clear();
+
+	/* The stop: no message; the run ends with the counters of its end.
+	 * The FIFO is empty by then, so that the drain ends.
+	 */
+	sim_set_reg(0x3a, 0);
+	usb_type("imu stop\r");
+	expect("imu stop\r\n" PROMPT);
+	CHECK(imu_status_shows("state: stopped\r\n", 0, 5000));
+	CHECK(strstr(fake_usb_output, want) != NULL);
+	CHECK(strstr(fake_usb_output,
+		     "  stream:                 0\r\n  batch:                  0\r\n"
+		     "  stop:                   0\r\n  stop_timeout:           0\r\n") != NULL);
+	fake_usb_output_clear();
+	usb_type("imu stop\r");
+	expect("imu stop\r\nNot running\r\n" PROMPT);
+
+	/* imu.session that is not 4 bytes: refused, the value kept. */
+	usb_type("kv sethex imu.session 000001\r");
+	fake_usb_output_clear();
+	i2c_type("imu start\r");
+	expect("imu start\r\nCannot assign a session ID (-22)\r\n" PROMPT);
+	usb_type("kv get imu.session\r");
+	expect("kv get imu.session\r\n000001\r\n" PROMPT);
+	usb_type("kv delete imu.session\r");
+	fake_usb_output_clear();
+	test_ok("imu: status, stop, cal, start's errors, the start in another session, the "
+		"counters while running, I2C reads meanwhile, an overrun's recovery, the stop, the "
+		"session's check");
 }
 
 /* The layer's primitives (contiki/lib/compat) --------------------------------*/
@@ -1104,6 +1301,13 @@ int main(void)
 	platform_init_stage_three();
 	autostart_start(autostart_processes);
 	drain();
+	/* The LSM6DSOX's start, on the simulated chip, before the console's. */
+	for (int i = 0; i < 1000 && !lsm6dso_contiki_ready(); i++) {
+		run_idle();
+	}
+	CHECK(lsm6dso_contiki_ready());
+	/* The tests count from a millisecond (the event timers' clock). */
+	fake_time_set((time_us_64() + 999) / 1000 * 1000);
 
 	shell_console_init(&ref_console, "ref", ref_console_out, NULL);
 	cli_init(&ref_cli, PROMPT, ref_write, ref_execute, &ref_completion, &ref_console);
@@ -1118,6 +1322,7 @@ int main(void)
 	test_reopen();
 	test_kv();
 	test_i2c();
+	test_imu();
 	test_compat();
 	test_fault_os();
 	return test_done();

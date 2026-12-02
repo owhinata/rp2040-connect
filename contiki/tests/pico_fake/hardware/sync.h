@@ -56,6 +56,12 @@ static inline void __sev(void)
 	fake_sev_count++;
 }
 
+/* pico/platform/compiler.h's, which hardware/sync.h brings. */
+static inline void __compiler_memory_barrier(void)
+{
+	__asm__ volatile("" : : : "memory");
+}
+
 static inline void __dmb(void)
 {
 	__sync_synchronize();

@@ -9,8 +9,9 @@
  * common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c,
  * common/shell/dmesg/dmesg_shell.c, and the build's own "free" and "sleep"
  * (contiki/lib/shell/contiki_kernel_shell.c), common/shell/kv/kv_shell.c
- * ("kv", with "kv wipe"), "i2c" (contiki/lib/i2c-dw/shell/i2c_shell.c) and
- * common/shell/i2c_dma/i2c_dma_shell.c ("i2c_dma").
+ * ("kv", with "kv wipe"), "i2c" (contiki/lib/i2c-dw/shell/i2c_shell.c),
+ * common/shell/i2c_dma/i2c_dma_shell.c ("i2c_dma") and "imu"
+ * (contiki/lib/imu/shell/imu_shell.c).
  */
 
 #include <stddef.h>
@@ -27,6 +28,7 @@ SHELL_ENGINE_CMD_DECLARE(help);
 SHELL_ENGINE_CMD_DECLARE(i2c);
 SHELL_ENGINE_CMD_DECLARE(i2c_dma);
 SHELL_ENGINE_CMD_DECLARE(id);
+SHELL_ENGINE_CMD_DECLARE(imu);
 SHELL_ENGINE_CMD_DECLARE(kv);
 SHELL_ENGINE_CMD_DECLARE(reboot);
 SHELL_ENGINE_CMD_DECLARE(uptime);
@@ -46,6 +48,7 @@ const struct shell_engine_cmd shell_engine_cmds[] = {
 	SHELL_ENGINE_CMD(i2c),
 	SHELL_ENGINE_CMD(i2c_dma),
 	SHELL_ENGINE_CMD(id),
+	SHELL_ENGINE_CMD(imu),
 	SHELL_ENGINE_CMD(kv),
 	SHELL_ENGINE_CMD(reboot),
 	CONTIKI_SHELL_CMD(sleep),

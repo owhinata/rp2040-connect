@@ -92,6 +92,12 @@ void sim_dma_isr(void);
  */
 void sim_set_dma_irq(bool nvic);
 
+/* Sets a register of the target's register file. */
+void sim_set_reg(uint8_t reg, uint8_t value);
+
+/* Empties the transcript (for a long run whose transcript is not used). */
+void sim_transcript_clear(void);
+
 /* The log lines of the I2C core (harness_log()), into the transcript. */
 
 #endif /* CONTIKI_TESTS_I2C_DW_SIM_H */

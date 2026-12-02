@@ -100,6 +100,7 @@ static int a_runs;
 static bool a_wake_self;
 static struct executor_task *a_wake_other;
 static bool a_raise_upper;
+static bool a_lock;
 
 static struct executor_task task_a, task_b, task_c, task_u;
 
@@ -114,6 +115,16 @@ static PT_THREAD(thread_a(struct pt *pt))
 		if (a_wake_self) {
 			a_wake_self = false;
 			executor_task_wake(&task_a);
+		}
+		if (a_lock) {
+			bool key = executor_lock();
+
+			a_lock = false;
+			executor_task_wake(a_wake_other);
+			a_wake_other = NULL;
+			mark('L');
+			executor_unlock(key);
+			mark('A');
 		}
 		if (a_wake_other != NULL) {
 			executor_task_wake(a_wake_other);
@@ -280,6 +291,37 @@ static void test_preemption(void)
 	CHECK(executor_current() == NULL);
 	test_ok("executor: the upper preempts the middle, a device interrupt both; the current "
 		"task is the innermost");
+}
+
+/* executor_lock(): no task runs while the main loop or a task holds it;
+ * the wakes meanwhile run at the unlock, device interrupts go on.
+ */
+static void test_executor_lock(void)
+{
+	bool key, inner;
+
+	device_wakes = &task_u;
+	key = executor_lock();
+	CHECK(!key);
+	executor_task_wake(&task_b);
+	fake_irq_raise(I2C0_IRQ);
+	inner = executor_lock();
+	CHECK(inner);
+	executor_unlock(inner);
+	expect_trace("d");
+	executor_unlock(key);
+	expect_trace("ub");
+
+	/* Taken in a middle task: the upper task woken there runs at the
+	 * task's unlock, inside it.
+	 */
+	a_lock = true;
+	a_wake_other = &task_u;
+	executor_task_wake(&task_a);
+	expect_trace("aLuA");
+	CHECK(executor_current() == NULL);
+	test_ok("executor: the lock holds the tasks of both executors, not the devices; its "
+		"wakes run at the unlock");
 }
 
 static void test_table_full(void)
@@ -631,6 +673,7 @@ int main(void)
 	test_priorities();
 	test_order();
 	test_preemption();
+	test_executor_lock();
 	test_wakers();
 	test_wtimer();
 	test_lock();

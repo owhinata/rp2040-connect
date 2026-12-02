@@ -42,6 +42,13 @@ static const uint8_t executor_irq[EXECUTOR_LEVELS] = {
  */
 static struct executor_task *volatile running;
 
+/* executor_lock(): set, a handler that comes in returns at once and leaves
+ * its flags; executor_unlock() makes the interrupts of the executors with
+ * flags pending again.  A context that preempts the holder puts the value
+ * back before it returns, so no section of interrupts disabled is needed.
+ */
+static volatile bool locked;
+
 /* One handler: the tasks woken, round after round, until none is. */
 static void executor_run(enum executor_level level)
 {
@@ -49,8 +56,14 @@ static void executor_run(enum executor_level level)
 	struct executor_task *interrupted = running;
 
 	for (;;) {
-		uint32_t status = save_and_disable_interrupts();
-		uint32_t woken = ex->woken;
+		uint32_t status;
+		uint32_t woken;
+
+		if (locked) {
+			break;
+		}
+		status = save_and_disable_interrupts();
+		woken = ex->woken;
 
 		ex->woken = 0;
 		irq_clear(executor_irq[level]);
@@ -134,6 +147,29 @@ void executor_task_wake(struct executor_task *task)
 struct executor_task *executor_current(void)
 {
 	return running;
+}
+
+bool executor_lock(void)
+{
+	bool key = locked;
+
+	locked = true;
+	__compiler_memory_barrier();
+	return key;
+}
+
+void executor_unlock(bool key)
+{
+	if (key) {
+		return;
+	}
+	__compiler_memory_barrier();
+	locked = false;
+	for (unsigned int level = 0; level < EXECUTOR_LEVELS; level++) {
+		if (executors[level].woken != 0) {
+			irq_set_pending(executor_irq[level]);
+		}
+	}
 }
 
 /* waker.h ------------------------------------------------------------------*/

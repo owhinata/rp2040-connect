@@ -11,7 +11,8 @@ The build uses Contiki-NG release/v5.2's kernel only: `os/contiki-main.c` as it 
 timers of `os/sys`; the network is turned off with Contiki-NG's null parts (nullnet, nullmac, nullrouting).
 The start, clocks and USB are the Pico SDK 2.3.1's. For now it has the USB shell with the generic commands
 and the RAM log, the key-value store, the record of fatal errors, two levels above the main loop (interrupt
-executors) and I2C0 (`i2c`, `i2c_dma`). The shared sources of `common/` are written on Zephyr's API; the other builds on the Pico
+executors), I2C0 (`i2c`, `i2c_dma`), the LSM6DSOX and the IMU acquisition with `imu` (no network yet: the
+batches are counted and dropped). The shared sources of `common/` are written on Zephyr's API; the other builds on the Pico
 SDK run them on a layer that provides that API under Zephyr's names (the "compatibility layer",
 `common/compat`). Contiki-NG has no threads, so this build takes only the parts of the layer that need no
 thread of their own, and writes the shell's sessions itself.
@@ -26,7 +27,9 @@ thread of their own, and writes the shell's sessions itself.
 | `contiki/lib/shell/` | the shell (`shell.cmake`): the sessions and the commands that wait (`shell_session.c`, `include/shell_session.h`, `include/shell_pt.h`), this build's `sleep` and `free` (`contiki_kernel_shell.c`), the OS parts of the generic commands (`kernel_shell_os_impl.h`, `kernel_shell_pico_sdk_os.c`) |
 | `contiki/lib/fair-mutex/` | the FIFO lock across the levels (`fair_mutex.c`, `fair_mutex.h`) |
 | `contiki/lib/i2c-dw/` | I2C0 (`i2c_dw.cmake`): the shared core's OS boundary (`i2c_dw_os_impl.h`), the protothread transfer and the instance (`i2c_dw_instance.h`, `include/i2c_dw_contiki.h`), the reset and pins (`i2c_dw_board.c`), the `i2c` command (`shell/i2c_shell.c`) |
-| `contiki/tests/` | host tests (`platform/`, `executor/`, `kv/`, `console/`, `i2c_dw/`) and the fakes of the Pico SDK and the flash (`pico_fake/`) |
+| `contiki/lib/lsm6dso/` | the LSM6DSOX (`lsm6dso.cmake`): the shared core's OS boundary (`lsm6dso_os_impl.h`, `lsm6dso_stream_req_impl.h`), the bus that replays ST's functions (`lsm6dso_bus.c`), the protothread copies of what waits (`lsm6dso_pt.c`, `lsm6dso_fifo_pt.c`, `lsm6dso_stream_pt.c`, `lsm6dso_pt.h`), the instance, start and INT1 (`lsm6dso_board.c`, `include/lsm6dso_contiki.h`) |
+| `contiki/lib/imu/` | the IMU service (`imu.cmake`): the acquisition's task (`imu_stream.c`), the calibration (`imu_cal.c`), the null transport (`imu_raw_mqtt_null.c`), `imu` (`shell/imu_shell.c`), the API (`include/imu_contiki.h`) |
+| `contiki/tests/` | host tests (`platform/`, `executor/`, `kv/`, `console/`, `i2c_dw/`, `lsm6dso/`) and the fakes of the Pico SDK and the flash (`pico_fake/`) |
 | `contiki/script/` | `setup.sh`, `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
 
 `contiki/contiki-ng` (fetched at the configuration by `contiki/contiki-ng.cmake`), `contiki/pico-sdk`,
@@ -57,7 +60,9 @@ thread of their own, and writes the shell's sessions itself.
   exception frame).
 - The code in RAM: the other builds' mechanism (`common/app/port/pico_sdk/ram_code.cmake`, checked after the
   link) with this build's list (`contiki/app/usb-console/ram_code.cmake`: the levels, their timers, the lock,
-  the Pico SDK's interrupt pend and alarms, I2C0 and its DMA).
+  the Pico SDK's interrupt pend and alarms, I2C0 and its DMA, the GPIO interrupt, the LSM6DSOX's stream step and
+  FIFO reads with the core's FIFO parts, the acquisition's task with the batches, their time and the null
+  transport; not ST's register functions and their protothreads, which only configure).
 
 ## The compatibility layer on one thread
 
@@ -82,13 +87,13 @@ Of `common/`, the build adds the files that need no thread of their own, unchang
 
 | Added | Not added (why) |
 |---|---|
-| `compat/kernel_generic/zephyr_kernel.c`, `zephyr_mutex.c` | `compat/zephyr_init.c`, `zephyr_work.c`, `zephyr_rtio_workq.c` (work queue threads) |
+| `compat/kernel_generic/zephyr_kernel.c`, `zephyr_mutex.c` | `compat/zephyr_init.c` (its `k_uptime_get()` is in `contiki/lib/compat/zephyr_kernel_os.c`), `zephyr_work.c`, `zephyr_rtio_workq.c` (work queue threads) |
 | `compat/port/pico_sdk/zephyr_sys_clock.c`, `zephyr_hwinfo.c`, `shell_stdio.c`, `stdio_wrap.c`, `fault.c`, `idle.c` (the idle time and the LED), `compat/log/fault_record.c` | `irq_stack.c` (the interrupt stack for `ps`; the one stack is the stack check's) |
 | `compat/shell_engine/cli.c`, `getopt_state.c`, `shell_console.c`, `shell_engine.c`, `shell_argv.c` | `compat/shell_engine/shell_serial.c`, `shell_telnet.c` (each session is a thread; replaced by `contiki/lib/shell`) |
 | `compat/shell_cmd/zshell.c`, `subcmd.c`, `fnmatch.c`, `getopt.c`, `getopt_long.c` | `compat/sensor_shell_stream.c`, `zephyr_net_mgmt.c`, the `zperf` server (threads) |
 | `compat/log/log_ram.c`, `log_ring.c` | |
 | `shell/kernel/kernel_shell.c` (its `sleep` and `free` are not in the table), `shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c` (`version`), `shell/dmesg/dmesg_shell.c` | `ps` |
-| `app/app_main.c` (its first log line and the store's mount; the other modules it starts are not built) | `app/app_init.c` (the Wi-Fi credentials and the threads) |
+| `app/app_main.c` (its first log line, the store's mount and the calibration's lookup, `CONFIG_APP_IMU`; the other modules it starts are not built) | `app/app_init.c` (the Wi-Fi credentials and the threads) |
 | the key-value store with the functions of `compat/port/pico_sdk/kv.cmake` (`zephyr_flash_kv.c`, the copies of Zephyr's settings, NVS and CRC-8, `chip/rp2040/rp2040_flash_kv.c`, `chip/rp2040/port/pico_sdk/rp2040_flash_kv_os.c`, the linker script parts), `services/kv/port/pico_sdk/kv_store.cmake` (`kv_store.c`, `port/generic/kv_store_wipe.c`) and `shell/kv/port/pico_sdk/kv_shell.cmake` (`kv_shell.c`, `compat/lib/utils/hex.c`) | the Wi-Fi credentials (`compat/wifi_credentials*.c`: added with Wi-Fi, as `compat/port/pico_sdk/wifi.cmake` adds them on the other builds) |
 
 The sessions read `common/compat/internal/cli.h` (the line editor), through `contiki/lib/shell/include/shell_session.h`.
@@ -112,7 +117,7 @@ The interrupts and their priorities (`contiki/platform/irq-priorities.h`; the Co
 | `USBCTRL_IRQ` | 0x00 | TinyUSB's handler (takes the events and pends stdio_usb's interrupt, below) |
 | `I2C0_IRQ` | 0x00 | moves the bytes of I2C0's transfers |
 | `DMA_IRQ_1` | 0x00 | the end of I2C0's DMA reads |
-| `IO_IRQ_BANK0` | 0x00 | the GPIOs' edges (from 3b: the LSM6DSOX's INT1, the NINA's READY and IRQ) |
+| `IO_IRQ_BANK0` | 0x00 | the GPIOs' edges: the LSM6DSOX's INT1 (later the NINA's READY and IRQ) |
 | 26 (`SPARE_IRQ_0`) | 0x40 | the upper executor |
 | 27 (`SPARE_IRQ_1`) | 0x80 | the middle executor |
 | 31 (`SPARE_IRQ_5`) | 0xc0 | stdio_usb's worker (TinyUSB's `tud_task()`; `PICO_STDIO_USB_LOW_PRIORITY_IRQ=31`, set to 0xc0 by `platform_init_stage_two()`) |
@@ -133,6 +138,12 @@ do not interrupt each other, and each only moves data and wakes.
 - An ended task (`PT_ENDED`) is not run until `executor_task_start()` starts it again;
   `executor_current()` is the innermost running task (NULL in the main loop).
 - At its exit the handler checks the stack's bottom 32 bytes (`fault_os_stack_check()`, as the idle wait).
+- `executor_lock()` and `executor_unlock(key)` (nested by the key) hold the levels off for a short section of
+  the main loop that a level's task shares: while the flag is set a level's handler runs no task, and the
+  wakes that come meanwhile stay and run at the unlock, which pends the levels that have any. The device
+  interrupts go on. Used for the IMU's counters, the transport's queue and the sensor core's state. The
+  NVIC's enable bits are not used for it: the Pico SDK's `irq_set_enabled()` clears a pending interrupt
+  when it enables one, which would lose a wake.
 
 ### The wakers (`contiki/platform/waker.h`)
 
@@ -195,6 +206,68 @@ that wait are copied as protothreads.
 - The commands `i2c` (scan, read, read_byte, direct_read, write, write_byte, recover, speed) and `i2c_dma`
   (mode, stats), with the FreeRTOS build's syntax and output. What waits is a protothread, its state in the
   session's `SHELL_PT_STATE` (240 bytes; `SHELL_PT_STATE_SIZE` is 256).
+
+## The LSM6DSOX
+
+`contiki/lib/lsm6dso`. The sensor is on I2C0 at 0x6a with INT1 on GPIO24 (rising edge, `IO_IRQ_BANK0`), with
+the board's devicetree values (8 g, 2000 dps, high-performance modes, both sensors off until a start). The
+shared core is built as it is; the functions that wait are copied as protothreads.
+
+| From `common/`, as it is | Written for this build |
+|---|---|
+| `drivers/lsm6dso/lsm6dso.c` (the core: the rates' and gains' tables, the calibration in use, the FIFO's state and counters, the gyro bias's tracking; only what does not wait is called), `lsm6dso_fifo.c` (the FIFO words), `lsm6dso_cal.c`, `lsm6dso_stream.c` (the request, the stop's request, the watermark, INT1's handler; not `lsm6dso_stream_run()`), `internal/`, `include/`, `port/` | `lsm6dso_os_impl.h` (the boundary: the core's mutexes are `executor_lock()`, the spinlock is PRIMASK, the work item a flag and the task to wake; the core's own waits stop the link if used), `lsm6dso_stream_req_impl.h` (a request is the user's `struct lsm6dso_stream_live`: the buffer and the step's outcome) |
+| ST's `lsm6dso_reg.c` (fetched by `lsm6dso_STdC.cmake`, `-w` as in the other builds) | `lsm6dso_bus.c` (ST's `read_reg` and `write_reg` on the replaying bus) |
+| `compat/port/pico_sdk/gpio_os_rp2040.c` (the GPIO interrupt) | `lsm6dso_pt.c` (the start, the rates, the gyro bias at rest, the FIFO's start, pause and stop, INT1's route), `lsm6dso_fifo_pt.c` (the FIFO's status and read, the timestamp's read: from RAM), `lsm6dso_stream_pt.c` (`lsm6dso_stream_run()` as one step; `lsm6dso_fifo_buffer_words()`, which the other builds have in `port/zephyr/lsm6dso_decoder.c`) |
+| | `lsm6dso_board.c` (the instance, its start, INT1), `include/lsm6dso_contiki.h` (the API) |
+
+- ST's functions run on a bus that replays: the function (`lsm6dso_xl_data_rate_set()`, a read, a change and
+  a write, for one) is called, and the first transfer it asks for that has not been made is made by the
+  caller's protothread on I2C0; then the function is called again from the start, and the transfers made so
+  far are replayed from the log (32 entries, writes of up to 15 bytes as the other builds' bus), until it
+  asks for none. ST's functions depend only on their arguments and the bytes read, so they take the same
+  decisions each time. A function of n transfers runs n + 1 times; only the configuration uses them (the
+  FIFO's reads go to I2C0 directly). The Embassy build rewrote ST's functions instead; here
+  `lsm6dso_reg.c` stays as it is.
+- The device's lock (`fair_mutex`) is held across an operation's transfers, where the C holds its
+  `fifo_lock` across the call; the core's state is changed under `executor_lock()`, so the shared functions
+  that read it (`lsm6dso_get_fifo_stats()` and the like) see each change whole. The gyro bias's reading at
+  rest takes the bias's lock around each change only, not across its sleeps.
+- Sleeps are level timers (exact microseconds).
+- The start (`lsm6dso_contiki_initialize()`) runs in the process "console" after I2C0's, before
+  `app_main()`: "Initialize device lsm6dsox@6a" and "chip id 0x6c" in `dmesg`, as in the other builds. The
+  process waits for it (about 1 ms on the board). A failure is logged ("failed to initialize chip") and
+  leaves the device not ready; `imu` then says so.
+- INT1's rising edge calls `lsm6dso_stream_int1()`, which marks the stream's work pending and wakes the task
+  that submitted the request.
+
+## The IMU acquisition
+
+`contiki/lib/imu`, with the command `imu` (`start`, `stop`, `status`, `cal [reload|zero]`).
+
+| From `common/`, as it is | Written for this build |
+|---|---|
+| `services/imu`: `internal/imu_raw_batch.c`, `internal/imu_raw_packet.c`, `imu_raw_time.c`, `internal/imu_tick_clock.c`, `internal/imu_raw_queue.c`, `imu_cal_codec.c`; `services/time_sync/time_sync_null.c`; `compat/libc_net/inet.c` (`inet_pton()`, `inet_ntop()`) | `imu_stream.c` (a copy of `services/imu/imu_stream.c`: the same constants, settings, counters, checks and order, its waits as protothreads), `imu_cal.c` (`imu_cal.c` on this build's device), `imu_raw_mqtt_null.c` (a copy of `imu_raw_mqtt_null.c` with `executor_lock()` for its locks), `shell/imu_shell.c` (a copy of `shell/imu/imu_shell.c`; `start` and `cal zero` as protothreads), `include/imu_contiki.h` |
+
+- One task on the upper level does what the other builds' stream thread and FIFO worker do, as the Embassy
+  build: it waits for whichever comes first of the stream's work (INT1, the submit), the stream's poll (20 ms
+  after a step that has not ended it), the stop, or the next report, time point or flush; it runs the
+  stream's step itself and consumes its batch at once. So there is no completion queue
+  (`dropped_completions` and `bufferless_completions` stay 0) and one buffer (a FIFO's worth, 3.6 KiB).
+- The start (`imu_stream_start_pt()`) runs in the shell's process: the settings from the key-value store,
+  the sensor's rates and watermark, the session's counter written back, the transport's start; then it hands
+  the run to the task with a flag and a wake. The task never calls the store. The counters are copied by
+  the main loop under `executor_lock()`; `cpu_active` is `cpu_load_get()`, as in the other builds on the
+  Pico SDK.
+- The stop: the stop's request, then the steps (the batching paused, the rest read, the end) at the stream's
+  poll, as the C's worker reschedules itself, 2 s at most; a stream that has not ended by then is cancelled and no start is taken until a restart.
+- An overrun or an I2C error ends the stream; the task starts it again in a new epoch (`recoveries`), as in
+  the other builds.
+- The transport is the null one for now: every batch counts as unsent (`dropped_batches`), and the address
+  is the default gateway's (`server: none:<port>`) unless `imu.host` is set. The batches reach the transport
+  through `imu_raw_mqtt_submit()`, called in the task by `imu_raw_batch.c`.
+- The key-value store may be written while a measurement runs, as in the FreeRTOS and Embassy builds. A
+  sector's erase holds the interrupts off for 34-40 ms, and the FIFO (512 words, about 13,300 words a second
+  at 6667 Hz) is full after about 38 ms: an erase can cause an overrun, which starts a new epoch.
 
 ## The key-value store
 
@@ -338,6 +411,9 @@ The commands' syntax and the form of their output are the FreeRTOS build's. What
 | `dmesg` after the start | the settings' `fs_nvs` lines before "USB console started" (the Wi-Fi credentials mount them first) | after it (no Wi-Fi credentials yet: `app_main()` mounts the store) |
 | `sleep` | the session's task waits in `k_sleep()` | a protothread on an event timer; the same wait (ms to ms + 1) |
 | The wait from DTR to the prompt | the session's thread polls every 50 ms | a 50 ms event timer |
+| The sensor's start | in the thread "main"; the console's thread may run meanwhile | in the process "console", which waits for it (about 1 ms) |
+| `imu start`, `imu cal zero` outside a session | wait in the handler | `-EINVAL`, as `i2c` |
+| The acquisition | a stream thread, the FIFO worker on the work queue, a queue of completions | one task on the upper level, as the Embassy build (`dropped_completions`, `bufferless_completions` always 0) |
 
 ## Host tests
 
@@ -349,7 +425,8 @@ operation checked to come with the interrupts off, inside the area and aligned),
 | Test | Covers |
 |---|---|
 | `platform` | the kernel on the platform: the start's stages with the RAM log's start and the last fault's record, the clock, polls and events, the idle wait with the stack check, the event timers' wake-up, the callback and real-time timers, the critical sections |
-| `executor` | the levels: the priorities after the start; the table's order, rounds until no wake is left and no wake lost (one while running included), an ended task, the table's limit; the upper level preempting the middle one and a device interrupt both; the wakers (task and process); the level timers (order of expiry, microseconds, due at once, stop, set again); the lock (first come across three levels, handed over on unlock, no limit); the idle time (the WFI idle, the levels' handlers busy); the stack check at a handler's exit |
+| `executor` | the levels: the priorities after the start; the executors' lock (the wakes held and run at the unlock); the table's order, rounds until no wake is left and no wake lost (one while running included), an ended task, the table's limit; the upper level preempting the middle one and a device interrupt both; the wakers (task and process); the level timers (order of expiry, microseconds, due at once, stop, set again); the lock (first come across three levels, handed over on unlock, no limit); the idle time (the WFI idle, the levels' handlers busy); the stack check at a handler's exit |
 | `kv` | the store as the firmware builds it, on the layer's primitives for one thread: an area another OS's firmware left (Zephyr's NVS, written byte by byte in the test) mounted and read without a write; a new key and a changed value appended in Zephyr's format with the rest untouched; delete; garbage collection that keeps the other entries (a Wi-Fi credential); data of another format not used, not touched, reported; the wipe |
-| `console` | the shell, built as the firmware builds it: the USB session's open; the same transcript as the other builds' serial session for the same keys (editing, Tab completion, history, Ctrl-C, the longest line, the commands' errors); each command's output with the FreeRTOS shell and key-value tests' inputs (`fault`, `kv` on the fake flash with the store mounted at the start, `dmesg` with the mount's lines); the banner of the last fault; `sleep` (no prompt and no input while it waits, Ctrl-C and a line after it, 0 and the longest); two sessions that sleep without holding each other up; cancel; `i2c` and `i2c_dma` on the simulated chip of the I2C tests, with the FreeRTOS I2C test's inputs and outputs (speed, read_byte, write_byte, a DMA read's hexdump, no device, a scan with one-byte reads, recover), the device's name in the help of a wrong argument count, the node label, a NACK, the limit of read's count, `i2c_dma mode` and `stats`; the layer's primitives on one thread; `fault_os.c` (the running process's name, `main` outside, nothing for what is outside the RAM and the flash; the stack's bottom overwritten ends in the exit, also from the idle wait) |
+| `console` | the shell, built as the firmware builds it: the USB session's open; the same transcript as the other builds' serial session for the same keys (editing, Tab completion, history, Ctrl-C, the longest line, the commands' errors); each command's output with the FreeRTOS shell and key-value tests' inputs (`fault`, `kv` on the fake flash with the store mounted at the start, `dmesg` with the mount's lines); the banner of the last fault; `sleep` (no prompt and no input while it waits, Ctrl-C and a line after it, 0 and the longest); two sessions that sleep without holding each other up; cancel; `i2c` and `i2c_dma` on the simulated chip of the I2C tests, with the FreeRTOS I2C test's inputs and outputs (speed, read_byte, write_byte, a DMA read's hexdump, no device, a scan with one-byte reads, recover), the device's name in the help of a wrong argument count, the node label, a NACK, the limit of read's count, `i2c_dma mode` and `stats`; the LSM6DSOX's start on that chip (its `dmesg` lines) and `imu` with the FreeRTOS sensor test's inputs and outputs (`status`, `stop`, `cal`, an `imu.host` that is not an address, the start's message, `Already running` and `cal zero` in another session, the counters while the FIFO is read at each poll, `i2c read_byte` meanwhile, an overrun's new epoch, the stop, a session counter that is not 4 bytes); the layer's primitives on one thread; `fault_os.c` (the running process's name, `main` outside, nothing for what is outside the RAM and the flash; the stack's bottom overwritten ends in the exit, also from the idle wait) |
 | `i2c_ref`, `i2c_contiki` | I2C0's differential test: on the same simulated chip (`contiki/tests/i2c_dw/sim.c`, a C copy of the Embassy build's `embassy/tools/i2c-dw-ref/src/sim.rs`), the shared core with blocking waits (the Embassy build's differential test harness `embassy/tools/i2c-dw-ref/c`, as it is) and this build's I2C0 (the core and protothreads built as the firmware builds them, on the levels, timers, wakers and lock, its operations run on the upper level and in the main loop in turn) run the same scenarios (those of the Embassy build's `diff.rs`, the 150 random ones included); their transcripts (every register access and DMA call with its time, the results, the bytes read, the DMA counters, the quarantine, the log) must match byte for byte |
+| `lsm6dso_ref`, `lsm6dso_contiki` | the LSM6DSOX's differential test: on the same simulated chip (`contiki/tests/lsm6dso/chip.c`, a C copy of the Embassy build's `embassy/tools/lsm6dso-ref/src/chip.rs`), the shared core and stream with blocking waits (the Embassy build's `embassy/tools/lsm6dso-ref/c/traffic_harness.c` with its boundary, as they are) and this build's driver (the core, the protothreads and the replaying bus as the firmware builds them, with an I2C0 that does each transfer at once) run the same scenarios (those of the Embassy build's `lsm6dso_traffic.rs` but the ranges and the single reads: the start in its variants and on random registers, the rates, the FIFO, INT1's route, the timestamp, the gyro bias at rest, the stream with its failures of INT1 and of the clock), each again with a failure at each of its bus transfers (`-EIO`, `-EAGAIN`); their transcripts (every transfer with its bank, register, bytes and result, the waits, the clocks, INT1, the calibration's lookups, the batches and ends, the results) must match (40,809 runs) |

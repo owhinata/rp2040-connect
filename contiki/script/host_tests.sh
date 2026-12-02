@@ -26,15 +26,19 @@
 #   sessions and its cancel, the layer's primitives for one thread, and the
 #   fatal error exit's part of this build (the running process's name, the
 #   stack's bottom), "i2c" and "i2c_dma" on the simulated chip of the I2C
-#   tests.
+#   tests, the LSM6DSOX's start and "imu" (the acquisition with its
+#   counters, an overrun's recovery and I2C reads meanwhile) on that chip.
 # - i2c_ref, i2c_contiki: I2C0's differential test (contiki/tests/i2c_dw):
 #   the shared core with blocking waits and this build's protothread
 #   driver on the same simulated chip and scenarios; the transcripts must
 #   be the same.
+# - lsm6dso_ref, lsm6dso_contiki: the LSM6DSOX's differential test
+#   (contiki/tests/lsm6dso): the same for the sensor's driver, with a
+#   failure at each bus transfer of each scenario in turn.
 #
 # Contiki-NG is fetched into contiki/contiki-ng when it is missing, as the
 # firmware's build does (contiki/contiki-ng.cmake, with cmake -P).  The
-# tests are built in a temporary directory.  About ten seconds.
+# tests are built in a temporary directory.  About 15 seconds.
 #
 #   contiki/script/host_tests.sh        run them
 #   contiki/script/host_tests.sh -v     also show the tests' output
@@ -108,6 +112,13 @@ build() {
                                             -Wno-unused-function -Wno-sign-compare) ;;
             # The reference (tests/i2c_dw/ref.c): the same MIN().
             */drivers/i2c_dw/i2c_dw.c) extra=(-Wno-sign-compare) ;;
+            # ST's register driver, as the firmware builds it.
+            */lsm6dso_STdC/lsm6dso_reg.c) extra=(-w) ;;
+            # With the prelude of the shared sources, as lib/lsm6dso/lsm6dso.cmake
+            # and lib/imu/imu.cmake build them.
+            */drivers/lsm6dso/*|lib/lsm6dso/lsm6dso_board.c|lib/lsm6dso/lsm6dso_*pt.c|\
+            */services/imu/*|*/time_sync_null.c|*/libc_net/inet.c|lib/imu/*)
+                extra=(-include "$prelude") ;;
             # glibc's mallinfo() is deprecated; newlib's, on the board, is not.
             */contiki_kernel_shell.c|*/kernel_shell_pico_sdk.c) extra=(-Wno-deprecated-declarations) ;;
         esac
@@ -206,9 +217,19 @@ PY
 # board's assembly), which the test stands in for; the key-value store is
 # the kv test's, on the fake flash.  I2C0 is the firmware's
 # (lib/i2c-dw, with "i2c" and "i2c_dma") on the simulated chip of the I2C
-# tests (tests/i2c_dw), whose progress runs in the fakes' WFI.
+# tests (tests/i2c_dw), whose progress runs in the fakes' WFI, and so is
+# the LSM6DSOX's start (lib/lsm6dso, with ST's register driver) and its
+# acquisition (lib/imu: the task, "imu", the null transport, with the
+# shared parts of the IMU service); INT1's GPIO is the test's.
+lsm=$common/drivers/lsm6dso
+cmake -P $lsm/lsm6dso_STdC.cmake >/dev/null
+st=$lsm/lsm6dso_STdC
+imu=$common/services/imu
 opts=(-Itests/console -Ilib/i2c-dw -Ilib/i2c-dw/include -Ilib/fair-mutex -I"$out/hooked"
       -I$dw -I$dw/include -I$dw/internal -I$dw/port -Itests/i2c_dw
+      -Ilib/lsm6dso -Ilib/lsm6dso/include -I$lsm/include -I$lsm/internal -I$lsm/port -I$st
+      -Ilib/imu/include -I$imu/include -I$imu/internal -I$common/services/time_sync/include
+      -I$compat/libc_net/include -DCONFIG_APP_IMU=1
       -Ilib/shell/include -Ilib/compat -I$compat/port/pico_sdk
       -I$compat/port/generic -I$compat/include -I$compat/port -I$compat/internal
       -I$compat/lib/utils/getopt -I$common/shell/kernel/port -Ilib/shell -I$common/app
@@ -239,7 +260,14 @@ build console "${kernel[@]}" "$os"/sys/stack-check.c "${platform[@]}" \
     $common/shell/dmesg/dmesg_shell.c $common/app/app_main.c app/usb-console/src/console.c \
     app/usb-console/src/commands.c tests/i2c_dw/contiki_core.c $embc/harness.c \
     tests/i2c_dw/sim.c lib/fair-mutex/fair_mutex.c lib/i2c-dw/shell/i2c_shell.c \
-    $common/shell/i2c_dma/i2c_dma_shell.c tests/console/fake_usb.c tests/console/main.c
+    $common/shell/i2c_dma/i2c_dma_shell.c $lsm/lsm6dso.c $lsm/lsm6dso_fifo.c $lsm/lsm6dso_cal.c \
+    $lsm/lsm6dso_stream.c $st/lsm6dso_reg.c lib/lsm6dso/lsm6dso_board.c lib/lsm6dso/lsm6dso_bus.c \
+    lib/lsm6dso/lsm6dso_pt.c lib/lsm6dso/lsm6dso_fifo_pt.c lib/lsm6dso/lsm6dso_stream_pt.c \
+    $imu/internal/imu_raw_batch.c $imu/internal/imu_raw_packet.c $imu/imu_raw_time.c \
+    $imu/internal/imu_tick_clock.c $imu/internal/imu_raw_queue.c $imu/imu_cal_codec.c \
+    $common/services/time_sync/time_sync_null.c $compat/libc_net/inet.c lib/imu/imu_stream.c \
+    lib/imu/imu_cal.c lib/imu/imu_raw_mqtt_null.c lib/imu/shell/imu_shell.c \
+    tests/console/fake_usb.c tests/console/main.c
 run console
 
 # I2C0 (contiki/tests/i2c_dw): the firmware's driver (lib/i2c-dw: the
@@ -276,5 +304,39 @@ if ! cmp -s "$out/i2c_ref/transcript" "$out/i2c_contiki/transcript"; then
     exit 1
 fi
 printf 'ok  i2c: the same transcript (%s lines)\n' "$(wc -l <"$out/i2c_ref/transcript")"
+
+# The LSM6DSOX (contiki/tests/lsm6dso): the firmware's driver (lib/lsm6dso:
+# the shared core and stream with this build's protothreads and the bus
+# that replays ST's functions, on the queued lock), with the test's
+# boundary (tests/lsm6dso/contiki/lsm6dso_os_impl.h) and an I2C0 that does
+# each transfer at once, against the shared core and stream with blocking
+# waits as the Embassy build's bus traffic test builds them
+# (embassy/tools/lsm6dso-ref/c/traffic_harness.c and c/traffic, as they
+# are), on the same simulated chip (tests/lsm6dso/chip.c, a C port of that
+# tool's chip.rs) with the same scenarios: the two transcripts (every bus
+# transfer with its bank, register, bytes and result, the waits, the
+# clocks, INT1, the calibration's lookups, the batches and ends, the
+# results) must be the same.
+embl=../embassy/tools/lsm6dso-ref/c
+opts=(-Itests/lsm6dso -I$embl/traffic -I$lsm -I$lsm/include -I$lsm/internal -I$lsm/port -I$st)
+ldopts=()
+build lsm6dso_ref $embl/traffic_harness.c $lsm/lsm6dso_fifo.c $lsm/lsm6dso_cal.c \
+    $st/lsm6dso_reg.c tests/lsm6dso/chip.c tests/lsm6dso/scenarios.c tests/lsm6dso/ref.c
+opts=(-Itests/lsm6dso/contiki -Itests/lsm6dso -Ilib/lsm6dso -Ilib/lsm6dso/include
+      -I$lsm/include -I$lsm/internal -I$lsm/port -I$st -Ilib/i2c-dw/include -Ilib/fair-mutex
+      -I$compat/include -I$compat/port/generic -I$compat/port -I$compat/internal -Ilib/compat)
+build lsm6dso_contiki $lsm/lsm6dso.c $lsm/lsm6dso_fifo.c $lsm/lsm6dso_cal.c \
+    $lsm/lsm6dso_stream.c $st/lsm6dso_reg.c lib/lsm6dso/lsm6dso_bus.c lib/lsm6dso/lsm6dso_pt.c \
+    lib/lsm6dso/lsm6dso_fifo_pt.c lib/lsm6dso/lsm6dso_stream_pt.c lib/fair-mutex/fair_mutex.c \
+    platform/executor.c platform/wtimer.c "$os"/sys/process.c tests/pico_fake/fake_pico.c \
+    tests/lsm6dso/chip.c tests/lsm6dso/scenarios.c tests/lsm6dso/contiki.c
+run_transcript lsm6dso_ref
+run_transcript lsm6dso_contiki
+if ! cmp -s "$out/lsm6dso_ref/transcript" "$out/lsm6dso_contiki/transcript"; then
+    printf 'FAIL: the LSM6DSOX transcripts differ (reference, Contiki-NG):\n' >&2
+    diff "$out/lsm6dso_ref/transcript" "$out/lsm6dso_contiki/transcript" | head -n 40 >&2
+    exit 1
+fi
+printf 'ok  lsm6dso: the same transcript (%s lines)\n' "$(wc -l <"$out/lsm6dso_ref/transcript")"
 
 printf '%d tests passed\n' "$total"

@@ -29,11 +29,15 @@
  * programs the flash), starts I2C0 (contiki/lib/i2c-dw: the DMA
  * interrupt's handler, reset, pins, the controller's registers, its
  * interrupt; no transfer; a failure leaves it not ready, as in the other
- * builds' start, common/app/port/pico_sdk/usb_console.c), then runs the
- * application's start
- * (common/app/app_main.h: app_main(), which writes its first line to the
- * RAM log and mounts the key-value store, as the other builds' thread
- * "main" does).
+ * builds' start, common/app/port/pico_sdk/usb_console.c), starts the
+ * LSM6DSOX (contiki/lib/lsm6dso: "Initialize device lsm6dsox@6a" and
+ * "chip id 0x6c" in the RAM log, the chip's reset and the board's settings
+ * over I2C0; the process waits for it, about a millisecond; a failure is
+ * logged and leaves the device not ready), starts the IMU acquisition's
+ * task (contiki/lib/imu, which waits for "imu start"), then runs the
+ * application's start (common/app/app_main.h: app_main(), which writes its
+ * first line to the RAM log, mounts the key-value store and sets the
+ * calibration's lookup, as the other builds' thread "main" does).
  */
 
 #include <stdbool.h>
@@ -52,6 +56,8 @@
 #include "fault.h"
 #include "flash_kv_os.h"
 #include "i2c_dw_contiki.h"
+#include "imu_contiki.h"
+#include "lsm6dso_contiki.h"
 #include "shell_console.h"
 #include "shell_session.h"
 #include "shell_stdio.h"
@@ -72,6 +78,7 @@ PROCESS(console_process, "console");
 AUTOSTART_PROCESSES(&console_process);
 
 static struct shell_session session;
+static struct lsm6dso_start sensor_start;
 
 static void usb_out(struct shell_console *con, const char *buf, size_t len)
 {
@@ -129,6 +136,10 @@ PROCESS_THREAD(console_process, ev, data)
 	n = i2c_dw_i2c0_initialize();
 	if (n != 0) {
 		LOG_ERR("Could not set up I2C0: %d", n);
+	}
+	PROCESS_PT_SPAWN(&sensor_start.pt, lsm6dso_contiki_initialize(&sensor_start));
+	if (imu_stream_task_start() != 0) {
+		LOG_ERR("Could not start the IMU acquisition");
 	}
 	app_main();
 
