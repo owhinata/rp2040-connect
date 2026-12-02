@@ -39,9 +39,14 @@
  * for it), the stored Wi-Fi credentials (the settings and NVS: the
  * "fs_nvs" lines of "dmesg") and the "wifi" command's event callback, as
  * the other builds' start does in this order
- * (common/app/port/pico_sdk/usb_console.c), starts the IMU acquisition's
- * task (contiki/lib/imu, which waits for "imu start") and its MQTT
- * sender's (contiki/lib/mqtt, which waits for the acquisition's start), as
+ * (common/app/port/pico_sdk/usb_console.c), the Telnet shell (contiki/lib/
+ * telnet: its process and the middle executor's task, which opens the
+ * listening socket on port 23 when the NINA has started; a failure is
+ * logged and the start goes on), starts the IMU acquisition's task
+ * (contiki/lib/imu, which waits for "imu start"), its MQTT sender's
+ * (contiki/lib/mqtt, which waits for the acquisition's start), the sensor
+ * stream's (contiki/lib/sensor) and the process of the iperf3 server of
+ * "zperf tcp download" (contiki/lib/zperf, which waits for its start), as
  * the other builds' app_threads_start() starts their threads, runs the
  * application's start (common/app/app_main.h: app_main(), which writes its
  * first line to the RAM log, mounts the key-value store, sets the
@@ -78,8 +83,10 @@
 #include "shell_console.h"
 #include "shell_session.h"
 #include "shell_stdio.h"
+#include "shell_telnet.h"
 #include "time_sync_contiki.h"
 #include "wifi_contiki.h"
+#include "zperf_contiki.h"
 
 /* SHELL_SERIAL_POLL_MS of common/compat/include/shell_serial.h, the other
  * builds' delay from the terminal's open to the prompt.
@@ -176,6 +183,9 @@ PROCESS_THREAD(console_process, ev, data)
 	}
 	(void)wifi_credentials_init();
 	(void)wifi_shell_init();
+	if (shell_telnet_init(CONSOLE_PROMPT) != 0) {
+		LOG_ERR("Could not start the Telnet shell");
+	}
 	if (imu_stream_task_start() != 0) {
 		LOG_ERR("Could not start the IMU acquisition");
 	}
@@ -185,6 +195,7 @@ PROCESS_THREAD(console_process, ev, data)
 	if (sensor_shell_stream_start() != 0) {
 		LOG_ERR("Could not start the sensor stream's task");
 	}
+	zperf_server_process_start();
 	app_main();
 	if (time_sync_task_start() != 0) {
 		LOG_ERR("Could not start the time synchronization");

@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* The Telnet shell with the firmware's shell (telnet_shell in run.sh):
- * lib/telnet on contiki/lib/shell's sessions (with the functions of
- * shell_session_ext.h), the shell engine, the consoles and "sleep"
+ * lib/telnet on contiki/lib/shell's sessions, the shell engine, the consoles and "sleep"
  * (contiki/lib/shell/contiki_kernel_shell.c) as the firmware compiles
  * them, a USB session that captures (as tests/wifi's), on the platform's
  * executors, timers and wakers, Contiki-NG's processes and event timers,
@@ -9,11 +8,15 @@
  * is the fakes' TIMER, moved to each next alarm.
  *
  * - "sleep 300" holds the Telnet prompt for 300 ms; "sleep 3000" of a
- *   client that goes is cancelled: the next client's line runs at once.
+ *   client that goes runs to its end, as in the other builds: the next
+ *   client's line runs after it, without the prompt of the one that went.
  * - The USB session's "sleep" does not hold up the Telnet session, nor the
  *   Telnet session's the USB one.
  * - Tab, Backspace and the Telnet commands do nothing on Telnet (echo off):
  *   the client gets the line end, the output and the prompt only.
+ * - The session's terminal number (shell_console_terminal(), which ends a
+ *   "sensor stream" of a client that has gone) goes up when a client is
+ *   accepted and when its connection ends, not for a refused one.
  */
 
 #include <fcntl.h>
@@ -32,6 +35,7 @@
 #include "executor.h"
 #include "fake_pico.h"
 #include "model.h"
+#include "shell_console.h"
 #include "shell_engine.h"
 #include "shell_session.h"
 #include "shell_telnet.h"
@@ -90,10 +94,26 @@ static int cmd_hello(const struct shell *sh, size_t argc, char **argv)
 
 SHELL_CMD_REGISTER(hello, NULL, "Say hello", cmd_hello);
 
+/* The Telnet session's backend, from "term". */
+static const struct shell *term_sh;
+
+static int cmd_term(const struct shell *sh, size_t argc, char **argv)
+{
+	(void)argc;
+	(void)argv;
+	term_sh = sh;
+	shell_print(sh, "terminal %u", (unsigned int)shell_console_terminal(sh->console));
+	return 0;
+}
+
+SHELL_CMD_REGISTER(term, NULL, "The terminal's number", cmd_term);
+
 SHELL_ENGINE_CMD_DECLARE(hello);
+SHELL_ENGINE_CMD_DECLARE(term);
 
 const struct shell_engine_cmd shell_engine_cmds[] = {
 	SHELL_ENGINE_CMD(hello),
+	SHELL_ENGINE_CMD(term),
 	CONTIKI_SHELL_CMD(sleep),
 };
 
@@ -195,12 +215,15 @@ static const struct model_ev events[] = {
 	{.at = 1000, .kind = EV_CLOSE, .peer = 0},
 	{.at = 1100, .kind = EV_CONNECT},
 	{.at = 1200, .kind = EV_DATA, .peer = 1, .text = "hello\r\n", .len = 7},
-	{.at = 1500, .kind = EV_DATA, .peer = 1, .text = "hello\r\n", .len = 7},
-	{.at = 4000, .kind = EV_DATA, .peer = 1, .text = "sleep 2000\r\n", .len = 12},
-	{.at = 6500, .kind = EV_CLOSE, .peer = 1},
-	{.at = 6600, .kind = EV_CONNECT},
-	{.at = 6700, .kind = EV_DATA, .peer = 2, .text = keys, .len = sizeof(keys) - 1},
-	{.at = 9000, .kind = EV_END},
+	{.at = 4000, .kind = EV_DATA, .peer = 1, .text = "hello\r\n", .len = 7},
+	{.at = 6500, .kind = EV_DATA, .peer = 1, .text = "sleep 2000\r\n", .len = 12},
+	{.at = 9000, .kind = EV_CLOSE, .peer = 1},
+	{.at = 9100, .kind = EV_CONNECT},
+	{.at = 9200, .kind = EV_DATA, .peer = 2, .text = keys, .len = sizeof(keys) - 1},
+	{.at = 9500, .kind = EV_CONNECT},
+	{.at = 9600, .kind = EV_DATA, .peer = 2, .text = "term\r\n", .len = 6},
+	{.at = 10000, .kind = EV_CLOSE, .peer = 2},
+	{.at = 11500, .kind = EV_END},
 };
 
 static const struct scenario scenario = {"telnet shell", events,
@@ -229,7 +252,7 @@ static int64_t first(const char *text, int64_t from_ms, int64_t to_ms, int peer)
 	return -1;
 }
 
-static void test_sleep_cancel(void)
+static void test_sleep_disconnect(void)
 {
 	int64_t t;
 
@@ -241,16 +264,19 @@ static void test_sleep_cancel(void)
 	CHECK(t >= 500 && t <= 521);
 	run_to(990);
 	expect_got(0, "\r\n" TPROMPT "\r\n");
-	/* The client goes: its "sleep" ends without a prompt; the next
-	 * client's line runs at once.
+	/* The client goes: its "sleep" runs to its end (3700), without a
+	 * prompt; the next client's line waits for it.
 	 */
-	t = first("hello world\r\n", 1100, 1300, 1);
-	CHECK(t >= 1200 && t <= 1220);
+	run_to(3650);
+	expect_got(0, "\r\n" TPROMPT "\r\n");
+	expect_got(1, "");
+	t = first("hello world\r\n", 3650, 3800, 1);
+	CHECK(t >= 3700 && t <= 3720);
 	expect_got(0, "\r\n" TPROMPT "\r\n");
 	expect_got(1, "\r\nhello world\r\n" TPROMPT);
 	CHECK(strstr(log_buf, "Telnet shell backend initialized") != NULL);
 	CHECK(strstr(log_buf, "<err>") == NULL);
-	test_ok("telnet: sleep holds the prompt, and is cancelled when its client goes");
+	test_ok("telnet: sleep holds the prompt, and runs to its end when its client goes");
 }
 
 static void test_concurrent(void)
@@ -258,33 +284,45 @@ static void test_concurrent(void)
 	int64_t t;
 
 	/* The USB session sleeps; the Telnet client's line runs meanwhile. */
-	run_to(1400);
+	run_to(3900);
 	usb_type("sleep 2000");
 	CHECK(strcmp(cap.text, "sleep 2000\r\n") == 0);
-	t = first("hello world\r\n" TPROMPT "\r\nhello world\r\n" TPROMPT, 1400, 1600, 1);
-	CHECK(t >= 1500 && t <= 1520);
+	t = first("hello world\r\n" TPROMPT "\r\nhello world\r\n" TPROMPT, 3900, 4100, 1);
+	CHECK(t >= 4000 && t <= 4020);
 	CHECK(strcmp(cap.text, "sleep 2000\r\n") == 0);
-	t = first(PROMPT, 1600, 3600, -1);
-	CHECK(t >= 3400 && t <= 3402);
+	t = first(PROMPT, 4100, 6100, -1);
+	CHECK(t >= 5900 && t <= 5902);
 	/* The Telnet session sleeps; the USB session's line runs meanwhile. */
 #define HELLO2 "\r\nhello world\r\n" TPROMPT "\r\nhello world\r\n" TPROMPT
-	t = first(HELLO2 "\r\n", 3990, 4100, 1);
-	CHECK(t >= 4000 && t <= 4020);
+	t = first(HELLO2 "\r\n", 6490, 6600, 1);
+	CHECK(t >= 6500 && t <= 6520);
 	usb_type("hello");
 	CHECK(strcmp(cap.text, "hello\r\nhello world\r\n" PROMPT) == 0);
-	t = first(HELLO2 "\r\n" TPROMPT, t, 6400, 1);
-	CHECK(t >= 6000 && t <= 6022);
+	t = first(HELLO2 "\r\n" TPROMPT, t, 8900, 1);
+	CHECK(t >= 8500 && t <= 8522);
 	CHECK(strstr(log_buf, "<err>") == NULL);
 	test_ok("telnet: the USB and Telnet sessions do not hold each other up");
 }
 
 static void test_keys(void)
 {
-	run_to(6900);
+	run_to(9400);
 	expect_got(2, "\r\nhello world\r\n" TPROMPT);
-	run_to(9000);
 	CHECK(strstr(log_buf, "<err>") == NULL);
 	test_ok("telnet: Tab, Backspace, Ctrl-C and the Telnet commands do nothing");
+}
+
+static void test_terminal(void)
+{
+	/* Three clients accepted, two gone, one refused (9500). */
+	run_to(9900);
+	expect_got(2, "\r\nhello world\r\n" TPROMPT "\r\nterminal 5\r\n" TPROMPT);
+	CHECK(term_sh != NULL);
+	CHECK(shell_console_terminal(term_sh->console) == 5);
+	run_to(10200);
+	CHECK(shell_console_terminal(term_sh->console) == 6);
+	CHECK(strstr(log_buf, "Telnet client already connected.") != NULL);
+	test_ok("telnet: the terminal's number changes as clients come and go");
 }
 
 int main(void)
@@ -304,8 +342,10 @@ int main(void)
 	CHECK(null_fd >= 0);
 	model_start(&scenario, null_fd);
 
-	test_sleep_cancel();
+	test_sleep_disconnect();
 	test_concurrent();
 	test_keys();
+	test_terminal();
+	run_to(11500);
 	return test_done();
 }

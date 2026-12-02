@@ -22,11 +22,10 @@
 #   in their order, must be the same.
 # - telnet_shell: lib/telnet with contiki/lib/shell's sessions and the
 #   shell engine as the firmware builds them (tests/telnet/main.c): "sleep"
-#   of a client that goes is cancelled; the USB session and the Telnet one
-#   do not hold each other up; Tab and the Telnet commands do nothing.
-#
-# The functions that lib/telnet needs of lib/shell's sessions and that
-# lib/shell does not have yet are tests/telnet/shell_session_ext.[ch].
+#   of a client that goes runs to its end and the next client's line runs
+#   after it; the USB session and the Telnet one do not hold each other up;
+#   Tab and the Telnet commands do nothing; the session's terminal number
+#   changes as clients come and go.
 #
 # Contiki-NG is fetched into contiki/contiki-ng when it is missing.  The
 # tests are built in a temporary directory.  A few seconds.
@@ -40,7 +39,7 @@ verbose=0
 case "${1:-}" in
   "") ;;
   -v) verbose=1 ;;
-  -h|--help) sed -n '3,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '3,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
@@ -75,9 +74,6 @@ build() {
         obj="$out/$name/$(basename "$(dirname "$src")")_$(basename "$src" .c).o"
         extra=()
         case $src in
-            # As lib/telnet/telnet.cmake builds it, with the functions of
-            # tests/telnet/shell_session_ext.h.
-            lib/telnet/telnet.c) extra=(-include tests/telnet/shell_session_ext.h) ;;
             */sys/rtimer.c) extra=(-Wno-unused-parameter) ;;
             # As host_tests.sh builds the shared sources of the shell.
             */log/log_ram.c|*/log/log_ring.c|*/zshell.c|*/subcmd.c|*/fnmatch.c|*/getopt*.c|\
@@ -129,9 +125,7 @@ printf 'ok  telnet: the same transcript (%s scenarios, %s lines)\n' \
     "$(grep -c '^scenario ' "$out/telnet_ref/transcript")" "$(wc -l <"$out/telnet_ref/transcript")"
 total=$(( total + 1 ))
 
-# lib/telnet with the firmware's sessions (lib/shell, with
-# tests/telnet/shell_session_ext.c in the place of shell_session.c), the
-# shell engine and the consoles (as host_tests.sh builds them for the
+# lib/telnet with the firmware's sessions (lib/shell), the shell engine and the consoles (as host_tests.sh builds them for the
 # console test), on the same kernel, platform and fakes, and the model's
 # sockets.
 kernel=("$os"/sys/process.c "$os"/sys/etimer.c "$os"/sys/ctimer.c "$os"/sys/rtimer.c
@@ -150,7 +144,7 @@ build telnet_shell "${kernel[@]}" platform/platform.c platform/executor.c platfo
     $compat/shell_engine/shell_console.c $compat/shell_engine/shell_engine.c \
     $compat/shell_engine/shell_argv.c $compat/shell_cmd/zshell.c $compat/shell_cmd/subcmd.c \
     $compat/subsys/portability/posix/c_lib_ext/fnmatch.c $compat/lib/utils/getopt/getopt.c \
-    $compat/lib/utils/getopt/getopt_long.c tests/telnet/shell_session_ext.c \
+    $compat/lib/utils/getopt/getopt_long.c lib/shell/shell_session.c \
     lib/shell/contiki_kernel_shell.c lib/fair-mutex/fair_mutex.c lib/telnet/telnet.c \
     tests/telnet/model.c tests/telnet/sock_model.c tests/telnet/main.c
 log="$out/telnet_shell/log"

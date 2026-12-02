@@ -18,9 +18,11 @@
  *
  * Different from the C (as the other waiting commands of this build): on
  * no session (shell_pt.h) "zperf tcp upload", "download" and "download
- * stop" fail with -EINVAL after what they print first; when the session's
- * terminal goes away, a test in progress ends (zperf_contiki.h) and the
- * stop stops waiting, without a message.
+ * stop" fail with -EINVAL after what they print first; when the session
+ * asks its command to stop (shell_pt_cancelled()), a test in progress ends
+ * (zperf_contiki.h) and the stop stops waiting, without a message.  No
+ * terminal asks now (shell_session.h: a command runs to its end when its
+ * terminal goes, as in the C), so that path is not taken.
  */
 
 #include <errno.h>

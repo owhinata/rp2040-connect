@@ -6,7 +6,7 @@ Arduino Nano RP2040 Connect 向けに、Raspberry Pi Pico SDK と Contiki-NG の
 ビルドする環境です。`freertos/`、`threadx/` と同じく、必要なものを `contiki/` の下に取得します。
 
 いまあるのは、Contiki-NG のプラットフォーム（時計、rtimer、割り込みの停止、アイドル、メインループの上の 2 つの段）と、USB のシェル（汎用のコマンドと RAM ログ）、
-KV、異常停止の記録、I2C0（`i2c`、`i2c_dma`）、LSM6DSOX と IMU の取得（`imu`）、NINA-W102 と Wi-Fi（`nina`、`wifi`、`ifconfig`）、時刻同期（`ntp`）、MQTT の送信です。作りは [`design/contiki-port-ja.md`](../design/contiki-port-ja.md) にあります。
+KV、異常停止の記録、I2C0（`i2c`、`i2c_dma`）、LSM6DSOX と IMU の取得（`imu`）、NINA-W102 と Wi-Fi（`nina`、`wifi`、`ifconfig`）、時刻同期（`ntp`）、MQTT の送信、センサー（`sensor`）、`ps`、Telnet のシェル、TCP の速度測定（`zperf`）です。作りは [`design/contiki-port-ja.md`](../design/contiki-port-ja.md) にあります。
 
 | 項目 | 内容 |
 |---|---|
@@ -47,7 +47,7 @@ contiki/script/host_tests.sh [-v]
 
 Contiki-NG のカーネルとプラットフォーム（時計、イベントタイマーの起こし方、アイドル、rtimer、段とそのタイマーとロック）、KV（ほかの OS のファームウェアが
 残した領域の読み書き）、シェル（USB のセッション、コマンド、待つコマンド、Zephyr の API を共有のソースに提供する互換層のうち
-使う部分、異常停止の記録のこのビルドの部分、`imu`）、Wi-Fi（偽のモジュールの上で FreeRTOS 版と同じ入力と出力になること）、I2C0（模擬のチップの上で C のドライバーと同じレジスターの読み書きになること）、LSM6DSOX（模擬のチップの上で C のドライバーと同じバスのやり取りになること）、NINA-W102（模擬のモジュールの上で C のドライバーと同じ SPI のやり取りになること、ボードの DMA と線の割り込み）、ソケット・時刻同期・MQTT の送信（模擬のモジュールやネットワークの上で C と同じ呼び出しとやり取りになること。シェルのテストでは偽のブローカーと NTP サーバーの上で `imu start`・`imu stop`・`ntp status`・`date`）を、Pico SDK とフラッシュの偽物の上でホストの `cc` でビルドして走らせます（約 40 秒）。ボードは要りません。
+使う部分、異常停止の記録のこのビルドの部分、`imu`）、Wi-Fi（偽のモジュールの上で FreeRTOS 版と同じ入力と出力になること）、I2C0（模擬のチップの上で C のドライバーと同じレジスターの読み書きになること）、LSM6DSOX（模擬のチップの上で C のドライバーと同じバスのやり取りになること）、NINA-W102（模擬のモジュールの上で C のドライバーと同じ SPI のやり取りになること、ボードの DMA と線の割り込み）、ソケット・時刻同期・MQTT の送信・Telnet・`zperf`（模擬のモジュールやネットワーク、クライアントの上で C と同じ呼び出しとやり取りになること。シェルのテストでは偽のブローカーと NTP サーバーの上で `imu start`・`imu stop`・`ntp status`・`date`）を、Pico SDK とフラッシュの偽物の上でホストの `cc` でビルドして走らせます（約 1 分）。ボードは要りません。
 
 ## 書き込み
 
@@ -64,7 +64,7 @@ contiki/script/flash.sh [--build] [--wait 秒] [--dry-run] [UF2]
 
 ## コンソール
 
-USB の CDC ACM ポートがコンソールです。端末を開くとプロンプト `contiki:~$ ` が出ます。
+USB の CDC ACM ポートがコンソールです。端末を開くとプロンプト `contiki:~$ ` が出ます。Telnet（ポート 23）でも同じシェルが使えます。
 
 | コマンド | 内容 |
 |---|---|
@@ -90,6 +90,7 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 | `ps` | 段のタスクとメインループのプロセスの一覧（状態、段、前回の `ps` からの CPU 時間の割合）、`IDLE`、スタックの空き（`(stack)` の行）、前回の `ps` からの CPU 負荷。見たい区間の最初と終わりに 1 回ずつ打ちます |
 | `imu start`、`imu stop`、`imu status`、`imu cal [reload\|zero]` | IMU の取得の開始・停止、カウンターの表示、校正値の表示と読み直し（Zephyr 版と同じ） |
 | `ntp status` | 時刻同期の状態（Zephyr 版と同じ出力） |
+| `zperf tcp upload <IP> [port] [秒] [サイズ]`、`zperf tcp download [port]`、`zperf tcp download stop` | TCP の速度測定。PC 側は `iperf3 -s` / `iperf3 -c <ボード>`。UDP は無い |
 | `fault` | 前回の実行を止めた異常停止の記録 |
 | `reboot` | 再起動 |
 | `bootsel` | BOOTSEL（`RPI-RP2` ドライブ）で再起動 |
@@ -112,7 +113,9 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
   `sensor stream lsm6dsox@6a on fifo_wm incl` と `off` です。動いている間の `on` は断られます（`A stream is already running`）。
   計測中（`imu start`）は `sensor` の読み出しは使えません（-16）。
 - NINA のファームウェアの読み書きは、`nina passthrough confirm` のあと、FreeRTOS 版と同じく PC の `esptool` をこのボードのシリアルポートに対して使います。
-- ほかの OS のファームウェアの `zperf`、Telnet などは、まだありません。
+- Telnet（ポート 23）でも同じシェルが使えます。同時に 1 接続で、認証と暗号化はありません。接続しただけでは何も
+  出ません（Enter でプロンプト）。エコーと行の編集はクライアント側です。2 本目の接続はすぐ閉じられます。
+  ほかの OS のファームウェアと同じく、切断しても実行中のコマンドは最後まで走り、次の接続の行はそのあとに実行されます。
 
 ## ディレクトリー
 
@@ -131,6 +134,8 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 | `lib/mqtt/` | MQTT の送信（中の段のタスク） |
 | `lib/imu/` | IMU の取得（上の段のタスク）と `imu` コマンド |
 | `lib/sensor/` | センサーの API と `sensor` コマンド（ストリームは上の段のタスクとメインループのプロセス） |
+| `lib/telnet/` | Telnet のシェル（中の段のタスクとメインループのプロセス） |
+| `lib/zperf/` | iperf3 のクライアントとサーバー（protothread）と `zperf` コマンド |
 | `platform/` | Pico SDK の上の RP2040 で Contiki-NG を動かす部分: カーネルのビルド（`contiki_ng.cmake`）、設定（`contiki-conf.h`）、起動の段階とアイドル、割り込みの優先度、段（割り込みの executor）とそのタイマー、時計、rtimer、割り込みの停止、watchdog |
 | `contiki-ng.cmake` | Contiki-NG の取得（バージョンとハッシュ）と、`patches/contiki-ng/` のパッチの適用 |
 | `patches/contiki-ng/` | Contiki-NG へのローカルのパッチ（`ps` のためのプロセスの呼び出しのフック） |

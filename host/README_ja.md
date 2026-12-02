@@ -18,7 +18,7 @@ PC 側で IMU の RAW データを受信するツールです。ボードが MQT
 ボードのファームウェアは、同じ機能を 4 つの OS の上でそれぞれビルドしたもの、Rust で書き直したもの、Contiki-NG の上でビルドしたもので、Zephyr 版（`zephyr/app/usb-console`）、
 NuttX 版（[`../nuttx/`](../nuttx/README_ja.md)）、FreeRTOS 版（Pico SDK + FreeRTOS。[`../freertos/`](../freertos/README_ja.md)）、
 ThreadX 版（Pico SDK + ThreadX。[`../threadx/`](../threadx/README_ja.md)）、Embassy 版（Rust と Embassy。[`../embassy/`](../embassy/README_ja.md)）、
-Contiki-NG 版（Pico SDK + Contiki-NG。[`../contiki/`](../contiki/README_ja.md)。作成中で、いまは USB コンソールの `kv` だけ。`imu`・`wifi` と Telnet はまだ無い）の
+Contiki-NG 版（Pico SDK + Contiki-NG。[`../contiki/`](../contiki/README_ja.md)。作成中）の
 どれでも使えます（下の「ボードのファームウェア」）。
 
 ## 必要なもの
@@ -57,9 +57,9 @@ Zephyr 用の `.venv`（リポジトリ直下）とは別です。以下の例�
 | | Zephyr 版 | NuttX 版 | FreeRTOS 版 | ThreadX 版 | Embassy 版 | Contiki-NG 版 |
 |---|---|---|---|---|---|---|
 | USB コンソール（`/dev/serial/by-id/`） | `usb-Zephyr_Project_Zephyr_USB_Console_*` | `usb-NuttX_NuttX_USB_Console_*` | `usb-*FreeRTOS_USB_Console*` | `usb-*ThreadX_USB_Console*` | `usb-*Embassy_USB_Console*` | `usb-*Contiki-NG_USB_Console*` |
-| プロンプト | USB `uart:~$ `、Telnet `~$ ` | USB・Telnet とも `nsh$ ` | USB・Telnet とも `freertos:~$ ` | USB・Telnet とも `threadx:~$ ` | USB・Telnet とも `embassy:~$ ` | USB `contiki:~$ ` |
-| Telnet に接続した直後 | 何も送らない | プロンプトを送る | 何も送らない | 何も送らない | 何も送らない | Telnet はまだ無い |
-| Telnet での入力のエコー | なし | あり（行ごとに `IAC WILL/WONT ECHO`） | なし | なし | なし | Telnet はまだ無い |
+| プロンプト | USB `uart:~$ `、Telnet `~$ ` | USB・Telnet とも `nsh$ ` | USB・Telnet とも `freertos:~$ ` | USB・Telnet とも `threadx:~$ ` | USB・Telnet とも `embassy:~$ ` | USB・Telnet とも `contiki:~$ ` |
+| Telnet に接続した直後 | 何も送らない | プロンプトを送る | 何も送らない | 何も送らない | 何も送らない | 何も送らない |
+| Telnet での入力のエコー | なし | あり（行ごとに `IAC WILL/WONT ECHO`） | なし | なし | なし | なし |
 
 `imu_host/board.py` は、どのファームウェアかを次のように決めます。
 

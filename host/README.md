@@ -20,7 +20,7 @@ NuttX build ([`../nuttx/`](../nuttx/README.md)), the FreeRTOS build
 ([`../freertos/`](../freertos/README.md)), the ThreadX build
 ([`../threadx/`](../threadx/README.md)), the Embassy build (Rust on Embassy,
 [`../embassy/`](../embassy/README.md)) and the Contiki-NG build (Pico SDK + Contiki-NG,
-[`../contiki/`](../contiki/README.md); in progress: only `kv` on the USB console for now, no `imu`, `wifi` or Telnet yet);
+[`../contiki/`](../contiki/README.md); in progress);
 see "Board firmware" below.
 
 ## Requirements
@@ -60,9 +60,9 @@ differ, and [`firmware_profiles.toml`](firmware_profiles.toml) holds that differ
 | | Zephyr build | NuttX build | FreeRTOS build | ThreadX build | Embassy build | Contiki-NG build |
 |---|---|---|---|---|---|---|
 | USB console (`/dev/serial/by-id/`) | `usb-Zephyr_Project_Zephyr_USB_Console_*` | `usb-NuttX_NuttX_USB_Console_*` | `usb-*FreeRTOS_USB_Console*` | `usb-*ThreadX_USB_Console*` | `usb-*Embassy_USB_Console*` | `usb-*Contiki-NG_USB_Console*` |
-| Prompt | `uart:~$ ` on USB, `~$ ` on Telnet | `nsh$ ` on both | `freertos:~$ ` on both | `threadx:~$ ` on both | `embassy:~$ ` on both | `contiki:~$ ` on USB |
-| Right after a Telnet connection | Sends nothing | Sends the prompt | Sends nothing | Sends nothing | Sends nothing | No Telnet yet |
-| Echo of the input on Telnet | None | Yes (with `IAC WILL/WONT ECHO` around each line) | None | None | None | No Telnet yet |
+| Prompt | `uart:~$ ` on USB, `~$ ` on Telnet | `nsh$ ` on both | `freertos:~$ ` on both | `threadx:~$ ` on both | `embassy:~$ ` on both | `contiki:~$ ` on both |
+| Right after a Telnet connection | Sends nothing | Sends the prompt | Sends nothing | Sends nothing | Sends nothing | Sends nothing |
+| Echo of the input on Telnet | None | Yes (with `IAC WILL/WONT ECHO` around each line) | None | None | None | None |
 
 `imu_host/board.py` tells which firmware it talks to as follows.
 

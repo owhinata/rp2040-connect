@@ -21,8 +21,9 @@
  * a negative count of "read" or "direct_read" (a uint8_t length above the
  * 64-byte buffer in the C, whose dump then runs past it) is limited to the
  * buffer's 64 bytes, as the C limits a positive count, and the dump shows
- * the bytes read.  "scan" stops at the next address when the session's
- * terminal goes away.  On no session (shell_pt.h) the commands that
+ * the bytes read.  "scan" stops at the next address when the session asks
+ * its command to stop (shell_pt_cancelled(); no terminal asks now).  On no
+ * session (shell_pt.h) the commands that
  * transfer fail (-EINVAL).
  */
 

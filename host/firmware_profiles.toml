@@ -57,9 +57,10 @@ usb_glob = "/dev/serial/by-id/usb-*Embassy_USB_Console*"
 prompt = "embassy:~$ "
 
 [[firmware]]
-# Pico SDK + Contiki-NG 版（contiki/app/usb-console）。プロンプトは "contiki:~$ "（USB）。
+# Pico SDK + Contiki-NG 版（contiki/app/usb-console）。プロンプトは USB・Telnet とも "contiki:~$ "。
 # USB の製造者は Pico SDK の既定の "Raspberry Pi"、製品は "Contiki-NG USB Console"。シェルの
-# エンジンは FreeRTOS 版と共有で、端末を開くと "\r\n" とプロンプトを送る。
+# エンジンは FreeRTOS 版と共有で、USB は端末を開くと "\r\n" とプロンプトを送る。Telnet は
+# FreeRTOS 版と同じくエコーなし、接続しただけでは何も送らない。
 name = "contiki"
 usb_glob = "/dev/serial/by-id/usb-*Contiki-NG_USB_Console*"
 prompt = "contiki:~$ "

@@ -25,13 +25,16 @@
  * states are static too (one for the client, one for the server's
  * sockets under its lock, one for its poll).
  *
- * Different from the C: the caller of a test can cancel it (the
- * session's terminal went away, shell_pt_cancelled()): it sets the call's
- * cancel before each run of the protothread.  The client then ends at its
- * next step (a socket call in progress runs to its end: at most the
- * NINA's 10 s), sends CLIENT_TERMINATE when the data was flowing, closes
- * its sockets and gives -ECANCELED; the stop then stops waiting for the
- * server (which still stops).  The C's command runs on to its end.
+ * Different from the C: the caller of a test can cancel it ("zperf" passes
+ * the session's shell_pt_cancelled()): it sets the call's cancel before
+ * each run of the protothread.  The client then ends at its next step (a
+ * socket call in progress runs to its end: at most the NINA's 10 s), sends
+ * CLIENT_TERMINATE when the data was flowing, closes its sockets and gives
+ * -ECANCELED; the stop then stops waiting for the server (which still
+ * stops).  No session asks its command to stop now (contiki/lib/shell's
+ * shell_session_cancel() is not called: a command runs to its end when
+ * its terminal goes, as the C's), so the cancel stays false in the
+ * firmware.
  */
 
 #ifndef ZPERF_CONTIKI_H_

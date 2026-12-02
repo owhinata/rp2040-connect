@@ -25,9 +25,16 @@
  *   dropped), runs each line with the shell engine on its session
  *   (contiki/lib/shell's struct shell_session, without its line editor:
  *   shell_session_execute()), runs the protothread of a command that waits
- *   (shell_pt.h) until it ends, then writes the prompt.  So the next line
- *   waits for the command, as in the C, and the USB session's process
- *   runs meanwhile.
+ *   (shell_pt.h, shell_session_command_step()) until it ends, then writes
+ *   the prompt.  So the next line waits for the command, as in the C, and
+ *   the USB session's process runs meanwhile.  A command whose client goes
+ *   runs to its end, as in the C: its text goes to the next client if one
+ *   has come meanwhile (the line buffer is the client's that is connected
+ *   when the text is sent), no prompt follows it then, and the rest of
+ *   what the client that went had sent is dropped.  The console's terminal
+ *   number (shell_console_terminal(): a "sensor stream" of the client that
+ *   went stops) goes up where the C's does: when a client is accepted and
+ *   when its connection ends.
  *
  * The output.  The session's console (shell_console.h, with "\n" as
  * "\r\n") puts what is written to it into an output queue of TX_SIZE
@@ -55,11 +62,6 @@
  * executor_lock() (the service is a task of an executor).
  *
  * Different from the C, and why:
- * - A command that waits stops when its client goes (the service has
- *   ended the connection, or another client has come): the session cancels
- *   it (shell_session_cancel(); its protothread sees shell_pt_cancelled()
- *   at its next wait and ends).  The C's command runs on, and its output
- *   goes to the next client if one connects meanwhile.
  * - The output of one handler of a command (which cannot wait) is queued
  *   whole and sent after the handler: TX_SIZE holds the longest, "dmesg"
  *   of a full RAM log (4 KiB) with its line ends; what does not fit is
@@ -602,8 +604,6 @@ static PT_THREAD(telnet_end_client_connection(struct pt *pt))
 	tn.client_fd = -1;
 	tn.broken = false;
 	fair_mutex_unlock(&tn.conn_lock);
-	/* The session cancels the command of the client that has gone. */
-	process_poll(&shell_telnet_process);
 	PT_END(pt);
 }
 
@@ -960,10 +960,6 @@ static PT_THREAD(session_take(struct pt *pt))
 					ses.flush_block = false;
 					PT_SPAWN(pt, &ses.flush_pt, line_flush(&ses.flush_pt));
 				}
-				if (tn.client_fd < 0 || tn.generation != tn.session_generation) {
-					/* Its client has gone. */
-					shell_session_cancel(&session);
-				}
 				ses.running = shell_session_command_step(&session);
 				if (tn.tx_len > 0) {
 					/* Its text, then the command runs again: the
@@ -986,9 +982,11 @@ static PT_THREAD(session_take(struct pt *pt))
 	PT_END(pt);
 }
 
-/* One wake of the process: the other processes' text, the service's
- * flush, then the input in pieces until none is left, then what is left in
- * the line buffer.
+/* One wake of the process: the service's flush first (the C's service, of
+ * a higher priority, sends a partial line that has waited before the text
+ * that another thread writes at the same moment joins it), the other
+ * processes' text, then the input in pieces until none is left, then what
+ * is left in the line buffer.
  */
 static PT_THREAD(session_run(struct pt *pt))
 {
@@ -998,13 +996,13 @@ static PT_THREAD(session_run(struct pt *pt))
 	do {
 		ses.took = false;
 		for (;;) {
-			if (tn.tx_len > 0) {
-				PT_SPAWN(pt, &ses.drain_pt, tx_drain(&ses.drain_pt));
-			}
 			if (tn.flush_req) {
 				tn.flush_req = false;
 				ses.flush_block = false;
 				PT_SPAWN(pt, &ses.flush_pt, line_flush(&ses.flush_pt));
+			}
+			if (tn.tx_len > 0) {
+				PT_SPAWN(pt, &ses.drain_pt, tx_drain(&ses.drain_pt));
 			}
 
 			key = executor_lock();
@@ -1032,7 +1030,7 @@ static PT_THREAD(session_run(struct pt *pt))
 }
 
 /* The process "shell_telnet" (the C's thread): polled by the service (input,
- * a flush, a client gone), by the other processes' writes and by the
+ * a flush), by the other processes' writes and by the
  * waits of its sends and its command.
  */
 PROCESS_THREAD(shell_telnet_process, ev, data)

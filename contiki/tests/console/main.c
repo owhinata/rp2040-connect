@@ -533,7 +533,8 @@ static void test_commands(void)
 	CHECK(strstr(fake_usb_output, "  ifconfig  : Show the network interface: ifconfig "
 				      "[wlan0]\r\n") != NULL);
 	CHECK(strstr(fake_usb_output, "  nina      : NINA Wi-Fi module\r\n") != NULL);
-	CHECK(strstr(fake_usb_output, "  wifi      : Wi-Fi commands\r\n" PROMPT) != NULL);
+	CHECK(strstr(fake_usb_output, "  wifi      : Wi-Fi commands\r\n"
+				      "  zperf     : Zperf commands\r\n" PROMPT) != NULL);
 	CHECK(strstr(fake_usb_output,
 		     "  fault     : Show the fatal error that ended the last run\r\n") != NULL);
 	CHECK(strstr(fake_usb_output, "  kv        : Application key-value storage\r\n") != NULL);
@@ -591,7 +592,9 @@ static void test_commands(void)
 
 	/* The RAM log from the start, in the FreeRTOS build's lines and
 	 * order: the LSM6DSOX's start on the simulated chip, the store's
-	 * mount on the empty area by the Wi-Fi credentials, then app_main()'s
+	 * mount on the empty area by the Wi-Fi credentials, the Telnet
+	 * shell's listening socket (the test's sockets answer at once; on the
+	 * board the line comes when the NINA has started), then app_main()'s
 	 * first line.  Nothing of the module that does not answer.
 	 */
 	type("dmesg\r");
@@ -601,6 +604,7 @@ static void test_commands(void)
 	       "[01:11:34.969044] <inf> fs_nvs: 2 Sectors of 4096 bytes\r\n"
 	       "[01:11:34.969044] <inf> fs_nvs: alloc wra: 0, fe8\r\n"
 	       "[01:11:34.969044] <inf> fs_nvs: data wra: 0, 0\r\n"
+	       "[01:11:34.969044] <inf> shell_telnet: Telnet shell backend initialized\r\n"
 	       "[01:11:34.969044] <inf> usb_console: USB console started\r\n" PROMPT);
 
 	/* The last run's fatal error, then none. */
@@ -755,7 +759,7 @@ static void test_reopen(void)
 	fake_usb_dtr(false);
 	drain();
 	fake_usb_dtr(true);
-	run_idle();
+	run_idle_until_output();
 	expect("\r\n" PROMPT "ve");
 	usb_type("\x15");
 	fake_usb_output_clear();

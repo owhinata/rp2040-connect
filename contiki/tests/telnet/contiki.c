@@ -4,12 +4,12 @@
  * task on the platform's middle executor and its process in the main
  * loop, the platform's level timers and wakers, the queued lock, on the
  * sockets of the model (model.c) as nina_socket_contiki.h's protothreads
- * (sock_model.c), a console and a session that
- * stand for contiki/lib/shell's (the test's shell of model.h: the waits are
- * level timers of the session's process, cancelled at the session's
- * request), and a process that writes the other contexts' text.  The clock
- * is the fakes' TIMER, moved to each next alarm; each scenario runs in a
- * child process (the module's state is static).
+ * (sock_model.c), a console and a session that stand for
+ * contiki/lib/shell's (the test's shell of model.h: the waits are level
+ * timers of the session's process), and a process that writes the other
+ * contexts' text.  The clock is the fakes' TIMER, moved to each next
+ * alarm; each scenario runs in a child process (the module's state is
+ * static).
  *
  * Usage: test TRANSCRIPT
  */
@@ -29,7 +29,6 @@
 #include "fake_pico.h"
 #include "model.h"
 #include "shell_session.h"
-#include "shell_session_ext.h"
 #include "shell_telnet.h"
 #include "wtimer.h"
 
@@ -128,15 +127,7 @@ void shell_session_init(struct shell_session *s, const char *name, const char *p
 	(void)prompt;
 	shell_console_init(&s->console, name, out, ctx);
 	s->cmd = NULL;
-	s->cmd_cancel = false;
 	telnet_session = s;
-}
-
-void shell_session_cancel(struct shell_session *s)
-{
-	if (s->cmd != NULL) {
-		s->cmd_cancel = true;
-	}
 }
 
 static struct model_cmd cmd;
@@ -156,7 +147,7 @@ static PT_THREAD(cmd_thread(struct pt *pt, const struct shell *sh))
 	PT_BEGIN(pt);
 	if (cmd.kind == CMD_SLEEP) {
 		wtimer_set(&cmd_timer, fake_now_us + (uint64_t)cmd.ms * 1000u);
-		PT_WAIT_UNTIL(pt, wtimer_expired(&cmd_timer) || telnet_session->cmd_cancel);
+		PT_WAIT_UNTIL(pt, wtimer_expired(&cmd_timer));
 		wtimer_stop(&cmd_timer);
 		PT_EXIT(pt);
 	}
@@ -165,15 +156,9 @@ static PT_THREAD(cmd_thread(struct pt *pt, const struct shell *sh))
 		shell_console_write(&telnet_session->console, text, (size_t)n);
 		process_poll(PROCESS_CURRENT());
 		PT_YIELD(pt);
-		if (telnet_session->cmd_cancel) {
-			PT_EXIT(pt);
-		}
 		wtimer_set(&cmd_timer, fake_now_us + (uint64_t)cmd.ms * 1000u);
-		PT_WAIT_UNTIL(pt, wtimer_expired(&cmd_timer) || telnet_session->cmd_cancel);
+		PT_WAIT_UNTIL(pt, wtimer_expired(&cmd_timer));
 		wtimer_stop(&cmd_timer);
-		if (telnet_session->cmd_cancel) {
-			PT_EXIT(pt);
-		}
 	}
 	PT_END(pt);
 }
@@ -190,7 +175,6 @@ bool shell_session_execute(struct shell_session *s, char *line)
 		return false;
 	}
 	s->cmd = cmd_thread;
-	s->cmd_cancel = false;
 	PT_INIT(&s->cmd_pt);
 	return true;
 }
@@ -204,7 +188,6 @@ bool shell_session_command_step(struct shell_session *s)
 		return true;
 	}
 	s->cmd = NULL;
-	s->cmd_cancel = false;
 	return false;
 }
 

@@ -93,15 +93,42 @@ void shell_session_cancel(struct shell_session *s)
 	}
 }
 
-/* One run of the command's protothread, bound to the session. */
-static char cmd_run(struct shell_session *s)
+/* After a line has run: whether its command has started a protothread
+ * (then made ready to run).
+ */
+static bool cmd_started(struct shell_session *s)
+{
+	if (s->cmd == NULL) {
+		return false;
+	}
+	PT_INIT(&s->cmd_pt);
+	return true;
+}
+
+bool shell_session_execute(struct shell_session *s, char *line)
+{
+	enter(s);
+	(void)shell_engine_execute(line);
+	leave();
+	return cmd_started(s);
+}
+
+bool shell_session_command_step(struct shell_session *s)
 {
 	char ret;
 
+	if (s->cmd == NULL) {
+		return false;
+	}
 	enter(s);
 	ret = s->cmd(&s->cmd_pt, &s->console.sh);
 	leave();
-	return ret;
+	if (PT_SCHEDULE(ret)) {
+		return true;
+	}
+	s->cmd = NULL;
+	s->cmd_cancel = false;
+	return false;
 }
 
 PT_THREAD(shell_session_input(struct shell_session *s))
@@ -112,13 +139,10 @@ PT_THREAD(shell_session_input(struct shell_session *s))
 		enter(s);
 		cli_input(&s->cli, s->in[s->in_pos++]);
 		leave();
-		if (s->cmd == NULL) {
+		if (!cmd_started(s)) {
 			continue;
 		}
-		PT_INIT(&s->cmd_pt);
-		PT_WAIT_WHILE(&s->pt, PT_SCHEDULE(cmd_run(s)));
-		s->cmd = NULL;
-		s->cmd_cancel = false;
+		PT_WAIT_WHILE(&s->pt, shell_session_command_step(s));
 		shell_session_prompt(s);
 	}
 

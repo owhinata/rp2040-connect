@@ -15,8 +15,9 @@
  * nina_shell.c), "wifi" (contiki/lib/wifi/shell/wifi_shell.c, with "wifi
  * cred" of common/shell/wifi/wifi_credentials_shell.c), "ifconfig"
  * (common/shell/net/ifconfig_shell.c), "ntp"
- * (common/shell/ntp/ntp_shell.c) and "sensor"
- * (contiki/lib/sensor/shell/sensor_shell.c).
+ * (common/shell/ntp/ntp_shell.c), "sensor"
+ * (contiki/lib/sensor/shell/sensor_shell.c) and "zperf"
+ * (contiki/lib/zperf/shell/zperf_shell.c).
  */
 
 #include <stddef.h>
@@ -44,6 +45,7 @@ SHELL_ENGINE_CMD_DECLARE(sensor);
 SHELL_ENGINE_CMD_DECLARE(uptime);
 SHELL_ENGINE_CMD_DECLARE(version);
 SHELL_ENGINE_CMD_DECLARE(wifi);
+SHELL_ENGINE_CMD_DECLARE(zperf);
 
 /* All the commands, sorted by name (Zephyr's "help" lists them so). */
 /* One command per line. */
@@ -71,6 +73,7 @@ const struct shell_engine_cmd shell_engine_cmds[] = {
 	SHELL_ENGINE_CMD(uptime),
 	SHELL_ENGINE_CMD(version),
 	SHELL_ENGINE_CMD(wifi),
+	SHELL_ENGINE_CMD(zperf),
 };
 /* clang-format on */
 

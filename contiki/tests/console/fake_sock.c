@@ -3,8 +3,11 @@
  * nina_socket_contiki.h ends in its first run, with the result the NINA's
  * sockets give on a network where 10.42.0.1 is the default gateway, an
  * MQTT broker (when fake_sock_broker) and an NTP server on port 123 (when
- * fake_sock_ntp).  One TCP socket (descriptor 0) and one UDP socket
- * (descriptor 1), as the transport and the time synchronization use them.
+ * fake_sock_ntp).  One UDP socket (descriptor 1), as the time
+ * synchronization uses it, and up to three TCP sockets (descriptors 0, 2
+ * and 3): the one that connects is the transport's connection to the
+ * broker; one that is bound and listens (the Telnet shell's on port 23,
+ * the iperf3 server's) never has a client to accept.
  *
  * The broker decodes what the board sends (CONNECT, PUBLISH), answers a
  * CONNECT with a CONNACK that accepts and a PUBLISH of QoS 1 with its
@@ -31,10 +34,11 @@
 #include "fake_sock.h"
 #include "nina_socket_contiki.h"
 #include "test.h"
+#include "wtimer.h"
 
 #define SERVER     0x0a2a0001u /* 10.42.0.1 */
-#define TCP_FD     0
 #define UDP_FD     1
+#define STREAMS    3
 #define NTP_PORT   123
 #define NTP_SIZE   48
 #define NTP_OFFSET 2208988800LL
@@ -44,7 +48,15 @@ bool fake_sock_ntp;
 int64_t fake_sock_ntp_offset_us;
 struct fake_sock_seen fake_sock_seen;
 
-static bool tcp_open, tcp_connected, udp_open;
+static const int stream_fd[STREAMS] = {0, 2, 3};
+static enum {
+	STREAM_FREE,
+	STREAM_OPEN,
+	STREAM_LISTENING,
+} stream_state[STREAMS];
+/* The socket that connects to the broker (or -1), and whether it has. */
+static int tcp_fd = -1;
+static bool tcp_connected, udp_open;
 /* What the board sent and the broker has not decoded yet. */
 static uint8_t tx[4096];
 static size_t tx_len;
@@ -145,6 +157,22 @@ static void broker_decode(void)
 	}
 }
 
+/* The index of the TCP socket S, or -1. */
+static int stream_of(int s)
+{
+	for (int i = 0; i < STREAMS; i++) {
+		if (stream_fd[i] == s && stream_state[i] != STREAM_FREE) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+static bool tcp_is(int s)
+{
+	return s >= 0 && s == tcp_fd;
+}
+
 static int tcp_send(const void *const *bases, const size_t *lens, size_t n)
 {
 	size_t total = 0;
@@ -201,12 +229,14 @@ PT_THREAD(nina_socket_create_pt(struct nina_socket_call *c, int family, int type
 	(void)proto;
 	CHECK(family == AF_INET);
 	if (type == SOCK_STREAM) {
-		CHECK(!tcp_open);
-		tcp_open = true;
-		tcp_connected = false;
-		tx_len = 0;
-		rx_len = 0;
-		c->ret = TCP_FD;
+		int i = 0;
+
+		while (i < STREAMS && stream_state[i] != STREAM_FREE) {
+			i++;
+		}
+		CHECK(i < STREAMS);
+		stream_state[i] = STREAM_OPEN;
+		c->ret = stream_fd[i];
 	} else {
 		CHECK(type == SOCK_DGRAM && !udp_open);
 		udp_open = true;
@@ -219,10 +249,17 @@ PT_THREAD(nina_socket_create_pt(struct nina_socket_call *c, int family, int type
 
 PT_THREAD(nina_socket_close_pt(struct nina_socket_call *c, int s))
 {
-	if (s == TCP_FD && tcp_open) {
-		tcp_open = false;
-		tcp_connected = false;
-		fake_sock_seen.closes++;
+	int i = stream_of(s);
+
+	if (i >= 0) {
+		if (stream_state[i] == STREAM_OPEN) {
+			fake_sock_seen.closes++;
+		}
+		stream_state[i] = STREAM_FREE;
+		if (tcp_is(s)) {
+			tcp_fd = -1;
+			tcp_connected = false;
+		}
 		c->ret = 0;
 	} else if (s == UDP_FD && udp_open) {
 		udp_open = false;
@@ -237,28 +274,37 @@ PT_THREAD(nina_socket_close_pt(struct nina_socket_call *c, int s))
 PT_THREAD(nina_socket_bind_pt(struct nina_socket_call *c, int s, const struct sockaddr *addr,
 			      socklen_t addrlen))
 {
-	(void)s;
+	int i = stream_of(s);
+
 	(void)addr;
 	(void)addrlen;
-	c->ret = -EOPNOTSUPP;
+	c->ret = i >= 0 && stream_state[i] == STREAM_OPEN && !tcp_is(s) ? 0 : -EOPNOTSUPP;
 	return PT_ENDED;
 }
 
 PT_THREAD(nina_socket_listen_pt(struct nina_socket_call *c, int s, int backlog))
 {
-	(void)s;
+	int i = stream_of(s);
+
 	(void)backlog;
-	c->ret = -EOPNOTSUPP;
+	if (i >= 0 && stream_state[i] == STREAM_OPEN && !tcp_is(s)) {
+		stream_state[i] = STREAM_LISTENING;
+		c->ret = 0;
+	} else {
+		c->ret = -EOPNOTSUPP;
+	}
 	return PT_ENDED;
 }
 
+/* No client connects. */
 PT_THREAD(nina_socket_accept_pt(struct nina_socket_call *c, int s, struct sockaddr *addr,
 				socklen_t *addrlen))
 {
-	(void)s;
+	int i = stream_of(s);
+
 	(void)addr;
 	(void)addrlen;
-	c->ret = -EOPNOTSUPP;
+	c->ret = i >= 0 && stream_state[i] == STREAM_LISTENING ? -EAGAIN : -EOPNOTSUPP;
 	return PT_ENDED;
 }
 
@@ -267,7 +313,11 @@ PT_THREAD(nina_socket_connect_pt(struct nina_socket_call *c, int s, const struct
 {
 	(void)addr;
 	(void)addrlen;
-	CHECK(s == TCP_FD && tcp_open);
+	CHECK(stream_of(s) >= 0 && stream_state[stream_of(s)] == STREAM_OPEN && tcp_fd < 0);
+	tcp_fd = s;
+	tcp_connected = false;
+	tx_len = 0;
+	rx_len = 0;
 	if (fake_sock_broker) {
 		tcp_connected = true;
 		fake_sock_seen.tcp_connects++;
@@ -284,7 +334,7 @@ PT_THREAD(nina_socket_sendto_pt(struct nina_socket_call *c, int s, const void *b
 {
 	(void)flags;
 	(void)tolen;
-	if (s == TCP_FD && tcp_open) {
+	if (tcp_is(s)) {
 		const void *bases[1] = {buf};
 		size_t lens[1] = {len};
 
@@ -304,7 +354,7 @@ PT_THREAD(nina_socket_sendmsg_pt(struct nina_socket_call *c, int s, const struct
 	size_t lens[2];
 
 	(void)flags;
-	CHECK(s == TCP_FD && tcp_open && msg->msg_iovlen <= 2);
+	CHECK(tcp_is(s) && msg->msg_iovlen <= 2);
 	for (size_t i = 0; i < msg->msg_iovlen; i++) {
 		bases[i] = msg->msg_iov[i].iov_base;
 		lens[i] = msg->msg_iov[i].iov_len;
@@ -317,7 +367,7 @@ PT_THREAD(nina_socket_recvfrom_pt(struct nina_socket_call *c, int s, void *buf, 
 				  int flags, struct sockaddr *from, socklen_t *fromlen))
 {
 	(void)flags;
-	if (s == TCP_FD && tcp_open) {
+	if (tcp_is(s)) {
 		if (!rx_len) {
 			c->ret = -EAGAIN;
 			return PT_ENDED;
@@ -352,15 +402,19 @@ PT_THREAD(nina_socket_recvfrom_pt(struct nina_socket_call *c, int s, void *buf, 
 	return PT_ENDED;
 }
 
-PT_THREAD(nina_socket_poll_pt(struct nina_socket_call *c, struct pollfd *fds, int nfds,
-			      int timeout))
+/* The descriptors ready now (POSIX: a negative one is left out). */
+static int poll_ready(struct pollfd *fds, int nfds)
 {
 	int ready = 0;
 
-	(void)timeout;
 	for (int i = 0; i < nfds; i++) {
+		int k = stream_of(fds[i].fd);
+
 		fds[i].revents = 0;
-		if (fds[i].fd == TCP_FD && tcp_open) {
+		if (fds[i].fd < 0) {
+			continue;
+		}
+		if (tcp_is(fds[i].fd)) {
 			if ((fds[i].events & POLLIN) && rx_len) {
 				fds[i].revents |= POLLIN;
 			}
@@ -371,13 +425,57 @@ PT_THREAD(nina_socket_poll_pt(struct nina_socket_call *c, struct pollfd *fds, in
 			if ((fds[i].events & POLLIN) && reply_ready) {
 				fds[i].revents |= POLLIN;
 			}
-		} else {
+		} else if (k < 0) {
 			fds[i].revents = POLLNVAL;
 		}
 		ready += fds[i].revents != 0;
 	}
-	c->ret = ready;
-	return PT_ENDED;
+	return ready;
+}
+
+/* The poll's timers, one for each call that waits (the Telnet service's,
+ * the iperf3 server's, the transport's).
+ */
+static struct {
+	const struct nina_socket_call *call;
+	struct wtimer timer;
+} poll_timers[4];
+
+static struct wtimer *poll_timer(const struct nina_socket_call *c)
+{
+	size_t free_slot = sizeof(poll_timers) / sizeof(poll_timers[0]);
+
+	for (size_t i = 0; i < sizeof(poll_timers) / sizeof(poll_timers[0]); i++) {
+		if (poll_timers[i].call == c) {
+			return &poll_timers[i].timer;
+		}
+		if (poll_timers[i].call == NULL && i < free_slot) {
+			free_slot = i;
+		}
+	}
+	CHECK(free_slot < sizeof(poll_timers) / sizeof(poll_timers[0]));
+	poll_timers[free_slot].call = c;
+	return &poll_timers[free_slot].timer;
+}
+
+/* Waits up to TIMEOUT ms for a descriptor to be ready (the callers give no
+ * negative one); what makes one ready wakes nobody, so the wait looks again
+ * at its end only.
+ */
+PT_THREAD(nina_socket_poll_pt(struct nina_socket_call *c, struct pollfd *fds, int nfds,
+			      int timeout))
+{
+	struct wtimer *t = poll_timer(c);
+
+	PT_BEGIN(&c->pt);
+	c->ret = poll_ready(fds, nfds);
+	if (c->ret == 0 && timeout > 0) {
+		wtimer_set(t, time_us_64() + (uint64_t)timeout * 1000u);
+		PT_WAIT_UNTIL(&c->pt, wtimer_expired(t));
+		wtimer_stop(t);
+		c->ret = poll_ready(fds, nfds);
+	}
+	PT_END(&c->pt);
 }
 
 int nina_socket_setsockopt(int s, int level, int name, const void *value, socklen_t len)

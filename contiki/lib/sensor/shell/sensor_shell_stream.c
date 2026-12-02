@@ -41,9 +41,10 @@
  * the shell's prompt; the steps' batches and errors come after it, as
  * there.  The handler's checks, before the
  * protothread, are the C's, so one session at a time has the stream
- * ("A stream is already running").  When the session goes while "on"
- * waits, the protothread ends: a request not yet handed over is dropped,
- * one handed over runs on until its terminal's loss stops it.
+ * ("A stream is already running").  When the session asks its command to
+ * stop while "on" waits (shell_pt_cancelled(); no terminal asks now), the
+ * protothread ends: a request not yet handed over is dropped, one handed
+ * over runs on until its terminal's loss stops it.
  */
 #include "sensor_shell_os.h"
 

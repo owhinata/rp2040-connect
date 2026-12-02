@@ -7,7 +7,7 @@ SDK and the Contiki-NG kernel. As `freertos/` and `threadx/`, it fetches what it
 
 For now it has Contiki-NG's platform (the clock, the real-time timer, the interrupt switch, the idle wait,
 two levels above the main loop), the USB shell with the generic commands and the RAM log, the key-value
-store, the record of fatal errors, I2C0 (`i2c`, `i2c_dma`), the LSM6DSOX and the IMU acquisition (`imu`), the NINA-W102 and Wi-Fi (`nina`, `wifi`, `ifconfig`), the time synchronization (`ntp`) and the MQTT transport. How it is made is in
+store, the record of fatal errors, I2C0 (`i2c`, `i2c_dma`), the LSM6DSOX and the IMU acquisition (`imu`), the NINA-W102 and Wi-Fi (`nina`, `wifi`, `ifconfig`), the time synchronization (`ntp`), the MQTT transport, the sensor (`sensor`), `ps`, the Telnet shell and the TCP throughput test (`zperf`). How it is made is in
 [`design/contiki-port.md`](../design/contiki-port.md).
 
 | Item | Contents |
@@ -52,10 +52,10 @@ the real-time timer, the levels with their timers and lock), the key-value store
 and the shell (the USB session, the commands, the commands that wait, the part of the Zephyr
 compatibility layer it uses, this build's part of the record of fatal errors, `imu`), Wi-Fi (the FreeRTOS build's inputs and outputs on a fake module), I2C0 (the same register accesses as the C driver on a
 simulated chip) the LSM6DSOX (the same bus traffic as the C driver on a simulated chip) and the NINA-W102 (the same SPI traffic as the C driver on a
-simulated module; the board's DMA and line interrupts), the sockets, the time synchronization and the MQTT
-transport (the same calls and traffic as the C on a simulated module and network; in the shell's test,
+simulated module; the board's DMA and line interrupts), the sockets, the time synchronization, the MQTT
+transport, Telnet and `zperf` (the same calls and traffic as the C on a simulated module, network and clients; in the shell's test,
 `imu start`, `imu stop`, `ntp status` and `date` with a fake broker and NTP server) with the host's `cc`, on
-fakes of the Pico SDK and the flash, and run them (about 40 seconds). No board is needed.
+fakes of the Pico SDK and the flash, and run them (about a minute). No board is needed.
 
 ## Flashing
 
@@ -73,7 +73,7 @@ store, shared with the other builds) is not.
 
 ## Console
 
-The USB CDC ACM port is the console. When a terminal opens it, the prompt `contiki:~$ ` appears.
+The USB CDC ACM port is the console. When a terminal opens it, the prompt `contiki:~$ ` appears. The same shell is on Telnet (port 23).
 
 | Command | Description |
 |---|---|
@@ -99,6 +99,7 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
 | `ps` | The levels' tasks and the main loop's processes (state, level, share of the CPU time since the previous `ps`), `IDLE`, the free stack (the `(stack)` row) and the CPU load since the previous `ps`. Type it at the start and at the end of the interval of interest |
 | `imu start`, `imu stop`, `imu status`, `imu cal [reload\|zero]` | Start and stop the IMU acquisition, show its counters, show and reload the calibration (as in the Zephyr build) |
 | `ntp status` | The state of the time synchronization (the output of the Zephyr build) |
+| `zperf tcp upload <IP> [port] [seconds] [size]`, `zperf tcp download [port]`, `zperf tcp download stop` | TCP throughput test. On the PC: `iperf3 -s` / `iperf3 -c <board>`. No UDP |
 | `fault` | The record of the fatal error that ended the last run |
 | `reboot` | Restart |
 | `bootsel` | Restart into BOOTSEL (the `RPI-RP2` drive) |
@@ -128,7 +129,10 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
   (`A stream is already running`). While the board measures (`imu start`) the reads of `sensor` are refused (-16).
 - Reading and writing the NINA's firmware: after `nina passthrough confirm`, use `esptool` on the PC with this
   board's serial port, as with the FreeRTOS build.
-- The other builds' `zperf`, Telnet and so on are not there yet.
+- The same shell is on Telnet (port 23): one connection at a time, no authentication, no encryption.
+  Nothing is shown on connecting (Enter gives the prompt). Echo and line editing are the client's. A second
+  connection is closed at once. As in the other builds, a command that runs when the client disconnects runs
+  to its end, and the next connection's lines run after it.
 
 ## Directories
 
@@ -147,6 +151,8 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
 | `lib/mqtt/` | The MQTT transport (a task of the middle level) |
 | `lib/imu/` | The IMU acquisition (a task of the upper level) and the `imu` command |
 | `lib/sensor/` | The sensor API and the `sensor` command (its stream is a task of the upper level and a process of the main loop) |
+| `lib/telnet/` | The Telnet shell (a task of the middle level and a process of the main loop) |
+| `lib/zperf/` | The iperf3's client and server (protothreads) and the `zperf` command |
 | `platform/` | What runs Contiki-NG on the RP2040 with the Pico SDK: the kernel's build (`contiki_ng.cmake`), the configuration (`contiki-conf.h`), the start's stages and the idle wait, the interrupts' priorities, the levels (interrupt executors) and their timers, the clock, the real-time timer, the interrupt switch, the watchdog |
 | `contiki-ng.cmake` | Fetches Contiki-NG (version and hash) and applies the patches of `patches/contiki-ng/` |
 | `patches/contiki-ng/` | The local patches of Contiki-NG (the hooks around a process's call, for `ps`) |

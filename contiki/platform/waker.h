@@ -35,7 +35,12 @@ struct waker {
 };
 
 /* The waker of the protothread that runs now: the executor's task, or in
- * the main loop the process that runs (PROCESS_CURRENT()).
+ * the main loop the process that runs (PROCESS_CURRENT()).  Outside a
+ * process (the main loop between the processes' calls, where Contiki-NG
+ * leaves PROCESS_CURRENT() at the last process that ran, or the platform's
+ * start before them) it is nobody: a protothread is run there by no one
+ * who would run it again, so nothing there waits.  Not from the device
+ * interrupts' handlers (they wake; they do not wait).
  */
 struct waker waker_current(void);
 

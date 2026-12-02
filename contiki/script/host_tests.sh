@@ -37,7 +37,9 @@
 #   and "date" before and after the Wi-Fi's events, "imu start" to the
 #   broker, "imu stop" and the counters; "sensor" (lib/sensor) on the
 #   simulated chip with the FreeRTOS sensor test's inputs and expected
-#   text, "sensor stream", "ps", and "nina passthrough" up to the restart.
+#   text, "sensor stream", "ps", and "nina passthrough" up to the restart;
+#   the Telnet shell (lib/telnet) and the iperf3 server's process
+#   (lib/zperf) start on the test's sockets, and "help" lists "zperf".
 # - wifi: the Wi-Fi (contiki/tests/wifi): lib/wifi and the NINA driver's
 #   Wi-Fi operations with the shared files the firmware adds, on a fake
 #   module, with the FreeRTOS build's inputs and expected text: the start
@@ -60,10 +62,14 @@
 #   synchronization's differential tests (contiki/tests/time_sync/run.sh).
 # - mqtt_ref, mqtt_contiki: the MQTT transport's differential test
 #   (contiki/tests/mqtt/run.sh).
+# - telnet_ref, telnet_contiki, telnet_shell: the Telnet shell's tests
+#   (contiki/tests/telnet/run.sh).
+# - zperf_ref, zperf_contiki, zperf_contiki_shell: the iperf3's and
+#   "zperf"'s differential tests (contiki/tests/zperf/run.sh).
 #
 # Contiki-NG is fetched into contiki/contiki-ng when it is missing, as the
 # firmware's build does (contiki/contiki-ng.cmake, with cmake -P).  The
-# tests are built in a temporary directory.  About 40 seconds.
+# tests are built in a temporary directory.  About a minute.
 #
 #   contiki/script/host_tests.sh        run them
 #   contiki/script/host_tests.sh -v     also show the tests' output
@@ -74,7 +80,7 @@ verbose=0
 case "${1:-}" in
   "") ;;
   -v) verbose=1 ;;
-  -h|--help) sed -n '2,69p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,75p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
@@ -169,6 +175,8 @@ build() {
             lib/sensor/shell/sensor_shell.c)
                 extra=(-include "$prelude" -Ilib/sensor/shell -Wno-sign-compare
                        -Wno-unused-parameter) ;;
+            # As lib/zperf/zperf.cmake builds "zperf" and its iperf3.
+            lib/zperf/*|*/compat/zperf_iperf3.c) extra=(-include "$prelude") ;;
             # glibc's mallinfo() is deprecated; newlib's, on the board, is not.
             */contiki_kernel_shell.c|*/kernel_shell_pico_sdk.c) extra=(-Wno-deprecated-declarations) ;;
         esac
@@ -313,7 +321,7 @@ opts=(-Itests/console "${wifiopts[@]}" -Ilib/i2c-dw -Ilib/i2c-dw/include -Ilib/f
       -DCONFIG_APP_SENSOR=1 -Ilib/shell/include -Ilib/compat -I$compat/port/pico_sdk
       -I$compat/port/generic -I$compat/include -I$compat/port -I$compat/internal
       -I$compat/lib/utils/getopt -I$common/shell/kernel/port -I$common/shell/kernel/include
-      -Ilib/shell -I$common/app
+      -Ilib/shell -I$common/app -Ilib/zperf/include
       "${kvinc[@]}" -DCONFIG_KV_STORE=1
       -DZ_SHELL_CMD_ROOT_GLOBAL -DCONFIG_GETOPT_LONG=1 -DPICO_STDOUT_MUTEX=0
       '-DCONTIKI_NG_RELEASE="test"' -U_FORTIFY_SOURCE -ffunction-sections -fdata-sections)
@@ -353,7 +361,8 @@ build console "${kernel[@]}" "$os"/sys/stack-check.c "${platform[@]}" \
     $compat/zephyr_device.c $compat/sensor_default_rtio.c $compat/zephyr_sensor_clock.c \
     $lsm/port/zephyr/lsm6dso_decoder.c lib/sensor/lsm6dso_sensor_contiki.c \
     lib/sensor/sensor_read_contiki.c lib/sensor/shell/sensor_shell.c \
-    lib/sensor/shell/sensor_shell_stream.c $nina/nina_passthrough.c \
+    lib/sensor/shell/sensor_shell_stream.c $nina/nina_passthrough.c lib/telnet/telnet.c \
+    lib/zperf/zperf_iperf3_pt.c lib/zperf/shell/zperf_shell.c $compat/zperf_iperf3.c \
     "${wifisrc[@]}" tests/console/fake_nina.c tests/console/fake_sock.c tests/console/fake_usb.c \
     tests/console/main.c
 run console
@@ -464,9 +473,10 @@ if ! cmp -s "$out/lsm6dso_ref/transcript" "$out/lsm6dso_contiki/transcript"; the
 fi
 printf 'ok  lsm6dso: the same transcript (%s lines)\n' "$(wc -l <"$out/lsm6dso_ref/transcript")"
 
-# The NINA-W102 (contiki/tests/nina/run.sh, its own script): its lines and
-# count.
-for part in nina sock time_sync mqtt; do
+# The NINA-W102, the sockets, the time synchronization, the MQTT
+# transport, Telnet and zperf (contiki/tests/*/run.sh, their own scripts):
+# their lines and counts.
+for part in nina sock time_sync mqtt telnet zperf; do
     log="$out/$part.log"
     tests/$part/run.sh $( (( verbose )) && echo -v) >"$log" 2>&1 || { cat "$log"; exit 1; }
     grep -v ' tests passed$' "$log"

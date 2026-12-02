@@ -93,9 +93,30 @@ void shell_session_received(struct shell_session *s, size_t n);
  */
 PT_THREAD(shell_session_input(struct shell_session *s));
 
+/* For a terminal that collects its lines itself, without the line editor
+ * (the Telnet session, contiki/lib/telnet): runs LINE (null-terminated;
+ * changed in place) with the shell engine on S's console, as the line
+ * editor runs a line.  True when the line's command has started a
+ * protothread (shell_pt_start()): the terminal's process then calls
+ * shell_session_command_step() on each of its events until that returns
+ * false.  From the terminal's process.
+ */
+bool shell_session_execute(struct shell_session *s, char *line);
+
+/* One run of the protothread of S's command, on S's console: true while it
+ * has not ended; then false, and S has no command any more (false also
+ * when it has none).  From the terminal's process (shell_session_input()
+ * uses it too).
+ */
+bool shell_session_command_step(struct shell_session *s);
+
 /* Asks the command's protothread, if one runs, to stop
  * (shell_pt_cancelled()) and drops the characters not yet taken; the
  * terminal's process then lets shell_session_input() end (polls itself).
+ * No terminal calls it now: a command runs to its end when its terminal
+ * goes (the USB terminal closes, the Telnet client disconnects), as in the
+ * other builds.  It is the one place to stop such a command, should that
+ * be decided (design/contiki-port.md).
  */
 void shell_session_cancel(struct shell_session *s);
 

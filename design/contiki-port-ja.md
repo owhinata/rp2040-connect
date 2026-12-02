@@ -11,7 +11,7 @@ Contiki-NG は release/v5.2 のカーネルだけを使います: `os/contiki-ma
 Contiki-NG の null の部品（nullnet、nullmac、nullrouting）で切ってあります。起動、クロック、USB は Pico SDK 2.3.1 のものです。いまあるのは
 USB のシェル（汎用のコマンドと RAM ログ）、KV、異常停止の記録、メインループの上の 2 つの段（割り込みの executor）、I2C0（`i2c`、`i2c_dma`）、LSM6DSOX と、IMU の取得と `imu`、
 NINA-W102 のドライバーと Wi-Fi（`nina`、`wifi`、`ifconfig`、保存した資格情報と自動の接続）と NINA の中継モード、NINA のソケット、時刻同期（`ntp`）、MQTT の送信、
-`ps`、センサーの API と `sensor` です。`common/` の共有のソースは Zephyr の API で書いてあり、Pico SDK の上のほかの OS の
+`ps`、センサーの API と `sensor`、Telnet のシェル、`zperf`（iperf3 のクライアントとサーバー）です。`common/` の共有のソースは Zephyr の API で書いてあり、Pico SDK の上のほかの OS の
 ファームウェアは、その API を Zephyr の名前で提供する層（「互換層」、`common/compat`）の上でそれを動かします。Contiki-NG には
 スレッドが無いので、このビルドは互換層のうち自分のスレッドを要らない部分だけを使い、シェルのセッションは自分で書きます。
 
@@ -33,8 +33,10 @@ NINA-W102 のドライバーと Wi-Fi（`nina`、`wifi`、`ifconfig`、保存し
 | `contiki/lib/mqtt/` | MQTT の送信（`mqtt.cmake`）: 中の段のタスク（`imu_raw_mqtt.c`）、`mqtt_min.c` のソケットの層と再実行（`mqtt_min_contiki.c`）、API（`include/imu_raw_mqtt_contiki.h`、`include/mqtt_min_contiki.h`） |
 | `contiki/lib/imu/` | IMU のサービス（`imu.cmake`）: 取得のタスク（`imu_stream.c`）、校正（`imu_cal.c`）、`imu`（`shell/imu_shell.c`）、API（`include/imu_contiki.h`） |
 | `contiki/lib/sensor/` | センサーの API と `sensor`（`sensor.cmake`）: LSM6DSOX のバインディングとデバイス（`lsm6dso_sensor_contiki.c`）、単発の読み出し（`sensor_read_contiki.c`）、API（`include/sensor_contiki.h`）、`sensor`（`shell/sensor_shell.c`）と `sensor stream`（`shell/sensor_shell_stream.c`）、その設定（`shell/sensor_shell_os.h`） |
+| `contiki/lib/telnet/` | Telnet のシェル（`telnet.cmake`）: 中の段のタスクとプロセス（`telnet.c`。`common/compat/include/shell_telnet.h` の `shell_telnet_init()`） |
+| `contiki/lib/zperf/` | `zperf`（`zperf.cmake`）: iperf3 のクライアントとサーバーの protothread（`zperf_iperf3_pt.c`）、API（`include/zperf_contiki.h`）、`zperf`（`shell/zperf_shell.c`） |
 | `contiki/patches/contiki-ng/` | Contiki-NG へのローカルのパッチ（「Contiki-NG へのパッチ」の節） |
-| `contiki/tests/` | ホストテスト（`platform/`、`executor/`、`kv/`、`console/`、`wifi/`、`i2c_dw/`、`lsm6dso/`、`nina/`、`sock/`、`time_sync/`、`mqtt/`）と Pico SDK とフラッシュの偽物（`pico_fake/`） |
+| `contiki/tests/` | ホストテスト（`platform/`、`executor/`、`kv/`、`console/`、`wifi/`、`i2c_dw/`、`lsm6dso/`、`nina/`、`sock/`、`time_sync/`、`mqtt/`、`telnet/`、`zperf/`）と Pico SDK とフラッシュの偽物（`pico_fake/`） |
 | `contiki/script/` | `setup.sh`、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
 
 `contiki/contiki-ng`（構成のときに `contiki/contiki-ng.cmake` が取得し、`contiki/patches/contiki-ng/` のパッチを当てる）、`contiki/pico-sdk`、
@@ -67,7 +69,9 @@ NINA-W102 のドライバーと Wi-Fi（`nina`、`wifi`、`ifconfig`、保存し
   コマンド。KV の書き込みと printf の経路で約 2.4 KiB）の上に、0xc0（`tud_task()`、約 0.3 KiB）、0x80、0x40、0x00 のハンドラーが 1 つずつ入れ子になりえます。
   段のタスクは同じ段の中では順に走るので、中の段で積まれるのは 1 つのタスクの protothread の連なりだけです（GCC の `-fstack-usage` での見積もり:
   中の段は MQTT の送信 → ソケット → NINA の命令の経路で約 1.1 KiB、上の段は I2C の経路で約 0.9 KiB、デバイスのハンドラーは約 0.3 KiB、どれもエラーのログを書くと
-  さらに約 0.4 KiB、例外フレームは 1 つ 32 バイト。全部が同時にログを書いても約 6.9 KiB）。
+  さらに約 0.4 KiB、例外フレームは 1 つ 32 バイト。全部が同時にログを書いても約 6.9 KiB）。Telnet と `zperf` はこれを深くしません: Telnet のセッションの
+  プロセスと `zperf` のサーバーのプロセスはメインループの別のプロセスで（USB のセッションと同時には積まれない）、コマンドの経路は USB のセッションと同じか
+  それより浅く（`zperf tcp upload` の経路で約 1.4 KiB）、中の段のタスク `telnet_service` は約 1.2 KiB です。
 - RAM に置くコード: ほかの OS と同じ仕組み（`common/app/port/pico_sdk/ram_code.cmake`。リンクのあとに検査）を、このビルドの一覧
   （`contiki/app/usb-console/ram_code.cmake`: 段、段のタイマー、ロック、Pico SDK の割り込みの保留とアラーム、I2C0 と DMA、GPIO の割り込み、
   スタックの検査（`fault_os.c`）、互換層の時計・待ち・`k_mutex`（`zephyr_kernel_os.c`、`zephyr_kernel.c`、`zephyr_mutex.c`）、
@@ -100,8 +104,9 @@ Contiki-NG のプロセスは protothread で、メインループが 1 つの�
 |---|---|
 | `compat/kernel_generic/zephyr_kernel.c`、`zephyr_mutex.c` | `compat/zephyr_init.c`（その `k_uptime_get()` は `contiki/lib/compat/zephyr_kernel_os.c` にある）、`zephyr_work.c`、`zephyr_rtio_workq.c`（ワークキューのスレッド） |
 | `compat/port/pico_sdk/zephyr_sys_clock.c`、`zephyr_hwinfo.c`、`shell_stdio.c`、`stdio_wrap.c`、`fault.c`、`idle.c`（アイドルの時間と LED）、`compat/log/fault_record.c` | `irq_stack.c`（FreeRTOS 版の `ps` の割り込みスタック。このビルドのスタック 1 つは stack-check が見る） |
-| `compat/shell_engine/cli.c`、`getopt_state.c`、`shell_console.c`、`shell_engine.c`、`shell_argv.c` | `compat/shell_engine/shell_serial.c`、`shell_telnet.c`（セッションごとのスレッド。`contiki/lib/shell` で置き換える） |
-| `compat/shell_cmd/zshell.c`、`subcmd.c`、`fnmatch.c`、`getopt.c`、`getopt_long.c` | `compat/sensor_shell_stream.c`（スレッド。`contiki/lib/sensor` のコピーで置き換える）、`zperf` のサーバー（スレッド） |
+| `compat/shell_engine/cli.c`、`getopt_state.c`、`shell_console.c`、`shell_engine.c`、`shell_argv.c` | `compat/shell_engine/shell_serial.c`（セッションのスレッド。`contiki/lib/shell` で置き換える）、`shell_telnet.c`（2 つのスレッド。`contiki/lib/telnet` のコピーで置き換える） |
+| `compat/shell_cmd/zshell.c`、`subcmd.c`、`fnmatch.c`、`getopt.c`、`getopt_long.c` | `compat/sensor_shell_stream.c`（スレッド。`contiki/lib/sensor` のコピーで置き換える） |
+| `compat/zperf_iperf3.c`（JSON の部分だけを使う。そのクライアントとサーバーはだれも呼ばず、リンカーが捨てる（`--gc-sections`。map で確かめた）） | `shell/zperf/zperf_shell.c`（ハンドラーの中で待つ。`contiki/lib/zperf` のコピーで置き換える） |
 | `compat/log/log_ram.c`、`log_ring.c` | |
 | `shell/kernel/kernel_shell.c`（その `sleep` と `free` は表に入れない）、`shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c`（`ps` と `version`。`ps` の OS の部分は `contiki/lib/shell/kernel_shell_pico_sdk_os.c`）、`shell/dmesg/dmesg_shell.c` | |
 | センサー（`contiki/lib/sensor/sensor.cmake`）: `compat/zephyr_device.c`（デバイス `i2c0`、`lsm6dsox`）、`compat/sensor_default_rtio.c`（既定のデコーダー。iodev と fallback は参照されず、リンカーが捨てる）、`compat/zephyr_sensor_clock.c`、`drivers/lsm6dso/port/zephyr/lsm6dso_decoder.c` | `shell/sensor/sensor_shell.c`、`port/generic/sensor_shell_os.c`（ハンドラーの中で待つ。`contiki/lib/sensor` のコピーで置き換える）、`drivers/lsm6dso/port/zephyr/lsm6dso_sensor.c`、`lsm6dso_rtio.c`、`lsm6dso_rtio_stream.c`（待つ。同じ） |
@@ -146,11 +151,14 @@ RP2040 の空いている割り込みのハンドラーの中で protothread を
 | 中（0x80） | `nina_wifi` | NINA の起動、そのあと Wi-Fi のタスク（接続の要求、スキャン、2 s ごとのリンクの見張り）（`contiki/lib/wifi/nina_net.c`） | `nina_wifi_tid` と `iface_init()` |
 | 中（0x80） | `imu_raw_mqtt` | MQTT の送信（`contiki/lib/mqtt/imu_raw_mqtt.c`） | `imu_raw_mqtt` のスレッド |
 | 中（0x80） | `time_sync` | 時刻同期（`contiki/lib/time-sync/time_sync.c`） | `time_sync` のスレッド |
+| 中（0x80） | `telnet_service` | Telnet の待ち受け、クライアントの受け付けと拒否と読み出し、接続の終わり（`contiki/lib/telnet/telnet.c`） | `telnet_service` のスレッド |
 | メインループ | `console` | USB のセッション、起動（`console.c`） | シェルのスレッド、スレッド "main" |
 | メインループ | `net_mgmt` | ネットワークのイベントのコールバックを呼ぶ（`contiki/lib/wifi/net_mgmt.c`） | `net_mgmt` |
 | メインループ | `wifi_stored` | 保存した資格情報での接続（`wifi cred auto_connect`、自動の接続）（`contiki/lib/wifi/wifi_mgmt.c`） | 呼んだスレッドの中 |
 | メインループ | `wifi_reconnect` | 自動の接続（`contiki/lib/wifi/wifi_profile.c`） | `wifi_reconnect_tid` |
 | メインループ | `sensor_shell` | `sensor stream` のバッチの表示（`contiki/lib/sensor/shell/sensor_shell_stream.c`） | `sensor_shell_tid` |
+| メインループ | `shell_telnet` | Telnet のセッション（`contiki/lib/telnet/telnet.c`） | `shell_telnet` のスレッド |
+| メインループ | `zperf_server` | `zperf tcp download` の iperf3 のサーバー（`contiki/lib/zperf/zperf_iperf3_pt.c`） | `zperf_server_tid` |
 
 ### executor（`contiki/platform/executor.h`）
 
@@ -171,6 +179,8 @@ RP2040 の空いている割り込みのハンドラーの中で protothread を
 待っているものを 1 つの形で表します。`waker_current()` は、段のタスクの中ならそのタスク、プロセスの中ならそのプロセスを返し、
 `waker_wake()` はタスクを起こすか（フラグと保留）、プロセスを poll します（`process_poll()`。割り込みから呼べる）。I2C のセマフォ、
 段のタイマー、ロックは、どれも待つ側の waker を覚えて起こします。そのため、同じ protothread をどの段からでもメインループからでも待てます。
+プロセスの外（プロセスを呼ぶ合間のメインループ、プロセスが走る前の起動）では、だれでもない waker を返します。Contiki-NG はプロセスが戻ったあとも
+`PROCESS_CURRENT()` に最後のプロセスを残すので、`ps` の数え方の今の文脈（プロセスの外は `IDLE`）で区別します。そこで待つものはありません。
 
 ### 段のタイマー（`contiki/platform/wtimer.h`）
 
@@ -459,7 +469,46 @@ Contiki-NG の部分（`contiki/lib/compat/fault_os.c`）:
   終わりは読み出しのエラーとして表示し（`Read failed: -75` など）、取り消し（`off`、端末の喪失）の終わりは表示しません。
   `on` はハンドラーで C と同じ確認（動いているストリーム、トリガー、操作）をしてから protothread で submit を待つので、submit の拒否（IMU の取得が FIFO を
   持つ: `Read failed: -16`）はプロンプトの前に出ます。`imu start` とは排他です（ドライバーが 1 つの要求だけを受ける）。始めたセッションの端末が無くなる
-  （Telnet のクライアントが去るか、別のものが来る）と、次のバッチがストリームを取り消し、表示しません。
+  （Telnet のクライアントが切断されるか、別のクライアントが来る。コンソールの端末の番号 `shell_console_terminal()` が変わる）と、次のバッチがストリームを
+  取り消し、表示しません。
+
+## Telnet
+
+`contiki/lib/telnet`（`telnet.c`）。ほかの OS のファームウェアの Telnet のシェル（`common/compat/shell_engine/shell_telnet.c`。Zephyr 版の Telnet のバックエンドの
+振る舞い）の 2 つのスレッドを、中の段のタスクとメインループのプロセスにしたものです。定数（ポート 23、行のバッファー 80 バイト、100 ms、入力 512 バイト、
+いちばん長い行 511 文字、1 行あたり 10 ms ごとに 10 s まで空きを待つ、1 s ごとの再起動）、確認、順序、結果、ログの行は C と同じで、関数は C の名前のままです。
+起動は `shell_telnet_init()`（`common/compat/include/shell_telnet.h`）で、`wifi_shell_init()` のあとに呼びます。失敗しても起動は続けます。
+
+- 中の段のタスク `telnet_service`（C のスレッド `telnet_service`）: 待ち受けのソケット（任意のアドレス、ポート 23、backlog 1）を開き、それとクライアントを
+  NINA の poll で 20 ms ごとに見て、クライアントを受け付け・拒否し（2 本目はすぐ閉じる）、読み、Telnet のコマンド（IAC ...。どれにも答えず、IAC SB で
+  接続を終える）を取り除き、接続を終えてサーバーを再起動します（C の `service_main()`）。読んだものは入力のバッファーに入れ、プロセスを poll します。
+  待ち受けのソケットは NINA の起動のあとでタスクが開くので、`Telnet shell backend initialized` は RAM ログで起動の行のあとに出ます。
+- プロセス `shell_telnet`（C のスレッド `shell_telnet`）がセッションです。入力を 64 バイトずつ取り、C の `session_take()` と同じにエコーなしで行を集め
+  （CR、LF、CR LF、LF CR、CR NUL が行の終わり。印字できる文字を集め、ほかは捨てる）、行を `shell_session_execute()` で実行し、待つコマンドの protothread を
+  `shell_session_command_step()` で終わるまで走らせてから、プロンプトを書きます。次の行はコマンドを待ち、その間も USB のセッションのプロセスは動きます。
+- 出力: セッションのコンソールに書いたものは出力のキュー（`dmesg` の 4 KiB と行の終わりが入る大きさ）に入り、プロセスが順に送ります: 80 バイトの行の
+  バッファーを行の終わりか満ちたときに送る。セッション自身のテキストは 1 行あたり 10 s まで空きを待ち（10 ms ごと。だめなら
+  `Failed to send 11, shutting down` で接続を終える）、ほかのプロセスのテキストは 1 回だけ試す。キューは、セッションが書いた行の終わり、ハンドラー、
+  protothread の各実行、プロンプトのあとに送るので、送信は C と同じ順と時刻になります。行の途中は、入力を全部取ったときか、最初のバイトの 100 ms あとに
+  送ります。段のタスクが書いたものは捨てます。
+- 切断: ほかの OS のファームウェアと同じく、クライアントが切断してもコマンドは最後まで走ります。そのテキストは、その間に来た次のクライアントに送られ
+  （行のバッファーは送るときに繋がっているクライアントのもの）、そのあとプロンプトは出ません。切断されたクライアントが送った残りの入力は捨てます。
+  コンソールの端末の番号（`shell_console_terminal()`）は、C と同じく受け付けたときと接続が終わったときに増えるので、切断されたクライアントの
+  `sensor stream` は止まります。
+
+## zperf
+
+`contiki/lib/zperf`。ほかの OS のファームウェアの小さな iperf3（`common/compat/zperf_iperf3.c`）の待ちを protothread にしたもの（`zperf_iperf3_pt.c`）と、
+`zperf` のコマンド（`shell/zperf_shell.c`。`common/shell/zperf/zperf_shell.c` のコピー）です。プロトコル、メッセージとそのバイトと順序、制限、タイムアウト、
+結果、サブコマンド、help、構文、出力、エラーは C と同じです。パラメーターと結果の JSON は `zperf_iperf3.c` をそのままビルドして使います（そのクライアントと
+サーバーはだれも呼ばず、リンカーが捨てる）。
+
+- `zperf tcp upload`: クライアントは、ハンドラーが語を確かめて `Starting...` などを書いたあと、セッションのプロセスの中でコマンドの protothread が spawn します。
+  同時に 1 つで（`-EBUSY`）、ブロックごとに譲ります（C の `k_sleep(K_NO_WAIT)`）。モジュールが待たずに受け取っても、長い試験の間にほかのプロセスが動きます。
+- `zperf tcp download [port]`、`download stop`: サーバーはメインループのプロセス `zperf_server`（C のスレッド `zperf_server_tid`）で動き、開始と停止は
+  コマンドの protothread がサーバーのロック（`fair_mutex`）を取って行います。各試験の報告は、始めたセッションにサーバーのプロセスから書きます。
+- バッファーとソケットの呼び出しの状態は静的です（Embassy 版と同じ。C は使う間だけ `malloc()` する）。`-ENOMEM` は出ません。
+- 呼ぶ側が試験を取り消す道（`shell_pt_cancelled()`）がありますが、どの端末もセッションのコマンドを取り消さないので、ファームウェアでは使われません。
 
 ## シェル
 
@@ -468,15 +517,16 @@ Contiki-NG の部分（`contiki/lib/compat/fault_os.c`）:
 
 - セッション（`struct shell_session`）は、行の編集、コンソール、protothread（`shell_session_input()`）からなります。プロセスが読み込みのたびに
   この protothread を spawn します。protothread は文字を、セッションのコンソールに束ねた行の編集に渡し、コマンドが protothread を始めたら
-  それを走らせます。プロセスごとにセッションを 1 つ持てます。USB のセッションはプロセス "console"（`src/console.c`）で、2 つめのセッションは
-  同じ形の 2 つめのプロセスです（ホストテストは 2 つ走らせる）。
+  それを走らせます。プロセスごとにセッションを 1 つ持てます。USB のセッションはプロセス "console"（`src/console.c`）です。行の編集を使わない
+  端末（Telnet）は、行を自分で集めて `shell_session_execute()` で実行し、コマンドの protothread を `shell_session_command_step()` で走らせます
+  （`shell_session_input()` も同じ 2 つを使う）。
 - プロセス "console" は poll を待ちます。stdio_usb のコールバック（文字の到着、DTR の変化）が poll します。端末がポートを開くと、
   ほかの OS のファームウェアのセッションと同じく 50 ms 後に `"\r\n"`、プロンプト、それまでに打った行を書きます。
 - セッションのコンソールが既定のコンソールです。プロセスが `printf()` で書いたものは USB に出ます。
 
 ### 待つコマンド
 
-待つコマンド（いまは `sleep`）は、ハンドラーの中で止まれません（メインループ全体が止まる）。ハンドラーは引数を確かめ、残りに要るものを
+待つコマンド（`sleep`、`i2c`、`imu start`、`wifi`、`nina version`、`sensor get`、`zperf` など）は、ハンドラーの中で止まれません（メインループ全体が止まる）。ハンドラーは引数を確かめ、残りに要るものを
 セッションの状態に入れ、protothread を始めます（`shell_pt_start()`、`contiki/lib/shell/include/shell_pt.h`）:
 
 ```c
@@ -509,7 +559,8 @@ static PT_THREAD(sleep_thread(struct pt *pt, const struct shell *sh))
    ローカル変数に置かない。ハンドラーが埋める。
 2. **argv は残らない。** コマンドの処理は、ハンドラーが戻ると語のコピーを解放する。ハンドラーが解析して、要るものをコピーする。
 3. **どの待ちの条件にも `shell_pt_cancelled(sh)` を入れる。** 待ちのあと、始めたもの（`etimer_stop()`）を止めて終わる。
-   `shell_session_cancel()` がセッションのコマンドを取り消す。USB のセッションは使わない（ほかの OS のファームウェアと同じく、端末を閉じてもコマンドは最後まで走る）。
+   `shell_session_cancel()` がセッションのコマンドを取り消す。いまはどの端末も呼ばない（ほかの OS のファームウェアと同じく、USB の端末を閉じても、
+   Telnet のクライアントが切断しても、コマンドは最後まで走る）。切断で止めるかどうかを 1 か所で切り替えられるよう、使われない関数として残している。
 4. **`shell_print(sh, ...)`（か `printf()`）で書く。** protothread が走る間、セッションがコンソールを束ねている。
 5. **待ちをまたいで `k_mutex` やロックを持たない。** 中で互換層の待ち（`k_sleep()`、`k_sem_take()`）を使わない。メインループが止まる。
 6. **1 回の実行を短くする。** 長いループは数百 µs ごとに譲る（`PT_YIELD()`）。ほかのプロセスとセッションを走らせるため。
@@ -553,6 +604,10 @@ static PT_THREAD(sleep_thread(struct pt *pt, const struct shell *sh))
 | 2 つのセッションの `wifi` | 同時に走る | 順に走る（要求の状態が 1 つ） |
 | 時刻同期と MQTT の送信の待ち（応答の 1 ms、keep-alive の間の 5 ms、再接続の 1 s など） | `k_sleep()`（1 tick 長い） | 段のタイマーで正確（Embassy 版と同じ） |
 | NTP の要求の送信が全部に満たないとき | `-errno` | `-EIO`（Embassy 版と同じ） |
+| Telnet の出力 | 書くたびに書いたスレッドが送る | セッションの出力のキューに入れ、セッションのプロセスが送る。待てないハンドラーの出力はまとめてハンドラーのあとに送る（キューに入らない分は捨てる）。ほかのプロセスのテキストはキューで 100 ms 待つと捨てる（C のほかのスレッドがコンソールを 100 ms 待ってあきらめるのと同じ） |
+| Telnet の待ち受けのソケット | 起動のスレッドがモジュールの起動のあとで開く | 中の段のタスクが NINA の起動のあとで開く（RAM ログの行は起動の行のあと） |
+| `zperf` のバッファー | 使う間だけ `malloc()` | 静的（Embassy 版と同じ。`-ENOMEM` は出ない） |
+| セッションの外の `zperf tcp upload`・`download`・`download stop` | ハンドラーの中で待つ | 先に書く表示のあと `-EINVAL`（`i2c` と同じ） |
 
 ## ホストテスト
 
@@ -565,7 +620,7 @@ KV の領域をファームウェアが読むアドレスに置き、SDK の書�
 | `platform` | プラットフォームの上のカーネル: 起動の段階と RAM ログの開始と前回の異常停止の記録、NINA の中継モードの要求（共有のコアの要求と確認。再起動のあとの起動が RAM ログと記録のあとで中継を走らせ、要求を消す）、時計、poll とイベント、アイドルとスタックの検査、イベントタイマーの起こし方、ctimer と rtimer、割り込みを止める区間 |
 | `executor` | 段: 起動のあとの優先度、executor のロック（起床を残して解除のときに走らせる）、表の順、起床が無くなるまでの繰り返しと失われない起床（走っている間の起床を含む）、終わったタスク、表の上限、上の段が中の段に割り込みデバイスが両方に割り込むこと、waker（タスクとプロセス）、段のタイマー（期限順、マイクロ秒、期限切れ、停止、置き直し）、ロック（3 つの段をまたぐ来た順、解除で次へ渡す、上限なし）、アイドルの時間（WFI はアイドル、段のハンドラーは使用中）、`ps` の時間（タスクとプロセスの時間、中の段に割り込んだ上の段の時間は中の段に入らない、残りはアイドル、合計が区間に等しい、取り出しで 0 に戻る）、ハンドラーの出口のスタックの検査 |
 | `kv` | ファームウェアと同じにビルドした KV を、スレッド 1 つの上の互換層で: ほかの OS のファームウェアが残した領域（Zephyr の NVS。テストが 1 バイトずつ書く）を、書き込みなしにマウントして読む。新しいキーと変えた値は Zephyr の形式で後ろに足され、ほかは変わらない。削除。ほかの項目（Wi-Fi の資格情報）を残すガベージコレクション。別の形式のデータは使わず、触れず、知らせる。消去 |
-| `console` | ファームウェアと同じにビルドしたシェル: USB のセッションの開始。同じキーに対して、ほかの OS のファームウェアのシリアルのセッションと同じ出力になること（行の編集、Tab 補完、履歴、Ctrl-C、いちばん長い行、コマンドのエラー）。FreeRTOS 版のシェルと KV のテストの入力での各コマンドの出力（`fault`、偽のフラッシュの上で起動時にマウントした KV の `kv`、マウントの行を含む `dmesg`）。前回の異常停止の表示。応答しないモジュールの上の `nina`・`wifi`・`ifconfig` と help の表。`sleep`（待つ間はプロンプトを出さず入力を取らない、Ctrl-C とあとに続く行、0 といちばん長い値）。眠っても互いを止めない 2 つのセッション。取り消し。`i2c` と `i2c_dma`（I2C のテストの模擬のチップの上で。FreeRTOS 版の I2C のテストの入力と出力: speed、read_byte、write_byte、DMA の read の hexdump、デバイスなし、1 バイトの読み出しの scan、recover。引数の数の help のデバイス名、ノードのラベル、NACK、read の数の制限、`i2c_dma mode` と `stats`）。そのチップの上の LSM6DSOX の起動（`dmesg` の行）と、FreeRTOS 版のセンサーのテストの入力と出力での `imu`（`status`、`stop`、`cal`、アドレスでない `imu.host`、開始の表示、ほかのセッションの `Already running` と `cal zero`、poll ごとに FIFO を読む間の数、その間の `i2c read_byte`、オーバーランの新しい epoch、停止、4 バイトでないセッションの数。ブローカーが接続を拒否する間は 3 s 待ってから始める）。時刻同期と MQTT の送信（`lib/time-sync`、`lib/mqtt` をファームウェアと同じに）をテストのソケット（`tests/console/fake_sock.c`: すぐに答える呼び出しの上のブローカーと NTP サーバー。ソケットの層は `sock` のテストが比べる）の上で: Wi-Fi の前の `ntp status`（FreeRTOS 版の時刻同期のテストの期待）、接続のイベントのあとのやり取り、`ntp status`、サーバーの時刻の `date`、2 s 後の次の問い合わせ、切断でソケットを閉じて問い合わせが止まること。`imu start` がすぐ接続し、CONNECT、info（QoS 1、retain）、status、バッチを送り、`imu stop` が残りと "stopped" を送って閉じること、`imu status` の mqtt と time の項目、ブローカーが受けた数と `published` の一致、`dmesg` の接続の失敗の行（ブローカーが拒否する間は 1 回）。`sensor`（FreeRTOS 版のセンサーのテストの入力と出力: help、2 つのセッションからの `get`（ノードのラベル、全チャンネル、Tab）、`attr_set`（順に、エラー）、`attr_get`。`sensor stream`: 始めたセッションだけのバッチ、その間の `get`・`attr_set`・`imu start`・`imu cal zero`・2 つめの `on` の拒否、ほかのセッションからの `off`、端末の喪失、オーバーラン、IMU の取得が FIFO を持つときのプロンプトの前の拒否）。`ps`（列、タスクとプロセスごとの行、`IDLE`、`(stack)`、説明、CPU の合計）。スレッド 1 つの上の互換層のプリミティブ。`fault_os.c`（走っているプロセスの名前、外では `main`、RAM とフラッシュの外のものは読まない。スタックの底が書き換わると出口に入る。アイドルからも）。`nina passthrough`（`confirm` の無い拒否、表示、100 ms のあとの要求と再起動、次の起動の確認が要求を見つける） |
+| `console` | ファームウェアと同じにビルドしたシェル: USB のセッションの開始。同じキーに対して、ほかの OS のファームウェアのシリアルのセッションと同じ出力になること（行の編集、Tab 補完、履歴、Ctrl-C、いちばん長い行、コマンドのエラー）。FreeRTOS 版のシェルと KV のテストの入力での各コマンドの出力（`fault`、偽のフラッシュの上で起動時にマウントした KV の `kv`、マウントの行を含む `dmesg`）。前回の異常停止の表示。応答しないモジュールの上の `nina`・`wifi`・`ifconfig` と help の表。`sleep`（待つ間はプロンプトを出さず入力を取らない、Ctrl-C とあとに続く行、0 といちばん長い値）。眠っても互いを止めない 2 つのセッション。取り消し。`i2c` と `i2c_dma`（I2C のテストの模擬のチップの上で。FreeRTOS 版の I2C のテストの入力と出力: speed、read_byte、write_byte、DMA の read の hexdump、デバイスなし、1 バイトの読み出しの scan、recover。引数の数の help のデバイス名、ノードのラベル、NACK、read の数の制限、`i2c_dma mode` と `stats`）。そのチップの上の LSM6DSOX の起動（`dmesg` の行）と、FreeRTOS 版のセンサーのテストの入力と出力での `imu`（`status`、`stop`、`cal`、アドレスでない `imu.host`、開始の表示、ほかのセッションの `Already running` と `cal zero`、poll ごとに FIFO を読む間の数、その間の `i2c read_byte`、オーバーランの新しい epoch、停止、4 バイトでないセッションの数。ブローカーが接続を拒否する間は 3 s 待ってから始める）。時刻同期と MQTT の送信（`lib/time-sync`、`lib/mqtt` をファームウェアと同じに）をテストのソケット（`tests/console/fake_sock.c`: すぐに答える呼び出しの上のブローカーと NTP サーバー。ソケットの層は `sock` のテストが比べる）の上で: Wi-Fi の前の `ntp status`（FreeRTOS 版の時刻同期のテストの期待）、接続のイベントのあとのやり取り、`ntp status`、サーバーの時刻の `date`、2 s 後の次の問い合わせ、切断でソケットを閉じて問い合わせが止まること。`imu start` がすぐ接続し、CONNECT、info（QoS 1、retain）、status、バッチを送り、`imu stop` が残りと "stopped" を送って閉じること、`imu status` の mqtt と time の項目、ブローカーが受けた数と `published` の一致、`dmesg` の接続の失敗の行（ブローカーが拒否する間は 1 回）。`sensor`（FreeRTOS 版のセンサーのテストの入力と出力: help、2 つのセッションからの `get`（ノードのラベル、全チャンネル、Tab）、`attr_set`（順に、エラー）、`attr_get`。`sensor stream`: 始めたセッションだけのバッチ、その間の `get`・`attr_set`・`imu start`・`imu cal zero`・2 つめの `on` の拒否、ほかのセッションからの `off`、端末の喪失、オーバーラン、IMU の取得が FIFO を持つときのプロンプトの前の拒否）。Telnet の起動（`dmesg` の行）と、待ち受けと受け付けができるテストのソケット。help の `zperf`。`ps`（列、タスクとプロセスごとの行、`IDLE`、`(stack)`、説明、CPU の合計）。スレッド 1 つの上の互換層のプリミティブ。`fault_os.c`（走っているプロセスの名前、外では `main`、RAM とフラッシュの外のものは読まない。スタックの底が書き換わると出口に入る。アイドルからも）。`nina passthrough`（`confirm` の無い拒否、表示、100 ms のあとの要求と再起動、次の起動の確認が要求を見つける） |
 | `wifi` | ファームウェアと同じにビルドした Wi-Fi（`contiki/lib/wifi`、NINA の Wi-Fi の操作と `nina`、`wifi.cmake` が足す共有のファイル）を、偽のフラッシュの上の KV、段とタイマー、シェルのセッション、偽のモジュール（コマンドにすぐ答える `nina_proto_request_pt()` など）の上で。FreeRTOS 版の Wi-Fi のテストの入力と出力: 応答しないモジュールでの起動、`wifi` の help と受け付けないオプション、保存した資格情報（settings の名前と形式、`list`、`delete`、受け付けないオプション）、`connect`（イベント、アドレス、`-EALREADY`）、`status`（SSID を文字として）、`disconnect`、`scan`（能力のビットごと: リンクを保つもの、非同期と 100 ms ごとの状態、失敗、終わらないもの、スキャン中のリンクの喪失、3.0.2）、鍵なしの接続、`auto_connect` と自動の接続（2 s ごとの見張りで 2 回見て切断、その 4 s あとに接続）、`nina version`、`ifconfig`、KV のガベージコレクションのあとの資格情報 |
 | `i2c_ref`、`i2c_contiki` | I2C0 の差分テスト: 同じ模擬のチップ（`contiki/tests/i2c_dw/sim.c`。Embassy 版の `embassy/tools/i2c-dw-ref/src/sim.rs` の C のコピー）の上で、待ちを止めて待つ共有のコア（Embassy 版の差分テストのハーネス `embassy/tools/i2c-dw-ref/c` をそのまま使う）と、このビルドの I2C0（ファームウェアと同じにビルドしたコアと protothread。段、タイマー、waker、ロックの上で、操作を上の段とメインループで交互に走らせる）に、同じシナリオ（Embassy 版の `diff.rs` と同じもの。乱数の 150 個を含む）を流し、記録（すべてのレジスターの読み書きと DMA の呼び出しとその時刻、結果、読んだバイト、DMA の数、隔離、ログ）がバイト単位で一致することを確かめる |
 | `lsm6dso_ref`、`lsm6dso_contiki` | LSM6DSOX の差分テスト: 同じ模擬のチップ（`contiki/tests/lsm6dso/chip.c`。Embassy 版の `embassy/tools/lsm6dso-ref/src/chip.rs` の C のコピー）の上で、待ちを止めて待つ共有のコアとストリーム（Embassy 版の `embassy/tools/lsm6dso-ref/c/traffic_harness.c` と境界をそのまま使う）と、このビルドのドライバー（ファームウェアと同じにビルドしたコア、protothread、再実行するバス。I2C0 は転送をすぐに行う）に、同じシナリオ（Embassy 版の `lsm6dso_traffic.rs` のうち、レンジと単発の読み出しを除いたもの: 起動の種類と乱数のレジスターの上の起動、レート、FIFO、INT1 の経路、タイムスタンプ、静止時のジャイロのバイアス、INT1 と時計の失敗を含むストリーム）を流し、さらにそれぞれのバスの転送を 1 つずつ失敗させて（`-EIO`、`-EAGAIN`）流し、記録（すべての転送のバンク・レジスター・バイト・結果、待ち、時計、INT1、校正の lookup、バッチと終わり、結果）が一致することを確かめる（40,809 回） |
@@ -573,5 +628,9 @@ KV の領域をファームウェアが読むアドレスに置き、SDK の書�
 | `sock_ref`、`sock_contiki` | ソケットの差分テスト（`contiki/tests/sock/run.sh`）: ほかの OS のソケットの offload（`nina_socket.c` と `nina_sock.c`、`nina_dns.c`。Embassy 版の差分テストのハーネス `embassy/tools/nina-ref/c` のまま）と、このビルドの protothread（上と中の段とプロセスで順に。別のタスクの呼び出しは次の段で）を、同じ模擬のモジュール（`tests/nina` のものに lwIP のソケットの模擬を足したもの）と同じシナリオ（Embassy 版の `tests/sock.rs` と Wi-Fi の喪失）で走らせ、SPI のすべてのバイト、線の操作、時計、眠りと待ちとその時刻、各呼び出しの結果と出力が一致することを確かめる |
 | `ts_ref`、`ts_contiki`、`ts_ref_name`、`ts_contiki_name` | 時刻同期の差分テスト（`contiki/tests/time_sync/run.sh`）: ほかの OS の `time_sync.c`（待つスレッド。Embassy 版の差分テストの偽のヘッダーの上で、仮想の時間で）と、このビルドのタスク（段と段のタイマーの上で）を、同じネットワークと NTP サーバーの模型（間に合う・失われる・遅れる・壊れた・ほかからの・重複した応答、失敗する送信とソケット、速い・遅い・跳ぶ・2036 年の時計、無い・変わるゲートウェイ、やり取りの途中を含む Wi-Fi の喪失と復帰、続けて数百回の問い合わせ）の上で走らせ、ソケットの呼び出しとその時刻とバイト、ネットワークのイベント、呼び出しごとと 1.3 s ごとの `time_sync.h` の状態のすべてが一致することを確かめる。`_name` はサーバーの名前（`CONFIG_NINA_NTP_SERVER`）と名前の解決 |
 | `mqtt_ref`、`mqtt_contiki` | MQTT の送信の差分テスト（`contiki/tests/mqtt/run.sh`）: ほかの OS の送信（`imu_raw_mqtt.c`、`mqtt_min.c` とそのソケットの層、キュー、JSON をそのまま。Zephyr の API をコルーチンで作った模擬の時間のカーネルの上で）と、このビルドの送信（段、段のタイマー、waker の上で）を、同じ模擬のネットワーク（リンクとゲートウェイ、ソケット、パケットを読むブローカー）と同じシナリオ（バッチ、1 s ごとの status、混雑、ブローカーの切断、CONNACK の拒否・2 回の読み出し・無し、TCP の拒否、Wi-Fi の喪失と復帰、起動時のネットワーク無し、固定のサーバー、開始の確認、モジュールが受け取らない間の停止、分けて受け取られる送信）で走らせ、ソケットの呼び出しと引数と時刻、ブローカーが読んだバイト、ログの行、結果が一致することを確かめる |
+| `telnet_ref`、`telnet_contiki` | Telnet の差分テスト（`contiki/tests/telnet/run.sh`）: ほかの OS の `shell_telnet.c`（そのまま。コルーチンのカーネルの上で 2 つのスレッドとして）と、このビルドのタスクとプロセス（ファームウェアと同じにビルドし、段、段のタイマー、waker、ロックの上で）を、同じソケットと Telnet のクライアントの模型と同じシナリオ（1 行、Telnet のコマンドと subnegotiation、行の終わり、エコーなしで無視するキー、いちばん長い行、長い出力、2 本目のクライアント、すぐ繋ぎ直すクライアント、読まない・ゆっくり読むクライアント、失敗する送信、Wi-Fi の喪失、待ち受けのソケットのエラーと再起動、`socket()`・`bind()`・`accept()`・`poll()` の失敗、満ちた入力のバッファー、ほかの文脈のテキストと行の途中、コマンドが走る間に切断するクライアントを含む乱数の 400 個）で走らせ、ソケットの呼び出しと時刻・引数・バイト・結果、ログの行、実行した行が順に一致することを確かめる |
+| `telnet_shell` | `lib/telnet` を `contiki/lib/shell` のセッションとエンジン（ファームウェアと同じにビルド）の上で: 切断したクライアントの `sleep` は最後まで走り、次のクライアントの行はそのあとに走る。USB と Telnet のセッションが互いを止めない。Tab と Telnet のコマンドは何もしない。クライアントの出入りでセッションの端末の番号が変わる |
+| `zperf_ref`、`zperf_contiki` | iperf3 の差分テスト（`contiki/tests/zperf/run.sh`）: ほかの OS の `zperf_iperf3.c`（そのまま。Embassy 版のテストのハーネスでサーバーと停止を pthread として）と、このビルドの protothread（ファームウェアと同じにビルドし、同じ JSON で、Contiki-NG のプロセスと段の waker とタイマーの上で）を、同じ模擬のネットワークと同じシナリオ（Embassy 版の `zperf-ref` のもの: プロトコルに従う・拒否する・早く終わる・遅れて答える・分けて答える・誤って答えるサーバー、失敗する・少ししか受け取らないソケット、乱数の 300 個。サーバーの側の試験全体、拒否するパラメーター、違う cookie、2 つめのクライアント、黙った試験、停止、失敗するソケット、乱数の 150 個）で走らせ、ソケットの呼び出しと時刻とバイト、譲り、報告、結果とエラーが一致することを確かめる。`zperf_contiki` は加えて、試験のブロックの間にほかのプロセスが走ること、その間の 2 つめの試験の拒否、コマンドの全体、取り消し、待ち受けのソケットの失敗のログの行 |
+| `zperf_contiki_shell` | `zperf` のコマンドの差分テスト: `common/shell/zperf/zperf_shell.c`（Embassy 版の偽のシェルの上で）と `lib/zperf/shell` のコピー（テストのセッションの上で）を、同じ偽の iperf3 と Embassy 版のテストの語（固定のもの、乱数の upload 20000 個、download 10000 個、報告 5000 個）で走らせ、出力、パラメーター、戻り値、コマンドの木と help が一致することを確かめる。セッションの外のコマンドと取り消した試験 |
 | `nina_os` | `nina_os_contiki.c`: 眠りの時刻、READY の端（待つ前の端を含む）、IRQ の線のイベント（全員を起こす）、Wi-Fi のタスクの post |
 | `nina_board` | ボードの部分（`nina_bus_board.c` と `nina_bus_rp2040.c`）を GPIO・SPI・DMA・リセットの偽物の上で: SPI1 と線の起動、I2C0 のあとのチャンネル、DMA のしきい値（63 バイトは CPU、64 バイトは DMA で、`DMA_IRQ_1` で待つ側を起こす）、期限（チャンネルを止めて `-EIO`）とオーバーラン、READY と IRQ の線の端で待つ側を起こすこと |

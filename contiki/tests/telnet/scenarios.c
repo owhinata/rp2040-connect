@@ -9,10 +9,9 @@
  * buffer, another context's text, partial lines), then random ones.  Both
  * sides build the same list (a fixed seed).
  *
- * The random ones leave each client connected until its commands have
- * ended (with time to spare), and a next client comes only after: there the
- * C's commands run on after their client has gone, and this build's are
- * cancelled (lib/telnet), which the Contiki-NG side's own test checks.
+ * In half of the random ones a client goes while its commands may still
+ * run, and the next client may come before they end: the commands run on,
+ * their output goes to the next client, and no prompt follows them.
  */
 
 #include <stdio.h>
@@ -439,7 +438,14 @@ static void random_scenario(size_t idx)
 			connect_at(t);
 			data(t + 5, peer++, "say refused\r\n");
 		}
-		t = (busy > t ? busy : t) + 300 + below(300);
+		if (below(2) == 0) {
+			/* The client goes while its commands may still run: their
+			 * output goes to the next client, if one has come.
+			 */
+			t += below(100);
+		} else {
+			t = (busy > t ? busy : t) + 300 + below(300);
+		}
 		switch (below(6)) {
 		case 0:
 			ev(t, EV_RESET, me, 0);

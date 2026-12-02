@@ -73,9 +73,9 @@ def embassy():
     return pico_sdk(EMBASSY_PROMPT, EMBASSY_VERSION, usb=True)
 
 
-def contiki():
-    """Contiki-NG 版の USB（シェルの振る舞いは FreeRTOS 版の USB と同じ）。"""
-    return pico_sdk(CONTIKI_PROMPT, CONTIKI_VERSION, usb=True)
+def contiki(usb=True):
+    """Contiki-NG 版（シェルの振る舞いは USB・Telnet とも FreeRTOS 版と同じ）。"""
+    return pico_sdk(CONTIKI_PROMPT, CONTIKI_VERSION, usb)
 
 
 def detect(link, **kw):
@@ -124,6 +124,14 @@ class DetectFirmwareTest(unittest.TestCase):
         link = threadx(usb=True)
         self.assertEqual(detect(link, usb=THREADX_BY_ID)['kind'], 'threadx')
         self.assertEqual(link.sent, ['version'])
+
+    def test_contiki_telnet_after_the_prompt(self):
+        # FreeRTOS 版と同じく、kernel version の応答のプロンプトで Contiki-NG 版と分かる。
+        link = contiki(usb=False)
+        fw = detect(link, ip='10.42.0.97')
+        self.assertEqual(fw, {'kind': 'contiki',
+                              'version': 'Contiki-NG release/v5.2, Pico SDK 2.3.1, GCC 15.2.1 20251203'})
+        self.assertEqual(link.sent, ['kernel version', 'version'])
 
     def test_embassy_usb_by_name(self):
         link = embassy()

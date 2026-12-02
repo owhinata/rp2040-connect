@@ -212,9 +212,13 @@ struct waker waker_current(void)
 {
 	struct executor_task *task = running;
 
+	/* Outside a process's call (the main loop between them, or before
+	 * they run) the run time is the idle's, and PROCESS_CURRENT() is still
+	 * the last process that ran: nobody.
+	 */
 	return (struct waker){
 		.task = task,
-		.process = task == NULL ? PROCESS_CURRENT() : NULL,
+		.process = task == NULL && ps_current != &ps_idle_us ? PROCESS_CURRENT() : NULL,
 	};
 }
 

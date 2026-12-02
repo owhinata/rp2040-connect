@@ -76,9 +76,11 @@ void *shell_pt_state(const struct shell *sh);
 		(type *)shell_pt_state(sh);                                                        \
 	})
 
-/* Whether the session has asked its command to stop (its terminal went
- * away): the protothread then stops what it started (its timers) and ends.
- * Each wait's condition includes it.
+/* Whether the session has asked its command to stop
+ * (shell_session_cancel()): the protothread then stops what it started (its
+ * timers) and ends.  Each wait's condition includes it.  No terminal asks
+ * now (a command runs to its end when its terminal goes, as in the other
+ * builds), so it is false while the command runs on its session.
  */
 bool shell_pt_cancelled(const struct shell *sh);
 

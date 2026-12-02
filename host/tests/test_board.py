@@ -73,8 +73,8 @@ def nuttx(outputs, telnet=True):
 
 
 def pico_sdk_telnet(outputs, prompt):
-    """FreeRTOS 版・ThreadX 版（シェルは共有）の Telnet: Zephyr 版と同じくエコーなし・接続直後は無言、
-    プロンプト "freertos:~$ " か "threadx:~$ "。"""
+    """FreeRTOS 版・ThreadX 版（シェルは共有）と Contiki-NG 版の Telnet: Zephyr 版と同じくエコーなし・
+    接続直後は無言、プロンプトは USB と同じ（"freertos:~$ "、"threadx:~$ "、"contiki:~$ "）。"""
     return FakeLink(b'', lambda line: b'\r\n' + outputs[line] + prompt)
 
 
@@ -259,6 +259,12 @@ class ShellTest(unittest.TestCase):
                                     usb='/dev/serial/by-id/usb-other-if00')
         self.check(out)
         self.assertEqual(sh.firmware.name, 'embassy')
+
+    def test_contiki_telnet(self):
+        sh, out, link = self.run_shell(pico_sdk_telnet(OUTPUTS, CONTIKI_PROMPT), ip='10.42.0.97')
+        self.check(out)
+        self.assertEqual(sh.firmware.name, 'contiki')
+        self.assertEqual(link.sent, list(OUTPUTS))
 
     def test_contiki_usb(self):
         # Contiki-NG 版の USB: 端末を開くと "\r\n" とプロンプト、エコーあり。
