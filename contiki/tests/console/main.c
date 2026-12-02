@@ -1339,6 +1339,7 @@ static void test_sensor(void)
  */
 static void test_sensor_stream(void)
 {
+	struct executor_task *imu_task;
 	char want[160];
 
 	/* On, from the USB session: the batches there only. */
@@ -1448,12 +1449,16 @@ static void test_sensor_stream(void)
 	CHECK(starts_with(fake_usb_output, "imu start\r\nStreaming 6667 Hz to "));
 	CHECK(imu_status_shows("imu status\r\nstate: running\r\n", 1, 5000));
 	fake_usb_output_clear();
+	imu_task = lsm6dso_contiki_lsm6dsox.stream.work.task;
+	CHECK(imu_task != NULL);
 	i2c_type("sensor stream lsm6dsox@6a on fifo_wm incl\r");
 	snprintf(want, sizeof(want),
 		 "sensor stream lsm6dsox@6a on fifo_wm incl\r\nEnabling stream...\r\n"
 		 "Read failed: %d\r\n" PROMPT,
 		 -EBUSY);
 	expect(want);
+	/* INT1 still wakes the acquisition's task, not the refused one. */
+	CHECK(lsm6dso_contiki_lsm6dsox.stream.work.task == imu_task);
 	i2c_type("sensor stream lsm6dsox@6a off\r");
 	expect("sensor stream lsm6dsox@6a off\r\n" PROMPT);
 	i2c_type("sensor get lsm6dsox@6a accel_xyz\r");

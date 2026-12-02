@@ -327,11 +327,25 @@ PT_THREAD(lsm6dso_stream_step_run(struct lsm6dso_stream_step *step, struct lsm6d
 int lsm6dso_contiki_stream_submit(struct lsm6dso_contiki *dev, struct lsm6dso_stream_live *live)
 {
 	const lsm6dso_stream_req_t req = {.live = live};
+	lsm6dso_os_spinlock_key_t key;
+	struct executor_task *task;
+	int ret;
 
-	dev->stream.work.task = executor_current();
 	live->canceled = false;
 	live->outcome = LSM6DSO_STREAM_IDLE;
-	return lsm6dso_stream_submit(&dev->stream, &req);
+	/* The work's task changes only with a request that is accepted: after
+	 * a refused one, INT1 still wakes the task of the request that has
+	 * the FIFO.
+	 */
+	key = lsm6dso_os_spin_lock(&dev->stream.lock);
+	task = dev->stream.work.task;
+	dev->stream.work.task = executor_current();
+	ret = lsm6dso_stream_submit(&dev->stream, &req);
+	if (ret < 0) {
+		dev->stream.work.task = task;
+	}
+	lsm6dso_os_spin_unlock(&dev->stream.lock, key);
+	return ret;
 }
 
 int lsm6dso_contiki_stream_request_stop(struct lsm6dso_contiki *dev,

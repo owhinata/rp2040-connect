@@ -237,7 +237,7 @@ static PT_THREAD(stream_on_thread(struct pt *pt, const struct shell *sh))
 		/* "off" or the loss of the terminal came first. */
 		PT_EXIT(pt);
 	}
-	if (busy) {
+	if (busy || shell_pt_cancelled(sh)) {
 		handle_valid = false;
 		PT_EXIT(pt);
 	}
