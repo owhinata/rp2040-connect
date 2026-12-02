@@ -1,12 +1,15 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* The scenarios of the socket layer's differential tests (scenarios.h):
  * the Embassy build's embassy/tools/nina-ref/tests/sock.rs in C, with the
- * same modules, operations and actions, and the loss of the Wi-Fi.  Each
- * scenario runs in a child process on a fresh module (sim.h, sockmod.h)
- * from SIM_START_US; its transcript (every bus, line and kernel call with
- * its time, each operation's and action's result and output) is
- * summarised into the file: its name, its count of lines and their hash
- * (with SIM_FULL set in the environment, the lines themselves too).
+ * same modules, operations and actions, and the loss of the Wi-Fi, the
+ * reuse of a closed socket's index during a wait and the clock's wraps.
+ * Each scenario runs in a child process on a fresh module (sim.h,
+ * sockmod.h) from SIM_START_US (or the start it gives); its transcript
+ * (every bus, line and kernel call with its time, each operation's and
+ * action's result and output) is summarised into the file when it has run
+ * to its end: its name, its count of lines and their hash (with SIM_FULL
+ * set in the environment, the lines themselves too).  The results and
+ * outputs that a scenario wants (want(), want_out()) are checked there.
  */
 
 #include <stdbool.h>
@@ -35,11 +38,14 @@ static struct sop ops[OPS_MAX];
 static int nops;
 static struct sop actions[ACTIONS_MAX];
 static uint64_t actions_us[ACTIONS_MAX];
+static bool actions_chained[ACTIONS_MAX];
 static int nactions;
 static struct sockmod mod;
 static uint64_t edges[2000];
 static const char *path;
 static unsigned int cases;
+/* The clock at the scenarios' start. */
+static uint64_t start_us = SIM_START_US;
 
 /* The checks of a scenario: the result of an operation (or of an action,
  * ACTION + its number) in the child.
@@ -50,7 +56,17 @@ static struct {
 	long v;
 } wants[WANTS_MAX];
 static int nwants;
+/* The checks of an operation's output: its length and bytes. */
+#define OUTS_MAX 8
+static struct {
+	int i;
+	uint8_t b[64];
+	size_t len;
+} want_outs[OUTS_MAX];
+static int nwant_outs;
 static long results[OPS_MAX];
+static uint8_t outs[OPS_MAX][64];
+static size_t out_lens[OPS_MAX];
 static long action_results[ACTIONS_MAX];
 static bool action_ran[ACTIONS_MAX];
 
@@ -64,6 +80,7 @@ static void begin(void)
 	nops = 0;
 	nactions = 0;
 	nwants = 0;
+	nwant_outs = 0;
 }
 
 static void want(int i, long v)
@@ -72,6 +89,16 @@ static void want(int i, long v)
 	wants[nwants].i = i;
 	wants[nwants].v = v;
 	nwants++;
+}
+
+/* The operation I's output: LEN bytes (at most 64), B. */
+static void want_out(int i, const uint8_t *b, size_t len)
+{
+	CHECK(nwant_outs < OUTS_MAX && len <= 64);
+	want_outs[nwant_outs].i = i;
+	memcpy(want_outs[nwant_outs].b, b, len);
+	want_outs[nwant_outs].len = len;
+	nwant_outs++;
 }
 
 static struct sop *add(enum sop_kind kind)
@@ -86,7 +113,16 @@ static void action(uint64_t at_us, struct sop o)
 	CHECK(nactions < ACTIONS_MAX);
 	actions[nactions] = o;
 	actions_us[nactions] = at_us;
+	actions_chained[nactions] = false;
 	nactions++;
+}
+
+/* Another action right after the last one, within the same wait. */
+static void action_then(struct sop o)
+{
+	CHECK(nactions > 0);
+	action(actions_us[nactions - 1], o);
+	actions_chained[nactions - 1] = true;
 }
 
 const struct sop *scenarios_action(int k)
@@ -301,6 +337,18 @@ static uint8_t dgram_byte(size_t i)
 	return (uint8_t)i ^ 0x5a;
 }
 
+/* The connected UDP socket's peer's datagrams, and another port's. */
+static uint8_t peer_byte(size_t i)
+{
+	return (uint8_t)(i * 5 + 0x80);
+}
+
+static uint8_t port_byte(size_t i)
+{
+	(void)i;
+	return 0xee;
+}
+
 static uint8_t index_byte(size_t i)
 {
 	return (uint8_t)i;
@@ -412,6 +460,8 @@ static struct sim_config setup(bool events)
 	c.n_irq_edges = 2000;
 	c.actions_us = actions_us;
 	c.n_actions = (size_t)nactions;
+	c.actions_chained = actions_chained;
+	c.start_us = start_us;
 	return c;
 }
 
@@ -444,6 +494,8 @@ static void run_cfg(const char *name, const struct sim_config *cfg)
 			CHECK(out_len <= sizeof(out));
 			sim_record("Done %d %ld %s", i, r, dump(out, out_len));
 			results[i] = r;
+			out_lens[i] = out_len;
+			memcpy(outs[i], out, out_len < 64 ? out_len : 64);
 		}
 		f = fopen(path, "a");
 		CHECK(f != NULL);
@@ -465,6 +517,16 @@ static void run_cfg(const char *name, const struct sim_config *cfg)
 			if (got != wants[i].v) {
 				dprintf(2, "FAIL %s: result %d is %ld, not %ld\n", name, k, got,
 					wants[i].v);
+				exit(1);
+			}
+		}
+		for (int i = 0; i < nwant_outs; i++) {
+			int k = want_outs[i].i;
+
+			if (out_lens[k] != want_outs[i].len ||
+			    memcmp(outs[k], want_outs[i].b, want_outs[i].len) != 0) {
+				dprintf(2, "FAIL %s: output %d is %s\n", name, k,
+					dump(outs[k], out_lens[k] < 64 ? out_lens[k] : 64));
 				exit(1);
 			}
 		}
@@ -569,6 +631,11 @@ static void connect_outcomes(void)
 		OK(9990000),
 		OK(10100000),
 	};
+	/* The connect's result (the connect does not look at O_NONBLOCK);
+	 * after a failure the next connect fails again, with a new module
+	 * socket (the plan repeats).
+	 */
+	static const long result[] = {0, 0, -111, -104, -113, -116, -118, -111, -111, 0, -116};
 	char name[64];
 
 	for (size_t k = 0; k < sizeof(p) / sizeof(p[0]); k++) {
@@ -584,6 +651,13 @@ static void connect_outcomes(void)
 		nonblock(0, false);
 		connect_to(0);
 		close_(0);
+		want(1, 0);
+		want(2, 0);
+		want(3, result[k]);
+		want(4, result[k] ? -128 : 10); /* ENOTCONN */
+		want(5, 0);
+		want(6, result[k] ? result[k] : -Z_EISCONN);
+		want(7, 0);
 		snprintf(name, sizeof(name), "connect_outcomes %zu", k);
 		both(name);
 	}
@@ -592,6 +666,18 @@ static void connect_outcomes(void)
 
 static void send_without_room(void)
 {
+	/* The results of the three sends that wait and of the non-blocking
+	 * one, by case.
+	 */
+	static const long result[7][4] = {
+		{-Z_EAGAIN, 60, -Z_EAGAIN, -Z_EAGAIN},
+		{-Z_EAGAIN, 100, 100, 50},
+		{-Z_EAGAIN, -Z_EAGAIN, -Z_EAGAIN, -Z_EAGAIN},
+		{-Z_EAGAIN, -Z_EPIPE, -Z_EPIPE, -Z_EAGAIN},
+		{-Z_EAGAIN, -Z_EAGAIN, -Z_EAGAIN, -Z_EAGAIN},
+		{30, -Z_EAGAIN, -Z_EAGAIN, -Z_EAGAIN},
+		{-Z_EAGAIN, 1, -Z_EAGAIN, -Z_EAGAIN},
+	};
 	char name[64];
 
 	for (int k = 0; k < 7; k++) {
@@ -636,6 +722,14 @@ static void send_without_room(void)
 		nonblock(0, true);
 		send_(0, 50, 0);
 		close_(0);
+		want(1, 0);
+		want(2, 0);
+		want(3, result[k][0]);
+		want(4, result[k][1]);
+		want(5, result[k][2]);
+		want(6, 0);
+		want(7, result[k][3]);
+		want(8, 0);
 		snprintf(name, sizeof(name), "send_without_room %d", k);
 		both(name);
 	}
@@ -647,15 +741,16 @@ static void udp_datagrams(void)
 	static const uint8_t other[4] = {10, 42, 0, 9};
 	static const size_t three[] = {3};
 	uint8_t *d48 = bytes(48, dgram_byte), *d600 = bytes(600, dgram_byte),
-		*d20 = bytes(20, dgram_byte);
+		*p48 = bytes(48, peer_byte), *p20 = bytes(20, peer_byte), *e7 = bytes(7, port_byte);
+	uint8_t got[64];
 
 	module_default();
 	datagram(1100000, 0, other, 4000, d48, 48);
-	datagram(1100000, 0, BROKER, 123, d48, 48);
+	datagram(1100000, 0, BROKER, 123, p48, 48);
 	datagram(1400000, 0, other, 4000, d600, 600);
-	datagram(1400000, 0, BROKER, 124, d48, 7);
-	datagram(1400000, 0, BROKER, 123, d48, 0);
-	datagram(1500000, 0, BROKER, 123, d20, 20);
+	datagram(1400000, 0, BROKER, 124, e7, 7);
+	datagram(1400000, 0, BROKER, 123, p48, 0);
+	datagram(1500000, 0, BROKER, 123, p20, 20);
 	mod.sendto_takes[0] = true;
 	mod.sendto_takes[1] = true;
 	mod.sendto_takes[2] = false;
@@ -681,6 +776,34 @@ static void udp_datagrams(void)
 	recvfrom_(0, 5, 0);
 	recv_(0, 0, 0);
 	close_(0);
+	want(1, 0);
+	want(2, -121); /* EDESTADDRREQ */
+	want(3, -122); /* EMSGSIZE */
+	want(4, -Z_EOPNOTSUPP);
+	want(5, 48);
+	want(6, -Z_EAGAIN);
+	want(7, 0);
+	/* The other sender's first datagram, with its address. */
+	want(8, 48);
+	memcpy(got, d48, 48);
+	memcpy(got + 48, (const uint8_t[]){10, 42, 0, 9, 0xa0, 0x0f}, 6);
+	want_out(8, got, 54);
+	want(9, 0);
+	want(10, 512);
+	want(11, -Z_EAGAIN);
+	want(12, -Z_EOPNOTSUPP);
+	/* The peer's datagrams only: its first one, its empty one, its last
+	 * one cut to 5 bytes, with its address.
+	 */
+	want(13, 48);
+	want_out(13, p48, 48);
+	want(14, 0);
+	want(15, 5);
+	memcpy(got, p20, 5);
+	memcpy(got + 5, (const uint8_t[]){10, 42, 0, 1, 123, 0}, 6);
+	want_out(15, got, 11);
+	want(16, -Z_EAGAIN);
+	want(17, 0);
 	both("udp_datagrams");
 	test_ok("sock: udp_datagrams");
 }
@@ -724,6 +847,23 @@ static void server(void)
 	close_(1);
 	close_(2);
 	close_(0);
+	{
+		/* accept and listen before bind, bind to another address, a
+		 * second bind, a second listen, accept with nothing yet; the
+		 * poll and the two connections in order with their addresses;
+		 * nothing more; no connect on a listener.
+		 */
+		static const long result[] = {0, -22, -22, -125,      0,   -22, 0, -22, -Z_EAGAIN,
+					      1, 1,   2,   -Z_EAGAIN, -22, 10,  0, 0,   0};
+		static const uint8_t from1[6] = {10, 42, 0, 1, 0xd4, 0x31},
+				     from2[6] = {10, 42, 0, 2, 23, 0};
+
+		for (int i = 0; i < 18; i++) {
+			want(i + 1, result[i]);
+		}
+		want_out(11, from1, 6);
+		want_out(12, from2, 6);
+	}
 	both("server");
 	test_ok("sock: server");
 }
@@ -794,8 +934,20 @@ static void options(void)
 	*add(S_SOCKET) = o_socket(2, Z_SOCK_STREAM, 0);
 	*add(S_SOCKET) = o_socket(Z_AF_INET, 3, 0);
 	*add(S_SOCKET) = o_socket(Z_AF_INET, Z_SOCK_STREAM, Z_IPPROTO_UDP);
-	want(9, -Z_EDOM);
-	want(16, -Z_EBADF);
+	{
+		/* SO_RCVTIMEO: 0, negative, the microseconds out of range, the
+		 * largest, too large, the wrong size; TCP_NODELAY on TCP, the
+		 * wrong size, on UDP; other options; a socket not open; the
+		 * kinds of socket that are not supported.
+		 */
+		static const long result[] = {0,    1,        0,        -22,      -22,  -22,  0,
+					      0,    -Z_EDOM,  -22,      0,        -22,  -109, -109,
+					      -109, -Z_EBADF, -Z_EBADF, -Z_EBADF, -106, -106, -106};
+
+		for (int i = 0; i < 21; i++) {
+			want(i + 1, result[i]);
+		}
+	}
 	both("options");
 	test_ok("sock: options");
 }
@@ -895,45 +1047,124 @@ static void close_during_a_wait(void)
 		static const uint64_t at[] = {1200000, 1200000, 1031000, 1300000, 1200000};
 		int target = k == 3 ? 1 : 0;
 
-		for (int two = 0; two < 2; two++) {
-			module_default();
-			mod.room = 0;
-			plans(2, p);
-			begin();
-			probe();
-			tcp();
-			connect_to(0);
-			tcp();
+		module_default();
+		mod.room = 0;
+		plans(2, p);
+		begin();
+		probe();
+		tcp();
+		connect_to(0);
+		tcp();
+		switch (k) {
+		case 0:
+			recv_(0, 10, 0);
+			break;
+		case 1:
+		case 2:
+			send_(0, 10, 0);
+			break;
+		case 3:
+			connect_to(1);
+			break;
+		default:
+			POLL(400, {0, Z_POLLIN});
+			break;
+		}
+		recv_(0, 10, Z_MSG_DONTWAIT);
+		action(at[k], (struct sop){.kind = S_CLOSE, .s = target});
+		want(1, 0);
+		want(2, 0);
+		want(3, 1);
+		/* The poll sees the closed socket at its next pass. */
+		want(4, k == 4 ? 1 : -Z_EINTR);
+		want(5, k == 3 ? -Z_EAGAIN : -Z_EBADF);
+		want(ACTION, 0);
+		snprintf(name, sizeof(name), "close_during_a_wait %d", k);
+		both(name);
+	}
+	test_ok("sock: close_during_a_wait");
+}
+
+/* Another task's close of the socket that a call waits on, then a new
+ * socket that takes its index, both within the call's wait (the call
+ * resumes after both): the call ends with EINTR, as the reference's does,
+ * and never makes a pass on the new socket; a poll looks at the new
+ * socket.  The new socket is a fresh one: it connects and sends.
+ */
+static void reuse_during_a_wait(void)
+{
+	static const struct connect_plan slow[] = {OK(30000), OK(5000000), OK(20000)},
+					 fast[] = {OK(30000), OK(30000), OK(20000)};
+	static const uint8_t hup_none[4] = {0x10, 0, 0, 0}, none_hup[4] = {0, 0, 0x10, 0},
+			     hup[2] = {0x10, 0};
+	char name[64];
+
+	for (int k = 0; k < 6; k++) {
+		/* recv, send, connect, poll of one socket, poll of two (the
+		 * first one closed, the second one).
+		 */
+		int target = k == 2 || k == 5 ? 1 : 0, w;
+
+		module_default();
+		mod.room = 0;
+		net(2500000, NET_ROOM, (uint8_t)target)->len = 100;
+		plans(3, k == 2 ? slow : fast);
+		begin();
+		probe();
+		tcp();
+		connect_to(0);
+		tcp();
+		w = nops;
+		if (k == 2) {
+			connect_to(1);
+		} else {
+			connect_to(1);
+			w = nops;
 			switch (k) {
 			case 0:
 				recv_(0, 10, 0);
 				break;
 			case 1:
-			case 2:
 				send_(0, 10, 0);
 				break;
 			case 3:
-				connect_to(1);
+				POLL(2000, {0, Z_POLLIN});
 				break;
 			default:
-				POLL(400, {0, Z_POLLIN});
+				POLL(2000, {0, Z_POLLIN}, {1, Z_POLLIN});
 				break;
 			}
-			recv_(0, 10, Z_MSG_DONTWAIT);
-			action(at[k], (struct sop){.kind = S_CLOSE, .s = target});
-			if (two) {
-				/* A new socket takes the closed one's index at once. */
-				action(at[k], o_socket(Z_AF_INET, Z_SOCK_STREAM, 0));
-			}
-			if (k != 4) {
-				want(4, -Z_EINTR);
-			}
-			want(ACTION, 0);
-			snprintf(name, sizeof(name), "close_during_a_wait %d %d", k, two);
-			both(name);
 		}
+		action(1200000, (struct sop){.kind = S_CLOSE, .s = target});
+		action_then(o_socket(Z_AF_INET, Z_SOCK_STREAM, 0));
+		/* The new socket: connected, a send once the module has room. */
+		connect_to(target);
+		send_(target, 10, 0);
+		close_(target);
+		close_(1 - target);
+		want(1, 0);
+		want(2, 0);
+		want(3, 1);
+		if (k < 3) {
+			want(w, -Z_EINTR);
+		} else {
+			want(w, 1);
+			if (k == 3) {
+				want_out(w, hup, 2);
+			} else {
+				want_out(w, k == 4 ? hup_none : none_hup, 4);
+			}
+		}
+		want(ACTION, 0);
+		want(ACTION + 1, target);
+		want(w + 1, 0);
+		want(w + 2, 10);
+		want(w + 3, 0);
+		want(w + 4, 0);
+		snprintf(name, sizeof(name), "reuse_during_a_wait %d", k);
+		both(name);
 	}
-	test_ok("sock: close_during_a_wait");
+	test_ok("sock: reuse_during_a_wait");
 }
 
 static void another_send_during_a_wait(void)
@@ -1308,6 +1539,44 @@ static void wifi_down(void)
 	test_ok("sock: wifi_down");
 }
 
+/* The clock's wraps: 2^32 us (the TIMER's low word) and 2^32 ms, 1 s after
+ * the start, within a receive's time limit and a poll's.
+ */
+static void clock_wraps(void)
+{
+	static const uint64_t starts[] = {(UINT64_C(1) << 32) - 1000000,
+					  (UINT64_C(1) << 32) * 1000 - 1000000};
+	char name[64];
+
+	for (size_t k = 0; k < 2; k++) {
+		start_us = starts[k];
+		module_default();
+		data_at(1700, 5);
+		begin();
+		probe();
+		tcp();
+		connect_to(0);
+		rcvtimeo(0, 0, 500000);
+		recv_(0, 10, 0);
+		POLL(300, {0, Z_POLLIN});
+		rcvtimeo(0, 1, 0);
+		recv_(0, 10, 0);
+		close_(0);
+		want(1, 0);
+		want(2, 0);
+		want(3, 0);
+		want(4, -Z_EAGAIN);
+		want(5, 0);
+		want(6, 0);
+		want(7, 5);
+		want(8, 0);
+		snprintf(name, sizeof(name), "clock_wraps %zu", k);
+		both(name);
+	}
+	start_us = SIM_START_US;
+	test_ok("sock: clock_wraps");
+}
+
 void scenarios_ok(const char *name)
 {
 	test_ok(name);
@@ -1337,8 +1606,10 @@ void scenarios_run(const char *transcript_path)
 	table_full();
 	resolver();
 	close_during_a_wait();
+	reuse_during_a_wait();
 	another_send_during_a_wait();
 	wifi_down();
+	clock_wraps();
 	a_failure_at_each_transfer();
 	bad_replies();
 	random_sequences();

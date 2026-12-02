@@ -47,23 +47,25 @@ int harness_c_sock_nonblock(int id, bool on);
 int harness_c_dns(const char *host, const char *service, bool has_hints, const int *hints, int *out,
 		  uint8_t *addr, uint16_t *port);
 
-/* The due action, if any, at once (sock.rs's c_action()). */
+/* The due action, if any, at once (sock.rs's c_action()), then the
+ * actions chained to it.
+ */
 static void run_action(void)
 {
 	int k = sim_take_action();
-	uint8_t *out;
-	size_t len = 0;
-	long r;
 
-	if (k < 0) {
-		return;
+	while (k >= 0) {
+		uint8_t *out = malloc(4200);
+		size_t len = 0;
+		long r;
+
+		CHECK(out != NULL);
+		memset(out, 0xa5, 4200);
+		r = side_run(-1, scenarios_action(k), out, &len);
+		scenarios_action_done(k, r, out, len);
+		free(out);
+		k = sim_take_chained();
 	}
-	out = malloc(4200);
-	CHECK(out != NULL);
-	memset(out, 0xa5, 4200);
-	r = side_run(-1, scenarios_action(k), out, &len);
-	scenarios_action_done(k, r, out, len);
-	free(out);
 }
 
 /* The boundary of harness.c (board error numbers) ----------------------------- */

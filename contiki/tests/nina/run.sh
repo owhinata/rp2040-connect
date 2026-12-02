@@ -15,7 +15,8 @@
 #   scenarios.c: its proto.rs, wait.rs, wifi.rs and faults.rs, and the
 #   socket and resolver commands): every SPI byte, line operation, sleep
 #   and wait with its time, the callbacks and hooks, and each operation's
-#   result and output must be the same.  The Contiki-NG side runs the
+#   result and output must be the same; the transcripts hold every
+#   scenario.  The Contiki-NG side runs the
 #   operations in turn on the upper and middle executors and in a process.
 # - nina_contiki also checks, outside the differential: requests from
 #   three levels at once (the queued lock's order, the commands whole,
@@ -45,7 +46,7 @@ verbose=0
 case "${1:-}" in
   "") ;;
   -v) verbose=1 ;;
-  -h|--help) sed -n '3,40p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '3,41p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
@@ -107,6 +108,10 @@ build nina_contiki lib/nina/nina_proto_pt.c lib/nina/nina_wait_pt.c lib/nina/nin
 
 run_transcript nina_ref
 run_transcript nina_contiki
+# A scenario's line is written when it has run to its end.
+source tests/check_scenarios.sh
+check_scenarios "$out/nina_ref/transcript" 1047
+check_scenarios "$out/nina_contiki/transcript" 1047
 if ! cmp -s "$out/nina_ref/transcript" "$out/nina_contiki/transcript"; then
     printf 'FAIL: the NINA transcripts differ (reference, Contiki-NG):\n' >&2
     diff "$out/nina_ref/transcript" "$out/nina_contiki/transcript" | head -n 40 >&2

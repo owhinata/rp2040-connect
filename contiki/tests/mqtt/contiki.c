@@ -285,7 +285,7 @@ static PT_THREAD(driver_thread(struct pt *pt))
 		}
 		/* The sender waits for a start, nothing else is due. */
 		CHECK(fake_next_alarm() == UINT64_MAX && !call_busy);
-		tr("end");
+		net_finish();
 	}
 	d.done = true;
 	PT_END(pt);
@@ -407,6 +407,7 @@ static void put_during_take(void)
 	run_until(&d.done);
 	run_for(100000);
 	CHECK(fake_next_alarm() == UINT64_MAX);
+	net_finish();
 	test_ok("mqtt contiki: a put while the sender takes a batch waits for the take");
 }
 
@@ -455,6 +456,7 @@ static void publish_past_records(void)
 	run_until(&d.done);
 	run_for(100000);
 	CHECK(fake_next_alarm() == UINT64_MAX);
+	net_finish();
 	test_ok("mqtt contiki: a publish past the records fails with -ENOBUFS, within them");
 }
 

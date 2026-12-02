@@ -385,7 +385,7 @@ static void driver(void)
 		}
 		/* The sender waits for a start, nothing else is due. */
 		CHECK(sender->wake_at == NEVER && sem_waiting(sender));
-		tr("end");
+		net_finish();
 	}
 	driver_done = true;
 	wait_until(NEVER);

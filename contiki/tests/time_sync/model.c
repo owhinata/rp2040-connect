@@ -23,6 +23,9 @@ static const struct model_scenario *sc;
 static int out_fd;
 static struct model_event events[EVENTS_MAX];
 static size_t n_events, next_event;
+static int64_t t0;
+/* The Wi-Fi's state after the events so far. */
+static bool connected;
 
 /* The network's state. */
 static bool iface;
@@ -77,22 +80,23 @@ void model_start(const struct model_scenario *scenario, int fd)
 
 	sc = scenario;
 	out_fd = fd;
+	t0 = sc->t0_us ? sc->t0_us : MODEL_T0_US;
+	connected = false;
 	n_events = 0;
 	next_event = 0;
 	for (size_t i = 0; i < sc->n_events; i++) {
 		CHECK(n_events < EVENTS_MAX);
 		events[n_events] = sc->events[i];
-		events[n_events].at_us += MODEL_T0_US;
+		events[n_events].at_us += t0;
 		n_events++;
 	}
 	for (int64_t t = PROBE_PERIOD; t < sc->end_us; t += PROBE_PERIOD) {
 		CHECK(n_events < EVENTS_MAX);
-		events[n_events++] =
-			(struct model_event){.at_us = MODEL_T0_US + t, .kind = EV_PROBE};
+		events[n_events++] = (struct model_event){.at_us = t0 + t, .kind = EV_PROBE};
 	}
 	CHECK(n_events < EVENTS_MAX);
 	events[n_events++] =
-		(struct model_event){.at_us = MODEL_T0_US + sc->end_us, .kind = EV_PROBE, .arg = 1};
+		(struct model_event){.at_us = t0 + sc->end_us, .kind = EV_PROBE, .arg = 1};
 	/* Stable for the scenario's events of the same time: insertion. */
 	for (size_t i = 1; i < n_events; i++) {
 		struct model_event e = events[i];
@@ -121,9 +125,27 @@ int64_t model_next_event(void)
 	return next_event < n_events ? events[next_event].at_us : INT64_MAX;
 }
 
+int64_t model_t0(void)
+{
+	return t0;
+}
+
 int64_t model_end(void)
 {
-	return MODEL_T0_US + sc->end_us;
+	return t0 + sc->end_us;
+}
+
+void model_finish(bool scheduled)
+{
+	model_log("%" PRId64 " waiting scheduled=%d requests=%d", model_end(), scheduled, requests);
+	if (requests < sc->min_requests) {
+		dprintf(2, "FAIL %s: %d requests, not at least %d\n", sc->name, requests,
+			sc->min_requests);
+		exit(1);
+	}
+	/* A task that waits for an event only must have lost the Wi-Fi. */
+	CHECK(scheduled || !connected);
+	model_log("done");
 }
 
 static const char *event_name(int kind)
@@ -155,7 +177,9 @@ void model_take_event(struct model_event *e, int64_t now)
 	}
 	model_log("%" PRId64 " event %s %d %u.%u.%u.%u", now, event_name(e->kind), e->arg,
 		  e->addr[0], e->addr[1], e->addr[2], e->addr[3]);
-	if (e->kind == EV_IFACE) {
+	if (e->kind == EV_CONNECT || e->kind == EV_CONNECT_FAIL || e->kind == EV_DISCONNECT) {
+		connected = e->kind == EV_CONNECT;
+	} else if (e->kind == EV_IFACE) {
 		iface = e->arg != 0;
 		memcpy(gateway, e->addr, 4);
 	} else if (e->kind == EV_DNS) {
@@ -339,7 +363,7 @@ int model_sendto(int64_t now, int fd, const uint8_t *buf, size_t len, int flags,
 	} else {
 		sc->plan(requests, &p);
 		ret = p.kind == RP_SEND_FAIL ? -ENETUNREACH : (int)len;
-		if (ret > 0) {
+		if (ret > 0 && len == 48) {
 			reply(now, buf, addr, port, &p);
 		}
 	}
@@ -459,7 +483,7 @@ static int64_t srv_slow(int64_t mono)
 /* Stepped: +5 s at 20 s, -3 s at 40 s, +100 ms at 55 s, -80 ms at 62 s. */
 static int64_t srv_jump(int64_t mono)
 {
-	int64_t t = srv_base(mono), rel = mono - MODEL_T0_US;
+	int64_t t = srv_base(mono), rel = mono - model_t0();
 
 	if (rel >= 20000000) {
 		t += 5000000;
@@ -574,6 +598,17 @@ static void plan_random(int q, struct model_plan *p)
 	}
 }
 
+/* Around the clock's wrap: the requests 1 and 2 lost (their reply waits
+ * and the retries cross it).
+ */
+static void plan_wrap(int q, struct model_plan *p)
+{
+	delays(q, p);
+	if (q == 1 || q == 2) {
+		p->kind = RP_NONE;
+	}
+}
+
 static void plan_age(int q, struct model_plan *p)
 {
 	delays(q, p);
@@ -611,23 +646,34 @@ EVENTS(ev_name, {.at_us = 0, .kind = EV_DNS, .arg = 0}, CONNECT(500000),
        {.at_us = 15000000, .kind = EV_DNS, .arg = 1, .addr = {10, 42, 0, 9}}, DISCONNECT(16100000),
        CONNECT(16200000), {.at_us = 21000000, .kind = EV_DNS, .arg = 0}, DISCONNECT(22000000),
        CONNECT(22500000), {.at_us = 26000000, .kind = EV_DNS, .arg = 1, .addr = {10, 42, 0, 1}});
+/* The requests at 0.9 s and every 2 s after: the second one 100 ms
+ * before the wrap of the scenarios that start 3 s before it.
+ */
+EVENTS(ev_wrap, CONNECT(900000));
 EVENTS(ev_idle, DISCONNECT(1000000), {.at_us = 2000000, .kind = EV_CONNECT_FAIL},
        DISCONNECT(3000000));
 
 const struct model_scenario model_scenarios[] = {
-	{"basic", false, 75000000, ev_basic, N(ev_basic), plan_ok, srv_base, 0},
-	{"lost", false, 30000000, ev_basic, N(ev_basic), plan_lost, srv_base, 0},
-	{"late", false, 40000000, ev_basic, N(ev_basic), plan_late, srv_base, 0},
-	{"corrupt", false, 70000000, ev_basic, N(ev_basic), plan_corrupt, srv_base, 0},
-	{"jump", false, 75000000, ev_basic, N(ev_basic), plan_ok, srv_jump, 0},
-	{"era2036", false, 20000000, ev_basic, N(ev_basic), plan_ok, srv_2036, 0},
-	{"wifi", false, 46000000, ev_wifi, N(ev_wifi), plan_ok, srv_base, 0},
-	{"gateway", false, 32000000, ev_gateway, N(ev_gateway), plan_ok, srv_base, 0},
-	{"failures", false, 50000000, ev_basic, N(ev_basic), plan_failures, srv_base, 0x3},
-	{"age", false, 120000000, ev_basic, N(ev_basic), plan_age, srv_base, 0},
-	{"continuous", false, 400000000, ev_continuous, N(ev_continuous), plan_random, srv_slow, 0},
-	{"idle", false, 10000000, ev_idle, N(ev_idle), plan_ok, srv_base, 0},
-	{"name", true, 30000000, ev_name, N(ev_name), plan_ok, srv_base, 0},
-	{"name_failures", true, 40000000, ev_basic, N(ev_basic), plan_failures, srv_slow, 0x5},
+	{"basic", false, 75000000, ev_basic, N(ev_basic), plan_ok, srv_base, 0, 38, 0},
+	{"lost", false, 30000000, ev_basic, N(ev_basic), plan_lost, srv_base, 0, 15, 0},
+	{"late", false, 40000000, ev_basic, N(ev_basic), plan_late, srv_base, 0, 19, 0},
+	{"corrupt", false, 70000000, ev_basic, N(ev_basic), plan_corrupt, srv_base, 0, 35, 0},
+	{"jump", false, 75000000, ev_basic, N(ev_basic), plan_ok, srv_jump, 0, 38, 0},
+	{"era2036", false, 20000000, ev_basic, N(ev_basic), plan_ok, srv_2036, 0, 10, 0},
+	{"wifi", false, 46000000, ev_wifi, N(ev_wifi), plan_ok, srv_base, 0, 21, 0},
+	{"gateway", false, 32000000, ev_gateway, N(ev_gateway), plan_ok, srv_base, 0, 9, 0},
+	{"failures", false, 50000000, ev_basic, N(ev_basic), plan_failures, srv_base, 0x3, 17, 0},
+	{"age", false, 120000000, ev_basic, N(ev_basic), plan_age, srv_base, 0, 56, 0},
+	{"continuous", false, 400000000, ev_continuous, N(ev_continuous), plan_random, srv_slow, 0,
+	 193, 0},
+	/* 2^32 us (the TIMER's low word) and 2^32 ms, 3 s after the start. */
+	{"wrap_us", false, 20000000, ev_wrap, N(ev_wrap), plan_wrap, srv_base, 0, 10,
+	 (INT64_C(1) << 32) - 3000000},
+	{"wrap_ms", false, 20000000, ev_wrap, N(ev_wrap), plan_wrap, srv_base, 0, 10,
+	 (INT64_C(1) << 32) * 1000 - 3000000},
+	{"idle", false, 10000000, ev_idle, N(ev_idle), plan_ok, srv_base, 0, 0, 0},
+	{"name", true, 30000000, ev_name, N(ev_name), plan_ok, srv_base, 0, 8, 0},
+	{"name_failures", true, 40000000, ev_basic, N(ev_basic), plan_failures, srv_slow, 0x5, 12,
+	 0},
 };
 const size_t model_n_scenarios = N(model_scenarios);

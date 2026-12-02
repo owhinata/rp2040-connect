@@ -112,7 +112,7 @@ static void settle(uint64_t t)
 		const struct net_event *ev = &st.cfg->net[st.next_net];
 		struct lsock *s;
 
-		if (SIM_START_US + ev->at_us > t) {
+		if (sim_start_us() + ev->at_us > t) {
 			break;
 		}
 		st.next_net++;

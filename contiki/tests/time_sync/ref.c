@@ -7,7 +7,8 @@
  * run in virtual time: each blocking call (the semaphore, the sleep, the
  * socket calls) moves the clock and handles the events of the scenario
  * that come meanwhile (model.h), in their order, before it returns.  The
- * scenario ends inside the call that would pass its end.
+ * scenario ends inside the call that would pass its end; the thread never
+ * returns.
  *
  *   ref TRANSCRIPT   runs the scenarios (model.c) of the build's server
  *                    name (REF_NAME_SERVER: MODEL_SERVER_NAME, else the
@@ -40,6 +41,8 @@
 static int64_t now_us;
 static int64_t realtime_base_us;
 static jmp_buf stop;
+/* Whether the wait that passed the end had an end of its own. */
+static bool stopped_scheduled;
 static struct net_mgmt_event_callback *callback;
 static struct in_addr gw_addr;
 static int iface_dummy;
@@ -76,6 +79,7 @@ static void advance_to(int64_t t)
 		handle_event();
 	}
 	if (t > model_end()) {
+		stopped_scheduled = t != INT64_MAX;
 		longjmp(stop, 1);
 	}
 	now_us = t;
@@ -296,17 +300,19 @@ void net_mgmt_add_event_callback(struct net_mgmt_event_callback *cb)
 static void run_scenario(const struct model_scenario *s, int fd)
 {
 	model_start(s, fd);
-	now_us = MODEL_T0_US;
+	now_us = model_t0();
 	realtime_base_us = 0;
 	time_sync_init();
 	if (!setjmp(stop)) {
 		sync_thread(NULL, NULL, NULL);
+		dprintf(2, "FAIL %s: the thread returned\n", s->name);
+		exit(1);
 	}
 	/* The events left up to the end (the thread stopped in a wait that
 	 * passes it).
 	 */
 	advance_to(model_end());
-	model_log("done");
+	model_finish(stopped_scheduled);
 }
 
 int main(int argc, char **argv)

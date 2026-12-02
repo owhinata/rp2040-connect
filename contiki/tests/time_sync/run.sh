@@ -13,14 +13,19 @@
 #   lost, late, malformed, from other senders, duplicated, refused; sends
 #   and sockets that fail; the server's clock fast, slow, stepped and in
 #   the era of 2036; the gateway missing or changing; the Wi-Fi connected,
-#   lost and back, also within an exchange; hundreds of queries in a row)
+#   lost and back, also within an exchange; hundreds of queries in a row;
+#   the clock's wraps of 2^32 us and 2^32 ms within a lost request's wait)
 #   with the same scenarios: every socket call with its time and bytes,
 #   the network's events, and at each call and every 1.3 s the whole state
 #   that time_sync.h gives (status, conversions, the realtime clock), must
-#   be the same.  ts_ref_name, ts_contiki_name: the same with a server name
+#   be the same.  Each scenario ends with its task still waiting (with a
+#   time limit unless the Wi-Fi is lost) after at least the scenario's
+#   count of requests; the transcripts hold every scenario, each to its
+#   end.  ts_ref_name, ts_contiki_name: the same with a server name
 #   (CONFIG_NINA_NTP_SERVER) and the resolver.
 # - ts_contiki also checks, outside the differential: readers on the
-#   upper executor while the task updates, and a short send.
+#   upper executor while the task updates, and a short send (the server
+#   gets the part sent).
 #
 # Contiki-NG is fetched into contiki/contiki-ng when it is missing.  The
 # tests are built in a temporary directory.  A few seconds.
@@ -34,7 +39,7 @@ verbose=0
 case "${1:-}" in
   "") ;;
   -v) verbose=1 ;;
-  -h|--help) sed -n '3,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '3,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
@@ -94,8 +99,13 @@ run_transcript() {
     printf 'ok  %s (%s)\n' "$name" "$(tail -n 1 "$log")"
 }
 
+# compare REF MINE N: the same transcript, of N scenarios that each ran to
+# their end (model_finish()'s "done").
+source tests/check_scenarios.sh
 compare() {
-    local ref=$1 mine=$2
+    local ref=$1 mine=$2 n=$3
+    check_scenarios "$out/$ref/transcript" "$n" '^done$'
+    check_scenarios "$out/$mine/transcript" "$n" '^done$'
     if ! cmp -s "$out/$ref/transcript" "$out/$mine/transcript"; then
         printf 'FAIL: the transcripts differ (%s, %s):\n' "$ref" "$mine" >&2
         diff "$out/$ref/transcript" "$out/$mine/transcript" | head -n 40 >&2
@@ -131,9 +141,9 @@ build ts_contiki_name "${contiki[@]}"
 
 run_transcript ts_ref
 run_transcript ts_contiki
-compare ts_ref ts_contiki
+compare ts_ref ts_contiki 14
 run_transcript ts_ref_name
 run_transcript ts_contiki_name
-compare ts_ref_name ts_contiki_name
+compare ts_ref_name ts_contiki_name 2
 
 printf '%d tests passed\n' "$total"

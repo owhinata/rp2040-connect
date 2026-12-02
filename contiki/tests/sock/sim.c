@@ -78,6 +78,7 @@ void sim_config_default(struct sim_config *cfg)
 		.allowed = true,
 		.ip_set = 0,
 		.limit_us = 600000000,
+		.start_us = SIM_START_US,
 	};
 }
 
@@ -96,12 +97,17 @@ void sim_install(const struct sim_config *cfg, sim_responder_t responder, void *
 	full_text = getenv("SIM_FULL") != NULL;
 	memset(counted, 0, sizeof(counted));
 	memset(counted_names, 0, sizeof(counted_names));
-	fake_reset(SIM_START_US);
+	fake_reset(cfg->start_us);
 }
 
 const struct sim_config *sim_config(void)
 {
 	return &sim.cfg;
+}
+
+uint64_t sim_start_us(void)
+{
+	return sim.cfg.start_us;
 }
 
 void sim_record(const char *fmt, ...)
@@ -213,7 +219,7 @@ static void settle(void)
 
 void sim_advance_to(uint64_t t)
 {
-	CHECK(t <= SIM_START_US + sim.cfg.limit_us);
+	CHECK(t <= sim.cfg.start_us + sim.cfg.limit_us);
 	if (t > fake_now_us) {
 		fake_time_set(t);
 	}
@@ -225,7 +231,10 @@ void sim_due_action(void)
 	if (sim.action >= 0 || sim.in_reset || sim.cs || sim.next_action >= sim.cfg.n_actions) {
 		return;
 	}
-	if (SIM_START_US + sim.cfg.actions_us[sim.next_action] <= fake_now_us) {
+	if (sim.cfg.actions_chained && sim.cfg.actions_chained[sim.next_action]) {
+		return;
+	}
+	if (sim.cfg.start_us + sim.cfg.actions_us[sim.next_action] <= fake_now_us) {
 		sim.action = (int)sim.next_action++;
 	}
 }
@@ -236,6 +245,15 @@ int sim_take_action(void)
 
 	sim.action = -1;
 	return a;
+}
+
+int sim_take_chained(void)
+{
+	if (sim.next_action >= sim.cfg.n_actions || !sim.cfg.actions_chained ||
+	    !sim.cfg.actions_chained[sim.next_action]) {
+		return -1;
+	}
+	return (int)sim.next_action++;
 }
 
 void sim_advance(uint64_t us)
@@ -551,7 +569,7 @@ static uint32_t edges(void)
 		return 0;
 	}
 	for (size_t i = 0; i < sim.cfg.n_irq_edges; i++) {
-		uint64_t e = SIM_START_US + sim.cfg.irq_edges_us[i];
+		uint64_t e = sim.cfg.start_us + sim.cfg.irq_edges_us[i];
 
 		if (e > sim.events_since && e <= fake_now_us) {
 			n++;
@@ -579,7 +597,7 @@ uint64_t sim_event_wait_begin(uint32_t seq, uint32_t ms)
 			uint64_t since = sim.events_since > t0 ? sim.events_since : t0;
 
 			for (size_t i = 0; i < sim.cfg.n_irq_edges; i++) {
-				uint64_t e = SIM_START_US + sim.cfg.irq_edges_us[i];
+				uint64_t e = sim.cfg.start_us + sim.cfg.irq_edges_us[i];
 
 				if (e > since && e < next) {
 					next = e;

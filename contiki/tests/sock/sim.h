@@ -122,17 +122,30 @@ struct sim_config {
 	 */
 	const uint64_t *actions_us;
 	size_t n_actions;
+	/* The actions that run right after the one before them, within the
+	 * same wait (NULL: none): they are never due by their own time, and
+	 * sim_take_chained() takes them.
+	 */
+	const bool *actions_chained;
 	uint64_t limit_us;
+	/* The clock at the scenario's start (SIM_START_US by default). */
+	uint64_t start_us;
 };
 
 void sim_config_default(struct sim_config *cfg);
 
-/* The scenarios' start: the clock's (sim.rs's START_US). */
+/* The scenarios' start by default: the clock's (sim.rs's START_US). */
 #define SIM_START_US 5000000u
 
-/* A fresh module at SIM_START_US (the fakes reset there too). */
+/* A fresh module at the configuration's start_us (the fakes reset there
+ * too).
+ */
 void sim_install(const struct sim_config *cfg, sim_responder_t responder, void *ctx);
 const struct sim_config *sim_config(void);
+/* The scenario's start (the times of the configuration and of the
+ * network's events count from it).
+ */
+uint64_t sim_start_us(void);
 
 /* nina_bus.h */
 int sim_bus_initialize(void);
@@ -186,6 +199,10 @@ void sim_hook_request(void);
 void sim_due_action(void);
 /* The due action's number, taken (-1: none is due). */
 int sim_take_action(void);
+/* After an action has ended: the next one if it is chained to it, taken
+ * (-1: none).
+ */
+int sim_take_chained(void);
 
 /* The clock moves on between operations. */
 void sim_advance(uint64_t us);

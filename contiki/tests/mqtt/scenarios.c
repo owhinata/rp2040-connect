@@ -166,6 +166,22 @@ const struct net_scenario net_scenarios[] = {
 			    REPORT(125000, 2), STOP(125000), END(126500)},
 	},
 	{
+		.name = "start, stop and start again",
+		.link_up = true,
+		.connack_ms = 3,
+		.actions = {START(0), INFO(1), REPORT(1, 1), SUBMIT(100, 3, 29), STOP(300),
+			    START(400), SUBMIT(450, 3, 29), STATS(600), STOP(650), START(700),
+			    REPORT(701, 1), SUBMIT(750, 3, 29), STATS(900), REPORT(950, 2),
+			    STOP(950), END(2000)},
+	},
+	{
+		.name = "stops before the CONNACK",
+		.link_up = true,
+		.connack_ms = 50,
+		.actions = {START(0), STOP(10), START(20), STOP(30), START(100), SUBMIT(200, 2, 29),
+			    STATS(400), STOP(450), STATS(500), END(1500)},
+	},
+	{
 		.name = "sends taken in pieces",
 		.link_up = true,
 		.connack_ms = 3,

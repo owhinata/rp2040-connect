@@ -19,7 +19,8 @@
 #   bind(), accept() and poll(), a full input buffer, another context's
 #   text and partial lines, then random ones): every socket call with its
 #   time, arguments, bytes and result, the log lines and the lines run,
-#   in their order, must be the same.
+#   in their order, must be the same; the transcripts hold every
+#   scenario, each to its end.
 # - telnet_shell: lib/telnet with contiki/lib/shell's sessions and the
 #   shell engine as the firmware builds them (tests/telnet/main.c): "sleep"
 #   of a client that goes runs to its end and the next client's line runs
@@ -40,7 +41,7 @@ verbose=0
 case "${1:-}" in
   "") ;;
   -v) verbose=1 ;;
-  -h|--help) sed -n '3,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '3,36p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
@@ -117,6 +118,10 @@ build telnet_contiki lib/telnet/telnet.c tests/telnet/contiki.c tests/telnet/mod
 
 run_transcript telnet_ref
 run_transcript telnet_contiki
+# Each scenario ends with the model's "end" at its end.
+source tests/check_scenarios.sh
+check_scenarios "$out/telnet_ref/transcript" 400 '^Z [0-9]+ end$'
+check_scenarios "$out/telnet_contiki/transcript" 400 '^Z [0-9]+ end$'
 if ! cmp -s "$out/telnet_ref/transcript" "$out/telnet_contiki/transcript"; then
     printf 'FAIL: the Telnet transcripts differ (reference, Contiki-NG):\n' >&2
     diff "$out/telnet_ref/transcript" "$out/telnet_contiki/transcript" | head -n 40 >&2

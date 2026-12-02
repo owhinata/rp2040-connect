@@ -18,7 +18,8 @@
 #   wrong cookies, a second client, idle tests, stops, failed sockets, the
 #   limit of the reads at a test's end on a socket that gives one byte at
 #   a time, 150 random ones): every socket call with its time and bytes, the yields,
-#   the reports, the results and errors must be the same.
+#   the reports, the results and errors must be the same; the transcripts
+#   hold every upload, script and command.
 # - zperf_contiki also checks, outside the differential: other processes
 #   run between the blocks of a test (it yields after each), a second test
 #   is refused meanwhile, the command end to end, a cancel (the session's
@@ -51,7 +52,7 @@ while (( $# )); do
   case $1 in
     -v) verbose=1 ;;
     -k) keep=$(realpath -m "${2:?-k needs a directory}"); shift ;;
-    -h|--help) sed -n '3,44p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '3,45p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
   esac
   shift
@@ -160,6 +161,17 @@ if [[ -n $keep ]]; then
     cp "$out/zperf_contiki/iperf3" "$keep/contiki_iperf3.txt"
     cp "$out/zperf_contiki_shell/shell" "$keep/contiki_shell.txt"
 fi
+# The uploads' results, the server's scripts and the commands, each with
+# its output: the transcripts hold all of them.
+source tests/check_scenarios.sh
+for f in "$out/zperf_ref/iperf3" "$out/zperf_contiki/iperf3"; do
+    check_count "$f" '^upload ' 350
+    check_count "$f" '^server ' 195
+done
+for f in "$out/zperf_ref/shell" "$out/zperf_contiki_shell/shell"; do
+    check_count "$f" '^shell' 35124
+    check_count "$f" '^out ' 35124
+done
 for part in iperf3 shell; do
     ref="$out/zperf_ref/$part"
     if [[ $part == iperf3 ]]; then ours="$out/zperf_contiki/$part"; else ours="$out/zperf_contiki_shell/$part"; fi

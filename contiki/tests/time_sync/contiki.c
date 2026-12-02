@@ -24,7 +24,8 @@
  * Outside the differential: readers of the time on the upper executor
  * while the task updates the estimate (a reader woken inside the task's
  * locked section runs only after it, one woken elsewhere at once), and a
- * send that takes part of the request (-EIO).
+ * send that takes part of the request (-EIO; the server gets that part
+ * only).
  *
  *   contiki TRANSCRIPT   runs the scenarios of the build's server name
  *                        (CONTIKI_NAME_SERVER), each in a child process,
@@ -181,12 +182,13 @@ PT_THREAD(nina_socket_sendto_pt(struct nina_socket_call *c, int s, const void *b
 	PT_BEGIN(&c->pt);
 	CHECK(tolen == sizeof(*addr) && addr->sin_family == AF_INET);
 	OP_WAIT(c, MODEL_SENDTO_US);
-	c->ret = model_sendto((int64_t)fake_now_us, s, buf, len, flags,
-			      (const uint8_t *)&addr->sin_addr, ntohs(addr->sin_port));
+	/* A short send: the module takes (and the server gets) 20 bytes. */
 	if (sends++ == short_send_at) {
-		c->ret = 20;
+		len = 20;
 		short_sent = true;
 	}
+	c->ret = model_sendto((int64_t)fake_now_us, s, buf, len, flags,
+			      (const uint8_t *)&addr->sin_addr, ntohs(addr->sin_port));
 	PT_END(&c->pt);
 }
 
@@ -292,9 +294,16 @@ static void handle_event(int64_t now)
 	}
 }
 
-/* Moves the TIMER from level timer to event until the scenario's end. */
-static void run_until_end(void)
+/* Moves the TIMER from level timer to event until the scenario's end; the
+ * task still waits there: true when its wait has an end of its own (a
+ * level timer after the end).
+ */
+static bool run_until_end(void)
 {
+	struct executor_ps_row rows[EXECUTOR_PS_ROWS_MAX];
+	size_t n;
+	bool waiting = false;
+
 	for (;;) {
 		uint64_t alarm = fake_next_alarm();
 		int64_t t = model_next_event();
@@ -315,15 +324,24 @@ static void run_until_end(void)
 		restore_interrupts(saved);
 	}
 	fake_time_set((uint64_t)model_end());
+	n = executor_ps_list(rows);
+	for (size_t i = 0; i < n; i++) {
+		if (!strcmp(rows[i].name, "time_sync")) {
+			CHECK(rows[i].state == 'B');
+			waiting = true;
+		}
+	}
+	CHECK(waiting);
+	return fake_next_alarm() != UINT64_MAX;
 }
 
 static void start(const struct model_scenario *s, int fd)
 {
-	fake_reset((uint64_t)MODEL_T0_US);
+	model_start(s, fd);
+	fake_reset((uint64_t)model_t0());
 	process_init();
 	wtimer_init();
 	executor_init();
-	model_start(s, fd);
 	time_sync_init();
 	CHECK(callback != NULL);
 	CHECK(time_sync_task_start() == 0);
@@ -332,8 +350,7 @@ static void start(const struct model_scenario *s, int fd)
 static void run_scenario(const struct model_scenario *s, int fd)
 {
 	start(s, fd);
-	run_until_end();
-	model_log("done");
+	model_finish(run_until_end());
 }
 
 /* Runs F in a child process. */

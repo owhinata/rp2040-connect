@@ -17,9 +17,12 @@
 #   the broker's close, CONNACK refused, in two reads or missing, TCP
 #   refused, Wi-Fi lost and back, no network at the start, a fixed server,
 #   the start's checks, a stop while the module takes nothing, sends taken
-#   in pieces): every socket call with its arguments and times, the bytes
-#   the broker decodes, the log lines, the driver's results and the
-#   counters must be the same.
+#   in pieces, starts and stops in a row, also before the CONNACK): every
+#   socket call with its arguments and times, the bytes the broker
+#   decodes, the log lines, the driver's results and the counters must be
+#   the same.  The transport opens a socket only with none open, and each
+#   scenario ends with none open; the transcripts hold every scenario, each
+#   to its end.
 # - mqtt_contiki also checks, outside the differential: a batch put by the
 #   upper executor's task while the sender takes one, and a PUBLISH taken
 #   in more pieces than one API call has records for (-ENOBUFS).
@@ -39,7 +42,7 @@ while (( $# )); do
   case $1 in
     -v) verbose=1 ;;
     -k) keep=$(realpath -m "${2:?-k needs a directory}"); shift ;;
-    -h|--help) sed -n '3,32p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '3,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
   esac
   shift
@@ -127,6 +130,10 @@ build mqtt_contiki lib/mqtt/imu_raw_mqtt.c lib/mqtt/mqtt_min_contiki.c $imu/imu_
 
 run_transcript mqtt_ref
 run_transcript mqtt_contiki
+# Each scenario ends with "end" (net_finish(): no socket left open).
+source tests/check_scenarios.sh
+check_scenarios "$out/mqtt_ref/transcript" 18 '^ *[0-9]+ end$'
+check_scenarios "$out/mqtt_contiki/transcript" 18 '^ *[0-9]+ end$'
 if [[ -n $keep ]]; then
     mkdir -p "$keep"
     cp "$out/mqtt_ref/transcript" "$keep/ref.txt"

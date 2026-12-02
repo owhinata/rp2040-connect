@@ -16,11 +16,20 @@
 #   lwIP's sockets) with the same scenarios (tests/sock/scenarios.c: its
 #   tests/sock.rs, and the Wi-Fi's loss): every SPI byte, line operation,
 #   clock read, sleep and wait with its time, and each call's result and
-#   output, the other task's calls' too, must be the same.  The Contiki-NG
-#   side runs the calls in turn on the upper and middle executors and in a
-#   process; another task's call on the next level.
+#   output, the other task's calls' too, must be the same, and so must the
+#   results and outputs that the scenarios give; the transcripts hold
+#   every scenario.  The Contiki-NG side runs the calls in turn on the
+#   upper and middle executors and in a process; another task's call on
+#   the next level, and the calls chained to it there.  Among the
+#   scenarios: a close of a socket that a receive, a send, a connect or a
+#   poll waits on, also with a new socket on its index before the call
+#   resumes, and the clock's wraps (2^32 us, 2^32 ms) within a receive's
+#   and a poll's time limits.
 # - sock_contiki also checks, outside the differential: calls from three
-#   levels at once, and a close from a level above a waiting receive.
+#   levels at once, a close from a level above a waiting receive, a close
+#   and a new socket between the two reads of a call's start (with 256,
+#   65,535 and 65,536 of them: the generation's 16 bits) and of a poll's,
+#   and while an accept and a receive wait for the table lock.
 #
 # Contiki-NG is fetched into contiki/contiki-ng when it is missing.  The
 # tests are built in a temporary directory.  About ten seconds.
@@ -37,7 +46,7 @@ verbose=0
 case "${1:-}" in
   "") ;;
   -v) verbose=1 ;;
-  -h|--help) sed -n '3,32p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '3,41p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
@@ -66,7 +75,8 @@ build() {
         obj="$out/$name/$(basename "$(dirname "$src")")_$(basename "$src" .c).o"
         case $src in
           lib/sock/*) cc "${flags[@]}" "${opts[@]}" "${strict[@]}" \
-                         -include tests/sock/eopnotsupp.h -c "$src" -o "$obj" ;;
+                         -include tests/sock/eopnotsupp.h -include tests/sock/barrier_hook.h \
+                         -c "$src" -o "$obj" ;;
           *) cc "${flags[@]}" "${opts[@]}" "${strict[@]}" -c "$src" -o "$obj" ;;
         esac
         objs+=("$obj")
@@ -106,6 +116,10 @@ build sock_contiki lib/sock/nina_socket_pt.c lib/sock/nina_dns_pt.c lib/nina/nin
 
 run_transcript sock_ref
 run_transcript sock_contiki
+# A scenario's line is written when it has run to its end.
+source tests/check_scenarios.sh
+check_scenarios "$out/sock_ref/transcript" 2354
+check_scenarios "$out/sock_contiki/transcript" 2354
 if ! cmp -s "$out/sock_ref/transcript" "$out/sock_contiki/transcript"; then
     printf 'FAIL: the socket transcripts differ (reference, Contiki-NG):\n' >&2
     diff "$out/sock_ref/transcript" "$out/sock_contiki/transcript" | head -n 40 >&2

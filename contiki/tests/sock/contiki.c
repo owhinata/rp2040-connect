@@ -218,6 +218,7 @@ enum {
 	WAIT_PLAIN,
 	WAIT_ACTION,  /* a sleep in ms or an event wait: an action may be due at its end */
 	WAIT_BLOCKED, /* its end has started an action, which has not ended */
+	WAIT_RESUMED, /* that action has ended */
 };
 
 static void wait_at(struct nina_os_wait *w, uint64_t at)
@@ -310,7 +311,14 @@ bool nina_os_wait_done(struct nina_os_wait *w)
 void nina_os_wait_end(struct nina_os_wait *w)
 {
 	wtimer_stop(&w->timer);
-	CHECK(fake_now_us == w->timer.at_us || w->timer.at_us < fake_now_us);
+	/* At the time the module said (the reference's clock moves there),
+	 * later only when an action ran at its end.
+	 */
+	if (w->kind == WAIT_RESUMED) {
+		CHECK(fake_now_us >= w->timer.at_us);
+	} else {
+		CHECK(fake_now_us == w->timer.at_us);
+	}
 }
 
 /* The calls ------------------------------------------------------------------- */
@@ -378,6 +386,8 @@ static size_t addr_bytes(uint8_t *out, const struct sockaddr_in *a)
 }
 
 #define CALL(pt, r, fn) PT_SPAWN((pt), &(r)->call.pt, fn)
+
+static void chain_action(int k, const struct runner *from);
 
 static PT_THREAD(op_thread(struct pt *pt, struct runner *r))
 {
@@ -536,12 +546,22 @@ static PT_THREAD(op_thread(struct pt *pt, struct runner *r))
 	r->done_at = fake_now_us;
 	r->done = true;
 	if (r->action >= 0) {
-		/* The action's end: the wait whose end started it ends. */
+		int k;
+
 		scenarios_action_done(r->action, r->ret, r->out, r->out_len);
-		CHECK(depth > 0);
-		depth--;
-		r->blocked->kind = WAIT_PLAIN;
-		waker_wake(&r->resume);
+		k = sim_take_chained();
+		if (k >= 0) {
+			/* The next action chained to it, on the same level. */
+			chain_action(k, r);
+		} else {
+			/* The action's end: the wait whose end started it
+			 * ends.
+			 */
+			CHECK(depth > 0);
+			depth--;
+			r->blocked->kind = WAIT_RESUMED;
+			waker_wake(&r->resume);
+		}
 	}
 	PT_END(pt);
 }
@@ -661,6 +681,22 @@ static void start_action(int k, struct nina_os_wait *w)
 	runner_start(n, scenarios_action(k), (waiting->level + 1) % 3, k);
 }
 
+/* The action K, chained to the action that the runner FROM has just ended:
+ * on FROM's level by another idle runner, for the same wait.
+ */
+static void chain_action(int k, const struct runner *from)
+{
+	int n = 1;
+
+	while (n < RUNNERS && (&runners[n] == from || !runner_idle(n))) {
+		n++;
+	}
+	CHECK(n < RUNNERS);
+	runners[n].blocked = from->blocked;
+	runners[n].resume = from->resume;
+	runner_start(n, scenarios_action(k), from->level, k);
+}
+
 /* The main loop's processes, then the TIMER to the next level timer while
  * DONE() is false.
  */
@@ -760,8 +796,12 @@ static void three_levels(void)
 		sockmod_default(&m);
 		m.base.caps_unknown = false;
 		m.base.caps = NINA_CAP_SOCKOPT_LEVEL;
-		memset(d0, 0x11, sizeof(d0));
-		memset(d1, 0x22, sizeof(d1));
+		for (size_t i = 0; i < sizeof(d0); i++) {
+			d0[i] = (uint8_t)(i + 1);
+		}
+		for (size_t i = 0; i < sizeof(d1); i++) {
+			d1[i] = (uint8_t)(0x80 + i);
+		}
 		m.net[0] = (struct net_event){.at_us = 1300000,
 					      .kind = NET_DATA,
 					      .sock = 1,
@@ -796,8 +836,10 @@ static void three_levels(void)
 		runner_start(1, &conc[1], 1, -1);
 		runner_start(2, &conc[2], 0, -1);
 		run_until(all_done);
-		CHECK(runners[0].ret == 40 && runners[0].out[0] == 0x11);
-		CHECK(runners[1].ret == 30 && runners[1].out[0] == 0x22);
+		CHECK(runners[0].ret == 40 && runners[0].out_len == 40 &&
+		      memcmp(runners[0].out, d0, 40) == 0);
+		CHECK(runners[1].ret == 30 && runners[1].out_len == 30 &&
+		      memcmp(runners[1].out, d1, 30) == 0);
 		CHECK(runners[2].ret == 64);
 		CHECK(runners[2].done_at < runners[1].done_at);
 		CHECK(runners[1].done_at < runners[0].done_at);
@@ -827,11 +869,197 @@ static void three_levels(void)
 	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
 }
 
+/* Another level's close and new socket in the layer's windows --------------- */
+
+/* When BARRIER_SOCKET is set, the next compiler barrier of the layer
+ * (barrier_hook.h) closes that socket and makes a new one on its index,
+ * BARRIER_REOPENS times, as a level above could between the barrier's two
+ * reads.  The socket has no module socket: neither call waits.
+ */
+static int barrier_socket = -1;
+static unsigned long barrier_reopens;
+static unsigned int barrier_fired;
+
+void sock_test_barrier(void)
+{
+	static struct nina_socket_call c;
+	int s = barrier_socket;
+
+	__asm__ volatile("" : : : "memory");
+	if (s < 0) {
+		return;
+	}
+	barrier_socket = -1;
+	barrier_fired++;
+	for (unsigned long n = 0; n < barrier_reopens; n++) {
+		memset(&c, 0, sizeof(c));
+		CHECK(nina_socket_close_pt(&c, s) == PT_ENDED && c.ret == 0);
+		memset(&c, 0, sizeof(c));
+		CHECK(nina_socket_create_pt(&c, AF_INET, SOCK_STREAM, 0) == PT_ENDED && c.ret == s);
+	}
+	__asm__ volatile("" : : : "memory");
+}
+
+/* A fresh module (M, with its events set) and side in the child. */
+static void child_start(struct sockmod *m)
+{
+	struct sim_config c;
+
+	sim_config_default(&c);
+	m->base.caps_unknown = false;
+	m->base.caps = NINA_CAP_SOCKOPT_LEVEL;
+	sockmod_start(m);
+	sim_install(&c, sockmod_responder, m);
+	side_init();
+}
+
+/* The operation O as the scenario's I-th, its output into OUT. */
+static long op_out(int i, struct sop o, uint8_t *out)
+{
+	static struct sop s;
+	size_t len;
+
+	s = o;
+	return side_run(i, &s, out, &len);
+}
+
+static long op(int i, struct sop o)
+{
+	static uint8_t out[4200];
+
+	return op_out(i, o, out);
+}
+
+static void fork_test(void (*test)(void))
+{
+	pid_t pid;
+	int status;
+
+	fflush(NULL);
+	pid = fork();
+	CHECK(pid >= 0);
+	if (pid == 0) {
+		test();
+		exit(0);
+	}
+	CHECK(waitpid(pid, &status, 0) == pid);
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
+static const uint8_t broker4[4] = {10, 42, 0, 1};
+
+static struct sop connect_op(int s)
+{
+	struct sop o = {.kind = S_CONNECT, .s = s, .port = 1883};
+
+	memcpy(o.addr, broker4, 4);
+	return o;
+}
+
+/* Between call_on()'s reads of the generation and of the open flag: the
+ * call fails with EBADF and never makes a pass on the new socket, which
+ * stays a fresh one.  256 and 65,535 closes in the window still end the
+ * call; the generation has 16 bits, as the reference's (nina_socket.c),
+ * and 65,536 bring it back: the call then runs on the new socket, as a
+ * reference's call that slept across as many closes does.  In the poll's
+ * window (between the same two reads of a descriptor): POLLNVAL for it.
+ */
+static void generations_test(void)
+{
+	static struct sockmod m;
+	struct sop tcp = {.kind = S_SOCKET, .family = Z_AF_INET, .type = Z_SOCK_STREAM};
+	struct sop poll_op = {.kind = S_POLL, .nfds = 1, .pfd = {2}, .pev = {Z_POLLIN}};
+	uint8_t out[16];
+
+	sockmod_default(&m);
+	child_start(&m);
+	CHECK(op(0, (struct sop){.kind = S_PROBE}) >= 0);
+	CHECK(op(1, tcp) == 0);
+	CHECK(op(2, tcp) == 1);
+	CHECK(op(3, tcp) == 2);
+	barrier_socket = 0;
+	barrier_reopens = 1;
+	CHECK(op(4, connect_op(0)) == -Z_EBADF);
+	CHECK(barrier_fired == 1);
+	/* The new socket: the module's commands only now. */
+	CHECK(sim_count("Transceive") > 0);
+	CHECK(op(5, connect_op(0)) == 0);
+	barrier_socket = 1;
+	barrier_reopens = 256;
+	CHECK(op(6, connect_op(1)) == -Z_EBADF);
+	barrier_socket = 1;
+	barrier_reopens = 65535;
+	CHECK(op(7, connect_op(1)) == -Z_EBADF);
+	barrier_socket = 1;
+	barrier_reopens = 65536;
+	CHECK(op(8, connect_op(1)) == 0);
+	CHECK(barrier_fired == 4);
+	/* A TCP socket without a module socket is hung up; closed in the
+	 * window, it is not valid.
+	 */
+	CHECK(op_out(9, poll_op, out) == 1);
+	CHECK(out[0] == 0x10 && out[1] == 0);
+	barrier_socket = 2;
+	barrier_reopens = 1;
+	CHECK(op_out(10, poll_op, out) == 1);
+	CHECK(out[0] == 0x20 && out[1] == 0);
+	CHECK(barrier_fired == 5);
+	CHECK(op_out(11, poll_op, out) == 1);
+	CHECK(out[0] == 0x10 && out[1] == 0);
+}
+
+/* Calls that wait for the table lock while a close holds it (its module
+ * command), behind a new socket that will take the index: an accept and a
+ * receive that found the socket open fail with EBADF and do not run on
+ * the new socket, which is a fresh one (bound and listening anew).
+ */
+static void lock_waits_test(void)
+{
+	static struct sockmod m;
+	static const struct sop tcp = {.kind = S_SOCKET,
+				       .family = Z_AF_INET,
+				       .type = Z_SOCK_STREAM},
+				close0 = {.kind = S_CLOSE, .s = 0},
+				accept0 = {.kind = S_ACCEPT, .s = 0},
+				recv0 = {
+					.kind = S_RECV, .s = 0, .len = 10, .flags = Z_MSG_DONTWAIT};
+	struct sop bind = {.kind = S_BIND, .s = 0, .port = 23};
+
+	sockmod_default(&m);
+	m.busy_us = 2000;
+	child_start(&m);
+	CHECK(op(0, (struct sop){.kind = S_PROBE}) >= 0);
+	CHECK(op(1, tcp) == 0);
+	CHECK(op(2, bind) == 0);
+	CHECK(op(3, (struct sop){.kind = S_LISTEN, .s = 0, .backlog = 2}) == 0);
+	/* In the main loop, in this order: each runs until it waits. */
+	runner_start(0, &close0, 2, -1);
+	CHECK(!runners[0].done);
+	runner_start(1, &tcp, 2, -1);
+	runner_start(2, &accept0, 2, -1);
+	runner_start(3, &recv0, 2, -1);
+	CHECK(!runners[1].done && !runners[2].done && !runners[3].done);
+	run_until(all_done);
+	while (process_run() > 0) {
+	}
+	CHECK(runners[0].ret == 0);
+	CHECK(runners[1].ret == 0);
+	CHECK(runners[2].ret == -Z_EBADF);
+	CHECK(runners[3].ret == -Z_EBADF);
+	CHECK(op(4, bind) == 0);
+	CHECK(op(5, (struct sop){.kind = S_LISTEN, .s = 0, .backlog = 2}) == 0);
+	CHECK(op(6, close0) == 0);
+}
+
 int main(int argc, char **argv)
 {
 	CHECK(argc == 2);
 	scenarios_run(argv[1]);
 	three_levels();
 	scenarios_ok("sock contiki: calls from three levels at once");
+	fork_test(generations_test);
+	scenarios_ok("sock contiki: a close and a new socket between a call's reads");
+	fork_test(lock_waits_test);
+	scenarios_ok("sock contiki: a close and a new socket while calls wait for the lock");
 	return scenarios_done();
 }

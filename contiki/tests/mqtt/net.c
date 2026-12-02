@@ -154,6 +154,25 @@ void net_start(const struct net_scenario *scenario)
 	fprintf(out, "scenario %s\n", sc->name);
 }
 
+static int open_sockets(void)
+{
+	int n = 0;
+
+	for (int i = 0; i < SOCKS; i++) {
+		n += socks[i].open;
+	}
+	return n;
+}
+
+void net_finish(void)
+{
+	if (open_sockets()) {
+		dprintf(2, "FAIL %s: %d sockets left open\n", sc->name, open_sockets());
+		exit(1);
+	}
+	tr("end");
+}
+
 uint32_t net_gateway(void)
 {
 	uint32_t gw = link_up(net_now()) ? htonl(0x0a2a0001) : 0;
@@ -388,6 +407,13 @@ uint64_t net_close_begin(int s)
 
 static long end_socket(void)
 {
+	/* The transport has one connection at a time: the previous one's
+	 * socket is closed first.
+	 */
+	if (open_sockets()) {
+		dprintf(2, "FAIL %s: a socket while %d are open\n", sc->name, open_sockets());
+		exit(1);
+	}
 	for (int i = 0; i < SOCKS; i++) {
 		if (!socks[i].open) {
 			memset(&socks[i], 0, sizeof(socks[i]));

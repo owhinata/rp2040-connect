@@ -101,6 +101,9 @@ void tr(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 /* A scenario starts now. */
 void net_start(const struct net_scenario *sc);
 
+/* The scenario's end: no socket is left open; "end" in the transcript. */
+void net_finish(void);
+
 /* The default gateway of the interface now (0.0.0.0 while the link is
  * down), in network order.
  */
