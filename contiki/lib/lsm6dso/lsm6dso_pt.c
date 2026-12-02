@@ -391,6 +391,9 @@ PT_THREAD(lsm6dso_pt_measure_gyro_bias(struct lsm6dso_op *op, struct lsm6dso_con
 		lsm6dso_zero_set_rate(&core->zero, ZERO_POLL_HZ);
 		op->updates = core->zero.updates;
 		op->rejected = core->zero.rejected;
+		op->generation = core->cal_generation;
+		op->updated = false;
+		op->refused = false;
 		lsm6dso_os_mutex_unlock(&core->zero_lock);
 		for (op->i = 0; op->i < ZERO_SECONDS * ZERO_POLL_HZ; op->i++) {
 			ST(op->err, lsm6dso_acceleration_raw_get(core->ctx, core->acc));
@@ -408,11 +411,24 @@ PT_THREAD(lsm6dso_pt_measure_gyro_bias(struct lsm6dso_op *op, struct lsm6dso_con
 				break;
 			}
 			lsm6dso_os_mutex_lock(&core->zero_lock);
+			if (core->cal_generation != op->generation) {
+				/* A reload (lsm6dso_reload_cal(), which takes no
+				 * device lock) restarted the tracker while this
+				 * slept: the reading goes on from the restart,
+				 * as the C's reading goes on before a reload
+				 * that waits for its zero_lock.
+				 */
+				op->updates = core->zero.updates;
+				op->rejected = core->zero.rejected;
+				op->generation = core->cal_generation;
+			}
 			lsm6dso_zero_accel(&core->zero, core->acc);
 			changed = lsm6dso_zero_gyro(&core->zero, core->gyro);
 			if (changed) {
 				lsm6dso_zero_apply(core);
 			}
+			op->updated |= core->zero.updates != op->updates;
+			op->refused |= core->zero.rejected != op->rejected;
 			lsm6dso_os_mutex_unlock(&core->zero_lock);
 			if (changed) {
 				break;
@@ -420,8 +436,11 @@ PT_THREAD(lsm6dso_pt_measure_gyro_bias(struct lsm6dso_op *op, struct lsm6dso_con
 			LSM6DSO_OS_PT_USLEEP(&op->pt, &op->timer, ZERO_POLL_US);
 		}
 		lsm6dso_os_mutex_lock(&core->zero_lock);
-		if (op->ret == 0 && core->zero.updates == op->updates) {
-			op->ret = core->zero.rejected != op->rejected ? -ERANGE : -EAGAIN;
+		/* The C's updates and rejected compared before and after, from
+		 * the samples (a reload after the last one does not count).
+		 */
+		if (op->ret == 0 && !op->updated) {
+			op->ret = op->refused ? -ERANGE : -EAGAIN;
 		}
 		/* The next stream sets its own rate and starts a fresh window. */
 		lsm6dso_zero_set_rate(&core->zero, 0);

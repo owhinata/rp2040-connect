@@ -23,7 +23,8 @@
  *
  * The state is a flag (one word) read from any level and written from the
  * processes and the core's protothreads; the C's mutex around it is not
- * needed.  The connection's event (in the process "net_mgmt") is where the
+ * needed.  The request is a flag that the process takes and clears with the
+ * interrupts off.  The connection's event (in the process "net_mgmt") is where the
  * services that start on a connection (time synchronization, MQTT) hook in,
  * as the other builds' time_sync_init() does.
  */
@@ -32,6 +33,8 @@
 #include <stdbool.h>
 #include <string.h>
 #include <sys/types.h>
+
+#include "hardware/sync.h"
 
 #include "contiki.h"
 
@@ -164,6 +167,19 @@ void wifi_profile_request_reconnect(void)
 	}
 }
 
+/* The C's k_sem_take() of the request: taken and cleared at once, so that
+ * a request of the middle executor between the two is not lost.
+ */
+static bool reconnect_take(void)
+{
+	uint32_t status = save_and_disable_interrupts();
+	bool requested = reconnect_requested;
+
+	reconnect_requested = false;
+	restore_interrupts(status);
+	return requested;
+}
+
 /* The interface has no address and the automatic connection is enabled. */
 static bool reconnect_wanted(struct net_if *iface)
 {
@@ -179,8 +195,7 @@ PROCESS_THREAD(wifi_reconnect_process, ev, data)
 	(void)data;
 	PROCESS_BEGIN();
 	for (;;) {
-		PROCESS_WAIT_EVENT_UNTIL(reconnect_requested);
-		reconnect_requested = false;
+		PROCESS_WAIT_EVENT_UNTIL(reconnect_take());
 		etimer_set(&timer, RECONNECT_DELAY_S * CLOCK_SECOND);
 		PROCESS_WAIT_EVENT_UNTIL(ev == PROCESS_EVENT_TIMER && etimer_expired(&timer));
 		iface = net_if_get_wifi_sta();

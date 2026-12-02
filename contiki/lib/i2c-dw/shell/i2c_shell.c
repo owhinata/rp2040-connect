@@ -59,9 +59,11 @@ struct i2c_shell_state {
 	struct i2c_dw_xfer xfer;
 	struct i2c_msg msgs[2];
 	/* The register's bytes (big-endian, the last ones used), then the
-	 * data: written, or read (from MAX_BYTES_FOR_REGISTER_INDEX).
+	 * data: written (MAX_I2C_BYTES with the register's bytes, as the C's
+	 * write), or read (MAX_I2C_BYTES from MAX_BYTES_FOR_REGISTER_INDEX,
+	 * as the C's separate read buffer).
 	 */
-	uint8_t buf[MAX_I2C_BYTES + MAX_BYTES_FOR_REGISTER_INDEX - 1];
+	uint8_t buf[MAX_BYTES_FOR_REGISTER_INDEX + MAX_I2C_BYTES];
 	/* The device's word as typed: its name or its node label. */
 	const char *dev_name;
 	char addr_word[I2C_SHELL_WORD_MAX];
@@ -78,6 +80,11 @@ struct i2c_shell_state {
 	bool read_probe;
 	uint8_t dst;
 };
+
+/* A read of MAX_I2C_BYTES fits after the register's bytes. */
+_Static_assert(sizeof(((struct i2c_shell_state *)0)->buf) >=
+		       MAX_BYTES_FOR_REGISTER_INDEX + MAX_I2C_BYTES,
+	       "i2c_shell_state.buf");
 
 static int get_bytes_count_for_hex(char *arg)
 {

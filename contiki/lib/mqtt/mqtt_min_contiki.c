@@ -87,8 +87,9 @@ static bool note(enum op kind, int *r)
 	if (c->pending != OP_NONE) {
 		return false;
 	}
-	if (kind != OP_CLOSE && c->count >= MQTT_MIN_CONTIKI_RECORDS - 1) {
+	if (kind != OP_CLOSE && c->count >= MQTT_MIN_CONTIKI_RECORDS) {
 		*r = -ENOBUFS;
+		Z_OS_ASSERT(c->count < ARRAY_SIZE(c->kinds));
 		c->kinds[c->count] = kind;
 		c->results[c->count++] = *r;
 		c->next = c->count;
@@ -306,6 +307,7 @@ static PT_THREAD(run_pt(struct mqtt_min_call *c))
 			PT_SPAWN(&c->run_pt, &c->sock.pt, nina_socket_close_pt(&c->sock, c->s));
 			break;
 		}
+		Z_OS_ASSERT(c->count < ARRAY_SIZE(c->kinds));
 		c->kinds[c->count] = c->pending;
 		c->results[c->count++] = c->sock.ret;
 	}

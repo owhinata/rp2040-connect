@@ -21,7 +21,8 @@
 #   the broker decodes, the log lines, the driver's results and the
 #   counters must be the same.
 # - mqtt_contiki also checks, outside the differential: a batch put by the
-#   upper executor's task while the sender takes one.
+#   upper executor's task while the sender takes one, and a PUBLISH taken
+#   in more pieces than one API call has records for (-ENOBUFS).
 #
 # Contiki-NG is fetched into contiki/contiki-ng when it is missing.  The
 # tests are built in a temporary directory.  A few seconds.
@@ -38,7 +39,7 @@ while (( $# )); do
   case $1 in
     -v) verbose=1 ;;
     -k) keep=$(realpath -m "${2:?-k needs a directory}"); shift ;;
-    -h|--help) sed -n '3,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '3,32p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
   esac
   shift

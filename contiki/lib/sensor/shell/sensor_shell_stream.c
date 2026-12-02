@@ -99,7 +99,7 @@ static bool on_waiting;
  * REQUEST) until the printer has taken its end.  START asks the task to
  * submit it; HANDED says that the task has left an outcome (a batch or the
  * end) in LIVE for the printer; FIRST, that "on" waits for the submit, or
- * for the printing of its refusal (ON_WAKER, its session's process).
+ * for the printing of its refusal (FIRST_WAKER, its session's process).
  */
 static uint32_t request;
 static volatile bool busy;
@@ -107,6 +107,7 @@ static volatile bool start;
 static volatile bool handed;
 static volatile bool first;
 static struct waker on_waker;
+static struct waker first_waker;
 static const struct waker printer = {.process = &sensor_shell_process};
 static struct lsm6dso_stream_live live;
 
@@ -119,7 +120,7 @@ static void first_done(void)
 {
 	if (first) {
 		first = false;
-		waker_wake(&on_waker);
+		waker_wake(&first_waker);
 	}
 }
 
@@ -242,9 +243,19 @@ uint32_t sensor_shell_os_terminal(const struct shell *sh)
 static PT_THREAD(stream_on_thread(struct pt *pt, const struct shell *sh))
 {
 	PT_BEGIN(pt);
+	if (on_waiting) {
+		/* An "on" of the other session still waits, after an "off":
+		 * this one takes its place (NEXT_CTX is this one's by now).
+		 */
+		waker_wake(&on_waker);
+	}
 	on_waker = waker_current();
 	on_waiting = true;
-	PT_WAIT_UNTIL(pt, !busy || !handle_valid || shell_pt_cancelled(sh));
+	PT_WAIT_UNTIL(pt, !busy || !handle_valid || next_ctx.sh != sh || shell_pt_cancelled(sh));
+	if (next_ctx.sh != sh) {
+		/* "off", then the other session's "on": the wait is its own. */
+		PT_EXIT(pt);
+	}
 	on_waiting = false;
 	if (!handle_valid) {
 		/* "off" or the loss of the terminal came first. */
@@ -268,6 +279,7 @@ static PT_THREAD(stream_on_thread(struct pt *pt, const struct shell *sh))
 	}
 	handle = request;
 	busy = true;
+	first_waker = waker_current();
 	first = true;
 	start = true;
 	executor_task_wake(&stream_task);
@@ -297,6 +309,9 @@ static int sensor_shell_stream(const struct shell *sh, size_t argc, char *argv[]
 			}
 		}
 		handle_valid = false;
+		if (on_waiting) {
+			waker_wake(&on_waker);
+		}
 		return 0;
 	}
 

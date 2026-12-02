@@ -52,6 +52,10 @@ extern dma_hw_t fake_dma;
 
 /* Channels taken by others before the board's first claim. */
 extern unsigned int fake_dma_taken;
+/* Called at the start of each dma_channel_configure() (NULL: none): the
+ * test's interrupt there.
+ */
+extern void (*fake_dma_configure_hook)(unsigned int channel);
 
 static inline int dma_claim_unused_channel(bool required)
 {
@@ -141,6 +145,9 @@ static inline void dma_channel_configure(unsigned int channel, const dma_channel
 {
 	struct fake_dma_channel *ch = &fake_dma.ch[channel];
 
+	if (fake_dma_configure_hook != NULL) {
+		fake_dma_configure_hook(channel);
+	}
 	ch->config = *c;
 	ch->write_addr = write_addr;
 	ch->read_addr = read_addr;

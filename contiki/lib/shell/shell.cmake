@@ -18,8 +18,10 @@
 #   tasks and processes), with the include directories of their
 #   boundaries for those sources, as
 #   common/shell/kernel/port/pico_sdk/kernel_shell.cmake adds them;
-# - this build's "sleep" and "free" (contiki_kernel_shell.c), in the place
-#   of the two of those files that the table does not list;
+# - this build's "sleep", "reboot", "bootsel" and "free"
+#   (contiki_kernel_shell.c; the restarts on the same kernel_shell_os_impl.h
+#   in kernel_shell_restart.c), in the place of the four of those files
+#   that the table does not list;
 # - "dmesg" (common/shell/dmesg/dmesg_shell.c, with the prelude, as
 #   common/shell/dmesg/port/pico_sdk/dmesg_shell.cmake).
 #
@@ -33,6 +35,7 @@ function(contiki_shell target)
   set(shell_sources
     ${CONTIKI_SHELL_DIR}/shell_session.c
     ${CONTIKI_SHELL_DIR}/contiki_kernel_shell.c
+    ${CONTIKI_SHELL_DIR}/kernel_shell_restart.c
     ${CONTIKI_SHELL_DIR}/kernel_shell_pico_sdk_os.c
     ${kernel_shell_dir}/kernel_shell.c
     ${kernel_shell_dir}/port/pico_sdk/kernel_shell_pico_sdk.c
@@ -44,11 +47,11 @@ function(contiki_shell target)
     ${CONTIKI_SHELL_DIR}/include
   )
 
-  # kernel_shell.c: kernel_shell_os.h with this directory's
-  # kernel_shell_os_impl.h; kernel_shell_pico_sdk.c and its OS part:
+  # kernel_shell.c and kernel_shell_restart.c: kernel_shell_os.h with this
+  # directory's kernel_shell_os_impl.h; kernel_shell_pico_sdk.c and its OS part:
   # kernel_shell_pico_sdk_os.h.
-  set_property(SOURCE ${kernel_shell_dir}/kernel_shell.c APPEND PROPERTY
-    INCLUDE_DIRECTORIES
+  set_property(SOURCE ${kernel_shell_dir}/kernel_shell.c ${CONTIKI_SHELL_DIR}/kernel_shell_restart.c
+    APPEND PROPERTY INCLUDE_DIRECTORIES
     ${kernel_shell_dir}/port
     ${CONTIKI_SHELL_DIR}
   )

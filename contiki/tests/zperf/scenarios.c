@@ -777,6 +777,34 @@ static void server_scripts(void)
 	whole_test(&s, 0, 2000, true, ALL);
 	server_run("byte by byte", &s);
 
+	/* More data before TEST_END than the end reads (DRAIN_READ_LIMIT
+	 * reads of a byte): the rest stays on the held data connection.
+	 */
+	{
+		uint8_t end[1] = {4};
+		uint8_t done[1] = {16};
+
+		op_start(&s, true, 7);
+		op_incoming(&s, COOKIE, sizeof(COOKIE), false);
+		op_step(&s, 1);
+		op_push_bytes(&s, 0, params(10, 1024));
+		op_step(&s, 1);
+		op_incoming(&s, COOKIE, sizeof(COOKIE), false);
+		op_step(&s, 2);
+		op_recv_max(&s, 1);
+		op_fill(&s, 1, 3000);
+		op_push(&s, 0, end, 1);
+		op_step(&s, 1);
+		op_recv_max(&s, 512);
+		op_push_bytes(&s, 0, results(3000));
+		op_step(&s, 1);
+		op_push(&s, 0, done, 1);
+		op_conn(&s, OP_EOF, 0);
+		op_conn(&s, OP_EOF, 1);
+		op_step(&s, 2);
+		server_run("drain limit", &s);
+	}
+
 	op_start(&s, false, 0);
 	whole_test(&s, 0, 5000, true, ALL);
 	server_run("no callback", &s);

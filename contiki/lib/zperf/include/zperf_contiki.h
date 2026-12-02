@@ -41,6 +41,7 @@
 #define ZPERF_CONTIKI_H_
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #include "contiki.h"
 
@@ -73,6 +74,8 @@ struct zperf_server_call {
 	struct fair_mutex_waiter waiter;
 	/* Set by the caller before each run: stop waiting (the stop). */
 	bool cancel;
+	/* The stop's: the stops answered when it asked. */
+	uint32_t stops;
 	int ret;
 };
 

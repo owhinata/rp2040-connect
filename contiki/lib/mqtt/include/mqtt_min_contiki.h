@@ -34,9 +34,10 @@
  * One API call at a time, on one client.  The client's buffers, its
  * broker's address and the publish's parameter must stay as they are until
  * the protothread ends.  MQTT_MIN_CONTIKI_RECORDS socket calls at most per
- * API call: a further one (a send taken in more pieces than that) fails
- * with -ENOBUFS without reaching the sockets, as a failed send; a close
- * always has room.
+ * API call besides a close: a further one (a send taken in more pieces than
+ * that) fails with -ENOBUFS without reaching the sockets, as a failed send.
+ * The client closes the socket after a failed call and makes no call after
+ * a close (mqtt_min.c), so the close always has room.
  */
 
 #ifndef CONTIKI_LIB_MQTT_MQTT_MIN_CONTIKI_H
@@ -73,9 +74,12 @@ struct mqtt_min_call {
 	struct mqtt_client *client;
 	const struct mqtt_publish_param *param;
 	struct mqtt_client saved;
-	/* The results of the socket calls so far, and the next to give. */
-	uint8_t kinds[MQTT_MIN_CONTIKI_RECORDS];
-	int results[MQTT_MIN_CONTIKI_RECORDS];
+	/* The results of the socket calls so far, and the next to give: the
+	 * records, then the refusal of the call past them and the close that
+	 * follows it.
+	 */
+	uint8_t kinds[MQTT_MIN_CONTIKI_RECORDS + 2];
+	int results[MQTT_MIN_CONTIKI_RECORDS + 2];
 	uint8_t count;
 	uint8_t next;
 	/* The socket call noted by the run, with its arguments. */

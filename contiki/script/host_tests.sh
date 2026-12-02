@@ -344,8 +344,8 @@ build console "${kernel[@]}" "$os"/sys/stack-check.c "${platform[@]}" \
     $compat/shell_cmd/zshell.c $compat/shell_cmd/subcmd.c \
     $compat/subsys/portability/posix/c_lib_ext/fnmatch.c $compat/lib/utils/getopt/getopt.c \
     $compat/lib/utils/getopt/getopt_long.c lib/shell/shell_session.c \
-    lib/shell/contiki_kernel_shell.c lib/shell/kernel_shell_pico_sdk_os.c \
-    $common/shell/kernel/kernel_shell.c $common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c \
+    lib/shell/contiki_kernel_shell.c lib/shell/kernel_shell_restart.c \
+    lib/shell/kernel_shell_pico_sdk_os.c $common/shell/kernel/kernel_shell.c $common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c \
     $common/shell/dmesg/dmesg_shell.c $common/app/app_main.c app/usb-console/src/console.c \
     app/usb-console/src/commands.c tests/i2c_dw/contiki_core.c $embc/harness.c \
     tests/i2c_dw/sim.c lib/fair-mutex/fair_mutex.c lib/i2c-dw/shell/i2c_shell.c \

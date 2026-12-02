@@ -128,12 +128,22 @@ void __real_waker_wake(const struct waker *w);
 void __wrap_waker_wake(const struct waker *w);
 
 static bool driver_wake;
+/* The server's wake of the stop of the process "stopper", held back. */
+static bool hold_stopper_wake, stopper_wake_held;
+
+PROCESS_NAME(stopper_process);
 
 void __wrap_waker_wake(const struct waker *w)
 {
 	if (W != NULL && !driver_wake && w->task == NULL && w->process != NULL &&
 	    w->process == PROCESS_CURRENT()) {
 		w_yield(W);
+	}
+	if (hold_stopper_wake && w->process == &stopper_process &&
+	    PROCESS_CURRENT() == &zperf_server_process) {
+		hold_stopper_wake = false;
+		stopper_wake_held = true;
+		return;
 	}
 	__real_waker_wake(w);
 }
@@ -893,6 +903,42 @@ static void poll_fails_once(void)
 	test_ok("zperf contiki: a failed poll is tried again after 100 ms");
 }
 
+/* A stop answered, then a second start and stop from another session
+ * before the first stop's process runs: both stops end with 0.
+ */
+static void stops_in_a_row(void)
+{
+	static const char *const down[] = {"download", "5201"};
+	static const char *const stop[] = {"stop"};
+	struct world *w = w_new();
+	int ret;
+
+	w_budget_add(w, 0);
+	side_set_world(w);
+	CHECK(side_download(5201, false, NULL, 1, true) == 0);
+	hold_stopper_wake = true;
+	side_stop_begin();
+	side_step(1);
+	CHECK(stopper_wake_held && !side_stop_done(&ret));
+	session_go("tcp download", 2, (const char **)down);
+	settle();
+	CHECK(session_done && strcmp(session_out, "TCP server started on port 5201\n") == 0);
+	session_go("tcp download stop", 1, (const char **)stop);
+	settle();
+	CHECK(!session_done);
+	/* The first stop's process runs now. */
+	stopper_wake_held = false;
+	driver_wake = true;
+	process_poll(&stopper_process);
+	driver_wake = false;
+	settle();
+	CHECK(side_stop_done(&ret) && ret == 0);
+	side_step(1);
+	CHECK(session_done && strcmp(session_out, "TCP server stopped\n") == 0);
+	world_end(w);
+	test_ok("zperf contiki: two stops in a row, the first one's process late");
+}
+
 int main(int argc, char **argv)
 {
 	CHECK(argc == 2);
@@ -918,6 +964,7 @@ int main(int argc, char **argv)
 	cancels();
 	listen_fails();
 	poll_fails_once();
+	stops_in_a_row();
 	CHECK(fake_next_alarm() == UINT64_MAX);
 	return test_done();
 }

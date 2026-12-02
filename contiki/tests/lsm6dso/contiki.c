@@ -8,6 +8,11 @@
  * then the bytes read after a repeated start) or a write.  Each operation
  * runs its protothread until it ends; nothing else runs meanwhile, so none
  * waits.
+ *
+ * After the scenarios, outside the differential: a reload of the
+ * calibration (which takes no device lock) during a sleep of the bias's
+ * reading does not make the reading succeed without a new bias, and a
+ * reading at rest goes on from the reload's restart of the tracker.
  */
 
 #include <errno.h>
@@ -262,9 +267,60 @@ void side_stream_state(bool *requested, bool *active, bool *irq_active)
 	*irq_active = DEV->stream.irq_active;
 }
 
+/* The sleeps of the protothreads: the reload at the RELOAD_AT-th. */
+static int usleeps, reload_at = -1;
+
+void contiki_test_usleep(int32_t us)
+{
+	chip_usleep(us);
+	if (++usleeps == reload_at) {
+		lsm6dso_reload_cal(&DEV->core);
+	}
+}
+
+static int measure_with_reload(int at)
+{
+	usleeps = 0;
+	reload_at = at;
+	return side_measure_gyro_bias();
+}
+
+static void test_reload_during_measure(void)
+{
+	static const struct side_init board = {.accel_range = 3, .gyro_range = 6};
+	struct lsm6dso_cal_status status;
+
+	chip_reset();
+	chip.accel_out[2] = 4096;
+	chip.gyro_out[0] = -30;
+	chip.gyro_out[1] = 12;
+	chip.gyro_out[2] = 5;
+	side_reset();
+	CHECK(side_init(&board) == 0);
+	side_set_cal_lookup();
+	CHECK(measure_with_reload(-1) == 0);
+	lsm6dso_get_cal_status(&DEV->core, &status);
+	CHECK(status.gyro_bias_updates == 1);
+	/* Moving: no new bias, whatever the reload did to the counts. */
+	chip.gyro_motion = 400;
+	CHECK(measure_with_reload(50) == -EAGAIN);
+	CHECK(usleeps > 50);
+	/* At rest: the samples after the reload give the bias. */
+	chip.gyro_motion = 0;
+	CHECK(measure_with_reload(10) == 0);
+	lsm6dso_get_cal_status(&DEV->core, &status);
+	CHECK(status.gyro_bias_updates == 1);
+	reload_at = -1;
+	test_ok("lsm6dso contiki: a reload during the bias's reading");
+}
+
 int main(int argc, char **argv)
 {
 	CHECK(argc == 2);
+	/* Outside the differential (no transcript), before the scenarios,
+	 * whose end gives the count of the tests.
+	 */
+	test_reload_during_measure();
 	scenarios_run(argv[1]);
 	return 0;
 }

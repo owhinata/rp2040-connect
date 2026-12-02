@@ -15,8 +15,9 @@
  *   channels' requests, increments and counts, SSPDMACR), the waiting
  *   process woken by DMA_IRQ_1 at the RX channel's end; no RX: the sink
  *   byte without increment;
- * - the time limit, (3 + LEN / 256) ms: the channels aborted, -EIO and its
- *   line in the log; an overrun: -EIO and its line;
+ * - the time limit, (3 + LEN / 256) ms from the channels' start (time
+ *   spent before it, in a higher interrupt, is not counted): the channels
+ *   aborted, -EIO and its line in the log; an overrun: -EIO and its line;
  * - READY's and the IRQ line's edges on IO_IRQ_BANK0: the armed edge
  *   (falling for ready, rising for busy) wakes the waiting process before
  *   its time, an edge latched before the arm is dropped, the disarm turns
@@ -56,6 +57,7 @@ unsigned int fake_resets, fake_unresets, fake_reset_block;
 struct fake_spi fake_spi1;
 dma_hw_t fake_dma;
 unsigned int fake_dma_taken;
+void (*fake_dma_configure_hook)(unsigned int channel);
 
 void fault_os_stack_check(void);
 
@@ -332,6 +334,14 @@ static void test_threshold(void)
 	test_ok("board: the DMA threshold (63 bytes polled, 64 by DMA) and the wake-up at its end");
 }
 
+/* A higher interrupt of 5 ms before the RX channel starts. */
+static void configure_late(unsigned int channel)
+{
+	if (channel == RX_CH) {
+		fake_time_set(fake_now_us + 5000);
+	}
+}
+
 static void test_limit(void)
 {
 	uint64_t t0 = fake_now_us;
@@ -364,7 +374,33 @@ static void test_limit(void)
 	dma_finish();
 	drain();
 	CHECK(x.done && x.ret == 0);
-	test_ok("board: the time limit (3 + LEN / 256 ms, the channels aborted) and an overrun");
+
+	/* An interrupt of 5 ms before the channels start: the limit counts
+	 * from their start.
+	 */
+	fake_dma_configure_hook = configure_late;
+	t0 = fake_now_us;
+	xfer(64, false);
+	fake_dma_configure_hook = NULL;
+	CHECK(x.start == NINA_BUS_PENDING && !x.done && fake_now_us == t0 + 5000);
+	run_to(t0 + 5000 + 2999);
+	CHECK(!x.done);
+	dma_finish();
+	drain();
+	CHECK(x.done && x.ret == 0 && fake_dma.aborted == 0 && log_text[0] == '\0');
+	t0 = fake_now_us;
+	fake_dma_configure_hook = configure_late;
+	xfer(64, false);
+	fake_dma_configure_hook = NULL;
+	run_to(t0 + 5000 + 2999);
+	CHECK(!x.done);
+	run_to(t0 + 5000 + 3000);
+	CHECK(x.done && x.ret == -EIO);
+	CHECK(strcmp(log_text, "nina_bus: SPI1 DMA did not end in 3 ms (64 bytes)\n") == 0);
+	log_text[0] = '\0';
+	fake_dma.aborted = 0;
+	test_ok("board: the time limit (3 + LEN / 256 ms from the start, the channels aborted) and "
+		"an overrun");
 }
 
 static void test_lines(void)

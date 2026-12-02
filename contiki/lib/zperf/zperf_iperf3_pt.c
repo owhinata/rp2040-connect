@@ -12,8 +12,9 @@
  * the sessions' starts and stops wait for it in turn).  The server's
  * sockets have one socket call's state: they are used under the lock, and
  * the process polls them without the lock (as the C) only while the server
- * runs, when no start opens a socket.  The C's semaphores srv_wake and
- * srv_stopped are flags with a wake of the waiting protothread.
+ * runs, when no start opens a socket.  The C's semaphore srv_wake is a
+ * flag, its srv_stopped a count of the stops answered, each with a wake of
+ * the waiting protothread.
  *
  * Each protothread here keeps what it needs across a wait in the static
  * state (cl, sv), and runs as one level only: a function is never active
@@ -602,11 +603,13 @@ static struct {
 } srv_buf;
 
 static struct fair_mutex srv_lock = FAIR_MUTEX_INIT;
-/* The C's semaphores srv_wake and srv_stopped (counts of at most 1), and
- * the waker of the stop that waits for the latter.
+/* The C's semaphore srv_wake (a count of at most 1); its srv_stopped as
+ * the number of stops answered, which a stop compares with the number when
+ * it asked (a later stop does not take an answer that is not its own), and
+ * the waker of the stop that waits.
  */
 static volatile bool srv_wake;
-static volatile bool srv_stopped;
+static volatile uint32_t srv_stops;
 static struct waker stop_waker;
 
 /* The server's protothreads and their arguments: the process's, and the
@@ -652,7 +655,9 @@ static struct {
 	int accepted;
 	int on;
 	int ret;
+	/* on_data()'s reads, and on_test_end()'s on_data() calls. */
 	int i;
+	int drain;
 } sv;
 
 /* close_fd(): closes *FDP (when open) and sets it to -1, in PT.  One wait. */
@@ -866,7 +871,7 @@ static PT_THREAD(on_test_end(struct pt *pt))
 	PT_BEGIN(pt);
 	srv.test.end_us = now_us();
 	/* What the client sent before TEST_END belongs to the test. */
-	for (sv.i = 0; sv.i < DRAIN_READ_LIMIT / DATA_READ_BUDGET; sv.i++) {
+	for (sv.drain = 0; sv.drain < DRAIN_READ_LIMIT / DATA_READ_BUDGET; sv.drain++) {
 		if (srv.test.state != ST_RUNNING || srv.data_fd < 0) {
 			break;
 		}
@@ -1139,7 +1144,7 @@ static PT_THREAD(server_thread(struct pt *pt))
 				srv.stop = false;
 				fair_mutex_unlock(&srv_lock);
 				if (sv.asked) {
-					srv_stopped = true;
+					srv_stops++;
 					waker_wake(&stop_waker);
 				}
 				break;
@@ -1278,15 +1283,14 @@ PT_THREAD(zperf_tcp_download_stop_pt(struct zperf_server_call *c))
 		c->ret = -EALREADY;
 		PT_EXIT(&c->pt);
 	}
-	/* An answer to a stop whose caller went away is not this one's. */
-	srv_stopped = false;
+	c->stops = srv_stops;
 	stop_waker = waker_current();
 	srv.stop = true;
 	fair_mutex_unlock(&srv_lock);
 	/* The process ends the test, closes the sockets and answers within
 	 * SERVER_POLL_MS and the turn in progress.
 	 */
-	PT_WAIT_UNTIL(&c->pt, srv_stopped || c->cancel);
-	c->ret = srv_stopped ? 0 : -ECANCELED;
+	PT_WAIT_UNTIL(&c->pt, srv_stops != c->stops || c->cancel);
+	c->ret = srv_stops != c->stops ? 0 : -ECANCELED;
 	PT_END(&c->pt);
 }

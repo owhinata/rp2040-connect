@@ -9,6 +9,13 @@
  *   (the current tick + ms + 1); 0 does not wait (Zephyr's K_NO_WAIT).
  *   Run on no session (shell_pt.h), it waits in the handler with k_sleep(),
  *   as the other builds.
+ * - "reboot" and "bootsel", common/shell/kernel/kernel_shell.c's, whose
+ *   handlers wait for the restart (kernel_shell_os.h): here the handler
+ *   prints the same line, and a protothread waits RESTART_DELAY_MS on an
+ *   event timer, then restarts at once.  The session sends the line
+ *   meanwhile, as the other builds' thread sends it before its wait (a
+ *   Telnet client gets it too); the prompt does not come.  Run on no
+ *   session, the handler waits for the restart as the other builds'.
  * - "free": the use of malloc(), the line of
  *   common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c's "free",
  *   and the one stack (Contiki-NG's processes and the interrupt handlers):
@@ -32,6 +39,9 @@
 
 #include "contiki_kernel_shell.h"
 #include "shell_pt.h"
+
+/* common/shell/kernel/kernel_shell.c's time from the line to the restart. */
+#define RESTART_DELAY_MS 100
 
 struct sleep_state {
 	struct etimer timer;
@@ -80,6 +90,62 @@ static int cmd_sleep(const struct shell *sh, size_t argc, char **argv)
 
 const struct shell_static_entry contiki_shell_root_sleep = SHELL_CMD_ARG(
 	sleep, NULL, "Sleep for <ms> milliseconds (Zephyr's kernel sleep)", cmd_sleep, 2, 0);
+
+/* "reboot" and "bootsel": the wait, then the restart. */
+struct restart_state {
+	struct etimer timer;
+	bool bootsel;
+};
+
+static PT_THREAD(restart_thread(struct pt *pt, const struct shell *sh))
+{
+	struct restart_state *st = SHELL_PT_STATE(sh, struct restart_state);
+
+	PT_BEGIN(pt);
+	etimer_set(&st->timer, (clock_time_t)RESTART_DELAY_MS * (CLOCK_SECOND / 1000));
+	PT_WAIT_UNTIL(pt, etimer_expired(&st->timer) || shell_pt_cancelled(sh));
+	etimer_stop(&st->timer);
+	contiki_kernel_shell_restart(st->bootsel, 0);
+	PT_END(pt);
+}
+
+static int restart_start(const struct shell *sh, bool bootsel)
+{
+	struct restart_state *st = SHELL_PT_STATE(sh, struct restart_state);
+
+	if (st == NULL) {
+		contiki_kernel_shell_restart(bootsel, RESTART_DELAY_MS);
+		return 0;
+	}
+	st->bootsel = bootsel;
+	return shell_pt_start(sh, restart_thread);
+}
+
+/* Zephyr's "kernel reboot": restarts, whatever the arguments. */
+static int cmd_reboot(const struct shell *sh, size_t argc, char **argv)
+{
+	(void)argc;
+	(void)argv;
+
+	shell_print(sh, "Rebooting");
+	return restart_start(sh, false);
+}
+
+const struct shell_static_entry contiki_shell_root_reboot =
+	SHELL_CMD(reboot, NULL, "Restart the board", cmd_reboot);
+
+/* Restarts into the boot ROM's USB loader (the RPI-RP2 drive). */
+static int cmd_bootsel(const struct shell *sh, size_t argc, char **argv)
+{
+	(void)argc;
+	(void)argv;
+
+	shell_print(sh, "Entering BOOTSEL (the RPI-RP2 drive)");
+	return restart_start(sh, true);
+}
+
+const struct shell_static_entry contiki_shell_root_bootsel =
+	SHELL_CMD(bootsel, NULL, "Restart into the USB bootloader (BOOTSEL)", cmd_bootsel);
 
 /* newlib's malloc(), as kernel_shell_pico_sdk.c's "free" shows it: what it
  * has taken from the system (_sbrk(), the RAM from the end of .bss up), of

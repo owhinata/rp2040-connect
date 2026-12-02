@@ -3,10 +3,11 @@
  * (common/shell/kernel/kernel_shell.c, which reads this file through
  * common/shell/kernel/port/kernel_shell_os.h, where each item is described).
  *
- * "reboot" and "bootsel" wait for their restart in the command's handler,
- * in the session's process: Contiki-NG's main loop stops for those 100 ms,
- * and the interrupt handlers (the USB's among them, which send the
- * command's last line) go on.
+ * The build's "reboot" and "bootsel" (contiki_kernel_shell.c) wait on a
+ * protothread and call these with 0 (at once, kernel_shell_restart.c); on
+ * no session, their handlers call these with the delay and wait in them:
+ * Contiki-NG's main loop stops for that time, and the interrupt handlers
+ * go on.
  */
 
 #ifndef KERNEL_SHELL_OS_IMPL_H

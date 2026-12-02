@@ -214,7 +214,6 @@ int nina_bus_transceive_start(const uint8_t *tx, uint8_t *rx, size_t len)
 	dma_done = false;
 	dma_len = len;
 	dma_waker = waker_current();
-	wtimer_set(&dma_timer, time_us_64() + (uint64_t)dma_limit_ms(len) * 1000u);
 
 	c = dma_channel_get_default_config(dma_rx);
 	channel_config_set_transfer_data_size(&c, DMA_SIZE_8);
@@ -232,6 +231,11 @@ int nina_bus_transceive_start(const uint8_t *tx, uint8_t *rx, size_t len)
 	channel_config_set_write_increment(&c, false);
 	channel_config_set_dreq(&c, spi_get_dreq(NINA_SPI, true));
 	dma_channel_configure(dma_tx, &c, &hw->dr, tx, dma_encode_transfer_count((uint)len), true);
+	/* The limit counts from the start, as the C's wait: a higher level
+	 * that runs before it does not shorten the transfer's time.  An end
+	 * before this is in dma_done.
+	 */
+	wtimer_set(&dma_timer, time_us_64() + (uint64_t)dma_limit_ms(len) * 1000u);
 	return NINA_BUS_PENDING;
 }
 

@@ -114,6 +114,9 @@ struct lsm6dso_op {
 	uint16_t gyro_freq;
 	uint32_t updates;
 	uint32_t rejected;
+	uint32_t generation;
+	bool updated;
+	bool refused;
 	uint32_t start;
 	int64_t start_us;
 	uint8_t raw[8];
@@ -165,7 +168,10 @@ PT_THREAD(lsm6dso_pt_sample_fetch(struct lsm6dso_op *op, struct lsm6dso_contiki 
 
 /* lsm6dso_measure_gyro_bias() (lsm6dso_cal_zero()): about three seconds.
  * The bias's state (zero_lock) is taken around each change only, not
- * across the waits; the device's lock is held throughout.
+ * across the waits; the device's lock is held throughout.  A reload of the
+ * calibration (lsm6dso_reload_cal(), which takes no device lock) restarts
+ * the tracker during a wait: the reading goes on from the restart, and its
+ * result comes from the samples (C: the reload waits for zero_lock).
  */
 PT_THREAD(lsm6dso_pt_measure_gyro_bias(struct lsm6dso_op *op, struct lsm6dso_contiki *dev));
 
@@ -214,7 +220,10 @@ bool lsm6dso_contiki_stream_take_work(struct lsm6dso_contiki *dev);
 
 /* One step (lsm6dso_stream_run()), in the task of the submit; its outcome
  * in the request (LIVE->outcome, len, error): LSM6DSO_STREAM_IDLE also
- * when it served no request (the one of the step before has ended).
+ * when it served no request (the one of the step before has ended).  So
+ * STEP keeps the LIVE of its last request, and the next step writes to it:
+ * a LIVE stays valid as long as STEP is used (each user has its own STEP
+ * and LIVE, both static).
  */
 PT_THREAD(lsm6dso_stream_step_run(struct lsm6dso_stream_step *step, struct lsm6dso_contiki *dev));
 

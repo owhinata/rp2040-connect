@@ -17,6 +17,9 @@
  * - The session's terminal number (shell_console_terminal(), which ends a
  *   "sensor stream" of a client that has gone) goes up when a client is
  *   accepted and when its connection ends, not for a refused one.
+ * - "reboot": the client gets "Rebooting" before the restart, 100 ms after
+ *   the line (the test's restart, tests/console/kernel_shell_os_impl.h,
+ *   returns: then the prompt comes).
  */
 
 #include <fcntl.h>
@@ -114,8 +117,14 @@ SHELL_ENGINE_CMD_DECLARE(term);
 const struct shell_engine_cmd shell_engine_cmds[] = {
 	SHELL_ENGINE_CMD(hello),
 	SHELL_ENGINE_CMD(term),
+	CONTIKI_SHELL_CMD(reboot),
 	CONTIKI_SHELL_CMD(sleep),
 };
+
+/* The restarts (tests/console/kernel_shell_os_impl.h). */
+unsigned int test_reboots;
+unsigned int test_bootsels;
+uint32_t test_restart_delay_ms;
 
 const size_t shell_engine_cmd_count = sizeof(shell_engine_cmds) / sizeof(shell_engine_cmds[0]);
 
@@ -223,7 +232,9 @@ static const struct model_ev events[] = {
 	{.at = 9500, .kind = EV_CONNECT},
 	{.at = 9600, .kind = EV_DATA, .peer = 2, .text = "term\r\n", .len = 6},
 	{.at = 10000, .kind = EV_CLOSE, .peer = 2},
-	{.at = 11500, .kind = EV_END},
+	{.at = 10300, .kind = EV_CONNECT},
+	{.at = 11000, .kind = EV_DATA, .peer = 4, .text = "reboot\r\n", .len = 8},
+	{.at = 12500, .kind = EV_END},
 };
 
 static const struct scenario scenario = {"telnet shell", events,
@@ -325,6 +336,22 @@ static void test_terminal(void)
 	test_ok("telnet: the terminal's number changes as clients come and go");
 }
 
+static void test_reboot(void)
+{
+	int64_t t;
+
+	run_to(10990);
+	expect_got(4, "");
+	t = first("\r\nRebooting\r\n", 10990, 11100, 4);
+	CHECK(t >= 11000 && t < 11100 && test_reboots == 0);
+	run_to(11099);
+	CHECK(test_reboots == 0);
+	t = first("\r\nRebooting\r\n" TPROMPT, 11099, 11200, 4);
+	CHECK(t >= 11100 && t <= 11121);
+	CHECK(test_reboots == 1 && test_restart_delay_ms == 0);
+	test_ok("telnet: reboot's line reaches the client before the restart");
+}
+
 int main(void)
 {
 	int null_fd;
@@ -346,6 +373,7 @@ int main(void)
 	test_concurrent();
 	test_keys();
 	test_terminal();
-	run_to(11500);
+	test_reboot();
+	run_to(12500);
 	return test_done();
 }

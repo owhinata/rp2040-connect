@@ -5,7 +5,8 @@
  * reaches the board goes to the simulated chip (chip.h), as the reference
  * side's (embassy/tools/lsm6dso-ref/c/traffic/lsm6dso_os_impl.h).  The
  * protothreads' sleeps log the sleep and go on (the reference side's
- * sleeps log and return); the core's own waits, which the firmware does
+ * sleeps log and return; a microsecond sleep may also run contiki.c's
+ * test of what comes during it); the core's own waits, which the firmware does
  * not call, do the same.  The work item is the firmware's (a flag and the
  * task to wake); the locks are counters, as the reference side's.  INT1's
  * enable and disable are contiki.c's.
@@ -137,7 +138,10 @@ static inline void lsm6dso_os_work_schedule(lsm6dso_os_work_t *work, int32_t ms)
 }
 
 #define LSM6DSO_OS_PT_MSLEEP(pt_, timer, ms) chip_msleep((int32_t)(ms))
-#define LSM6DSO_OS_PT_USLEEP(pt_, timer, us) chip_usleep((int32_t)(us))
+/* chip_usleep(), then what contiki.c's test runs during the sleep. */
+void contiki_test_usleep(int32_t us);
+
+#define LSM6DSO_OS_PT_USLEEP(pt_, timer, us) contiki_test_usleep((int32_t)(us))
 
 static inline bool lsm6dso_os_int1_ready(const lsm6dso_os_int1_t *int1)
 {

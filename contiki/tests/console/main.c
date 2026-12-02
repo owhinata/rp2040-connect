@@ -518,6 +518,7 @@ static void test_commands(void)
 	static volatile uint32_t word = 0x12345678u;
 	struct timespec ts = {.tv_sec = 1795350896};
 	char line[96];
+	uint64_t start;
 
 	type("help\r");
 	CHECK(strncmp(fake_usb_output, "help\r\nAvailable commands:\r\n", 27) == 0);
@@ -614,12 +615,30 @@ static void test_commands(void)
 	type("fault\r");
 	expect("fault\r\nNo fatal error before this start\r\n" PROMPT);
 
+	/* The line, then the restart 100 ms later from a protothread (the
+	 * test's restart returns: then the prompt comes).  On no session, the
+	 * handler restarts with the delay.
+	 */
+	start = time_us_64();
 	usb_type("reboot now\r");
+	CHECK(strcmp(fake_usb_output, "reboot now\r\nRebooting\r\n") == 0 && test_reboots == 0);
+	run_idle_until_output();
+	CHECK(time_us_64() - start >= 100000 && time_us_64() - start <= 101000);
 	expect("reboot now\r\nRebooting\r\n" PROMPT);
-	CHECK(test_reboots == 1 && test_restart_delay_ms == 100);
+	CHECK(test_reboots == 1 && test_restart_delay_ms == 0);
+	start = time_us_64();
 	usb_type("bootsel\r");
+	CHECK(strcmp(fake_usb_output, "bootsel\r\nEntering BOOTSEL (the RPI-RP2 drive)\r\n") == 0 &&
+	      test_bootsels == 0);
+	run_idle_until_output();
+	CHECK(time_us_64() - start >= 100000 && time_us_64() - start <= 101000);
 	expect("bootsel\r\nEntering BOOTSEL (the RPI-RP2 drive)\r\n" PROMPT);
-	CHECK(test_bootsels == 1 && test_restart_delay_ms == 100);
+	CHECK(test_bootsels == 1 && test_restart_delay_ms == 0);
+	ref_type("reboot\r");
+	CHECK(test_reboots == 2 && test_restart_delay_ms == 100);
+	ref_type("bootsel\r");
+	CHECK(test_bootsels == 2 && test_restart_delay_ms == 100);
+	capture_clear(&ref_out);
 
 	/* What a process bound to no session prints goes to the default
 	 * console, the USB session's.
@@ -1450,6 +1469,22 @@ static void test_sensor_stream(void)
 	term_line("sensor stream lsm6dsox@6a off\r");
 	CHECK(strstr(term_out.text, "Disabling existing stream\r\n") != NULL);
 	capture_clear(&term_out);
+
+	/* "on" from that session while the stream ends, then "off" and "on"
+	 * from the USB session before it has ended: the first "on" gives its
+	 * wait up (its prompt, no stream), the second one gets the stream.
+	 */
+	term_type("sensor stream lsm6dsox@6a on fifo_wm incl\r");
+	term_expect("sensor stream lsm6dsox@6a on fifo_wm incl\r\nEnabling stream...\r\n");
+	fake_usb_output_clear();
+	i2c_type("sensor stream lsm6dsox@6a off\r"
+		 "sensor stream lsm6dsox@6a on fifo_wm incl\r");
+	CHECK(usb_wait_for("(accel_xyz) index=0 shift=", 2000));
+	CHECK(strstr(term_out.text, "(accel_xyz)") == NULL);
+	term_expect(TERM_PROMPT);
+	capture_clear(&term_out);
+	i2c_type("sensor stream lsm6dsox@6a off\r");
+	CHECK(strstr(fake_usb_output, "Disabling existing stream\r\n") != NULL);
 	CHECK(stream_requested_is(false, 1000));
 	set_fifo(0, false);
 	for (int i = 0; i < 5; i++) {

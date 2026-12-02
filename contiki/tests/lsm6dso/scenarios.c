@@ -36,7 +36,7 @@ void scenarios_vlog(const char *fmt, va_list ap)
 		run_hash = (run_hash ^ (uint8_t)line[i]) * 16777619U;
 	}
 	run_lines++;
-	if (whole) {
+	if (whole && out != NULL) {
 		fputs(line, out);
 	}
 }
@@ -940,6 +940,7 @@ void scenarios_run(const char *path)
 	test_measure_gyro_bias();
 	test_stream();
 	fclose(out);
+	out = NULL;
 	dprintf(1, "%lu runs\n", runs);
 	test_done();
 }

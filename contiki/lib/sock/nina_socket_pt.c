@@ -46,6 +46,8 @@
 
 #include "contiki.h"
 
+#include "hardware/sync.h"
+
 #include "fair_mutex.h"
 #include "nina_contiki.h"
 #include "nina_os_contiki.h"
@@ -198,15 +200,24 @@ static void fd_new(int s)
 		}                                                                                  \
 	} while (0)
 
-/* The call's socket: its index, its generation, EBADF until it waits. */
+/* The call's socket: its index, its generation, EBADF until it waits.  The
+ * generation is read before the open flag: a close and a new socket on the
+ * index in between (a higher level) leave the call the old generation, and
+ * its first pass fails with EBADF instead of using the new socket.
+ */
 static bool call_on(struct nina_socket_call *c, int s)
 {
-	if (!fd_open(s)) {
+	if (s < 0 || s >= NINA_SOCK_MAX) {
+		c->ret = -EBADF;
+		return false;
+	}
+	c->gen = fds[s].gen;
+	__compiler_memory_barrier();
+	if (!fds[s].open) {
 		c->ret = -EBADF;
 		return false;
 	}
 	c->s = s;
-	c->gen = fds[s].gen;
 	c->closed = -EBADF;
 	return true;
 }
@@ -1289,11 +1300,15 @@ PT_THREAD(nina_socket_poll_pt(struct nina_socket_call *c, struct pollfd *fds_in,
 			if (f->fd < 0) {
 				continue;
 			}
+			/* The generation before the open flag, as call_on(). */
+			if (f->fd < NINA_SOCK_MAX) {
+				c->gen = fds[f->fd].gen;
+			}
+			__compiler_memory_barrier();
 			if (!fd_open(f->fd)) {
 				f->revents = POLLNVAL;
 			} else {
 				c->s = f->fd;
-				c->gen = fds[c->s].gen;
 				FAIR_MUTEX_LOCK(pt, &table_lock, &c->waiter);
 				if (fds[c->s].gen != c->gen) {
 					/* Closed while the call waited for the

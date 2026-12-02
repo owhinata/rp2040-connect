@@ -15,14 +15,16 @@
 #   uploads to servers that follow the protocol, refuse, end early, answer
 #   late, in pieces or wrongly, sockets that fail or take little, 300
 #   random ones; the server's scripts of whole tests, rejected parameters,
-#   wrong cookies, a second client, idle tests, stops, failed sockets, 150
-#   random ones): every socket call with its time and bytes, the yields,
+#   wrong cookies, a second client, idle tests, stops, failed sockets, the
+#   limit of the reads at a test's end on a socket that gives one byte at
+#   a time, 150 random ones): every socket call with its time and bytes, the yields,
 #   the reports, the results and errors must be the same.
 # - zperf_contiki also checks, outside the differential: other processes
 #   run between the blocks of a test (it yields after each), a second test
 #   is refused meanwhile, the command end to end, a cancel (the session's
 #   terminal gone) of a test and of a stop's wait, the log line of a failed
-#   listening socket.
+#   listening socket, a second start and stop before the first stop's
+#   process runs (both stops answered).
 # - zperf_ref, zperf_contiki_shell: the command's differential test.
 #   common/shell/zperf/zperf_shell.c on the reference's fake shell
 #   (embassy/tools/zperf-ref/c/shell_harness.c) and lib/zperf/shell's copy
@@ -49,7 +51,7 @@ while (( $# )); do
   case $1 in
     -v) verbose=1 ;;
     -k) keep=$(realpath -m "${2:?-k needs a directory}"); shift ;;
-    -h|--help) sed -n '3,43p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '3,44p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
   esac
   shift

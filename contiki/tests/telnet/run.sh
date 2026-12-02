@@ -25,7 +25,8 @@
 #   of a client that goes runs to its end and the next client's line runs
 #   after it; the USB session and the Telnet one do not hold each other up;
 #   Tab and the Telnet commands do nothing; the session's terminal number
-#   changes as clients come and go.
+#   changes as clients come and go; "reboot" restarts 100 ms after its
+#   line reached the client.
 #
 # Contiki-NG is fetched into contiki/contiki-ng when it is missing.  The
 # tests are built in a temporary directory.  A few seconds.
@@ -39,7 +40,7 @@ verbose=0
 case "${1:-}" in
   "") ;;
   -v) verbose=1 ;;
-  -h|--help) sed -n '3,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '3,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
@@ -131,7 +132,8 @@ total=$(( total + 1 ))
 kernel=("$os"/sys/process.c "$os"/sys/etimer.c "$os"/sys/ctimer.c "$os"/sys/rtimer.c
         "$os"/sys/timer.c "$os"/sys/stimer.c "$os"/sys/mutex.c "$os"/sys/atomic.c
         "$os"/sys/autostart.c "$os"/lib/list.c "$os"/sys/stack-check.c)
-opts=("${telnetinc[@]}" -Itests/telnet -I$compat/lib/utils/getopt -Ilib/shell
+opts=("${telnetinc[@]}" -Itests/telnet -I$compat/lib/utils/getopt -Itests/console
+      -I$common/shell/kernel/port -Ilib/shell
       -DZ_SHELL_CMD_ROOT_GLOBAL -DCONFIG_GETOPT_LONG=1 -U_FORTIFY_SOURCE -ffunction-sections
       -fdata-sections)
 ldopts=(-Wl,--gc-sections -Wl,--defsym=__StackLimit=0)
@@ -145,7 +147,8 @@ build telnet_shell "${kernel[@]}" platform/platform.c platform/executor.c platfo
     $compat/shell_engine/shell_argv.c $compat/shell_cmd/zshell.c $compat/shell_cmd/subcmd.c \
     $compat/subsys/portability/posix/c_lib_ext/fnmatch.c $compat/lib/utils/getopt/getopt.c \
     $compat/lib/utils/getopt/getopt_long.c lib/shell/shell_session.c \
-    lib/shell/contiki_kernel_shell.c lib/fair-mutex/fair_mutex.c lib/telnet/telnet.c \
+    lib/shell/contiki_kernel_shell.c lib/shell/kernel_shell_restart.c \
+    lib/fair-mutex/fair_mutex.c lib/telnet/telnet.c \
     tests/telnet/model.c tests/telnet/sock_model.c tests/telnet/main.c
 log="$out/telnet_shell/log"
 timeout 60 "$out/telnet_shell/test" >"$log" 2>&1 || { cat "$log"; exit 1; }

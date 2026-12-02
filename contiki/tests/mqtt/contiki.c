@@ -13,7 +13,9 @@
  *
  * After the scenarios, outside the differential: a batch that the
  * acquisition puts while the sender takes one (the upper executor's task
- * is held until the take and its lock have ended).
+ * is held until the take and its lock have ended), and a PUBLISH that the
+ * module takes in more pieces than one API call has records for (it fails
+ * with -ENOBUFS within the records, as a failed send).
  *
  *   contiki TRANSCRIPT
  */
@@ -38,6 +40,7 @@
 #include "imu_raw_mqtt.h"
 #include "imu_raw_mqtt_contiki.h"
 #include "imu_raw_queue.h"
+#include "mqtt_min_contiki.h"
 #include "net.h"
 #include "nina_socket_contiki.h"
 #include "test.h"
@@ -80,6 +83,9 @@ void app_assert_failed(const char *file, int line)
 
 /* The log ---------------------------------------------------------------------*/
 
+/* The latest log line's text. */
+static char last_log[APP_LOG_LINE_MAX];
+
 void app_log_printf(int level, const char *module, const char *func, const char *fmt, ...)
 {
 	char text[APP_LOG_LINE_MAX];
@@ -89,6 +95,7 @@ void app_log_printf(int level, const char *module, const char *func, const char 
 	va_start(ap, fmt);
 	vsnprintf(text, sizeof(text), fmt, ap);
 	va_end(ap);
+	snprintf(last_log, sizeof(last_log), "%s", text);
 	tr("log %d %s: %s", level, module, text);
 }
 
@@ -112,6 +119,8 @@ struct net_in_addr net_if_ipv4_get_gw(struct net_if *ifp)
 /* The one socket call in progress: its end. */
 static struct wtimer call_timer;
 static bool call_busy;
+/* The sendmsg and close calls so far. */
+static uint32_t sendmsg_calls, close_calls;
 
 /* Begins a call that ends at AT. */
 static void call_begin(uint64_t at)
@@ -168,6 +177,7 @@ PT_THREAD(nina_socket_sendmsg_pt(struct nina_socket_call *c, int s, const struct
 
 	PT_BEGIN(&c->pt);
 	CHECK(msg->msg_iovlen >= 1 && msg->msg_iovlen <= 2);
+	sendmsg_calls++;
 	for (size_t i = 0; i < msg->msg_iovlen; i++) {
 		bases[i] = msg->msg_iov[i].iov_base;
 		lens[i] = msg->msg_iov[i].iov_len;
@@ -203,6 +213,7 @@ PT_THREAD(nina_socket_poll_pt(struct nina_socket_call *c, struct pollfd *fds, in
 PT_THREAD(nina_socket_close_pt(struct nina_socket_call *c, int s))
 {
 	PT_BEGIN(&c->pt);
+	close_calls++;
 	call_begin(net_close_begin(s));
 	PT_WAIT_UNTIL(&c->pt, wtimer_expired(&call_timer));
 	c->ret = call_end(NULL);
@@ -399,6 +410,54 @@ static void put_during_take(void)
 	test_ok("mqtt contiki: a put while the sender takes a batch waits for the take");
 }
 
+/* A PUBLISH in more pieces than the records ---------------------------------*/
+
+static void publish_past_records(void)
+{
+	/* A batch of 384 words in sends of 64 bytes: over 40 sendmsg calls. */
+	static const struct net_scenario sc = {
+		.name = "a publish in more pieces than the records",
+		.link_up = true,
+		.connack_ms = 3,
+		.send_max = 64,
+	};
+	struct imu_raw_mqtt_stats m;
+	uint32_t sends, closes;
+	char want[APP_LOG_LINE_MAX];
+
+	net_start(&sc);
+	drive_start(0, 0);
+	run_for(50000);
+	imu_raw_mqtt_get_stats(&m);
+	CHECK(m.connected && m.failures == 0);
+	sends = sendmsg_calls;
+	closes = close_calls;
+	drive_submit(0, 384);
+	while (m.failures == 0) {
+		CHECK(fake_next_alarm() != UINT64_MAX);
+		fake_time_set(fake_next_alarm());
+		imu_raw_mqtt_get_stats(&m);
+	}
+	/* The records' sends reach the module, the next fails without
+	 * reaching it, and the connection is closed once.
+	 */
+	CHECK(sendmsg_calls - sends == MQTT_MIN_CONTIKI_RECORDS);
+	CHECK(close_calls - closes == 1);
+	CHECK(!m.connected && m.published == 0);
+	snprintf(want, sizeof(want), "MQTT publish failed: %d", -ENOBUFS);
+	CHECK(strcmp(last_log, want) == 0);
+	/* The sender connects again a second later. */
+	run_for(1100000);
+	imu_raw_mqtt_get_stats(&m);
+	CHECK(m.connected && m.connects == 2);
+	d.done = false;
+	CHECK(executor_task_start(&stopper_task) == 0);
+	run_until(&d.done);
+	run_for(100000);
+	CHECK(fake_next_alarm() == UINT64_MAX);
+	test_ok("mqtt contiki: a publish past the records fails with -ENOBUFS, within them");
+}
+
 int main(int argc, char **argv)
 {
 	CHECK(argc == 2);
@@ -414,6 +473,7 @@ int main(int argc, char **argv)
 	/* Outside the differential: no transcript. */
 	tr_open("/dev/null");
 	put_during_take();
+	publish_past_records();
 	tr_close();
 	return test_done();
 }
