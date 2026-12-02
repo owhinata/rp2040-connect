@@ -98,6 +98,14 @@ static int i2c_dw_os_irq_enable(struct i2c_dw_dev_config *dw)
 	} while (0)
 
 /* i2c_dw_rp2040_dma_stop(tx, rx): XFER->stop_ok. */
+/* Where the DMA puts a read, in place of the shared rp2040_dma_buffer: up
+ * to 3 bytes into the buffer, at the alignment of the message's buffer.
+ * memcpy() copies words only between addresses with the same two low bits,
+ * and the FIFO's bytes go to an odd offset of the sensor's packet.
+ */
+static uint8_t i2c_dw_dma_read[I2C_DW_RP2040_DMA_MAX_READ + 3] __attribute__((aligned(4)));
+static uint8_t *i2c_dw_dma_read_at;
+
 static PT_THREAD(i2c_dw_dma_stop_pt(struct i2c_dw_xfer *xfer))
 {
 	struct pt *pt = &xfer->stop_pt;
@@ -159,8 +167,11 @@ static PT_THREAD(i2c_dw_dma_read_pt(struct i2c_dw_xfer *xfer, struct i2c_dw_dev_
 	ret = i2c_dw_dma_os_config_tx(tx, rp2040_dma_commands, base + DW_IC_REG_DATA_CMD, len,
 				      i2c_dw_rp2040_dma_callback, dw);
 	if (!ret) {
-		ret = i2c_dw_dma_os_config_rx(rx, base + DW_IC_REG_DATA_CMD, rp2040_dma_buffer, len,
-					      i2c_dw_rp2040_dma_callback, dw);
+		/* At the message's own alignment, for the copy afterwards. */
+		i2c_dw_dma_read_at =
+			i2c_dw_dma_read + ((uintptr_t)I2C_DW_OS_MSG_BUF(xfer->cur_msg) & 3U);
+		ret = i2c_dw_dma_os_config_rx(rx, base + DW_IC_REG_DATA_CMD, i2c_dw_dma_read_at,
+					      len, i2c_dw_rp2040_dma_callback, dw);
 	}
 	if (ret) {
 		rp2040_dma_fallbacks++;
@@ -236,7 +247,7 @@ static PT_THREAD(i2c_dw_dma_read_pt(struct i2c_dw_xfer *xfer, struct i2c_dw_dev_
 	if (!xfer->dma_ret) {
 		rp2040_dma_transfers++;
 		rp2040_dma_bytes += len;
-		memcpy(I2C_DW_OS_MSG_BUF(xfer->cur_msg), rp2040_dma_buffer, len);
+		memcpy(I2C_DW_OS_MSG_BUF(xfer->cur_msg), i2c_dw_dma_read_at, len);
 		dw->xfr_len = 0;
 	}
 release:

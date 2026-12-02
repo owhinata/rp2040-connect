@@ -81,8 +81,12 @@ static struct nina_fd fds[NINA_SOCK_MAX];
 /* socket_lock: one pass of a loop at a time, and the two buffers. */
 static struct fair_mutex table_lock = FAIR_MUTEX_INIT;
 
-/* The vectors of sendmsg(), joined at every pass. */
-static uint8_t sendmsg_buffer[NINA_TCP_MAX_IO];
+/* The vectors of sendmsg(), joined at every pass.  The copy starts up to 3
+ * bytes into the buffer, where the largest vector lands at its own
+ * alignment: memcpy() copies words only between addresses with the same
+ * two low bits, and MQTT's payload follows a header of any length.
+ */
+static uint8_t sendmsg_buffer[NINA_TCP_MAX_IO + 3] __attribute__((aligned(4)));
 /* Address, port and data of one received datagram. */
 static uint8_t udp_buffer[6 + NINA_MAX_IO];
 
@@ -707,6 +711,8 @@ static PT_THREAD(send_pass(struct nina_socket_call *c, int d))
 	struct nina_sock *s = nina_sock_get(c->s);
 	const struct msghdr *msg = c->msg;
 	size_t total = 0;
+	size_t largest = 0;
+	uint8_t *joined = sendmsg_buffer;
 
 	PT_BEGIN(pt);
 	c->retry = false;
@@ -741,23 +747,28 @@ static PT_THREAD(send_pass(struct nina_socket_call *c, int d))
 	c->key = NULL;
 	c->key_len = 0;
 	for (size_t i = 0; i < msg->msg_iovlen; i++) {
+		if (msg->msg_iov[i].iov_len > largest) {
+			largest = msg->msg_iov[i].iov_len;
+			joined = sendmsg_buffer +
+				 (((uintptr_t)msg->msg_iov[i].iov_base - c->key_len) & 3U);
+		}
 		c->key_len += msg->msg_iov[i].iov_len;
 	}
 	for (size_t i = 0; i < msg->msg_iovlen; i++) {
-		size_t n = MIN(msg->msg_iov[i].iov_len, sizeof(sendmsg_buffer) - total);
+		size_t n = MIN(msg->msg_iov[i].iov_len, NINA_TCP_MAX_IO - total);
 
 		if (n && !msg->msg_iov[i].iov_base) {
 			c->step = -EFAULT;
 			PT_EXIT(pt);
 		}
 		if (n) {
-			memcpy(sendmsg_buffer + total, msg->msg_iov[i].iov_base, n);
+			memcpy(joined + total, msg->msg_iov[i].iov_base, n);
 			total += n;
 			if (!c->key) {
 				c->key = msg->msg_iov[i].iov_base;
 			}
 		}
-		if (total == sizeof(sendmsg_buffer)) {
+		if (total == NINA_TCP_MAX_IO) {
 			break;
 		}
 	}
@@ -765,7 +776,7 @@ static PT_THREAD(send_pass(struct nina_socket_call *c, int d))
 		c->step = 0;
 		PT_EXIT(pt);
 	}
-	c->data = sendmsg_buffer;
+	c->data = joined;
 	c->dlen = total;
 	PT_SPAWN(pt, STEP(c, d + 1), do_send(c, d + 1));
 	PT_END(pt);
