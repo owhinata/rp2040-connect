@@ -15,8 +15,9 @@
 # IMU acquisition (contiki/lib/lsm6dso, contiki/lib/imu), the NINA-W102
 # with Wi-Fi and the commands "nina", "wifi" and "ifconfig"
 # (contiki/lib/nina, contiki/lib/wifi), its sockets (contiki/lib/sock), the
-# time synchronization with "ntp" (contiki/lib/time-sync) and the IMU's
-# MQTT transport (contiki/lib/mqtt).
+# time synchronization with "ntp" (contiki/lib/time-sync), the IMU's
+# MQTT transport (contiki/lib/mqtt) and the sensor API with "sensor"
+# (contiki/lib/sensor).
 
 cmake_minimum_required(VERSION 3.13)
 
@@ -46,6 +47,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../lib/wifi/wifi.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../lib/sock/sock.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../lib/time-sync/time_sync.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../lib/mqtt/mqtt.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../lib/sensor/sensor.cmake)
 
 # The key-value store, as the other builds on the Pico SDK have it
 # (common/app/port/pico_sdk/usb-console.cmake): the settings on the last
@@ -92,6 +94,7 @@ contiki_sock(usb-console)
 contiki_time_sync(usb-console)
 contiki_common(usb-console pico_sdk_ntp_shell)
 contiki_mqtt(usb-console)
+contiki_sensor(usb-console)
 
 target_include_directories(usb-console PRIVATE
   ${COMMON_DIR}/app

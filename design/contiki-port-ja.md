@@ -10,7 +10,8 @@ Contiki-NG の上でビルドするもの（`contiki/`）の内部を説明し�
 Contiki-NG は release/v5.2 のカーネルだけを使います: `os/contiki-main.c` をそのままと、`os/sys` のプロセスとタイマー。ネットワークは
 Contiki-NG の null の部品（nullnet、nullmac、nullrouting）で切ってあります。起動、クロック、USB は Pico SDK 2.3.1 のものです。いまあるのは
 USB のシェル（汎用のコマンドと RAM ログ）、KV、異常停止の記録、メインループの上の 2 つの段（割り込みの executor）、I2C0（`i2c`、`i2c_dma`）、LSM6DSOX と、IMU の取得と `imu`、
-NINA-W102 のドライバーと Wi-Fi（`nina`、`wifi`、`ifconfig`、保存した資格情報と自動の接続）、NINA のソケット、時刻同期（`ntp`）、MQTT の送信です。`common/` の共有のソースは Zephyr の API で書いてあり、Pico SDK の上のほかの OS の
+NINA-W102 のドライバーと Wi-Fi（`nina`、`wifi`、`ifconfig`、保存した資格情報と自動の接続）と NINA の中継モード、NINA のソケット、時刻同期（`ntp`）、MQTT の送信、
+`ps`、センサーの API と `sensor` です。`common/` の共有のソースは Zephyr の API で書いてあり、Pico SDK の上のほかの OS の
 ファームウェアは、その API を Zephyr の名前で提供する層（「互換層」、`common/compat`）の上でそれを動かします。Contiki-NG には
 スレッドが無いので、このビルドは互換層のうち自分のスレッドを要らない部分だけを使い、シェルのセッションは自分で書きます。
 
@@ -31,11 +32,23 @@ NINA-W102 のドライバーと Wi-Fi（`nina`、`wifi`、`ifconfig`、保存し
 | `contiki/lib/time-sync/` | 時刻同期（`time_sync.cmake`）: 中の段のタスク（`time_sync.c`）、Wi-Fi のイベントとゲートウェイ（`time_sync_net.c`、`time_sync_net.h`）、API（`include/time_sync_contiki.h`） |
 | `contiki/lib/mqtt/` | MQTT の送信（`mqtt.cmake`）: 中の段のタスク（`imu_raw_mqtt.c`）、`mqtt_min.c` のソケットの層と再実行（`mqtt_min_contiki.c`）、API（`include/imu_raw_mqtt_contiki.h`、`include/mqtt_min_contiki.h`） |
 | `contiki/lib/imu/` | IMU のサービス（`imu.cmake`）: 取得のタスク（`imu_stream.c`）、校正（`imu_cal.c`）、`imu`（`shell/imu_shell.c`）、API（`include/imu_contiki.h`） |
+| `contiki/lib/sensor/` | センサーの API と `sensor`（`sensor.cmake`）: LSM6DSOX のバインディングとデバイス（`lsm6dso_sensor_contiki.c`）、単発の読み出し（`sensor_read_contiki.c`）、API（`include/sensor_contiki.h`）、`sensor`（`shell/sensor_shell.c`）と `sensor stream`（`shell/sensor_shell_stream.c`）、その設定（`shell/sensor_shell_os.h`） |
+| `contiki/patches/contiki-ng/` | Contiki-NG へのローカルのパッチ（「Contiki-NG へのパッチ」の節） |
 | `contiki/tests/` | ホストテスト（`platform/`、`executor/`、`kv/`、`console/`、`wifi/`、`i2c_dw/`、`lsm6dso/`、`nina/`、`sock/`、`time_sync/`、`mqtt/`）と Pico SDK とフラッシュの偽物（`pico_fake/`） |
 | `contiki/script/` | `setup.sh`、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
 
-`contiki/contiki-ng`（構成のときに `contiki/contiki-ng.cmake` が取得）、`contiki/pico-sdk`、`contiki/toolchain`、`contiki/picotool` は
-Git の管理外です。Contiki-NG のソースは変えずにビルドします。
+`contiki/contiki-ng`（構成のときに `contiki/contiki-ng.cmake` が取得し、`contiki/patches/contiki-ng/` のパッチを当てる）、`contiki/pico-sdk`、
+`contiki/toolchain`、`contiki/picotool` は Git の管理外です。
+
+## Contiki-NG へのパッチ
+
+`contiki/contiki-ng.cmake` が、取得のあとに `contiki/patches/contiki-ng/*.patch` を名前の順に当てます（NuttX 版の `nuttx/patches` と同じ形）。
+当てたパッチの名前と sha256 をツリーの `.git/local-patches/applied` に記録し、組が変わったときだけ、記録したものを逆の順に戻してから当て直します。
+記録が無いのにツリーが変わっていれば止まります。
+
+| パッチ | 内容 |
+|---|---|
+| `0001-process-call-hooks.patch` | `os/sys/process.c` の `call_process()` と `exit_process()` で、プロセスの protothread を呼ぶ前後に `process_call_begin()`・`process_call_end()` を呼ぶ（`PROCESS_CONF_CALL_HOOKS` が 1 のとき。`contiki-conf.h` が 1 にする）。`ps` のプロセスごとの時間のため。Contiki-NG の energest と `PROCESS_CONF_STATS` はプロセスごとの時間を持たない |
 
 ## プラットフォーム
 
@@ -44,7 +57,8 @@ Git の管理外です。Contiki-NG のソースは変えずにビルドしま�
   WFI の前後で `common/compat/port/pico_sdk/idle.c` の `idle_os_enter()`・`idle_os_exit()` を呼び、FreeRTOS 版と同じ計算で
   アイドルの時間を数えます（`cpu_load_get()`、`ps` のための `idle_ps_window()`、アイドルの LED）。段のハンドラーの時間は WFI の外なので、使用中に数えます。
 - 起動（`platform_init_stage_one()`）は、最初に RAM ログ（`log_ram_initialize()`。Pico SDK の初期化しない RAM にあり、再起動をまたいで残る）を
-  始め、次に前回の実行を止めた異常停止の記録を取り出します（`fault_boot()`）。Pico SDK の上のほかの OS の `main()` の始めと同じ順です。
+  始め、NINA の中継モードの要求を確かめ（`nina_passthrough_check()`。「NINA-W102」の節）、前回の実行を止めた異常停止の記録を取り出します
+  （`fault_boot()`）。Pico SDK の上のほかの OS の `main()` の始めと同じ順です。要求があれば、ここで中継だけを走らせます（戻らない）。
   stdio は 2 つめの段階で始めます。
 - スタックは 1 つ（プロセスと割り込みハンドラー）で、scratch RAM の上端の 8 KiB です（`PICO_STACK_SIZE` 0x2000、SCRATCH_Y は 0x20040000 から）。
   Contiki-NG のスタックの検査（`os/sys/stack-check.c`）が起動時に決まった値で埋めます。`_stack` と `_stack_origin` は Pico SDK の `__StackBottom` と
@@ -85,11 +99,12 @@ Contiki-NG のプロセスは protothread で、メインループが 1 つの�
 | 足したもの | 足さないもの（理由） |
 |---|---|
 | `compat/kernel_generic/zephyr_kernel.c`、`zephyr_mutex.c` | `compat/zephyr_init.c`（その `k_uptime_get()` は `contiki/lib/compat/zephyr_kernel_os.c` にある）、`zephyr_work.c`、`zephyr_rtio_workq.c`（ワークキューのスレッド） |
-| `compat/port/pico_sdk/zephyr_sys_clock.c`、`zephyr_hwinfo.c`、`shell_stdio.c`、`stdio_wrap.c`、`fault.c`、`idle.c`（アイドルの時間と LED）、`compat/log/fault_record.c` | `irq_stack.c`（`ps` の割り込みスタック。このビルドのスタック 1 つは stack-check が見る） |
+| `compat/port/pico_sdk/zephyr_sys_clock.c`、`zephyr_hwinfo.c`、`shell_stdio.c`、`stdio_wrap.c`、`fault.c`、`idle.c`（アイドルの時間と LED）、`compat/log/fault_record.c` | `irq_stack.c`（FreeRTOS 版の `ps` の割り込みスタック。このビルドのスタック 1 つは stack-check が見る） |
 | `compat/shell_engine/cli.c`、`getopt_state.c`、`shell_console.c`、`shell_engine.c`、`shell_argv.c` | `compat/shell_engine/shell_serial.c`、`shell_telnet.c`（セッションごとのスレッド。`contiki/lib/shell` で置き換える） |
-| `compat/shell_cmd/zshell.c`、`subcmd.c`、`fnmatch.c`、`getopt.c`、`getopt_long.c` | `compat/sensor_shell_stream.c`、`zperf` のサーバー（スレッド） |
+| `compat/shell_cmd/zshell.c`、`subcmd.c`、`fnmatch.c`、`getopt.c`、`getopt_long.c` | `compat/sensor_shell_stream.c`（スレッド。`contiki/lib/sensor` のコピーで置き換える）、`zperf` のサーバー（スレッド） |
 | `compat/log/log_ram.c`、`log_ring.c` | |
-| `shell/kernel/kernel_shell.c`（その `sleep` と `free` は表に入れない）、`shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c`（`version`）、`shell/dmesg/dmesg_shell.c` | `ps` |
+| `shell/kernel/kernel_shell.c`（その `sleep` と `free` は表に入れない）、`shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c`（`ps` と `version`。`ps` の OS の部分は `contiki/lib/shell/kernel_shell_pico_sdk_os.c`）、`shell/dmesg/dmesg_shell.c` | |
+| センサー（`contiki/lib/sensor/sensor.cmake`）: `compat/zephyr_device.c`（デバイス `i2c0`、`lsm6dsox`）、`compat/sensor_default_rtio.c`（既定のデコーダー。iodev と fallback は参照されず、リンカーが捨てる）、`compat/zephyr_sensor_clock.c`、`drivers/lsm6dso/port/zephyr/lsm6dso_decoder.c` | `shell/sensor/sensor_shell.c`、`port/generic/sensor_shell_os.c`（ハンドラーの中で待つ。`contiki/lib/sensor` のコピーで置き換える）、`drivers/lsm6dso/port/zephyr/lsm6dso_sensor.c`、`lsm6dso_rtio.c`、`lsm6dso_rtio_stream.c`（待つ。同じ） |
 | `app/app_main.c`（最初のログの行、KV のマウント、校正の lookup（`CONFIG_APP_IMU`）、時刻同期の初期化、自動の接続（`CONFIG_WIFI_PROFILE`）。そこから始めるほかのモジュールはビルドしない） | `app/app_init.c`（スレッドを始める。その Wi-Fi の資格情報と `wifi` の初期化は `console.c` が同じ順で呼ぶ） |
 | KV: `compat/port/pico_sdk/kv.cmake`（`zephyr_flash_kv.c`、Zephyr の settings・NVS・CRC-8 のコピー、`chip/rp2040/rp2040_flash_kv.c`、`chip/rp2040/port/pico_sdk/rp2040_flash_kv_os.c`、リンカースクリプトの部分）、`services/kv/port/pico_sdk/kv_store.cmake`（`kv_store.c`、`port/generic/kv_store_wipe.c`）、`shell/kv/port/pico_sdk/kv_shell.cmake`（`kv_shell.c`、`compat/lib/utils/hex.c`）の関数で足す | |
 | Wi-Fi（`contiki/lib/wifi/wifi.cmake`。ほかのビルドの `compat/port/pico_sdk/wifi.cmake` と `shell/wifi/port/pico_sdk/wifi_shell.cmake` と同じオプション）: `compat/net_offload/zephyr_net_if.c`、`compat/zephyr_wifi_utils.c`、`compat/wifi_credentials.c`、`wifi_credentials_backend_settings.c`、`shell/wifi/wifi_credentials_shell.c`（`wifi cred`）、`shell/net/ifconfig_shell.c` | `compat/zephyr_net_mgmt.c`、`zephyr_wifi_mgmt.c`、`net_offload/zephyr_net_init.c`、`drivers/nina/port/zephyr/nina_net.c`、`services/wifi_profile/wifi_profile.c`、`shell/wifi/wifi_shell.c`（スレッドか、ハンドラーの中で待つ。`contiki/lib/wifi` のコピーで置き換える） |
@@ -127,6 +142,7 @@ RP2040 の空いている割り込みのハンドラーの中で protothread を
 | 段 | 名前 | 内容 | ほかの OS |
 |---|---|---|---|
 | 上（0x40） | `imu_stream` | IMU の取得（`contiki/lib/imu/imu_stream.c`） | ストリームのスレッドと FIFO の worker |
+| 上（0x40） | `sensor_stream` | `sensor stream` の要求とステップ（`contiki/lib/sensor/shell/sensor_shell_stream.c`） | FIFO の worker |
 | 中（0x80） | `nina_wifi` | NINA の起動、そのあと Wi-Fi のタスク（接続の要求、スキャン、2 s ごとのリンクの見張り）（`contiki/lib/wifi/nina_net.c`） | `nina_wifi_tid` と `iface_init()` |
 | 中（0x80） | `imu_raw_mqtt` | MQTT の送信（`contiki/lib/mqtt/imu_raw_mqtt.c`） | `imu_raw_mqtt` のスレッド |
 | 中（0x80） | `time_sync` | 時刻同期（`contiki/lib/time-sync/time_sync.c`） | `time_sync` のスレッド |
@@ -134,6 +150,7 @@ RP2040 の空いている割り込みのハンドラーの中で protothread を
 | メインループ | `net_mgmt` | ネットワークのイベントのコールバックを呼ぶ（`contiki/lib/wifi/net_mgmt.c`） | `net_mgmt` |
 | メインループ | `wifi_stored` | 保存した資格情報での接続（`wifi cred auto_connect`、自動の接続）（`contiki/lib/wifi/wifi_mgmt.c`） | 呼んだスレッドの中 |
 | メインループ | `wifi_reconnect` | 自動の接続（`contiki/lib/wifi/wifi_profile.c`） | `wifi_reconnect_tid` |
+| メインループ | `sensor_shell` | `sensor stream` のバッチの表示（`contiki/lib/sensor/shell/sensor_shell_stream.c`） | `sensor_shell_tid` |
 
 ### executor（`contiki/platform/executor.h`）
 
@@ -176,6 +193,23 @@ TIMER のアラーム 2 の上のマイクロ秒のタイマーです。イベ�
 
 呼ぶ側がドライバーの protothread を自分で走らせ（`PT_SPAWN()`）、排他はこのロックで行います。ドライバーのためのスレッドや段は作りません。
 
+### 実行時間（`ps`）
+
+`ps` は Embassy 版と同じ形で、FreeRTOS 版の列（NAME、STATE、PRIO、STACK FREE、CPU）を出します。行は上の段のタスク、中の段のタスク、
+メインループのプロセス（最初に呼ばれた順）、`IDLE`、スタック 1 つの `(stack)`（`free` の stack の行と同じ値。ほかの行の STACK FREE は `-`）です。
+PRIO は段（2 上の段、1 中の段、0 メインループ）、STATE は X（`ps` を呼んだもの）、R（起床か poll がある）、B（待っている）。そのあと STATE と PRIO の説明と、
+FreeRTOS 版と同じ `cpu_active` の行です。
+
+- 時間は `executor.c` が数えます: いまの文脈（タスク、プロセス、またはどちらでもないメインループ）を 1 つ持ち、切り替わるたびに前回からの TIMER の
+  マイクロ秒をそれまでの文脈に足します。段のハンドラーはタスクを走らせる前後で、プロセスは Contiki-NG へのパッチのフック（`process_call_begin()`・
+  `process_call_end()`）で切り替えます。割り込んだ側（上の段が中の段に、段がメインループに）は自分の時間を数えてから、割り込まれた文脈に戻すので、
+  割り込まれた側の時間には入りません（FreeRTOS の実行時間の数え方と同じ）。デバイスの割り込みハンドラーの時間は、割り込まれた文脈に入ります
+  （FreeRTOS 版、Embassy 版と同じ）。プロセスの外のメインループ（カーネルの処理とアイドルの WFI）は `IDLE` です。
+- `executor_ps_list()` は数を取り出して 0 にするので、各行は前回の `ps` からの時間です（最初は起動から）。プロセスは 16 個まで別に数え、それを超えたものと、
+  前回から終わったタスクとプロセスの時間は `(other)` の行になります（0 なら出さない）。行の CPU を足すと、切り捨ての分を除いて 100 % になります。
+- 常に数えます（FreeRTOS 版、Embassy 版と同じ）。切り替えは 1 回ごとに TIMER の読み出しと足し算を割り込みを止めて行い、`executor.c` 全体を RAM に置きます。
+  見積もり（未測定）: 1 回の切り替えは 1 µs 未満で、段のタスクの 1 回の実行とプロセスの 1 回の呼び出しに 2 回ずつ（プロセスはさらに 16 個までの表を探す）。
+
 ## I2C0
 
 `contiki/lib/i2c-dw`。I2C0 は GPIO12/13（プルなし）、既定は Fast-mode Plus（約 1.4 MHz）、読み出しは DMA（`DMA_IRQ_1`）です。
@@ -207,7 +241,7 @@ TIMER のアラーム 2 の上のマイクロ秒のタイマーです。イベ�
 |---|---|
 | `drivers/lsm6dso/lsm6dso.c`（コア: レートと感度の表、使っている校正、FIFO の状態と数、ジャイロのバイアスの追従。待たない関数だけを呼ぶ）、`lsm6dso_fifo.c`（FIFO word）、`lsm6dso_cal.c`、`lsm6dso_stream.c`（要求、停止の要求、ウォーターマーク、INT1 のハンドラー。`lsm6dso_stream_run()` は使わない）、`internal/`、`include/`、`port/` | `lsm6dso_os_impl.h`（境界: コアの mutex は `executor_lock()`、spinlock は PRIMASK、work item はフラグと起こすタスク。コア自身の待ちは使うとリンクで止まる）、`lsm6dso_stream_req_impl.h`（要求は利用側の `struct lsm6dso_stream_live`: バッファーと 1 ステップの結果） |
 | ST の `lsm6dso_reg.c`（`lsm6dso_STdC.cmake` が取得。ほかの OS と同じく `-w`） | `lsm6dso_bus.c`（再実行するバスの上の ST の `read_reg` と `write_reg`） |
-| `compat/port/pico_sdk/gpio_os_rp2040.c`（GPIO の割り込み） | `lsm6dso_pt.c`（起動、レート、静止時のジャイロのバイアス、FIFO の開始・一時停止・停止、INT1 の経路）、`lsm6dso_fifo_pt.c`（FIFO の状態と読み出し、タイムスタンプの読み出し。RAM に置く）、`lsm6dso_stream_pt.c`（`lsm6dso_stream_run()` を 1 ステップとして。ほかの OS では `port/zephyr/lsm6dso_decoder.c` にある `lsm6dso_fifo_buffer_words()`） |
+| `compat/port/pico_sdk/gpio_os_rp2040.c`（GPIO の割り込み） | `lsm6dso_pt.c`（起動、レート、レンジ、単発の読み出し、静止時のジャイロのバイアス、FIFO の開始・一時停止・停止、INT1 の経路）、`lsm6dso_fifo_pt.c`（FIFO の状態と読み出し、タイムスタンプの読み出し。RAM に置く）、`lsm6dso_stream_pt.c`（`lsm6dso_stream_run()` を 1 ステップとして） |
 | | `lsm6dso_board.c`（インスタンス、起動、INT1）、`include/lsm6dso_contiki.h`（API） |
 
 - ST の関数は、再実行するバスの上で動かします: 関数（たとえば `lsm6dso_xl_data_rate_set()`。読んで、変えて、書く）を呼び、まだしていない最初の転送を
@@ -271,7 +305,15 @@ RESET GPIO3、IRQ の線 GPIO2（モジュールのイベントの立ち上が�
 - 起動は中の段のタスク `nina_wifi` が行います（最初の要求でモジュールをリセットして約 760 ms、MAC アドレス、能力の問い合わせ）。
   プロセス "console" はこれを待たずに起動を続けます。モジュールが応答しないと、その要求が失敗するだけで、ログには何も出ません
   （ほかの OS と同じ。MAC アドレスは 00:00:00:00:00:00 のまま）。
-- `nina version` は FreeRTOS 版と同じ出力です。`nina passthrough` はまだありません（共有のファイルの `CONFIG_NINA_PASSTHROUGH` が無いときの形）。
+- `nina version` と `nina passthrough` は FreeRTOS 版と同じ構文と出力です。
+- 中継モード（`common/drivers/nina/include/nina_passthrough.h`）: `nina passthrough confirm` は 2 行を表示し、100 ms 待って（protothread の
+  イベントタイマー。最後の行を USB の割り込みが送る）、`nina_passthrough_request()` で要求を watchdog の scratch レジスターに残して再起動します。
+  次の起動の `platform_init_stage_one()` が要求を見つけると（`nina_passthrough_check()`）、`fault_boot()` のあとで `nina_passthrough_run()` を
+  走らせ、カーネル、プロセス、段、ほかのデバイスを始めません。中継はほかの Pico SDK の上の OS と同じ共有のファイル（`nina_passthrough.c`、
+  `port/pico_sdk/nina_passthrough_os.c`、`nina_passthrough_bus_rp2040.c`）を変えずに使います。`nina_passthrough_os.c` の TinyUSB の
+  コールバック `tud_cdc_line_state_cb()` は、`nina.cmake` が `nina_passthrough_os_line_state_cb` の名前でコンパイルし、`console.c` の
+  `tud_cdc_line_state_cb()` が最初に呼びます（中継モードの外では何もしない）。`tinyusb_device` はリンクしません（stdio_usb の TinyUSB を使う。
+  リンクすると stdio_usb の `tusb_config.h` が外れる）。
 
 ## Wi-Fi
 
@@ -395,6 +437,30 @@ Contiki-NG の部分（`contiki/lib/compat/fault_os.c`）:
   `PICO_USE_STACK_GUARDS`）は使いません。Cortex-M0+ では、ガードへの書き込みで HardFault に入るときの例外フレームもガードに
   かかってコアがロックアップし、再起動するものがないためです。
 
+## センサー（`sensor`）
+
+`contiki/lib/sensor`。コマンドは `sensor`（`get`、`attr_set`、`attr_get`、`trig`、`stream`）で、構文、help、Tab 補完、出力、エラーは FreeRTOS 版と
+同じです（`sensor info` は無い）。
+
+| `common/` からそのまま | このビルドで書いたもの |
+|---|---|
+| `compat/zephyr_device.c`（デバイス `i2c@40044000` と `lsm6dsox@6a`。`CONFIG_LSM6DSO_STREAM` は無いので `gpio0` は無い）、`compat/sensor_default_rtio.c`（既定のデコーダー）、`compat/zephyr_sensor_clock.c`（センサーの時計）、`drivers/lsm6dso/port/zephyr/lsm6dso_decoder.c`（LSM6DSO のデコーダーとバッチのヘッダーの読み取り `lsm6dso_fifo_buffer_words()`） | `lsm6dso_sensor_contiki.c`（`port/zephyr/lsm6dso_sensor.c` のコピー: 待たない呼び出し（`attr_get`、`channel_get`、`get_decoder`）はデバイスの API、待つもの（fetch、`attr_set`）は `lsm6dso_pt.c` の上の protothread。確認、結果、ログの行は同じ順。`trigger_set` は無い（ほかの OS と同じく `-ENOSYS`）） |
+| | `sensor_read_contiki.c`（単発の読み出し: `lsm6dso_rtio.c` の fallback（Zephyr の `default_rtio_sensor.c`）のコピー。同じ手順、フレーム、ログの行で、fetch は protothread、フレームは `malloc()`） |
+| | `shell/sensor_shell.c`（`shell/sensor/sensor_shell.c` のコピー。`get` と `attr_set` は protothread）、`shell/sensor_shell_stream.c`（`compat/sensor_shell_stream.c` のコピーと、そのタスクとプロセス）、`shell/sensor_shell_os.h`（Zephyr 版の設定の値） |
+
+- `sensor get`: ハンドラーがデバイスとチャンネルを確かめてチャンネルをコピーし（`malloc()`）、protothread が読んで、処理のコールバック
+  （`sensor_shell_processing_callback()`）で表示してからプロンプトに戻ります（FreeRTOS 版の 2 s までの待ちと同じ見え方）。ストリームが FIFO を持つ間は
+  `Read failed: -16` です。
+- `sensor attr_set`: ハンドラーが語をコピーし（ハンドラーが戻ると語は解放される）、protothread が属性を 1 つずつ、前の設定を待ってから次を解析して
+  設定します（C のループと同じ順）。
+- `sensor stream`: 上の段のタスク `sensor_stream` が要求を出し（ドライバーの submit と同じトリガーの確認: `fifo_wm incl` 以外は `-ENOTSUP`）、INT1 か
+  前のステップの 20 ms あとにストリームの 1 ステップ（`lsm6dso_stream_step_run()`）を走らせます。バッチか終わりはメインループのプロセス `sensor_shell` に渡し、
+  プロセスが表示してからタスクに返します（バッファーは 1 つ、ストリームの間だけ `malloc()` の 3.6 KiB）。割り込みの段では表示しません。
+  終わりは読み出しのエラーとして表示し（`Read failed: -75` など）、取り消し（`off`、端末の喪失）の終わりは表示しません。
+  `on` はハンドラーで C と同じ確認（動いているストリーム、トリガー、操作）をしてから protothread で submit を待つので、submit の拒否（IMU の取得が FIFO を
+  持つ: `Read failed: -16`）はプロンプトの前に出ます。`imu start` とは排他です（ドライバーが 1 つの要求だけを受ける）。始めたセッションの端末が無くなる
+  （Telnet のクライアントが去るか、別のものが来る）と、次のバッチがストリームを取り消し、表示しません。
+
 ## シェル
 
 エンジンはほかの OS のファームウェアと同じもの（`common/compat/shell_engine`: 行の編集、コマンドの表とその実行、コンソール）です。
@@ -467,7 +533,11 @@ static PT_THREAD(sleep_thread(struct pt *pt, const struct shell *sh))
 | プロンプト、USB の製品名 | `freertos:~$ `、"FreeRTOS USB Console" | `contiki:~$ `、"Contiki-NG USB Console" |
 | `version` | `FreeRTOS kernel <version>, …` | `Contiki-NG release/v5.2, …` |
 | `free` | 1 行（malloc） | malloc の行と `stack: reserve 8192 bytes, used at most N`（Embassy 版と同じく、スタックが 1 つ） |
-| `ps` | ある | まだ無い（アイドルの時間の計算は入っている） |
+| `ps` | FreeRTOS のタスク（PRIO はタスクの優先度、STACK FREE はタスクごと、`(interrupts)` の行） | 段のタスクとメインループのプロセスと `IDLE`（PRIO は段、STACK FREE は `-` で、スタック 1 つの `(stack)` の行。STATE と PRIO の説明の行）。Embassy 版と同じ形 |
+| `sensor get`、`sensor attr_set` のセッションの外 | ハンドラーの中で待つ | `-EINVAL`（`i2c` と同じ） |
+| `sensor stream` の表示 | 処理のスレッド `sensor_shell_tid`（RTIO の完了） | プロセス `sensor_shell`（上の段のタスク `sensor_stream` が渡す）。バッファーは 1 つで、表示が終わるまで次のステップを走らせない |
+| `sensor stream ... off` の直後の `on` | 前のストリームが終わる前に submit し、ドライバーが拒否しうる | 前のストリームが終わるまで待ってから submit する |
+| `nina passthrough confirm` の 100 ms | `k_msleep()` | イベントタイマーの protothread |
 | `i2c read` の負の数 | FreeRTOS 版の C のまま | Embassy 版と同じく buffer の 64 バイトに制限 |
 | セッションの外の `i2c` | ハンドラーの中で待つ | `-EINVAL`（メインループで待つと、WFI の前の起床を失いうる） |
 | `fault` | 「In task」はタスク | 「In task」は Contiki-NG のプロセス（プロセスの間は `main`）。スタックのあふれは次のアイドルで見つかり、名前は `main` |
@@ -492,10 +562,10 @@ KV の領域をファームウェアが読むアドレスに置き、SDK の書�
 
 | テスト | 範囲 |
 |---|---|
-| `platform` | プラットフォームの上のカーネル: 起動の段階と RAM ログの開始と前回の異常停止の記録、時計、poll とイベント、アイドルとスタックの検査、イベントタイマーの起こし方、ctimer と rtimer、割り込みを止める区間 |
-| `executor` | 段: 起動のあとの優先度、executor のロック（起床を残して解除のときに走らせる）、表の順、起床が無くなるまでの繰り返しと失われない起床（走っている間の起床を含む）、終わったタスク、表の上限、上の段が中の段に割り込みデバイスが両方に割り込むこと、waker（タスクとプロセス）、段のタイマー（期限順、マイクロ秒、期限切れ、停止、置き直し）、ロック（3 つの段をまたぐ来た順、解除で次へ渡す、上限なし）、アイドルの時間（WFI はアイドル、段のハンドラーは使用中）、ハンドラーの出口のスタックの検査 |
+| `platform` | プラットフォームの上のカーネル: 起動の段階と RAM ログの開始と前回の異常停止の記録、NINA の中継モードの要求（共有のコアの要求と確認。再起動のあとの起動が RAM ログと記録のあとで中継を走らせ、要求を消す）、時計、poll とイベント、アイドルとスタックの検査、イベントタイマーの起こし方、ctimer と rtimer、割り込みを止める区間 |
+| `executor` | 段: 起動のあとの優先度、executor のロック（起床を残して解除のときに走らせる）、表の順、起床が無くなるまでの繰り返しと失われない起床（走っている間の起床を含む）、終わったタスク、表の上限、上の段が中の段に割り込みデバイスが両方に割り込むこと、waker（タスクとプロセス）、段のタイマー（期限順、マイクロ秒、期限切れ、停止、置き直し）、ロック（3 つの段をまたぐ来た順、解除で次へ渡す、上限なし）、アイドルの時間（WFI はアイドル、段のハンドラーは使用中）、`ps` の時間（タスクとプロセスの時間、中の段に割り込んだ上の段の時間は中の段に入らない、残りはアイドル、合計が区間に等しい、取り出しで 0 に戻る）、ハンドラーの出口のスタックの検査 |
 | `kv` | ファームウェアと同じにビルドした KV を、スレッド 1 つの上の互換層で: ほかの OS のファームウェアが残した領域（Zephyr の NVS。テストが 1 バイトずつ書く）を、書き込みなしにマウントして読む。新しいキーと変えた値は Zephyr の形式で後ろに足され、ほかは変わらない。削除。ほかの項目（Wi-Fi の資格情報）を残すガベージコレクション。別の形式のデータは使わず、触れず、知らせる。消去 |
-| `console` | ファームウェアと同じにビルドしたシェル: USB のセッションの開始。同じキーに対して、ほかの OS のファームウェアのシリアルのセッションと同じ出力になること（行の編集、Tab 補完、履歴、Ctrl-C、いちばん長い行、コマンドのエラー）。FreeRTOS 版のシェルと KV のテストの入力での各コマンドの出力（`fault`、偽のフラッシュの上で起動時にマウントした KV の `kv`、マウントの行を含む `dmesg`）。前回の異常停止の表示。応答しないモジュールの上の `nina`・`wifi`・`ifconfig` と help の表。`sleep`（待つ間はプロンプトを出さず入力を取らない、Ctrl-C とあとに続く行、0 といちばん長い値）。眠っても互いを止めない 2 つのセッション。取り消し。`i2c` と `i2c_dma`（I2C のテストの模擬のチップの上で。FreeRTOS 版の I2C のテストの入力と出力: speed、read_byte、write_byte、DMA の read の hexdump、デバイスなし、1 バイトの読み出しの scan、recover。引数の数の help のデバイス名、ノードのラベル、NACK、read の数の制限、`i2c_dma mode` と `stats`）。そのチップの上の LSM6DSOX の起動（`dmesg` の行）と、FreeRTOS 版のセンサーのテストの入力と出力での `imu`（`status`、`stop`、`cal`、アドレスでない `imu.host`、開始の表示、ほかのセッションの `Already running` と `cal zero`、poll ごとに FIFO を読む間の数、その間の `i2c read_byte`、オーバーランの新しい epoch、停止、4 バイトでないセッションの数。ブローカーが接続を拒否する間は 3 s 待ってから始める）。時刻同期と MQTT の送信（`lib/time-sync`、`lib/mqtt` をファームウェアと同じに）をテストのソケット（`tests/console/fake_sock.c`: すぐに答える呼び出しの上のブローカーと NTP サーバー。ソケットの層は `sock` のテストが比べる）の上で: Wi-Fi の前の `ntp status`（FreeRTOS 版の時刻同期のテストの期待）、接続のイベントのあとのやり取り、`ntp status`、サーバーの時刻の `date`、2 s 後の次の問い合わせ、切断でソケットを閉じて問い合わせが止まること。`imu start` がすぐ接続し、CONNECT、info（QoS 1、retain）、status、バッチを送り、`imu stop` が残りと "stopped" を送って閉じること、`imu status` の mqtt と time の項目、ブローカーが受けた数と `published` の一致、`dmesg` の接続の失敗の行（ブローカーが拒否する間は 1 回）。スレッド 1 つの上の互換層のプリミティブ。`fault_os.c`（走っているプロセスの名前、外では `main`、RAM とフラッシュの外のものは読まない。スタックの底が書き換わると出口に入る。アイドルからも） |
+| `console` | ファームウェアと同じにビルドしたシェル: USB のセッションの開始。同じキーに対して、ほかの OS のファームウェアのシリアルのセッションと同じ出力になること（行の編集、Tab 補完、履歴、Ctrl-C、いちばん長い行、コマンドのエラー）。FreeRTOS 版のシェルと KV のテストの入力での各コマンドの出力（`fault`、偽のフラッシュの上で起動時にマウントした KV の `kv`、マウントの行を含む `dmesg`）。前回の異常停止の表示。応答しないモジュールの上の `nina`・`wifi`・`ifconfig` と help の表。`sleep`（待つ間はプロンプトを出さず入力を取らない、Ctrl-C とあとに続く行、0 といちばん長い値）。眠っても互いを止めない 2 つのセッション。取り消し。`i2c` と `i2c_dma`（I2C のテストの模擬のチップの上で。FreeRTOS 版の I2C のテストの入力と出力: speed、read_byte、write_byte、DMA の read の hexdump、デバイスなし、1 バイトの読み出しの scan、recover。引数の数の help のデバイス名、ノードのラベル、NACK、read の数の制限、`i2c_dma mode` と `stats`）。そのチップの上の LSM6DSOX の起動（`dmesg` の行）と、FreeRTOS 版のセンサーのテストの入力と出力での `imu`（`status`、`stop`、`cal`、アドレスでない `imu.host`、開始の表示、ほかのセッションの `Already running` と `cal zero`、poll ごとに FIFO を読む間の数、その間の `i2c read_byte`、オーバーランの新しい epoch、停止、4 バイトでないセッションの数。ブローカーが接続を拒否する間は 3 s 待ってから始める）。時刻同期と MQTT の送信（`lib/time-sync`、`lib/mqtt` をファームウェアと同じに）をテストのソケット（`tests/console/fake_sock.c`: すぐに答える呼び出しの上のブローカーと NTP サーバー。ソケットの層は `sock` のテストが比べる）の上で: Wi-Fi の前の `ntp status`（FreeRTOS 版の時刻同期のテストの期待）、接続のイベントのあとのやり取り、`ntp status`、サーバーの時刻の `date`、2 s 後の次の問い合わせ、切断でソケットを閉じて問い合わせが止まること。`imu start` がすぐ接続し、CONNECT、info（QoS 1、retain）、status、バッチを送り、`imu stop` が残りと "stopped" を送って閉じること、`imu status` の mqtt と time の項目、ブローカーが受けた数と `published` の一致、`dmesg` の接続の失敗の行（ブローカーが拒否する間は 1 回）。`sensor`（FreeRTOS 版のセンサーのテストの入力と出力: help、2 つのセッションからの `get`（ノードのラベル、全チャンネル、Tab）、`attr_set`（順に、エラー）、`attr_get`。`sensor stream`: 始めたセッションだけのバッチ、その間の `get`・`attr_set`・`imu start`・`imu cal zero`・2 つめの `on` の拒否、ほかのセッションからの `off`、端末の喪失、オーバーラン、IMU の取得が FIFO を持つときのプロンプトの前の拒否）。`ps`（列、タスクとプロセスごとの行、`IDLE`、`(stack)`、説明、CPU の合計）。スレッド 1 つの上の互換層のプリミティブ。`fault_os.c`（走っているプロセスの名前、外では `main`、RAM とフラッシュの外のものは読まない。スタックの底が書き換わると出口に入る。アイドルからも）。`nina passthrough`（`confirm` の無い拒否、表示、100 ms のあとの要求と再起動、次の起動の確認が要求を見つける） |
 | `wifi` | ファームウェアと同じにビルドした Wi-Fi（`contiki/lib/wifi`、NINA の Wi-Fi の操作と `nina`、`wifi.cmake` が足す共有のファイル）を、偽のフラッシュの上の KV、段とタイマー、シェルのセッション、偽のモジュール（コマンドにすぐ答える `nina_proto_request_pt()` など）の上で。FreeRTOS 版の Wi-Fi のテストの入力と出力: 応答しないモジュールでの起動、`wifi` の help と受け付けないオプション、保存した資格情報（settings の名前と形式、`list`、`delete`、受け付けないオプション）、`connect`（イベント、アドレス、`-EALREADY`）、`status`（SSID を文字として）、`disconnect`、`scan`（能力のビットごと: リンクを保つもの、非同期と 100 ms ごとの状態、失敗、終わらないもの、スキャン中のリンクの喪失、3.0.2）、鍵なしの接続、`auto_connect` と自動の接続（2 s ごとの見張りで 2 回見て切断、その 4 s あとに接続）、`nina version`、`ifconfig`、KV のガベージコレクションのあとの資格情報 |
 | `i2c_ref`、`i2c_contiki` | I2C0 の差分テスト: 同じ模擬のチップ（`contiki/tests/i2c_dw/sim.c`。Embassy 版の `embassy/tools/i2c-dw-ref/src/sim.rs` の C のコピー）の上で、待ちを止めて待つ共有のコア（Embassy 版の差分テストのハーネス `embassy/tools/i2c-dw-ref/c` をそのまま使う）と、このビルドの I2C0（ファームウェアと同じにビルドしたコアと protothread。段、タイマー、waker、ロックの上で、操作を上の段とメインループで交互に走らせる）に、同じシナリオ（Embassy 版の `diff.rs` と同じもの。乱数の 150 個を含む）を流し、記録（すべてのレジスターの読み書きと DMA の呼び出しとその時刻、結果、読んだバイト、DMA の数、隔離、ログ）がバイト単位で一致することを確かめる |
 | `lsm6dso_ref`、`lsm6dso_contiki` | LSM6DSOX の差分テスト: 同じ模擬のチップ（`contiki/tests/lsm6dso/chip.c`。Embassy 版の `embassy/tools/lsm6dso-ref/src/chip.rs` の C のコピー）の上で、待ちを止めて待つ共有のコアとストリーム（Embassy 版の `embassy/tools/lsm6dso-ref/c/traffic_harness.c` と境界をそのまま使う）と、このビルドのドライバー（ファームウェアと同じにビルドしたコア、protothread、再実行するバス。I2C0 は転送をすぐに行う）に、同じシナリオ（Embassy 版の `lsm6dso_traffic.rs` のうち、レンジと単発の読み出しを除いたもの: 起動の種類と乱数のレジスターの上の起動、レート、FIFO、INT1 の経路、タイムスタンプ、静止時のジャイロのバイアス、INT1 と時計の失敗を含むストリーム）を流し、さらにそれぞれのバスの転送を 1 つずつ失敗させて（`-EIO`、`-EAGAIN`）流し、記録（すべての転送のバンク・レジスター・バイト・結果、待ち、時計、INT1、校正の lookup、バッチと終わり、結果）が一致することを確かめる（40,809 回） |

@@ -74,6 +74,7 @@
 #include "imu_contiki.h"
 #include "imu_raw_mqtt_contiki.h"
 #include "lsm6dso_contiki.h"
+#include "sensor_contiki.h"
 #include "shell_console.h"
 #include "shell_session.h"
 #include "shell_stdio.h"
@@ -89,6 +90,12 @@
  * leaves to the application.
  */
 void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts);
+
+/* The NINA passthrough mode's callback (common/drivers/nina/port/pico_sdk/
+ * nina_passthrough_os.c's tud_cdc_line_state_cb(), compiled under this name
+ * by contiki/lib/nina/nina.cmake), which does nothing outside the mode.
+ */
+void nina_passthrough_os_line_state_cb(uint8_t itf, bool dtr, bool rts);
 
 /* "wifi"'s start (contiki/lib/wifi/shell/wifi_shell.c): its event
  * callback.
@@ -131,11 +138,12 @@ static void console_chars_available(void *param)
 	process_poll(&console_process);
 }
 
+/* In the passthrough mode the kernel has not started (the process is not
+ * running): the poll does nothing.
+ */
 void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts)
 {
-	(void)itf;
-	(void)dtr;
-	(void)rts;
+	nina_passthrough_os_line_state_cb(itf, dtr, rts);
 	process_poll(&console_process);
 }
 
@@ -161,6 +169,7 @@ PROCESS_THREAD(console_process, ev, data)
 		LOG_ERR("Could not set up I2C0: %d", n);
 	}
 	PROCESS_PT_SPAWN(&sensor_start.pt, lsm6dso_contiki_initialize(&sensor_start));
+	sensor_contiki_init();
 	n = nina_net_initialize();
 	if (n) {
 		LOG_ERR("Could not set up the NINA's network interface: %d", n);
@@ -172,6 +181,9 @@ PROCESS_THREAD(console_process, ev, data)
 	}
 	if (imu_raw_mqtt_task_start() != 0) {
 		LOG_ERR("Could not start the IMU's MQTT transport");
+	}
+	if (sensor_shell_stream_start() != 0) {
+		LOG_ERR("Could not start the sensor stream's task");
 	}
 	app_main();
 	if (time_sync_task_start() != 0) {

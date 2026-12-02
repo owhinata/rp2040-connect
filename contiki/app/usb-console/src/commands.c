@@ -5,7 +5,7 @@
  * each from its source: "help" of the shell engine
  * (common/compat/shell_engine/shell_engine.c), the generic commands of
  * common/shell/kernel/kernel_shell.c ("bootsel", "date", "devmem", "fault",
- * "id", "reboot", "uptime"), "version" of
+ * "id", "reboot", "uptime"), "ps" and "version" of
  * common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c,
  * common/shell/dmesg/dmesg_shell.c, and the build's own "free" and "sleep"
  * (contiki/lib/shell/contiki_kernel_shell.c), common/shell/kv/kv_shell.c
@@ -14,8 +14,9 @@
  * (contiki/lib/imu/shell/imu_shell.c), "nina" (contiki/lib/nina/shell/
  * nina_shell.c), "wifi" (contiki/lib/wifi/shell/wifi_shell.c, with "wifi
  * cred" of common/shell/wifi/wifi_credentials_shell.c), "ifconfig"
- * (common/shell/net/ifconfig_shell.c) and "ntp"
- * (common/shell/ntp/ntp_shell.c).
+ * (common/shell/net/ifconfig_shell.c), "ntp"
+ * (common/shell/ntp/ntp_shell.c) and "sensor"
+ * (contiki/lib/sensor/shell/sensor_shell.c).
  */
 
 #include <stddef.h>
@@ -37,7 +38,9 @@ SHELL_ENGINE_CMD_DECLARE(imu);
 SHELL_ENGINE_CMD_DECLARE(kv);
 SHELL_ENGINE_CMD_DECLARE(nina);
 SHELL_ENGINE_CMD_DECLARE(ntp);
+SHELL_ENGINE_CMD_DECLARE(ps);
 SHELL_ENGINE_CMD_DECLARE(reboot);
+SHELL_ENGINE_CMD_DECLARE(sensor);
 SHELL_ENGINE_CMD_DECLARE(uptime);
 SHELL_ENGINE_CMD_DECLARE(version);
 SHELL_ENGINE_CMD_DECLARE(wifi);
@@ -61,7 +64,9 @@ const struct shell_engine_cmd shell_engine_cmds[] = {
 	SHELL_ENGINE_CMD(kv),
 	SHELL_ENGINE_CMD(nina),
 	SHELL_ENGINE_CMD(ntp),
+	SHELL_ENGINE_CMD(ps),
 	SHELL_ENGINE_CMD(reboot),
+	SHELL_ENGINE_CMD(sensor),
 	CONTIKI_SHELL_CMD(sleep),
 	SHELL_ENGINE_CMD(uptime),
 	SHELL_ENGINE_CMD(version),

@@ -7,10 +7,10 @@
  * (STREAM_CANCEL_POLL_MS), the step ends with nothing to hand over and its
  * caller polls; where it completes the request, the outcome stays in the
  * request for the caller.  The request, the stop request, the watermark
- * and INT1's handler are the shared file's, as it is.  Also the reader of
- * a batch's header that lsm6dso.h declares (lsm6dso_fifo_buffer_words(),
- * a copy of port/zephyr/lsm6dso_decoder.c's, whose sensor API's decoders
- * are not built here).
+ * and INT1's handler are the shared file's, as it is.  The reader of a
+ * batch's header (lsm6dso_fifo_buffer_words()) is
+ * port/zephyr/lsm6dso_decoder.c's, which contiki/lib/sensor builds with
+ * the sensor API's decoders.
  */
 
 #include "lsm6dso_os.h"
@@ -361,24 +361,4 @@ bool lsm6dso_contiki_stream_take_work(struct lsm6dso_contiki *dev)
 	work->pending = false;
 	restore_interrupts(status);
 	return pending;
-}
-
-/* lsm6dso.h's, as common/drivers/lsm6dso/port/zephyr/lsm6dso_decoder.c has
- * it (that file's decoders of the sensor API are not built here).
- */
-int lsm6dso_fifo_buffer_words(const uint8_t *buffer, size_t length, const uint8_t **words,
-			      size_t *size)
-{
-	const struct lsm6dso_fifo_packet *packet = (const void *)buffer;
-	const size_t header = offsetof(struct lsm6dso_fifo_packet, data);
-
-	if (!buffer || !words || !size || length < header ||
-	    packet->marker != LSM6DSO_FIFO_PACKET_MARKER ||
-	    packet->words > LSM6DSO_FIFO_MAX_WORDS ||
-	    length - header < (size_t)packet->words * LSM6DSO_FIFO_WORD_SIZE) {
-		return -EBADMSG;
-	}
-	*words = packet->data;
-	*size = (size_t)packet->words * LSM6DSO_FIFO_WORD_SIZE;
-	return 0;
 }

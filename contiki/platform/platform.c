@@ -29,19 +29,33 @@
 #include "idle_os.h"
 #include "irq-priorities.h"
 #include "log_ram.h"
+#include "nina_passthrough.h"
 #include "wtimer.h"
 
 /* Before the clock and the kernel's processes, as the other builds on the
  * Pico SDK start main() (common/app/port/pico_sdk/usb_console.c,
  * usb_console_early_init()): the RAM log kept across the restart
- * (common/compat/include/log_ram.h), then the record the last run may have
- * left of a fatal error (common/compat/port/fault.h: fault_boot() keeps it
- * for "fault", writes it into the RAM log and clears it).
+ * (common/compat/include/log_ram.h), the request of the NINA passthrough
+ * mode ("nina passthrough confirm", in the watchdog's scratch registers,
+ * which fault_boot() clears: common/drivers/nina/include/
+ * nina_passthrough.h), then the record the last run may have left of a
+ * fatal error (common/compat/port/fault.h: fault_boot() keeps it for
+ * "fault", writes it into the RAM log and clears it).  On the request, the
+ * relay runs instead of the kernel (nina_passthrough_run(), which does not
+ * return: common/drivers/nina/port/pico_sdk/nina_passthrough_os.c, with
+ * TinyUSB started there and not by stdio_usb); no process, executor or
+ * device of the normal firmware is started.
  */
 void platform_init_stage_one(void)
 {
+	bool passthrough;
+
 	log_ram_initialize();
+	passthrough = nina_passthrough_check();
 	fault_boot();
+	if (passthrough) {
+		nina_passthrough_run();
+	}
 }
 
 /* After the kernel's processes and before the network: the console, the

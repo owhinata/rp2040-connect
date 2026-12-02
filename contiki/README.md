@@ -94,6 +94,9 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
 | `wifi cred add -s <SSID> -k 1 -p <passphrase>`, `wifi cred delete <SSID>`, `wifi cred list`, `wifi cred auto_connect` | Store, delete and list Wi-Fi credentials in the key-value store (`list` shows the passphrase too), connect with them. With one stored, the board connects 4 seconds after the start and again after a loss |
 | `ifconfig [wlan0]` | The interface's MAC address, state, IPv4 address, default router and netmask |
 | `nina version` | The NINA-W102's firmware version and capability bits |
+| `nina passthrough confirm` | Restart into the NINA passthrough (USB serial <-> the NINA's UART, for reading and writing the NINA's firmware with `esptool`). Leave it by closing the port at 300 bps, or with RESET |
+| `sensor get <device> [channel...]`, `sensor attr_set`, `sensor attr_get`, `sensor stream` | Read and set the sensor's values and attributes, and print its stream (the syntax and output of the FreeRTOS build). The device is `lsm6dsox@6a` |
+| `ps` | The levels' tasks and the main loop's processes (state, level, share of the CPU time since the previous `ps`), `IDLE`, the free stack (the `(stack)` row) and the CPU load since the previous `ps`. Type it at the start and at the end of the interval of interest |
 | `imu start`, `imu stop`, `imu status`, `imu cal [reload\|zero]` | Start and stop the IMU acquisition, show its counters, show and reload the calibration (as in the Zephyr build) |
 | `ntp status` | The state of the time synchronization (the output of the Zephyr build) |
 | `fault` | The record of the fatal error that ended the last run |
@@ -119,7 +122,13 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
   and counts the batches as dropped.
 - Once Wi-Fi is connected, the board asks the NTP server of the default gateway (the PC, UDP port 123) every
   2 seconds and sets its time.
-- The other builds' `ps`, `sensor`, `zperf`, `nina passthrough`, Telnet and so on are not there yet.
+- After the start, set the sampling frequency before `sensor get` (for example
+  `sensor attr_set lsm6dsox@6a accel_xyz sampling_frequency 104 gyro_xyz sampling_frequency 104`). The stream
+  is `sensor stream lsm6dsox@6a on fifo_wm incl` and `off`. While it runs, another `on` is refused
+  (`A stream is already running`). While the board measures (`imu start`) the reads of `sensor` are refused (-16).
+- Reading and writing the NINA's firmware: after `nina passthrough confirm`, use `esptool` on the PC with this
+  board's serial port, as with the FreeRTOS build.
+- The other builds' `zperf`, Telnet and so on are not there yet.
 
 ## Directories
 
@@ -137,7 +146,9 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
 | `lib/time-sync/` | The time synchronization (a task of the middle level) |
 | `lib/mqtt/` | The MQTT transport (a task of the middle level) |
 | `lib/imu/` | The IMU acquisition (a task of the upper level) and the `imu` command |
+| `lib/sensor/` | The sensor API and the `sensor` command (its stream is a task of the upper level and a process of the main loop) |
 | `platform/` | What runs Contiki-NG on the RP2040 with the Pico SDK: the kernel's build (`contiki_ng.cmake`), the configuration (`contiki-conf.h`), the start's stages and the idle wait, the interrupts' priorities, the levels (interrupt executors) and their timers, the clock, the real-time timer, the interrupt switch, the watchdog |
-| `contiki-ng.cmake` | Fetches Contiki-NG (version and hash) |
+| `contiki-ng.cmake` | Fetches Contiki-NG (version and hash) and applies the patches of `patches/contiki-ng/` |
+| `patches/contiki-ng/` | The local patches of Contiki-NG (the hooks around a process's call, for `ps`) |
 | `tests/` | The host tests and the Pico SDK's fakes |
 | `script/` | `setup.sh`, `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |

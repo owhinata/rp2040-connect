@@ -66,6 +66,7 @@
 #include "fake_pico.h"
 #include "flash_kv_os.h"
 #include "kv_store.h"
+#include "nina_passthrough.h"
 #include "nina_bus_contiki.h"
 #include "nina_contiki.h"
 #include "pico/stdio/driver.h"
@@ -95,6 +96,17 @@ void app_assert_failed(const char *file, int line);
 
 void fault_os_stack_check(void)
 {
+}
+
+/* "nina passthrough confirm"'s request (common/drivers/nina/
+ * nina_passthrough.c), which this test does not type: the console's test
+ * has it.
+ */
+void nina_passthrough_request(void)
+{
+	CHECK(false);
+	for (;;) {
+	}
 }
 
 void app_assert_failed(const char *file, int line)

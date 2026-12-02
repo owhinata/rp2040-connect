@@ -1,0 +1,71 @@
+process: hooks around the calls of a process
+
+Purpose: "ps" of the Contiki-NG build shows the share of the CPU time of
+each process.  Energest measures only the CPU's active and low-power
+modes as a whole, and PROCESS_CONF_STATS counts only the events, so
+nothing measures a process's own time.  With PROCESS_CONF_CALL_HOOKS
+set to 1, the kernel calls process_call_begin() and process_call_end(),
+which the platform defines, around each call of a process's thread
+(call_process() and the exit event of exit_process()).  The default
+(0) builds as before.
+
+--- a/os/sys/process.h
++++ b/os/sys/process.h
+@@ -329,6 +329,27 @@
+ };
+ 
+ /**
++ * \name Hooks around the calls of a process
++ *
++ * With PROCESS_CONF_CALL_HOOKS set to 1, the kernel calls
++ * process_call_begin() before each call of a process's thread and
++ * process_call_end() after it, with the value that process_call_begin()
++ * returned.  The calls nest (a process that starts another one or posts
++ * a synchronous event).  The platform defines the two functions, for
++ * example to measure the time that each process runs.
++ * @{
++ */
++#ifndef PROCESS_CONF_CALL_HOOKS
++#define PROCESS_CONF_CALL_HOOKS 0
++#endif
++
++#if PROCESS_CONF_CALL_HOOKS
++void *process_call_begin(struct process *p);
++void process_call_end(struct process *p, void *context);
++#endif /* PROCESS_CONF_CALL_HOOKS */
++/** @} */
++
++/**
+  * \name Functions called from application programs
+  * @{
+  */
+--- a/os/sys/process.c
++++ b/os/sys/process.c
+@@ -163,7 +163,13 @@
+     if(p->thread != NULL && p != fromprocess) {
+       /* Post the exit event to the process that is about to exit. */
+       process_current = p;
++#if PROCESS_CONF_CALL_HOOKS
++      void *context = process_call_begin(p);
++#endif
+       p->thread(&p->pt, PROCESS_EVENT_EXIT, NULL);
++#if PROCESS_CONF_CALL_HOOKS
++      process_call_end(p, context);
++#endif
+     }
+   }
+ 
+@@ -209,7 +215,13 @@
+             PROCESS_NAME_STRING(p), ev);
+     process_current = p;
+     p->state = PROCESS_STATE_CALLED;
++#if PROCESS_CONF_CALL_HOOKS
++    void *context = process_call_begin(p);
++#endif
+     int ret = p->thread(&p->pt, ev, data);
++#if PROCESS_CONF_CALL_HOOKS
++    process_call_end(p, context);
++#endif
+     if(ret == PT_EXITED || ret == PT_ENDED || ev == PROCESS_EVENT_EXIT) {
+       exit_process(p, p);
+     } else {

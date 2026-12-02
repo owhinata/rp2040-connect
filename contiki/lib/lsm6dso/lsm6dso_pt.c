@@ -92,7 +92,34 @@ static int lsm6dso_accel_fs_val_to_gain(int fs, bool double_range)
 			    : lsm6dso_accel_fs_map[fs] * GAIN_UNIT_XL / 2;
 }
 
+static int lsm6dso_accel_range_to_fs_val(int32_t range, bool double_range)
+{
+	size_t i;
+
+	for (i = 0; i < ARRAY_SIZE(lsm6dso_accel_fs_map); i++) {
+		if (range == (lsm6dso_accel_fs_map[i] << double_range)) {
+			return i;
+		}
+	}
+
+	return -EINVAL;
+}
+
+static const uint16_t lsm6dso_gyro_fs_map[] = {250, 125, 500, 0, 1000, 0, 2000};
 static const uint16_t lsm6dso_gyro_fs_sens[] = {2, 1, 4, 0, 8, 0, 16};
+
+static int lsm6dso_gyro_range_to_fs_val(int32_t range)
+{
+	size_t i;
+
+	for (i = 0; i < ARRAY_SIZE(lsm6dso_gyro_fs_map); i++) {
+		if (range == lsm6dso_gyro_fs_map[i]) {
+			return i;
+		}
+	}
+
+	return -EINVAL;
+}
 
 /* lsm6dso.c's: selects the conversion for the current sensitivity (the
  * lookup reads the key-value store: the main loop only).
@@ -221,6 +248,104 @@ PT_THREAD(lsm6dso_pt_gyro_odr_set(struct lsm6dso_op *op, struct lsm6dso_contiki 
 				  uint16_t freq))
 {
 	return odr_set(op, dev, freq, true);
+}
+
+/* lsm6dso_acquire() and lsm6dso_accel_range_set() or
+ * lsm6dso_gyro_range_set(): the full scale of the sensor API's
+ * sensor_attr_set(), with its conversion.
+ */
+static PT_THREAD(range_set(struct lsm6dso_op *op, struct lsm6dso_contiki *dev, int32_t range,
+			   bool gyro))
+{
+	struct lsm6dso *core = &dev->core;
+	int fs;
+
+	PT_BEGIN(&op->pt);
+	FAIR_MUTEX_LOCK(&op->pt, &dev->lock, &op->waiter);
+	if (core->fifo_owned) {
+		op->ret = -EBUSY;
+		goto out;
+	}
+	fs = gyro ? lsm6dso_gyro_range_to_fs_val(range)
+		  : lsm6dso_accel_range_to_fs_val(range, core->accel_range_double);
+	if (fs < 0) {
+		op->ret = fs;
+		goto out;
+	}
+	op->i = fs;
+	if (gyro) {
+		ST(op->err, lsm6dso_gy_full_scale_set(core->ctx, op->i));
+	} else {
+		ST(op->err, lsm6dso_xl_full_scale_set(core->ctx, op->i));
+	}
+	if (op->err < 0) {
+		if (gyro) {
+			LOG_DBG("failed to set gyroscope full-scale");
+		} else {
+			LOG_DBG("failed to set accelerometer full-scale");
+		}
+		op->ret = -EIO;
+		goto out;
+	}
+	lsm6dso_os_mutex_lock(&core->fifo_lock);
+	if (gyro) {
+		core->gyro_gain = (lsm6dso_gyro_fs_sens[op->i] * GAIN_UNIT_G);
+	} else {
+		core->accel_fs = op->i;
+		core->acc_gain = lsm6dso_accel_fs_val_to_gain(op->i, core->accel_range_double);
+	}
+	lsm6dso_os_mutex_unlock(&core->fifo_lock);
+	lsm6dso_refresh_cal(core, gyro ? LSM6DSO_CAL_GYRO : LSM6DSO_CAL_ACCEL);
+	op->ret = 0;
+out:
+	fair_mutex_unlock(&dev->lock);
+	PT_END(&op->pt);
+}
+
+PT_THREAD(lsm6dso_pt_accel_range_set(struct lsm6dso_op *op, struct lsm6dso_contiki *dev,
+				     int32_t range))
+{
+	return range_set(op, dev, range, false);
+}
+
+PT_THREAD(lsm6dso_pt_gyro_range_set(struct lsm6dso_op *op, struct lsm6dso_contiki *dev,
+				    int32_t range))
+{
+	return range_set(op, dev, range, true);
+}
+
+/* lsm6dso_acquire(), then lsm6dso_fetch_accel() and lsm6dso_fetch_gyro(),
+ * each converted (lsm6dso_convert()) into its output once read.
+ */
+PT_THREAD(lsm6dso_pt_sample_fetch(struct lsm6dso_op *op, struct lsm6dso_contiki *dev,
+				  int32_t accel_out[3], int32_t gyro_out[3]))
+{
+	struct lsm6dso *core = &dev->core;
+
+	PT_BEGIN(&op->pt);
+	FAIR_MUTEX_LOCK(&op->pt, &dev->lock, &op->waiter);
+	if (core->fifo_owned) {
+		op->ret = -EBUSY;
+		goto out;
+	}
+	ST(op->err, lsm6dso_acceleration_raw_get(core->ctx, core->acc));
+	if (op->err < 0) {
+		LOG_DBG("Failed to read sample");
+		op->ret = -EIO;
+		goto out;
+	}
+	lsm6dso_convert(core, LSM6DSO_CAL_ACCEL, accel_out);
+	ST(op->err, lsm6dso_angular_rate_raw_get(core->ctx, core->gyro));
+	if (op->err < 0) {
+		LOG_DBG("Failed to read sample");
+		op->ret = -EIO;
+		goto out;
+	}
+	lsm6dso_convert(core, LSM6DSO_CAL_GYRO, gyro_out);
+	op->ret = 0;
+out:
+	fair_mutex_unlock(&dev->lock);
+	PT_END(&op->pt);
 }
 
 /* Rate and duration of the on-demand bias reading. */

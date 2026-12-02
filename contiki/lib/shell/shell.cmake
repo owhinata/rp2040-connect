@@ -14,7 +14,8 @@
 # - the generic commands of common/shell/kernel/kernel_shell.c on this
 #   directory's kernel_shell_os_impl.h, and "version" of
 #   common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c on
-#   kernel_shell_pico_sdk_os.c, with the include directories of their
+#   kernel_shell_pico_sdk_os.c ("ps" on the platform's run time of the
+#   tasks and processes), with the include directories of their
 #   boundaries for those sources, as
 #   common/shell/kernel/port/pico_sdk/kernel_shell.cmake adds them;
 # - this build's "sleep" and "free" (contiki_kernel_shell.c), in the place
@@ -55,6 +56,11 @@ function(contiki_shell target)
     ${CONTIKI_SHELL_DIR}/kernel_shell_pico_sdk_os.c APPEND PROPERTY
     INCLUDE_DIRECTORIES
     ${kernel_shell_dir}/port
+  )
+  # "ps": the CPU column (ps_interval.h).
+  set_property(SOURCE ${CONTIKI_SHELL_DIR}/kernel_shell_pico_sdk_os.c APPEND PROPERTY
+    INCLUDE_DIRECTORIES
+    ${kernel_shell_dir}/include
   )
   # "version": the kernel's version, Contiki-NG's release tag.
   string(REGEX REPLACE "^Contiki-NG-" "" release "${CONTIKI_NG_VERSION_STRING}")

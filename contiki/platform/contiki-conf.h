@@ -58,4 +58,10 @@ typedef uint32_t uip_stats_t;
 #define STACK_CHECK_CONF_PERIODIC_CHECKS 0
 #endif
 
+/* The hooks around each call of a process (the local patch
+ * contiki/patches/contiki-ng/0001-process-call-hooks.patch): the processes'
+ * run time for "ps" (executor.h: executor_ps_list()).
+ */
+#define PROCESS_CONF_CALL_HOOKS 1
+
 #endif /* CONTIKI_CONF_H */

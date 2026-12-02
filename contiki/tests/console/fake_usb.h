@@ -24,4 +24,7 @@ void fake_usb_type(const char *text);
 
 void fake_usb_output_clear(void);
 
+/* The calls of the NINA passthrough mode's callback of the port's state. */
+extern unsigned int fake_usb_passthrough_line_states;
+
 #endif /* FAKE_USB_H */

@@ -11,11 +11,17 @@
  * compat/log), the take of the last run's record of a fatal error
  * (fault_boot(), common/compat/port/fault.h) and the check of the stack's
  * bottom (fault_os_stack_check(), contiki/lib/compat/fault_os_stack.h) are
- * the test's: they count the calls.
+ * the test's: they count the calls.  The NINA passthrough mode's request
+ * and its check at the start are the shared core's (common/drivers/nina/
+ * nina_passthrough.c, as it is) on the test's four words of the watchdog's
+ * scratch registers; the restart and the relay
+ * (nina_passthrough_run()) return to the test.
  */
 
+#include <setjmp.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "contiki.h"
 #include "sys/atomic.h"
@@ -30,6 +36,8 @@
 #include "hardware/sync.h"
 #include "hardware/timer.h"
 #include "log_ram.h"
+#include "nina_passthrough.h"
+#include "nina_passthrough_bus.h"
 #include "test.h"
 
 #define LOG_MAX 16
@@ -50,6 +58,65 @@ void fault_boot(void)
 	/* Right after the RAM log, which it writes the record into. */
 	CHECK(log_ram_starts == 1 && fake_stdio_inits == 0);
 	fault_boots++;
+}
+
+/* The watchdog's scratch registers 0..3, the restart and the relay. */
+static uint32_t scratch[NINA_PASSTHROUGH_BUS_MARK_WORDS];
+static jmp_buf restart_jump;
+static unsigned int restarts;
+static unsigned int relays;
+
+void nina_passthrough_bus_mark_get(uint32_t s[NINA_PASSTHROUGH_BUS_MARK_WORDS])
+{
+	memcpy(s, scratch, sizeof(scratch));
+}
+
+void nina_passthrough_bus_mark_set(const uint32_t s[NINA_PASSTHROUGH_BUS_MARK_WORDS])
+{
+	memcpy(scratch, s, sizeof(scratch));
+}
+
+void nina_passthrough_bus_restart(void)
+{
+	restarts++;
+	longjmp(restart_jump, 1);
+}
+
+void nina_passthrough_run(void)
+{
+	/* After the RAM log and the last fault's record, before the stdio. */
+	CHECK(log_ram_starts == 1 && fault_boots == 1 && fake_stdio_inits == 0);
+	relays++;
+	longjmp(restart_jump, 1);
+}
+
+/* "nina passthrough confirm"'s request, the restart, and the start that
+ * runs the relay instead of the kernel; then the start after it is a
+ * normal one (the request was cleared).
+ */
+static void test_passthrough_start(void)
+{
+	static const uint32_t zero[NINA_PASSTHROUGH_BUS_MARK_WORDS];
+
+	CHECK(!nina_passthrough_check());
+	if (setjmp(restart_jump) == 0) {
+		nina_passthrough_request();
+	}
+	CHECK(restarts == 1 && relays == 0);
+	CHECK(memcmp(scratch, zero, sizeof(zero)) != 0);
+	if (setjmp(restart_jump) == 0) {
+		platform_init_stage_one();
+	}
+	CHECK(relays == 1 && nina_passthrough_active());
+	CHECK(memcmp(scratch, zero, sizeof(zero)) == 0);
+	CHECK(!nina_passthrough_check());
+	scratch[0] = 1;
+	CHECK(!nina_passthrough_check());
+	scratch[0] = 0;
+	log_ram_starts = 0;
+	fault_boots = 0;
+	test_ok("passthrough: the request survives the restart; the next start runs the relay "
+		"after the RAM log and the fault's record, and clears it");
 }
 
 void fault_os_stack_check(void)
@@ -326,6 +393,7 @@ static void test_critical(void)
 int main(void)
 {
 	fake_reset(0);
+	test_passthrough_start();
 
 	/* os/contiki-main.c's order. */
 	platform_init_stage_one();
@@ -339,7 +407,7 @@ int main(void)
 	CHECK(fake_alarms[CLOCK_ARCH_ETIMER_ALARM].claimed);
 	CHECK(fake_alarms[CLOCK_ARCH_RTIMER_ALARM].claimed);
 	CHECK(fake_stdio_inits == 1);
-	CHECK(log_ram_starts == 1 && fault_boots == 1);
+	CHECK(log_ram_starts == 1 && fault_boots == 1 && relays == 1);
 
 	test_event = process_alloc_event();
 	process_start(&test_process, NULL);

@@ -51,6 +51,17 @@
  * - the layer's primitives for one thread (contiki/lib/compat): k_mutex,
  *   k_sem with a timeout and given from an interrupt handler, k_sleep(), no
  *   thread start;
+ * - "sensor" (contiki/lib/sensor) on the simulated chip, with the inputs
+ *   and the expected text of the FreeRTOS build's sensor test: the help,
+ *   "get" from both sessions, "attr_set", "attr_get", and "sensor stream"
+ *   (the batches on the session that started it, the refusals meanwhile,
+ *   "off" from the other session, the loss of the terminal, an overrun,
+ *   the refusal before the prompt while "imu start" has the FIFO);
+ * - "ps": the columns, a row for each task and process, IDLE, the stack,
+ *   the legends, the rows' CPU adding up;
+ * - "nina passthrough": the refusal without "confirm", then the messages,
+ *   the request after 100 ms and the restart (the core's request on the
+ *   test's watchdog words), last;
  * - the fatal error exit's part of this build (contiki/lib/compat/
  *   fault_os.c): the name of the running process (a process placed in
  *   memory mapped at the RP2040's RAM, its name at the flash's address),
@@ -101,6 +112,8 @@
 #include "gpio_os.h"
 #include "i2c_dw_contiki_board.h"
 #include "lsm6dso_contiki.h"
+#include "nina_passthrough.h"
+#include "nina_passthrough_bus.h"
 #include "shell_console.h"
 #include "shell_engine.h"
 #include "shell_session.h"
@@ -183,6 +196,40 @@ void fault_finish(struct fault_record *r)
 	}
 	entry_armed = false;
 	longjmp(entry_return, 1);
+}
+
+/* The NINA passthrough mode's request (the core's,
+ * common/drivers/nina/nina_passthrough.c): the watchdog's scratch
+ * registers, and the restart, which returns to the test (armed before
+ * "nina passthrough confirm").  No request at the start: the relay
+ * (nina_passthrough_run()) never runs.
+ */
+static uint32_t scratch[NINA_PASSTHROUGH_BUS_MARK_WORDS];
+static jmp_buf restart_return;
+static bool restart_armed;
+
+void nina_passthrough_bus_mark_get(uint32_t s[NINA_PASSTHROUGH_BUS_MARK_WORDS])
+{
+	memcpy(s, scratch, sizeof(scratch));
+}
+
+void nina_passthrough_bus_mark_set(const uint32_t s[NINA_PASSTHROUGH_BUS_MARK_WORDS])
+{
+	memcpy(scratch, s, sizeof(scratch));
+}
+
+void nina_passthrough_bus_restart(void)
+{
+	CHECK(restart_armed);
+	restart_armed = false;
+	longjmp(restart_return, 1);
+}
+
+void nina_passthrough_run(void)
+{
+	CHECK(false);
+	for (;;) {
+	}
 }
 
 /* The layer's assertion (Z_OS_ASSERT(), contiki/lib/compat). */
@@ -490,7 +537,11 @@ static void test_commands(void)
 	CHECK(strstr(fake_usb_output,
 		     "  fault     : Show the fatal error that ended the last run\r\n") != NULL);
 	CHECK(strstr(fake_usb_output, "  kv        : Application key-value storage\r\n") != NULL);
-	CHECK(strstr(fake_usb_output, "  ps ") == NULL);
+	CHECK(strstr(fake_usb_output, "  ntp       : ") != NULL &&
+	      strstr(fake_usb_output, "\r\n  ps        : List the tasks and show the CPU load\r\n"
+				      "  reboot    : ") != NULL);
+	CHECK(strstr(fake_usb_output, "\r\n  sensor    : Sensor commands\r\n  sleep     : ") !=
+	      NULL);
 	expect_same("help");
 
 	type("version\r");
@@ -1114,6 +1165,389 @@ static void test_imu(void)
 		"session's check");
 }
 
+/* "sensor" ---------------------------------------------------------------------*/
+
+static bool starts_with(const char *text, const char *prefix);
+
+/* run_idle() until the USB session's output has WHAT (at most MS). */
+static bool usb_wait_for(const char *what, unsigned int ms)
+{
+	uint64_t end = time_us_64() + (uint64_t)ms * 1000U;
+
+	while (strstr(fake_usb_output, what) == NULL) {
+		if (time_us_64() >= end) {
+			return false;
+		}
+		run_idle();
+	}
+	return true;
+}
+
+/* The second session's line, run until its prompt is back. */
+static void term_line(const char *text)
+{
+	size_t len;
+
+	term_type(text);
+	for (int i = 0; i < 100000; i++) {
+		len = term_out.len;
+		if (len >= strlen(TERM_PROMPT) &&
+		    strcmp(term_out.text + len - strlen(TERM_PROMPT), TERM_PROMPT) == 0) {
+			return;
+		}
+		run_idle();
+	}
+	CHECK(false);
+}
+
+/* Whether the LSM6DSOX's stream serves a request, after at most MS. */
+static bool stream_requested_is(bool requested, unsigned int ms)
+{
+	uint64_t end = time_us_64() + (uint64_t)ms * 1000U;
+
+	while (lsm6dso_contiki_stream_requested(&lsm6dso_contiki_lsm6dsox) != requested) {
+		if (time_us_64() >= end) {
+			return false;
+		}
+		run_idle();
+	}
+	return true;
+}
+
+/* The simulated chip's registers of a sample: X, Y, Z from REG. */
+static void set_raw(uint8_t reg, int16_t x, int16_t y, int16_t z)
+{
+	const int16_t v[3] = {x, y, z};
+
+	for (int i = 0; i < 3; i++) {
+		sim_set_reg((uint8_t)(reg + 2 * i), (uint8_t)((uint16_t)v[i] & 0xff));
+		sim_set_reg((uint8_t)(reg + 2 * i + 1), (uint8_t)((uint16_t)v[i] >> 8));
+	}
+}
+
+/* The simulated chip's FIFO: WORDS words (each read gives the same
+ * accelerometer sample) and the watermark's flag, and OVERRUN's flag.
+ */
+static void set_fifo(uint8_t words, bool overrun)
+{
+	static const uint8_t word[7] = {2 << 3, 0x10, 0x00, 0xf0, 0xff, 0x00, 0x10};
+
+	for (unsigned int i = 0; i < sizeof(word); i++) {
+		sim_set_reg((uint8_t)(0x78 + i), word[i]);
+	}
+	sim_set_reg(0x3a, words);
+	sim_set_reg(0x3b, (uint8_t)((words != 0 ? 0x80 : 0) | (overrun ? 0x40 : 0)));
+}
+
+static const char sensor_help_head[] = "sensor - Sensor commands\r\n"
+				       "Subcommands:\r\n"
+				       "  get       : Get sensor data.\r\n";
+
+/* With the inputs and the expected text of the FreeRTOS build's sensor
+ * test (freertos/tests/sensor_shell): the help, "get" (with the device's
+ * node label, all channels, Tab), "attr_set" and "attr_get".
+ */
+static void test_sensor(void)
+{
+	char want[256];
+
+	fake_usb_output_clear();
+	i2c_type("sensor info\r");
+	CHECK(starts_with(fake_usb_output, "sensor info\r\nsensor - Sensor commands\r\n"));
+	CHECK(strstr(fake_usb_output, sensor_help_head) != NULL);
+	CHECK(strstr(fake_usb_output, "  info") == NULL &&
+	      strstr(fake_usb_output, "  stream    : ") != NULL);
+	CHECK(strstr(fake_usb_output, "  trig      : ") != NULL);
+	fake_usb_output_clear();
+	i2c_type("sensor get\r");
+	CHECK(strstr(fake_usb_output, "get: wrong parameter count\r\n") != NULL);
+	CHECK(strstr(fake_usb_output, "Subcommands:\r\n  lsm6dsox@6a\r\n" PROMPT) != NULL);
+	fake_usb_output_clear();
+
+	/* The result, then the prompt; nothing on the other session. */
+	set_raw(0x28, 0, 0, 4100);
+	set_raw(0x22, 10, -5, 2);
+	capture_clear(&term_out);
+	i2c_type("sensor get lsm6dsox@6a accel_xyz\r");
+	CHECK(starts_with(fake_usb_output, "sensor get lsm6dsox@6a accel_xyz\r\n"
+					   "channel type=0(accel_x) index=0 shift=4 num_samples=1 "
+					   "value="));
+	CHECK(strstr(fake_usb_output, "ns, (0.000000, 0.000000, 9.810572)\r\n" PROMPT) != NULL);
+	CHECK(term_out.len == 0);
+	fake_usb_output_clear();
+	term_line("sensor get lsm6dsox gyro_xyz\r");
+	CHECK(starts_with(term_out.text,
+			  "sensor get lsm6dsox gyro_xyz\r\nchannel type=4(gyro_x) "));
+	CHECK(strstr(term_out.text, "channel type=7(gyro_xyz) index=0 shift=") != NULL);
+	/* 10 LSB at 70 mdps/LSB = 0.7 dps = 0.012217 rad/s (in q31, 0.012216). */
+	CHECK(strstr(term_out.text, ", (0.012216, -0.006108, 0.002443)\r\n" TERM_PROMPT) != NULL);
+	CHECK(fake_usb_output_len == 0);
+	capture_clear(&term_out);
+	i2c_type("sensor get lsm6dsox@6a\r");
+	CHECK(strstr(fake_usb_output, "(accel_xyz)") != NULL &&
+	      strstr(fake_usb_output, "(gyro_xyz)") != NULL);
+	CHECK(strstr(fake_usb_output, "Read failed") == NULL);
+	fake_usb_output_clear();
+	i2c_type("sensor g\tl\tacc\txyz\r");
+	CHECK(starts_with(fake_usb_output,
+			  "sensor get lsm6dsox@6a acc\r\n"
+			  "  accel_x\x1b[4Caccel_y\x1b[4Caccel_z\x1b[4Caccel_xyz\x1b[2C\r\n" PROMPT
+			  "sensor get lsm6dsox@6a accel_xyz\r\n"
+			  "channel type=0(accel_x) index=0 shift=4 num_samples=1 value="));
+	fake_usb_output_clear();
+
+	/* The attributes, set one after the other; the FIFO's settings. */
+	i2c_type("sensor attr_set lsm6dsox@6a accel_xyz sampling_frequency 6667 gyro_xyz "
+		 "sampling_frequency 6667\r");
+	/* The echo wraps at the terminal's 80 columns. */
+	CHECK(strstr(fake_usb_output,
+		     " 6667\r\n"
+		     "lsm6dsox@6a channel=accel_xyz, attr=sampling_frequency set to value=6667\r\n"
+		     "lsm6dsox@6a channel=gyro_xyz, attr=sampling_frequency set to "
+		     "value=6667\r\n" PROMPT) != NULL);
+	fake_usb_output_clear();
+	i2c_type("sensor attr_set lsm6dsox@6a accel_xyz full_scale 78.4532 gyro_xyz offset 1 all "
+		 "fifo_watermark 0 all fifo_watermark 32\r");
+	snprintf(want, sizeof(want),
+		 "Failed to set channel(gyro_xyz) attribute(offset): %d\r\n"
+		 "Failed to set channel(all) attribute(fifo_watermark): %d\r\n"
+		 "lsm6dsox@6a channel=all, attr=fifo_watermark set to value=32\r\n" PROMPT,
+		 -ENOTSUP, -EINVAL);
+	CHECK(strstr(fake_usb_output, "lsm6dsox@6a channel=accel_xyz, attr=full_scale set to "
+				      "value=78.4532\r\n") != NULL);
+	CHECK(strstr(fake_usb_output, want) != NULL);
+	fake_usb_output_clear();
+	i2c_type("sensor attr_set lsm6dsox@6a accel_xyz sampling_frequency\r");
+	expect("sensor attr_set lsm6dsox@6a accel_xyz sampling_frequency\r\n"
+	       "Wrong number of args\r\n" PROMPT);
+	i2c_type("sensor attr_get lsm6dsox@6a all fifo_watermark\r");
+	CHECK(strstr(fake_usb_output, "fifo_watermark") != NULL);
+	CHECK(strstr(fake_usb_output, "32") != NULL);
+	fake_usb_output_clear();
+	test_ok("sensor: the help, \"get\" in two sessions (the node label, all channels, Tab), "
+		"\"attr_set\" in order with its errors, \"attr_get\"");
+}
+
+/* "sensor stream": the batches on the terminal of the session that
+ * started it, "get", "attr_set" and "imu start" refused meanwhile, "on"
+ * again refused, "off" from another session, the loss of the terminal, an
+ * overrun, a stream refused while the IMU acquisition has the FIFO.
+ */
+static void test_sensor_stream(void)
+{
+	char want[160];
+
+	/* On, from the USB session: the batches there only. */
+	capture_clear(&term_out);
+	set_fifo(1, false);
+	i2c_type("sensor stream lsm6dsox@6a on fifo_wm incl\r");
+	expect("sensor stream lsm6dsox@6a on fifo_wm incl\r\nEnabling stream...\r\n" PROMPT);
+	CHECK(stream_requested_is(true, 1000));
+	CHECK(usb_wait_for("(accel_xyz) index=0 shift=", 2000));
+	CHECK(starts_with(fake_usb_output, "Trigger (10 / fifo_wm) detected\r\n"
+					   "channel type=3(accel_xyz) index=0 shift="));
+	CHECK(strstr(fake_usb_output, "num_samples=1 value=") != NULL);
+	CHECK(term_out.len == 0);
+
+	/* The other session meanwhile: the FIFO is the stream's. */
+	term_line("sensor get lsm6dsox@6a accel_xyz\r");
+	snprintf(want, sizeof(want),
+		 "sensor get lsm6dsox@6a accel_xyz\r\nRead failed: %d\r\n" TERM_PROMPT, -EBUSY);
+	term_expect(want);
+	term_line("sensor attr_set lsm6dsox@6a all fifo_watermark 64\r");
+	snprintf(want, sizeof(want), "Failed to set channel(all) attribute(fifo_watermark): %d\r\n",
+		 -EBUSY);
+	CHECK(strstr(term_out.text, want) != NULL);
+	capture_clear(&term_out);
+	term_line("imu start\r");
+	term_expect("imu start\r\nThe IMU FIFO is in use (sensor stream?)\r\n" TERM_PROMPT);
+	term_line("imu cal zero\r");
+	CHECK(strstr(term_out.text,
+		     "The sensor is streaming; the bias is tracked from the stream\r\n") != NULL);
+	capture_clear(&term_out);
+
+	/* "on" again, before the check of its trigger: refused. */
+	term_line("sensor stream lsm6dsox@6a on fifo_wm incl\r");
+	term_expect("sensor stream lsm6dsox@6a on fifo_wm incl\r\n"
+		    "A stream is already running\r\n" TERM_PROMPT);
+	term_line("sensor stream lsm6dsox@6a on bad incl\r");
+	term_expect("sensor stream lsm6dsox@6a on bad incl\r\n"
+		    "A stream is already running\r\n" TERM_PROMPT);
+	term_line("sensor stream lsm6dsox@6a maybe\r");
+	term_expect("sensor stream lsm6dsox@6a maybe\r\n"
+		    "Unknown streaming operation (maybe)\r\n" TERM_PROMPT);
+	fake_usb_output_clear();
+	CHECK(usb_wait_for("(accel_xyz) index=0 shift=", 2000));
+
+	/* Off from the other session: no more batches. */
+	term_line("sensor stream lsm6dsox@6a off\r");
+	term_expect("sensor stream lsm6dsox@6a off\r\nDisabling existing stream\r\n" TERM_PROMPT);
+	CHECK(stream_requested_is(false, 1000));
+	for (int i = 0; i < 20; i++) {
+		run_idle();
+	}
+	fake_usb_output_clear();
+	for (int i = 0; i < 20; i++) {
+		run_idle();
+	}
+	CHECK(fake_usb_output_len == 0);
+	term_line("sensor stream lsm6dsox@6a off\r");
+	term_expect("sensor stream lsm6dsox@6a off\r\n" TERM_PROMPT);
+
+	/* The terminal of the session that started it goes: the next batch
+	 * cancels the stream and is not printed; "off" has nothing to stop.
+	 */
+	term_line("sensor stream lsm6dsox@6a on fifo_wm incl\r");
+	term_expect(
+		"sensor stream lsm6dsox@6a on fifo_wm incl\r\nEnabling stream...\r\n" TERM_PROMPT);
+	CHECK(stream_requested_is(true, 1000));
+	shell_console_terminal_changed(&term.console);
+	CHECK(stream_requested_is(false, 1000));
+	CHECK(term_out.len == 0);
+	i2c_type("sensor stream lsm6dsox@6a off\r");
+	expect("sensor stream lsm6dsox@6a off\r\n" PROMPT);
+
+	/* An overrun ends the stream with its error; "on" starts a new one. */
+	i2c_type("sensor stream lsm6dsox@6a on fifo_wm incl\r");
+	expect("sensor stream lsm6dsox@6a on fifo_wm incl\r\nEnabling stream...\r\n" PROMPT);
+	CHECK(stream_requested_is(true, 1000));
+	set_fifo(1, true);
+	snprintf(want, sizeof(want), "Read failed: %d\r\n", -EOVERFLOW);
+	CHECK(usb_wait_for(want, 2000));
+	CHECK(stream_requested_is(false, 1000));
+	set_fifo(1, false);
+	fake_usb_output_clear();
+	i2c_type("sensor stream lsm6dsox@6a on fifo_wm incl\r");
+	expect("sensor stream lsm6dsox@6a on fifo_wm incl\r\nEnabling stream...\r\n" PROMPT);
+	CHECK(usb_wait_for("(accel_xyz) index=0 shift=", 2000));
+	fake_usb_output_clear();
+	i2c_type("sensor stream lsm6dsox@6a off\r");
+	CHECK(starts_with(fake_usb_output,
+			  "sensor stream lsm6dsox@6a off\r\nDisabling existing stream\r\n"));
+	CHECK(stream_requested_is(false, 1000));
+	set_fifo(0, false);
+	for (int i = 0; i < 5; i++) {
+		run_idle();
+	}
+	fake_usb_output_clear();
+
+	/* After the stream, "get" works again. */
+	i2c_type("sensor get lsm6dsox@6a accel_xyz\r");
+	CHECK(strstr(fake_usb_output, "(accel_xyz) index=0 shift=4 num_samples=1 value=") != NULL);
+	fake_usb_output_clear();
+
+	/* The IMU acquisition has the FIFO: the refusal before the prompt,
+	 * and nothing for "off".
+	 */
+	set_fifo(1, false);
+	i2c_type("imu start\r");
+	CHECK(starts_with(fake_usb_output, "imu start\r\nStreaming 6667 Hz to "));
+	CHECK(imu_status_shows("imu status\r\nstate: running\r\n", 1, 5000));
+	fake_usb_output_clear();
+	i2c_type("sensor stream lsm6dsox@6a on fifo_wm incl\r");
+	snprintf(want, sizeof(want),
+		 "sensor stream lsm6dsox@6a on fifo_wm incl\r\nEnabling stream...\r\n"
+		 "Read failed: %d\r\n" PROMPT,
+		 -EBUSY);
+	expect(want);
+	i2c_type("sensor stream lsm6dsox@6a off\r");
+	expect("sensor stream lsm6dsox@6a off\r\n" PROMPT);
+	i2c_type("sensor get lsm6dsox@6a accel_xyz\r");
+	snprintf(want, sizeof(want), "Read failed: %d\r\n" PROMPT, -EBUSY);
+	CHECK(strstr(fake_usb_output, want) != NULL);
+	fake_usb_output_clear();
+	set_fifo(0, false);
+	usb_type("imu stop\r");
+	expect("imu stop\r\n" PROMPT);
+	CHECK(imu_status_shows("state: stopped\r\n", 0, 5000));
+	fake_usb_output_clear();
+	test_ok("sensor stream: the batches on its session, \"get\", \"attr_set\", \"imu start\" "
+		"and \"on\" refused meanwhile, \"off\" from another session, the loss of the "
+		"terminal, an overrun, a refusal before the prompt");
+}
+
+/* "ps" ---------------------------------------------------------------------------*/
+
+/* The tenths of a percent of the row NAME of "ps"'s output, or -1. */
+static int ps_permille(const char *name)
+{
+	char key[32];
+	const char *at, *end;
+	unsigned int whole, tenth;
+
+	snprintf(key, sizeof(key), "\r\n%-20s ", name);
+	at = strstr(fake_usb_output, key);
+	if (at == NULL) {
+		return -1;
+	}
+	at += 2;
+	end = strstr(at, "\r\n");
+	CHECK(end != NULL && end - at > 8);
+	CHECK(sscanf(end - 7, "%u.%u%%", &whole, &tenth) == 2 ||
+	      sscanf(end - 6, "%u.%u%%", &whole, &tenth) == 2);
+	return (int)(whole * 10 + tenth);
+}
+
+/* "ps": the FreeRTOS build's columns, a row for each task of the
+ * executors (upper, then middle), each process of the main loop, IDLE and
+ * the one stack, the legends and cpu_active; the rows' CPU adds up.
+ */
+static void test_ps(void)
+{
+	static const char *const rows[] = {
+		"sensor_stream", "imu_stream", "nina_wifi",    "imu_raw_mqtt",
+		"time_sync",     "console",    "sensor_shell", "IDLE",
+	};
+	const char *at;
+	int sum = 0, n = 0;
+	char *line, *save;
+
+	usb_type("ps\r");
+	for (int i = 0; i < 10; i++) {
+		run_idle();
+	}
+	fake_usb_output_clear();
+	usb_type("ps\r");
+	CHECK(starts_with(fake_usb_output,
+			  "ps\r\nNAME                 STATE PRIO STACK FREE    CPU\r\n"));
+	for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+		if (ps_permille(rows[i]) < 0) {
+			dprintf(2, "no row %s in:\n%s\n", rows[i], fake_usb_output);
+		}
+		CHECK(ps_permille(rows[i]) >= 0);
+	}
+	CHECK(strstr(fake_usb_output, "\r\nconsole              X        0          -") != NULL);
+	CHECK(strstr(fake_usb_output, "\r\nimu_stream           B        2          -") != NULL);
+	CHECK(strstr(fake_usb_output, "\r\nnina_wifi            ") != NULL);
+	CHECK(strstr(fake_usb_output, "\r\nIDLE                 -        0          -") != NULL);
+	at = strstr(fake_usb_output, "\r\n(stack)              -        -");
+	CHECK(at != NULL);
+	CHECK(strstr(fake_usb_output, "STATE: X running, R ready, B blocked\r\n"
+				      "PRIO: 2 upper executor (SPARE_IRQ_0), 1 middle executor "
+				      "(SPARE_IRQ_1), 0 main loop\r\ncpu_active: ") != NULL);
+	CHECK(strstr(fake_usb_output, " s since the previous \"ps\"\r\n" PROMPT) != NULL);
+	/* The rows' CPU: each rounded down, so up to a tenth less each. */
+	line = strtok_r(fake_usb_output, "\r\n", &save);
+	while (line != NULL) {
+		size_t len = strlen(line);
+		unsigned int whole, tenth;
+
+		if (len > 30 && line[len - 1] == '%' && strncmp(line, "cpu_active", 10) != 0 &&
+		    sscanf(line + len - 7, "%u.%u%%", &whole, &tenth) == 2) {
+			sum += (int)(whole * 10 + tenth);
+			n++;
+		}
+		line = strtok_r(NULL, "\r\n", &save);
+	}
+	if (sum > 1000 || sum < 1000 - n) {
+		dprintf(2, "ps: the rows add up to %d permille (%d rows)\n", sum, n);
+	}
+	CHECK(sum <= 1000 && sum >= 1000 - n);
+	fake_usb_output_clear();
+	test_ok("ps: the columns, a row per task and process, IDLE, the stack, the legends; the "
+		"CPU adds up");
+}
+
 /* "ntp" and "date" -------------------------------------------------------------*/
 
 static bool starts_with(const char *text, const char *prefix)
@@ -1475,6 +1909,48 @@ static void test_fault_os(void)
 		"too");
 }
 
+/* "nina passthrough": refused without "confirm"; with it, the messages,
+ * then (after 100 ms) the request in the watchdog's words and the restart,
+ * so that the next start's check finds it.  Last: the restart leaves the
+ * console's process where it was.
+ */
+static void test_nina_passthrough(void)
+{
+	static const uint32_t zero[NINA_PASSTHROUGH_BUS_MARK_WORDS];
+	uint64_t start;
+
+	CHECK(fake_usb_passthrough_line_states > 0);
+	usb_type("nina passthrough\r");
+	expect("nina passthrough\r\npassthrough: wrong parameter count\r\n"
+	       "passthrough - Restart into the NINA passthrough for esptool: passthrough "
+	       "confirm\r\n"
+	       "              (USB <-> the NINA's UART; leave it by closing the port at 300 "
+	       "bps,\r\n"
+	       "              or with RESET)\r\n" PROMPT);
+	usb_type("nina passthrough now\r");
+	expect("nina passthrough now\r\n"
+	       "Type \"nina passthrough confirm\" to restart into the NINA passthrough\r\n" PROMPT);
+	CHECK(memcmp(scratch, zero, sizeof(zero)) == 0);
+	restart_armed = true;
+	start = time_us_64();
+	if (setjmp(restart_return) == 0) {
+		usb_type("nina passthrough confirm\r");
+		for (;;) {
+			run_idle();
+		}
+	}
+	CHECK(time_us_64() - start >= 100000);
+	expect("nina passthrough confirm\r\n"
+	       "Restarting into the NINA passthrough: the USB port relays to the NINA's UART "
+	       "(for esptool).\r\n"
+	       "To leave it: close the port at 300 bps, or press RESET.\r\n");
+	CHECK(memcmp(scratch, zero, sizeof(zero)) != 0);
+	CHECK(nina_passthrough_check());
+	CHECK(memcmp(scratch, zero, sizeof(zero)) == 0);
+	test_ok("nina passthrough: refused without confirm; the messages, the request after "
+		"100 ms and the restart; the next start's check finds the request");
+}
+
 int main(void)
 {
 	static struct fault_record record;
@@ -1535,7 +2011,11 @@ int main(void)
 	test_imu();
 	test_ntp();
 	test_send();
+	test_sensor();
+	test_sensor_stream();
+	test_ps();
 	test_compat();
 	test_fault_os();
+	test_nina_passthrough();
 	return test_done();
 }

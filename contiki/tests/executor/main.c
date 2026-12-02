@@ -24,6 +24,9 @@
  *   waiter that came first), no limit of waiters, try_lock;
  * - the idle window: the time of a WFI is idle, the executors' handlers'
  *   time is not (cpu_load_get(), tenths of a percent);
+ * - "ps"'s run times (executor_ps_list()): the tasks' and the processes'
+ *   own times, a preempting task's not in the preempted one's, the rest
+ *   idle, all of it the interval since the previous list;
  * - the check of the stack's bottom at each executor handler's exit.
  *
  * Built and run by contiki/script/host_tests.sh.
@@ -49,6 +52,7 @@
 #include "idle-arch.h"
 #include "irq-priorities.h"
 #include "log_ram.h"
+#include "nina_passthrough.h"
 #include "pico/platform.h"
 #include "test.h"
 #include "waker.h"
@@ -62,6 +66,19 @@ void log_ram_initialize(void)
 
 void fault_boot(void)
 {
+}
+
+/* No request of the NINA passthrough mode: the start is a normal one. */
+bool nina_passthrough_check(void)
+{
+	return false;
+}
+
+void nina_passthrough_run(void)
+{
+	CHECK(false);
+	for (;;) {
+	}
 }
 
 void fault_os_stack_check(void)
@@ -338,8 +355,8 @@ static void test_table_full(void)
 			CHECK(executor_task_start(&more[i]) == -ENOMEM);
 		}
 	}
-	/* The upper executor has u, t and lu, and as many more as fit. */
-	CHECK(started == EXECUTOR_TASKS_MAX - 3);
+	/* The upper executor has u, t, lu and pu, and as many more as fit. */
+	CHECK(started == EXECUTOR_TASKS_MAX - 4);
 	trace_clear();
 	test_ok("executor: the table's limit (-ENOMEM)");
 }
@@ -655,6 +672,116 @@ static void test_idle(void)
 	test_ok("idle: the WFI's time is idle, the executors' handlers' time is not");
 }
 
+/* "ps"'s run times (executor_ps_list()): each task's and each process's
+ * own time, a preempting task's time not counted in the task it
+ * preempted, the rest IDLE's; all of it adds up to the time since the
+ * previous list, and each list starts the counts again.
+ */
+static struct executor_task task_pm, task_pu;
+
+static void spend_us(uint64_t us)
+{
+	fake_time_set(time_us_64() + us);
+}
+
+static bool pu_go;
+
+/* 350 us, the upper task's 100 us in between. */
+static PT_THREAD(thread_pm(struct pt *pt))
+{
+	PT_BEGIN(pt);
+	for (;;) {
+		spend_us(300);
+		pu_go = true;
+		executor_task_wake(&task_pu);
+		CHECK(!pu_go);
+		spend_us(50);
+		PT_YIELD(pt);
+	}
+	PT_END(pt);
+}
+
+static PT_THREAD(thread_pu(struct pt *pt))
+{
+	PT_BEGIN(pt);
+	for (;;) {
+		PT_WAIT_UNTIL(pt, pu_go);
+		pu_go = false;
+		spend_us(100);
+	}
+	PT_END(pt);
+}
+
+static EXECUTOR_TASK(task_pm, "pm", EXECUTOR_MIDDLE, thread_pm);
+static EXECUTOR_TASK(task_pu, "pu", EXECUTOR_UPPER, thread_pu);
+
+PROCESS(ps_process, "ps_test");
+
+PROCESS_THREAD(ps_process, ev, data)
+{
+	(void)data;
+	PROCESS_BEGIN();
+	for (;;) {
+		PROCESS_WAIT_EVENT_UNTIL(ev == PROCESS_EVENT_POLL);
+		spend_us(200);
+	}
+	PROCESS_END();
+}
+
+static const struct executor_ps_row *ps_row(const struct executor_ps_row *rows, size_t n,
+					    const char *name)
+{
+	for (size_t i = 0; i < n; i++) {
+		if (strcmp(rows[i].name, name) == 0) {
+			return &rows[i];
+		}
+	}
+	return NULL;
+}
+
+static void test_ps(void)
+{
+	static struct executor_ps_row rows[EXECUTOR_PS_ROWS_MAX];
+	const struct executor_ps_row *pm, *pu, *pp, *idle;
+	uint64_t start, total = 0;
+	size_t n;
+
+	process_start(&ps_process, NULL);
+	drain();
+	(void)executor_ps_list(rows);
+	start = time_us_64();
+
+	CHECK(executor_task_start(&task_pu) == 0);
+	spend_us(1000);
+	CHECK(executor_task_start(&task_pm) == 0);
+	process_poll(&ps_process);
+	drain();
+	spend_us(500);
+
+	n = executor_ps_list(rows);
+	pm = ps_row(rows, n, "pm");
+	pu = ps_row(rows, n, "pu");
+	pp = ps_row(rows, n, "ps_test");
+	idle = ps_row(rows, n, "IDLE");
+	CHECK(pm != NULL && pu != NULL && pp != NULL && idle != NULL);
+	CHECK(pm->run_us == 350 && pm->prio == EXECUTOR_PS_PRIO_MIDDLE);
+	CHECK(pu->run_us == 100 && pu->prio == EXECUTOR_PS_PRIO_UPPER && pu->state == 'B');
+	CHECK(pp->run_us == 200 && pp->prio == EXECUTOR_PS_PRIO_MAIN && pp->state == 'B');
+	CHECK(idle->state == '-');
+	for (size_t i = 0; i < n; i++) {
+		total += rows[i].run_us;
+	}
+	CHECK(total == time_us_64() - start);
+	CHECK(idle->run_us == total - 650);
+
+	/* The counts start again. */
+	spend_us(10);
+	n = executor_ps_list(rows);
+	CHECK(ps_row(rows, n, "pm")->run_us == 0 && ps_row(rows, n, "IDLE")->run_us == 10);
+	test_ok("ps: the run times of the tasks and the processes, the upper's not counted in the "
+		"middle's, the rest idle; they add up to the interval");
+}
+
 int main(void)
 {
 	fake_reset(1000000);
@@ -678,6 +805,7 @@ int main(void)
 	test_wtimer();
 	test_lock();
 	test_idle();
+	test_ps();
 	test_table_full();
 	CHECK(stack_checks > 0);
 	test_ok("executor: the stack's bottom checked at each handler's exit");

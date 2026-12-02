@@ -18,6 +18,23 @@ size_t fake_usb_output_len;
 
 void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts);
 
+/* The NINA passthrough mode's callback of the port's state
+ * (common/drivers/nina/port/pico_sdk/nina_passthrough_os.c's, which does
+ * nothing outside the mode), which the console's calls first: the calls
+ * are counted.
+ */
+void nina_passthrough_os_line_state_cb(uint8_t itf, bool dtr, bool rts);
+
+unsigned int fake_usb_passthrough_line_states;
+
+void nina_passthrough_os_line_state_cb(uint8_t itf, bool dtr, bool rts)
+{
+	(void)itf;
+	(void)dtr;
+	(void)rts;
+	fake_usb_passthrough_line_states++;
+}
+
 static bool dtr;
 static char input[1024];
 static size_t input_len;

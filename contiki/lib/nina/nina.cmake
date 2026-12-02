@@ -20,7 +20,18 @@
 #   (common/drivers/nina/port/pico_sdk/nina_bus_rp2040.c, as it is), the
 #   long transfers by DMA and the edge interrupts of READY and the IRQ line
 #   (nina_bus_board.c);
-# - "nina" (shell/nina_shell.c: "version" as a protothread).
+# - the NINA passthrough mode (USB CDC <-> the module's UART for esptool,
+#   which contiki/platform/platform.c runs in the place of the kernel on
+#   request): the shared core common/drivers/nina/nina_passthrough.c (with
+#   the prelude, its part of UART1's interrupt in RAM), its host's side on
+#   TinyUSB port/pico_sdk/nina_passthrough_os.c and its module's side
+#   port/pico_sdk/nina_passthrough_bus_rp2040.c, as they are, as the other
+#   builds on the Pico SDK add them (port/pico_sdk/nina.cmake).
+#   nina_passthrough_os.c's tud_cdc_line_state_cb() is compiled as
+#   nina_passthrough_os_line_state_cb(): the application's callback
+#   (contiki/app/usb-console/src/console.c) calls it;
+# - "nina" (shell/nina_shell.c: "version" and "passthrough" as
+#   protothreads).
 #
 # Every source is compiled with -Wall -Wextra -Werror.
 
@@ -40,7 +51,12 @@ function(contiki_nina target)
     ${nina}/port/pico_sdk/nina_bus_rp2040.c
     ${CONTIKI_FAIR_MUTEX_DIR}/fair_mutex.c
   )
-  target_sources(${target} PRIVATE ${sources})
+  set(passthrough_sources
+    ${nina}/nina_passthrough.c
+    ${nina}/port/pico_sdk/nina_passthrough_os.c
+    ${nina}/port/pico_sdk/nina_passthrough_bus_rp2040.c
+  )
+  target_sources(${target} PRIVATE ${sources} ${passthrough_sources})
 
   # This directory (nina_os_contiki.h, nina_bus_contiki.h) and its
   # include/; the core's include/, internal/ and port/ (nina_proto.h,
@@ -58,8 +74,17 @@ function(contiki_nina target)
     ${CONTIKI_COMMON_DIR}/compat/libc_net/include
   )
 
-  set_property(SOURCE ${sources}
+  set_property(SOURCE ${sources} ${passthrough_sources}
     APPEND PROPERTY COMPILE_OPTIONS -Wall -Wextra -Werror
+  )
+  set_property(SOURCE ${nina}/nina_passthrough.c
+    APPEND PROPERTY COMPILE_OPTIONS -include ${CONTIKI_COMMON_PRELUDE}
+  )
+  set_property(SOURCE ${nina}/nina_passthrough.c APPEND PROPERTY COMPILE_DEFINITIONS
+    NINA_PASSTHROUGH_ISR_SECTION=".time_critical.nina_passthrough_uart_isr"
+  )
+  set_property(SOURCE ${nina}/port/pico_sdk/nina_passthrough_os.c APPEND PROPERTY
+    COMPILE_DEFINITIONS tud_cdc_line_state_cb=nina_passthrough_os_line_state_cb
   )
 
   target_link_libraries(${target}
@@ -70,5 +95,7 @@ function(contiki_nina target)
     hardware_spi
     hardware_sync
     hardware_timer
+    hardware_uart
+    hardware_watchdog
   )
 endfunction()

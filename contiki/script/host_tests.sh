@@ -6,10 +6,12 @@
 #   clock and its wake-up of the event timers, the idle wait, the real-time
 #   timer, the master interrupt switch with Contiki-NG's generic mutexes and
 #   atomic operations), on fakes of the Pico SDK's TIMER, alarms, PRIMASK
-#   and WFI (contiki/tests/pico_fake; contiki/tests/platform).
+#   and WFI (contiki/tests/pico_fake; contiki/tests/platform), and the
+#   start's check of the NINA passthrough mode's request.
 # - executor: the levels above the main loop (contiki/platform: the
 #   interrupt executors, the wakers, the level timers, the idle time) and
-#   the queued lock (contiki/lib/fair-mutex), on the same kernel, platform
+#   the queued lock (contiki/lib/fair-mutex) with the run times of "ps", on
+#   the same kernel, platform
 #   and fakes with the NVIC's priorities (contiki/tests/executor).
 # - kv: the key-value store as the firmware builds it (contiki/tests/kv).
 # - console: the shell (contiki/tests/console): the process "console" and
@@ -33,7 +35,9 @@
 #   (lib/mqtt) and the time synchronization (lib/time-sync) on the test's
 #   sockets (tests/console/fake_sock.c: a broker and an NTP server): "ntp"
 #   and "date" before and after the Wi-Fi's events, "imu start" to the
-#   broker, "imu stop" and the counters.
+#   broker, "imu stop" and the counters; "sensor" (lib/sensor) on the
+#   simulated chip with the FreeRTOS sensor test's inputs and expected
+#   text, "sensor stream", "ps", and "nina passthrough" up to the restart.
 # - wifi: the Wi-Fi (contiki/tests/wifi): lib/wifi and the NINA driver's
 #   Wi-Fi operations with the shared files the firmware adds, on a fake
 #   module, with the FreeRTOS build's inputs and expected text: the start
@@ -70,7 +74,7 @@ verbose=0
 case "${1:-}" in
   "") ;;
   -v) verbose=1 ;;
-  -h|--help) sed -n '2,65p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,69p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
@@ -155,6 +159,16 @@ build() {
                 extra=(-include "$prelude" -Wno-sign-compare) ;;
             */shell/wifi/wifi_credentials_shell.c)
                 extra=(-include "$prelude" -Wno-format -Wno-unused-parameter) ;;
+            # As lib/sensor/sensor.cmake builds the sensor API and "sensor",
+            # and lib/nina/nina.cmake the passthrough mode's core.
+            */compat/zephyr_device.c|*/compat/zephyr_sensor_clock.c|*/lsm6dso_decoder.c|\
+            lib/sensor/lsm6dso_sensor_contiki.c|*/nina_passthrough.c)
+                extra=(-include "$prelude") ;;
+            */sensor_shell_stream.c) extra=(-include "$prelude" -Ilib/sensor/shell) ;;
+            */compat/sensor_default_rtio.c|lib/sensor/sensor_read_contiki.c|\
+            lib/sensor/shell/sensor_shell.c)
+                extra=(-include "$prelude" -Ilib/sensor/shell -Wno-sign-compare
+                       -Wno-unused-parameter) ;;
             # glibc's mallinfo() is deprecated; newlib's, on the board, is not.
             */contiki_kernel_shell.c|*/kernel_shell_pico_sdk.c) extra=(-Wno-deprecated-declarations) ;;
         esac
@@ -176,17 +190,29 @@ run() {
 }
 
 total=0
+common=../common
+compat=$common/compat
+prelude=$compat/port/generic/common_prelude.h
 
 # The RAM log's start, fault_boot() and the stack check are the test's
 # (tests/platform/main.c); their headers from common/compat and lib/compat.
+# The NINA passthrough mode's request and check are the shared core's
+# (common/drivers/nina/nina_passthrough.c) on the test's watchdog words;
+# the linker drops the relay's parts, which the test does not call.
 opts=(-I../common/compat/include -I../common/compat/port/generic -I../common/compat/port
-      -I../common/compat/internal -Ilib/compat -Ilib/fair-mutex)
-build platform "${kernel[@]}" "${platform[@]}" tests/platform/main.c
+      -I../common/compat/internal -Ilib/compat -Ilib/fair-mutex -I../common/drivers/nina/include
+      -I../common/drivers/nina/port -ffunction-sections -fdata-sections)
+ldopts=(-Wl,--gc-sections)
+build platform "${kernel[@]}" "${platform[@]}" ../common/drivers/nina/nina_passthrough.c \
+    tests/platform/main.c
 run platform
 
 # The levels above the main loop (tests/executor/main.c): the executors,
 # wakers and timers of the platform and the queued lock, on the same
 # kernel, platform and fakes, with the same headers.
+opts=(-I../common/compat/include -I../common/compat/port/generic -I../common/compat/port
+      -I../common/compat/internal -Ilib/compat -Ilib/fair-mutex -I../common/drivers/nina/include)
+ldopts=()
 build executor "${kernel[@]}" "${platform[@]}" lib/fair-mutex/fair_mutex.c \
     tests/executor/main.c
 run executor
@@ -197,9 +223,6 @@ run executor
 # (contiki/lib/compat/compat.cmake: contiki_common()), on lib/compat's
 # primitives and the fake flash; the area's bounds are the board's linker
 # symbols.
-common=../common
-compat=$common/compat
-prelude=$compat/port/generic/common_prelude.h
 kvconfig=(-include $compat/include/zephyr_kv_config.h -Wno-undef)
 kvinc=(-Ilib/compat -I$compat/port/pico_sdk -I$compat/port/generic -I$compat/include
        -I$compat/port -I$compat/internal -I$common/chip/rp2040/include -I$common/chip/rp2040/port
@@ -286,10 +309,11 @@ opts=(-Itests/console "${wifiopts[@]}" -Ilib/i2c-dw -Ilib/i2c-dw/include -Ilib/f
       -Ilib/lsm6dso -Ilib/lsm6dso/include -I$lsm/include -I$lsm/internal -I$lsm/port -I$st
       -Ilib/imu/include -I$imu/include -I$imu/internal -Ilib/mqtt/include -Ilib/sock/include
       -Ilib/time-sync/include -I$common/services/time_sync/include
-      -I$compat/libc_net/include -DCONFIG_APP_IMU=1
-      -Ilib/shell/include -Ilib/compat -I$compat/port/pico_sdk
+      -I$compat/libc_net/include -DCONFIG_APP_IMU=1 -Ilib/sensor/include -I$lsm/port/zephyr
+      -DCONFIG_APP_SENSOR=1 -Ilib/shell/include -Ilib/compat -I$compat/port/pico_sdk
       -I$compat/port/generic -I$compat/include -I$compat/port -I$compat/internal
-      -I$compat/lib/utils/getopt -I$common/shell/kernel/port -Ilib/shell -I$common/app
+      -I$compat/lib/utils/getopt -I$common/shell/kernel/port -I$common/shell/kernel/include
+      -Ilib/shell -I$common/app
       "${kvinc[@]}" -DCONFIG_KV_STORE=1
       -DZ_SHELL_CMD_ROOT_GLOBAL -DCONFIG_GETOPT_LONG=1 -DPICO_STDOUT_MUTEX=0
       '-DCONTIKI_NG_RELEASE="test"' -U_FORTIFY_SOURCE -ffunction-sections -fdata-sections)
@@ -326,6 +350,10 @@ build console "${kernel[@]}" "$os"/sys/stack-check.c "${platform[@]}" \
     lib/mqtt/imu_raw_mqtt.c lib/mqtt/mqtt_min_contiki.c $imu/imu_raw_status.c \
     $imu/internal/mqtt_min.c lib/time-sync/time_sync.c lib/time-sync/time_sync_net.c \
     $common/services/time_sync/internal/time_offset.c $common/shell/ntp/ntp_shell.c \
+    $compat/zephyr_device.c $compat/sensor_default_rtio.c $compat/zephyr_sensor_clock.c \
+    $lsm/port/zephyr/lsm6dso_decoder.c lib/sensor/lsm6dso_sensor_contiki.c \
+    lib/sensor/sensor_read_contiki.c lib/sensor/shell/sensor_shell.c \
+    lib/sensor/shell/sensor_shell_stream.c $nina/nina_passthrough.c \
     "${wifisrc[@]}" tests/console/fake_nina.c tests/console/fake_sock.c tests/console/fake_usb.c \
     tests/console/main.c
 run console

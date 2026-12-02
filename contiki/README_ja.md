@@ -85,6 +85,9 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 | `wifi cred add -s <SSID> -k 1 -p <パスフレーズ>`、`wifi cred delete <SSID>`、`wifi cred list`、`wifi cred auto_connect` | Wi-Fi の資格情報を KV に保存・削除・一覧（`list` はパスフレーズも表示する）、保存したもので接続。保存してあれば起動の 4 秒後に自動で接続し、切れるとつなぎ直す |
 | `ifconfig [wlan0]` | インターフェースの MAC アドレス、状態、IPv4 アドレス、デフォルトゲートウェイ、ネットマスク |
 | `nina version` | NINA-W102 のファームウェアのバージョンと能力のビット |
+| `nina passthrough confirm` | NINA の中継モードで再起動（USB のシリアル ⇄ NINA の UART。`esptool` で NINA のファームウェアを読み書きする）。抜けるにはポートを 300 bps にして閉じるか RESET |
+| `sensor get <デバイス> [チャネル...]`、`sensor attr_set`、`sensor attr_get`、`sensor stream` | センサーの値・属性の読み書きと、ストリームの表示（FreeRTOS 版と同じ構文と出力）。デバイス名は `lsm6dsox@6a` |
+| `ps` | 段のタスクとメインループのプロセスの一覧（状態、段、前回の `ps` からの CPU 時間の割合）、`IDLE`、スタックの空き（`(stack)` の行）、前回の `ps` からの CPU 負荷。見たい区間の最初と終わりに 1 回ずつ打ちます |
 | `imu start`、`imu stop`、`imu status`、`imu cal [reload\|zero]` | IMU の取得の開始・停止、カウンターの表示、校正値の表示と読み直し（Zephyr 版と同じ） |
 | `ntp status` | 時刻同期の状態（Zephyr 版と同じ出力） |
 | `fault` | 前回の実行を止めた異常停止の記録 |
@@ -104,7 +107,12 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
   読み、6667 Hz で取得して、`imu.host`（無ければ既定のゲートウェイ）の `imu.port` へ MQTT で送ります。トピックとメッセージはほかの OS の
   ファームウェアと同じで、PC 側の `imu-host` がそのまま受けられます。受信側がいなければ、約 3 秒待ってから取得だけを続け、バッチは破棄として数えます。
 - Wi-Fi が繋がると、既定のゲートウェイ（PC）の NTP（UDP 123 番）に 2 秒ごとに問い合わせて時刻を合わせます。
-- ほかの OS のファームウェアの `ps`、`sensor`、`zperf`、`nina passthrough`、Telnet などは、まだありません。
+- `sensor get` は、起動直後は先にサンプリング周波数を設定してから使います
+  （例: `sensor attr_set lsm6dsox@6a accel_xyz sampling_frequency 104 gyro_xyz sampling_frequency 104`）。ストリームは
+  `sensor stream lsm6dsox@6a on fifo_wm incl` と `off` です。動いている間の `on` は断られます（`A stream is already running`）。
+  計測中（`imu start`）は `sensor` の読み出しは使えません（-16）。
+- NINA のファームウェアの読み書きは、`nina passthrough confirm` のあと、FreeRTOS 版と同じく PC の `esptool` をこのボードのシリアルポートに対して使います。
+- ほかの OS のファームウェアの `zperf`、Telnet などは、まだありません。
 
 ## ディレクトリー
 
@@ -122,7 +130,9 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 | `lib/time-sync/` | 時刻同期（中の段のタスク） |
 | `lib/mqtt/` | MQTT の送信（中の段のタスク） |
 | `lib/imu/` | IMU の取得（上の段のタスク）と `imu` コマンド |
+| `lib/sensor/` | センサーの API と `sensor` コマンド（ストリームは上の段のタスクとメインループのプロセス） |
 | `platform/` | Pico SDK の上の RP2040 で Contiki-NG を動かす部分: カーネルのビルド（`contiki_ng.cmake`）、設定（`contiki-conf.h`）、起動の段階とアイドル、割り込みの優先度、段（割り込みの executor）とそのタイマー、時計、rtimer、割り込みの停止、watchdog |
-| `contiki-ng.cmake` | Contiki-NG の取得（バージョンとハッシュ） |
+| `contiki-ng.cmake` | Contiki-NG の取得（バージョンとハッシュ）と、`patches/contiki-ng/` のパッチの適用 |
+| `patches/contiki-ng/` | Contiki-NG へのローカルのパッチ（`ps` のためのプロセスの呼び出しのフック） |
 | `tests/` | ホストテストと、Pico SDK の偽物 |
 | `script/` | `setup.sh`、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |

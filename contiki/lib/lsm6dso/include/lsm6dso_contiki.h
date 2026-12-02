@@ -145,6 +145,24 @@ PT_THREAD(lsm6dso_pt_accel_odr_set(struct lsm6dso_op *op, struct lsm6dso_contiki
 PT_THREAD(lsm6dso_pt_gyro_odr_set(struct lsm6dso_op *op, struct lsm6dso_contiki *dev,
 				  uint16_t freq));
 
+/* The full scales of the sensors in g and dps (sensor_attr_set() of
+ * SENSOR_ATTR_FULL_SCALE after lsm6dso_acquire(): lsm6dso_accel_range_set(),
+ * lsm6dso_gyro_range_set()), with the conversion they select: -EBUSY while
+ * the FIFO is in use, -EINVAL for a scale the chip does not have.
+ */
+PT_THREAD(lsm6dso_pt_accel_range_set(struct lsm6dso_op *op, struct lsm6dso_contiki *dev,
+				     int32_t range));
+PT_THREAD(lsm6dso_pt_gyro_range_set(struct lsm6dso_op *op, struct lsm6dso_contiki *dev,
+				    int32_t range));
+
+/* A single read of both sensors (sensor_sample_fetch() of SENSOR_CHAN_ALL:
+ * lsm6dso_acquire(), lsm6dso_fetch_accel(), lsm6dso_fetch_gyro()), each
+ * converted as the FIFO's samples are (lsm6dso_convert()) into ACCEL_OUT and
+ * GYRO_OUT once read: -EBUSY while the FIFO is in use, -EIO.
+ */
+PT_THREAD(lsm6dso_pt_sample_fetch(struct lsm6dso_op *op, struct lsm6dso_contiki *dev,
+				  int32_t accel_out[3], int32_t gyro_out[3]));
+
 /* lsm6dso_measure_gyro_bias() (lsm6dso_cal_zero()): about three seconds.
  * The bias's state (zero_lock) is taken around each change only, not
  * across the waits; the device's lock is held throughout.
