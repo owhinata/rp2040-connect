@@ -15,14 +15,15 @@ PC 側で IMU の RAW データを受信するツールです。ボードが MQT
 ボード側の使い方は [`../README_ja.md`](../README_ja.md) を参照してください。受信したデータを
 表示するデスクトップアプリは [`ImuStudio/`](ImuStudio/README_ja.md) にあります。
 
-ボードのファームウェアは、同じ機能を 4 つの OS の上でそれぞれビルドしたものと、Rust で書き直したもので、Zephyr 版（`zephyr/app/usb-console`）、
+ボードのファームウェアは、同じ機能を 4 つの OS の上でそれぞれビルドしたもの、Rust で書き直したもの、Contiki-NG の上でビルドしたもので、Zephyr 版（`zephyr/app/usb-console`）、
 NuttX 版（[`../nuttx/`](../nuttx/README_ja.md)）、FreeRTOS 版（Pico SDK + FreeRTOS。[`../freertos/`](../freertos/README_ja.md)）、
-ThreadX 版（Pico SDK + ThreadX。[`../threadx/`](../threadx/README_ja.md)）、Embassy 版（Rust と Embassy。[`../embassy/`](../embassy/README_ja.md)）の
+ThreadX 版（Pico SDK + ThreadX。[`../threadx/`](../threadx/README_ja.md)）、Embassy 版（Rust と Embassy。[`../embassy/`](../embassy/README_ja.md)）、
+Contiki-NG 版（Pico SDK + Contiki-NG。[`../contiki/`](../contiki/README_ja.md)。作成中で、いまは USB コンソールの `kv` だけ。`imu`・`wifi` と Telnet はまだ無い）の
 どれでも使えます（下の「ボードのファームウェア」）。
 
 ## 必要なもの
 
-- Python 3.10 以上（NuttX 版・FreeRTOS 版・ThreadX 版・Embassy 版のボードを USB で自動検出する・プロンプトを見分けるには 3.11 以上。
+- Python 3.10 以上（NuttX 版・FreeRTOS 版・ThreadX 版・Embassy 版・Contiki-NG 版のボードを USB で自動検出する・プロンプトを見分けるには 3.11 以上。
   `firmware_profiles.toml` を標準ライブラリの `tomllib` で読むため）
 - ボードが接続する AP を持つ PC（`script/wifi_ap.sh` で作る AP を想定）
 - `calib` を使う場合は Docker。校正の計算に
@@ -49,29 +50,29 @@ Zephyr 用の `.venv`（リポジトリ直下）とは別です。以下の例�
 ## ボードのファームウェア
 
 ボードを操作する `record` と `write` が送るコマンド（`imu start`・`stop`・`status`、`kv sethex`・`get`、
-`imu cal reload`）と、応答で照合する文字列は、4 つの OS のファームウェアと Embassy 版で同じです。違うのは USB コンソールの
+`imu cal reload`）と、応答で照合する文字列は、4 つの OS のファームウェアと Embassy 版・Contiki-NG 版で同じです。違うのは USB コンソールの
 名前とシェルのプロンプトだけで、その差を [`firmware_profiles.toml`](firmware_profiles.toml) に書いて
 あります。
 
-| | Zephyr 版 | NuttX 版 | FreeRTOS 版 | ThreadX 版 | Embassy 版 |
-|---|---|---|---|---|---|
-| USB コンソール（`/dev/serial/by-id/`） | `usb-Zephyr_Project_Zephyr_USB_Console_*` | `usb-NuttX_NuttX_USB_Console_*` | `usb-*FreeRTOS_USB_Console*` | `usb-*ThreadX_USB_Console*` | `usb-*Embassy_USB_Console*` |
-| プロンプト | USB `uart:~$ `、Telnet `~$ ` | USB・Telnet とも `nsh$ ` | USB・Telnet とも `freertos:~$ ` | USB・Telnet とも `threadx:~$ ` | USB・Telnet とも `embassy:~$ ` |
-| Telnet に接続した直後 | 何も送らない | プロンプトを送る | 何も送らない | 何も送らない | 何も送らない |
-| Telnet での入力のエコー | なし | あり（行ごとに `IAC WILL/WONT ECHO`） | なし | なし | なし |
+| | Zephyr 版 | NuttX 版 | FreeRTOS 版 | ThreadX 版 | Embassy 版 | Contiki-NG 版 |
+|---|---|---|---|---|---|---|
+| USB コンソール（`/dev/serial/by-id/`） | `usb-Zephyr_Project_Zephyr_USB_Console_*` | `usb-NuttX_NuttX_USB_Console_*` | `usb-*FreeRTOS_USB_Console*` | `usb-*ThreadX_USB_Console*` | `usb-*Embassy_USB_Console*` | `usb-*Contiki-NG_USB_Console*` |
+| プロンプト | USB `uart:~$ `、Telnet `~$ ` | USB・Telnet とも `nsh$ ` | USB・Telnet とも `freertos:~$ ` | USB・Telnet とも `threadx:~$ ` | USB・Telnet とも `embassy:~$ ` | USB `contiki:~$ ` |
+| Telnet に接続した直後 | 何も送らない | プロンプトを送る | 何も送らない | 何も送らない | 何も送らない | Telnet はまだ無い |
+| Telnet での入力のエコー | なし | あり（行ごとに `IAC WILL/WONT ECHO`） | なし | なし | なし | Telnet はまだ無い |
 
 `imu_host/board.py` は、どのファームウェアかを次のように決めます。
 
 - USB: デバイスの名前で決めます（`--usb` に `/dev/ttyACM*` を指定したときは、それを指す by-id の名前で）。
   `--usb` にデバイスを付けなければ、すべての `usb_glob` で探し、1 つに決まればそれを使います。
 - Telnet: 最初のコマンドの応答の、最後の行のプロンプトで決めます（末尾に一致するプロンプトのうち最も
-  長いもの。`nsh$`・`freertos:~$`・`threadx:~$`・`embassy:~$` は `$` にも一致するので、それぞれ NuttX 版・
-  FreeRTOS 版・ThreadX 版・Embassy 版になる）。
+  長いもの。`nsh$`・`freertos:~$`・`threadx:~$`・`embassy:~$`・`contiki:~$` は `$` にも一致するので、それぞれ
+  NuttX 版・FreeRTOS 版・ThreadX 版・Embassy 版・Contiki-NG 版になる）。
 
 決まるまでは、どれかのプロンプトで終わる行が来たらコマンドの終わりとみなします（Zephyr 版のプロンプトは
 `$ ` と書いてあり、`$` で終わる行すべてに一致します）。NuttX 版と決まった後は、
 `nsh$` で終わる行が来るまで待つので、出力の途中の `$` で終わる行（`i2c read` の ASCII の列など）で
-止まりません（FreeRTOS 版の `freertos:~$`、ThreadX 版の `threadx:~$`、Embassy 版の `embassy:~$` も同じ）。エコーと Telnet のコマンドは読み捨てるので、出力の扱いは
+止まりません（FreeRTOS 版の `freertos:~$`、ThreadX 版の `threadx:~$`、Embassy 版の `embassy:~$`、Contiki-NG 版の `contiki:~$` も同じ）。エコーと Telnet のコマンドは読み捨てるので、出力の扱いは
 どの OS のファームウェアでも同じです。
 
 `firmware_profiles.toml` は `host/` に置き、`board.py` はその場所（`imu_host/` の 1 つ上）から読みます
@@ -257,7 +258,7 @@ calibrated = misalignment @ scale @ (raw_lsb - bias_lsb)
 3. `imu cal reload` を実行し、ボードが校正値を使い始めたことを確認します。
 
 Telnet と USB コンソールは経路が違うだけで、送るコマンドは同じです。`--usb` にデバイス名を
-付けなければ、`/dev/serial/by-id/` から 4 つの OS のファームウェアと Embassy 版のどの名前でも探します。
+付けなければ、`/dev/serial/by-id/` から 4 つの OS のファームウェアと Embassy 版・Contiki-NG 版のどの名前でも探します。
 
 | オプション | 意味 |
 |---|---|

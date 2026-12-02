@@ -18,9 +18,11 @@ NUTTX_BY_ID = '/dev/serial/by-id/usb-NuttX_NuttX_USB_Console_503533748A8C9218-if
 FREERTOS_BY_ID = '/dev/serial/by-id/usb-Raspberry_Pi_FreeRTOS_USB_Console_503533748A8C9218-if00'
 THREADX_BY_ID = '/dev/serial/by-id/usb-Raspberry_Pi_ThreadX_USB_Console_503533748A8C9218-if00'
 EMBASSY_BY_ID = '/dev/serial/by-id/usb-Raspberry_Pi_Embassy_USB_Console_503533748A8C9218-if00'
+CONTIKI_BY_ID = '/dev/serial/by-id/usb-Raspberry_Pi_Contiki-NG_USB_Console_503533748A8C9218-if00'
 FREERTOS_PROMPT = b'freertos:~$ '
 THREADX_PROMPT = b'threadx:~$ '
 EMBASSY_PROMPT = b'embassy:~$ '
+CONTIKI_PROMPT = b'contiki:~$ '
 
 
 def by_name(name):
@@ -77,7 +79,7 @@ def pico_sdk_telnet(outputs, prompt):
 
 
 def pico_sdk_usb(outputs, prompt):
-    """FreeRTOS 版・ThreadX 版の USB: 端末を開くとプロンプト、エコーあり（Embassy 版も同じ）。"""
+    """FreeRTOS 版・ThreadX 版の USB: 端末を開くとプロンプト、エコーあり（Embassy 版・Contiki-NG 版も同じ）。"""
     return FakeLink(prompt, lambda line: line.encode() + b'\r\n' + outputs[line] + prompt)
 
 
@@ -93,7 +95,7 @@ OUTPUTS = {
 class ProfileTest(unittest.TestCase):
     def test_file_has_every_firmware_and_zephyr_first(self):
         names = [p.name for p in board.load_profiles()]
-        self.assertEqual(names, ['zephyr', 'nuttx', 'freertos', 'threadx', 'embassy'])
+        self.assertEqual(names, ['zephyr', 'nuttx', 'freertos', 'threadx', 'embassy', 'contiki'])
 
     def test_freertos_values(self):
         f = by_name('freertos')
@@ -109,6 +111,11 @@ class ProfileTest(unittest.TestCase):
         f = by_name('embassy')
         self.assertEqual(f.usb_glob, '/dev/serial/by-id/usb-*Embassy_USB_Console*')
         self.assertEqual(f.prompt, 'embassy:~$ ')
+
+    def test_contiki_values(self):
+        f = by_name('contiki')
+        self.assertEqual(f.usb_glob, '/dev/serial/by-id/usb-*Contiki-NG_USB_Console*')
+        self.assertEqual(f.prompt, 'contiki:~$ ')
 
     def test_zephyr_values_are_the_old_hard_coded_ones(self):
         z = board.load_profiles()[0]
@@ -139,6 +146,7 @@ class DetectTest(unittest.TestCase):
         self.assertEqual(board.firmware_from_device(FREERTOS_BY_ID).name, 'freertos')
         self.assertEqual(board.firmware_from_device(THREADX_BY_ID).name, 'threadx')
         self.assertEqual(board.firmware_from_device(EMBASSY_BY_ID).name, 'embassy')
+        self.assertEqual(board.firmware_from_device(CONTIKI_BY_ID).name, 'contiki')
         self.assertIsNone(board.firmware_from_device('/dev/serial/by-id/usb-STMicroelectronics_STLINK-V3_X-if02'))
 
     def test_usb_device_behind_the_by_id_link(self):
@@ -158,6 +166,7 @@ class DetectTest(unittest.TestCase):
                  'state: idle\nfreertos:~$ ': 'freertos', 'freertos:~$': 'freertos',
                  'state: idle\nthreadx:~$ ': 'threadx', 'threadx:~$': 'threadx',
                  'state: idle\nembassy:~$ ': 'embassy', 'embassy:~$': 'embassy',
+                 'state: idle\ncontiki:~$ ': 'contiki', 'contiki:~$': 'contiki',
                  'Saved\n': None, '': None}
         for text, name in cases.items():
             fw = board.firmware_from_prompt(text)
@@ -250,6 +259,20 @@ class ShellTest(unittest.TestCase):
                                     usb='/dev/serial/by-id/usb-other-if00')
         self.check(out)
         self.assertEqual(sh.firmware.name, 'embassy')
+
+    def test_contiki_usb(self):
+        # Contiki-NG 版の USB: 端末を開くと "\r\n" とプロンプト、エコーあり。
+        link = pico_sdk_usb(OUTPUTS, CONTIKI_PROMPT)
+        link.pending = [b'\r\n' + CONTIKI_PROMPT]
+        sh, out, _ = self.run_shell(link, usb=CONTIKI_BY_ID)
+        self.check(out)
+        self.assertEqual(sh.firmware.name, 'contiki')
+
+    def test_contiki_by_its_prompt(self):
+        sh, out, _ = self.run_shell(pico_sdk_usb(OUTPUTS, CONTIKI_PROMPT),
+                                    usb='/dev/serial/by-id/usb-other-if00')
+        self.check(out)
+        self.assertEqual(sh.firmware.name, 'contiki')
 
 
 class PromptInOutputTest(unittest.TestCase):

@@ -69,9 +69,12 @@ NUTTX_USB_GLOB = '/dev/serial/by-id/usb-*NuttX_USB_Console*'
 FREERTOS_USB_GLOB = '/dev/serial/by-id/usb-*FreeRTOS_USB_Console*'
 THREADX_USB_GLOB = '/dev/serial/by-id/usb-*ThreadX_USB_Console*'
 EMBASSY_USB_GLOB = '/dev/serial/by-id/usb-*Embassy_USB_Console*'
-USB_GLOBS = (ZEPHYR_USB_GLOB, NUTTX_USB_GLOB, FREERTOS_USB_GLOB, THREADX_USB_GLOB, EMBASSY_USB_GLOB)
+CONTIKI_USB_GLOB = '/dev/serial/by-id/usb-*Contiki-NG_USB_Console*'
+USB_GLOBS = (ZEPHYR_USB_GLOB, NUTTX_USB_GLOB, FREERTOS_USB_GLOB, THREADX_USB_GLOB, EMBASSY_USB_GLOB,
+             CONTIKI_USB_GLOB)
 # プロンプト（Zephyr の USB は "uart:~$ "、Telnet は "~$ "、NuttX 版は "nsh$ "、FreeRTOS 版は
-# "freertos:~$ "、ThreadX 版は "threadx:~$ "、Embassy 版は "embassy:~$ "）。
+# "freertos:~$ "、ThreadX 版は "threadx:~$ "、Embassy 版は "embassy:~$ "、Contiki-NG 版は
+# "contiki:~$ "）。
 _PROMPT = re.compile(r'^[\w.:~/-]*\$\s*')
 
 
@@ -82,13 +85,14 @@ class TransferError(RuntimeError):
 # ---------------------------------------------------------------- 接続
 
 def find_usb():
-    """Zephyr 版・NuttX 版・FreeRTOS 版・ThreadX 版・Embassy 版の USB コンソールを探し、1 つに決まればそれを返す。"""
+    """Zephyr 版・NuttX 版・FreeRTOS 版・ThreadX 版・Embassy 版・Contiki-NG 版の USB コンソールを探し、
+    1 つに決まればそれを返す。"""
     found = sorted({d for g in USB_GLOBS for d in glob.glob(g)})
     if len(found) == 1:
         return found[0]
     if not found:
         raise TransferError('USB コンソールが見つかりません（Zephyr 版・NuttX 版・FreeRTOS 版・ThreadX 版・'
-                            'Embassy 版とも）。ボードを USB で接続するか、--usb でデバイスを指定してください')
+                            'Embassy 版・Contiki-NG 版とも）。ボードを USB で接続するか、--usb でデバイスを指定してください')
     raise TransferError('USB コンソールが複数あります（%s）。--usb で指定してください' % ', '.join(found))
 
 
@@ -110,9 +114,11 @@ def _body_lines(output, line):
 
 
 # ファームウェアのバージョンを表示するコマンドと、その出力からバージョンを取り出す正規表現。
-# 並びは試す順。FreeRTOS 版・ThreadX 版の version（common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c。
-# kernel version は無い）は "FreeRTOS kernel V11.3.3, Pico SDK 2.3.1, GCC 15.2.1 ..."、
-# "ThreadX kernel 6.5.2.202603b, Pico SDK 2.3.1, GCC 15.2.1 ..."、Embassy 版の version
+# 並びは試す順。FreeRTOS 版・ThreadX 版・Contiki-NG 版の version
+# （common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c。kernel version は無い）は
+# "FreeRTOS kernel V11.3.3, Pico SDK 2.3.1, GCC 15.2.1 ..."、
+# "ThreadX kernel 6.5.2.202603b, Pico SDK 2.3.1, GCC 15.2.1 ..."、
+# "Contiki-NG release/v5.2, Pico SDK 2.3.1, GCC 15.2.1 ..."、Embassy 版の version
 # （embassy/app/usb-console/src/shell/kernel.rs）は "Embassy executor 0.10.0, embassy-rp 0.10.0, rustc ..."
 # を出す。同じコマンドの項目は 1 回の応答で見分ける。
 VERSION_COMMANDS = (
@@ -121,6 +127,7 @@ VERSION_COMMANDS = (
     ('freertos', 'version', r'FreeRTOS kernel [^\r\n]*'),
     ('threadx', 'version', r'ThreadX kernel [^\r\n]*'),
     ('embassy', 'version', r'Embassy executor [^\r\n]*'),
+    ('contiki', 'version', r'Contiki-NG [^\r\n]*'),
 )
 VERSION_HINT = '%s（違えば %s）' % (VERSION_COMMANDS[0][1],
                                    '、'.join(dict.fromkeys(c[1] for c in VERSION_COMMANDS[1:])))
@@ -291,11 +298,11 @@ def quote_arg(value, firmware, what):
     Zephyr のシェル（subsys/shell/shell_utils.c の make_argv）は、二重引用符の中で
     \\" と \\xHH を解釈し、それ以外の文字はそのまま渡す。\\、"、$ を \\xHH で送ると、
     エコーに引用符や $ がそのまま出ないので、board._exchange のプロンプト判定
-    （行末の $）を誤らせない。FreeRTOS 版・ThreadX 版のシェルの引数の分割は make_argv のコピー
-    （common/compat/shell_engine/shell_argv.c）、Embassy 版はその Rust への翻訳
+    （行末の $）を誤らせない。FreeRTOS 版・ThreadX 版・Contiki-NG 版のシェルの引数の分割は
+    make_argv のコピー（common/compat/shell_engine/shell_argv.c）、Embassy 版はその Rust への翻訳
     （embassy/crates/shell/src/argv.rs）なので、同じ引用で送る。
     """
-    if firmware in ('zephyr', 'freertos', 'threadx', 'embassy'):
+    if firmware in ('zephyr', 'freertos', 'threadx', 'embassy', 'contiki'):
         return '"%s"' % ''.join('\\x%02x' % ord(c) if c in '\\"$' else c for c in value)
     if firmware == 'nuttx':
         if not _NUTTX_SAFE.fullmatch(value):
@@ -389,7 +396,8 @@ def run_backup(sh, keys, path, force=False, out=None):
     firmware = detect_firmware(sh)
     print('ボード: %s（%s）' % (sh.name, firmware['version'] or '種類不明'), file=out)
     if firmware['kind'] == 'unknown':
-        print('注意: Zephyr 版・NuttX 版・FreeRTOS 版・ThreadX 版・Embassy 版のどれでもないボードから'
+        print('注意: Zephyr 版・NuttX 版・FreeRTOS 版・ThreadX 版・Embassy 版・Contiki-NG 版のどれでもない'
+              'ボードから'
               '読み出しています', file=out)
     values = {}
     for key in keys:
@@ -510,7 +518,7 @@ def parse_args(argv=None):
     common.add_argument('--board', help='ボードの IP アドレス（Telnet。既定: AP に繋がっている機器から探す）')
     common.add_argument('--usb', nargs='?', const='', metavar='DEVICE',
                         help='Telnet ではなく USB コンソールを使う（デバイス省略時は Zephyr 版・'
-                             'NuttX 版・FreeRTOS 版・ThreadX 版・Embassy 版の by-id 名から探す）')
+                             'NuttX 版・FreeRTOS 版・ThreadX 版・Embassy 版・Contiki-NG 版の by-id 名から探す）')
     common.add_argument('--dry-run', action='store_true',
                         help='ボードに接続せず、送るコマンドを表示する（パスワードは伏せる）')
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -528,7 +536,7 @@ def parse_args(argv=None):
     p.add_argument('--ssid', default=DEFAULT_SSID, help='Wi-Fi の SSID（既定: %(default)s）')
     p.add_argument('--no-wifi', action='store_true', help='Wi-Fi を登録しない（パスワードを聞かない）')
     p.add_argument('--no-kv', action='store_true', help='KV を書き戻さない')
-    p.add_argument('--firmware', choices=('zephyr', 'nuttx', 'freertos', 'threadx', 'embassy'),
+    p.add_argument('--firmware', choices=('zephyr', 'nuttx', 'freertos', 'threadx', 'embassy', 'contiki'),
                    default='nuttx',
                    help='--dry-run での引用の仕方（実行時はボードから判定する。既定: %(default)s）')
     args = ap.parse_args(argv)

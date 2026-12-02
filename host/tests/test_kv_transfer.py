@@ -13,8 +13,8 @@ from unittest import mock
 
 from imu_host import board
 
-from test_board import (EMBASSY_BY_ID, EMBASSY_PROMPT, FREERTOS_BY_ID, FREERTOS_PROMPT, NUTTX_BY_ID,
-                        THREADX_BY_ID, THREADX_PROMPT, ZEPHYR_BY_ID, FakeLink)
+from test_board import (CONTIKI_BY_ID, CONTIKI_PROMPT, EMBASSY_BY_ID, EMBASSY_PROMPT, FREERTOS_BY_ID,
+                        FREERTOS_PROMPT, NUTTX_BY_ID, THREADX_BY_ID, THREADX_PROMPT, ZEPHYR_BY_ID, FakeLink)
 
 _PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                      'script', 'kv_transfer.py')
@@ -35,6 +35,8 @@ FREERTOS_VERSION = b'FreeRTOS kernel V11.3.3, Pico SDK 2.3.1, GCC 15.2.1 2025120
 THREADX_VERSION = b'ThreadX kernel 6.5.2.202603b, Pico SDK 2.3.1, GCC 15.2.1 20251203\r\n'
 # embassy/app/usb-console/src/shell/kernel.rs の version（版数はビルドのときの Cargo.lock と rustc -V）。
 EMBASSY_VERSION = b'Embassy executor 0.10.0, embassy-rp 0.10.0, rustc 1.100.1\r\n'
+# contiki/lib/shell/kernel_shell_pico_sdk_os.c の名前と、Contiki-NG のリリースのタグ（CONTIKI_NG_RELEASE）。
+CONTIKI_VERSION = b'Contiki-NG release/v5.2, Pico SDK 2.3.1, GCC 15.2.1 20251203\r\n'
 
 
 def zephyr_telnet():
@@ -69,6 +71,11 @@ def threadx(usb):
 def embassy():
     """Embassy 版の USB（シェルの振る舞いは FreeRTOS 版の USB と同じ）。"""
     return pico_sdk(EMBASSY_PROMPT, EMBASSY_VERSION, usb=True)
+
+
+def contiki():
+    """Contiki-NG 版の USB（シェルの振る舞いは FreeRTOS 版の USB と同じ）。"""
+    return pico_sdk(CONTIKI_PROMPT, CONTIKI_VERSION, usb=True)
 
 
 def detect(link, **kw):
@@ -132,10 +139,25 @@ class DetectFirmwareTest(unittest.TestCase):
         self.assertEqual(fw['kind'], 'embassy')
         self.assertEqual(link.sent, ['kernel version', 'version'])
 
+    def test_contiki_usb_by_name(self):
+        link = contiki()
+        fw = detect(link, usb=CONTIKI_BY_ID)
+        self.assertEqual(fw, {'kind': 'contiki',
+                              'version': 'Contiki-NG release/v5.2, Pico SDK 2.3.1, GCC 15.2.1 20251203'})
+        self.assertEqual(link.sent, ['version'])
+
+    def test_contiki_after_the_prompt(self):
+        # by-id 名で分からなくても、kernel version の応答のプロンプトで Contiki-NG 版と分かる。
+        link = contiki()
+        fw = detect(link, usb='/dev/serial/by-id/usb-other-if00')
+        self.assertEqual(fw['kind'], 'contiki')
+        self.assertEqual(link.sent, ['kernel version', 'version'])
+
     def test_one_version_tells_freertos_from_threadx(self):
-        # FreeRTOS 版・ThreadX 版・Embassy 版と分かっていないときも、version の 1 回の応答で見分ける（2 度送らない）。
+        # FreeRTOS 版・ThreadX 版・Embassy 版・Contiki-NG 版と分かっていないときも、version の 1 回の応答で
+        # 見分ける（2 度送らない）。
         for version, kind in ((FREERTOS_VERSION, 'freertos'), (THREADX_VERSION, 'threadx'),
-                              (EMBASSY_VERSION, 'embassy')):
+                              (EMBASSY_VERSION, 'embassy'), (CONTIKI_VERSION, 'contiki')):
             link = FakeLink(b'', lambda line, v=version: b'\r\n' + (v if line == 'version' else b'?\r\n')
                             + b'$ ')
             self.assertEqual(detect(link, usb=ZEPHYR_BY_ID)['kind'], kind)
@@ -154,8 +176,8 @@ class DetectFirmwareTest(unittest.TestCase):
 
 
 class FirmwareDifferencesTest(unittest.TestCase):
-    def test_freertos_threadx_and_embassy_quote_as_zephyr(self):
-        for kind in ('freertos', 'threadx', 'embassy'):
+    def test_freertos_threadx_embassy_and_contiki_quote_as_zephyr(self):
+        for kind in ('freertos', 'threadx', 'embassy', 'contiki'):
             for ssid, pw in (('rp2040-test', 'pass word$1'), ('a"b', 'x\\y"z$12')):
                 self.assertEqual(kv_transfer.wifi_add_command(ssid, pw, kind),
                                  kv_transfer.wifi_add_command(ssid, pw, 'zephyr'))
@@ -183,6 +205,10 @@ class FirmwareDifferencesTest(unittest.TestCase):
     def test_usb_search_includes_embassy(self):
         self.assertIn('/dev/serial/by-id/usb-*Embassy_USB_Console*', kv_transfer.USB_GLOBS)
         self.assertTrue(any(fnmatch.fnmatchcase(EMBASSY_BY_ID, g) for g in kv_transfer.USB_GLOBS))
+
+    def test_usb_search_includes_contiki(self):
+        self.assertIn('/dev/serial/by-id/usb-*Contiki-NG_USB_Console*', kv_transfer.USB_GLOBS)
+        self.assertTrue(any(fnmatch.fnmatchcase(CONTIKI_BY_ID, g) for g in kv_transfer.USB_GLOBS))
 
     def test_dry_run_with_freertos(self):
         args = kv_transfer.parse_args(['restore', '--dry-run', '--no-kv', '--firmware', 'freertos'])
