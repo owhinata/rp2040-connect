@@ -16,12 +16,6 @@
 //!
 //! Numbers are read as the board's C library reads them (newlib, 32-bit
 //! `long`: crates/shell's strtoul() and strtol(), wrapping products).
-//!
-//! What differs: when the options counted are more than the words (an
-//! option's value given in the same word, "-S5", counts two words in the
-//! C), the C reads past the arguments (undefined); here the missing words
-//! are empty, which ends in "Invalid IPv4 address" and the request for the
-//! server's address.
 
 use core::fmt::{self, Write};
 
@@ -357,9 +351,10 @@ pub fn execute_upload_done<W: Out>(out: &mut W, ret: &Result<ZperfResults, Errno
 }
 
 /// parse_arg(): the value of an option, in its word ("-S5") or the next
-/// one ("-S 5"), decimal or "0x" hexadecimal; -1 when there is none or it
-/// does not parse.
-fn parse_arg(i: &mut usize, argv: &[&[u8]]) -> i32 {
+/// one ("-S 5", which moves `i` to it), decimal or "0x" hexadecimal; -1
+/// when there is none or it does not parse. Adds the words used to
+/// `opt_cnt`.
+fn parse_arg(i: &mut usize, argv: &[&[u8]], opt_cnt: &mut usize) -> i32 {
     let mut s = argv[*i].get(2..).unwrap_or(&[]);
 
     if s.is_empty() {
@@ -367,8 +362,11 @@ fn parse_arg(i: &mut usize, argv: &[&[u8]]) -> i32 {
             return -1;
         }
         *i += 1;
+        *opt_cnt += 1;
         s = argv[*i];
     }
+
+    *opt_cnt += 1;
 
     let parsed = if s.starts_with(b"0x") {
         strtol(s, 16)
@@ -400,7 +398,7 @@ pub fn cmd_tcp_upload_parse<W: Out>(
         }
         match argv[i].get(1) {
             Some(b'S') => {
-                let tos = parse_arg(&mut i, argv);
+                let tos = parse_arg(&mut i, argv, &mut opt_cnt);
                 if !(0..=u8::MAX as i32).contains(&tos) {
                     let _ = write!(out, "Parse error: ");
                     out.bytes(argv[i]);
@@ -408,7 +406,6 @@ pub fn cmd_tcp_upload_parse<W: Out>(
                     return Err(fail(false));
                 }
                 param.tos = tos as u8;
-                opt_cnt += 2;
             }
             Some(b'n') => {
                 param.tcp_nodelay = 1;
@@ -434,9 +431,8 @@ pub fn cmd_tcp_upload_parse<W: Out>(
     }
 
     let start = opt_cnt;
-    argc = argc.wrapping_sub(opt_cnt);
-    // A word past the arguments is empty (undefined in the C).
-    let word = |k: usize| -> &[u8] { argv.get(start.wrapping_add(k)).copied().unwrap_or(&[]) };
+    argc -= opt_cnt;
+    let word = |k: usize| -> &[u8] { argv[start + k] };
 
     if argc < 2 {
         let _ = writeln!(out, "Not enough parameters.");
@@ -666,18 +662,25 @@ mod tests {
                 help: true
             })
         );
-        // More options counted than words: no panic, no address.
+        // A value in the option's word counts one word.
+        let (r, out) = upload(&["upload", "-S5", "192.0.2.2", "1111", "3"]);
+        let p = r.unwrap();
+        assert_eq!(p.tos, 5);
+        assert_eq!(p.peer_addr.addr, [192, 0, 2, 2]);
+        assert_eq!(p.peer_addr.port, 1111);
+        assert_eq!(p.duration_ms, 3000);
+        assert_eq!(
+            out.as_bytes(),
+            b"Remote port is 1111\nConnecting to 192.0.2.2\n"
+        );
         let (r, out) = upload(&["upload", "-S5", "-S5"]);
         assert_eq!(
             r,
             Err(CmdError {
                 ret: -8,
-                help: false
+                help: true
             })
         );
-        assert!(
-            out.as_bytes()
-                .ends_with(b"Please specify the IP address of the remote server.\n")
-        );
+        assert_eq!(out.as_bytes(), b"Not enough parameters.\n");
     }
 }

@@ -108,10 +108,10 @@ The same place checks that a part's sources read no header of the parts they mus
 | `zephyr_net_mgmt.c`, `zephyr_wifi_mgmt.c` | The `net_mgmt` event queue and thread (started with `z_thread_static_start()`; its priority and stack size are `APP_PRIO_NET_MGMT`, `APP_STACK_NET_MGMT` of `priorities.h`), the Wi-Fi requests (a copy of the checks of Zephyr's `subsys/net/l2/wifi/wifi_mgmt.c`) and events, `NET_REQUEST_WIFI_CONNECT_STORED` (a copy of `connect_stored_command()` of the same file; with `CONFIG_WIFI_CREDENTIALS`). In the NuttX build only with `CONFIG_NINA_NET` |
 | `zephyr_wifi_utils.c` | Copies of `wifi_security_txt()` and `wifi_band_txt()` (Zephyr's `wifi_mgmt.c`), the channel checks (`wifi_utils.c`) and `net_bytes_from_str()` (`subsys/net/ip/utils.c`), for `wifi cred`. OS-independent. In the NuttX build only with `CONFIG_NINA_NET` |
 | `sensor_shell_stream.c` | A copy of Zephyr's `drivers/sensor/sensor_shell_stream.c` (the sensor shell's processing thread). It includes the OS's `sensor_shell_os.h` first, and the processing thread's callback is `sensor_shell_os_processing_callback()` (in the NuttX build, `common/shell/sensor/port/nuttx/sensor_shell_nuttx.c`; in the builds on the Pico SDK, `common/shell/sensor/port/generic/sensor_shell_os.c`) |
-| `wifi_credentials.c`, `wifi_credentials_backend_settings.c` | Copies of Zephyr's `subsys/net/lib/wifi_credentials/` (the stored Wi-Fi credentials) with the Zephyr build's local patch 0009 (`zephyr/manifest/zephyr/patches.yml`): an entry with a negative index or an SSID longer than 32 bytes is skipped at loading (it would be written outside the cache of SSIDs), an entry read back with a length larger than its array is refused as corrupted, and a password longer than the caller's buffer with `-ENOBUFS`. Two changes in the backend: the read buffer is aligned to 8 bytes (it is read as a struct; the Cortex-M0+ faults on an unaligned access) and the index formats are `%zu` |
+| `wifi_credentials.c`, `wifi_credentials_backend_settings.c` | Copies of Zephyr's `subsys/net/lib/wifi_credentials/` (the stored Wi-Fi credentials) with the Zephyr build's local patch 0009 (`zephyr/manifest/zephyr/patches.yml`): an entry with a negative index or an SSID longer than 32 bytes is skipped at loading (it would be written outside the cache of SSIDs), a failed read of an entry is not taken for a complete one (the read's result is kept signed), an entry read back with a length larger than its array is refused as corrupted, and a password longer than the caller's buffer with `-ENOBUFS`. Two changes in the backend: the read buffer is aligned to 8 bytes (it is read as a struct; the Cortex-M0+ faults on an unaligned access) and the index formats are `%zu` |
 | `subsys/kvss/nvs/`, `subsys/settings/`, `subsys/crc/crc8_sw.c`, `lib/utils/hex.c` | Unchanged copies of Zephyr v4.5.0's NVS, settings, CRC-8 and hex conversions ("Key-value store" below) |
 | `zephyr_flash_kv.c` | The key-value area's flash device and flash map ("Key-value store" below) |
-| `subsys/portability/posix/c_lib_ext/fnmatch.c`, `lib/utils/getopt/` | Unchanged copies of Zephyr's `fnmatch()` and getopt (newlib has no `fnmatch()`; the shell engine keeps a getopt state per session) |
+| `subsys/portability/posix/c_lib_ext/fnmatch.c`, `lib/utils/getopt/` | Copies of Zephyr's `fnmatch()` and getopt (newlib has no `fnmatch()`; the shell engine keeps a getopt state per session), unchanged but for `getopt_long.c`, which has the Zephyr build's local patch 0013: an unknown long option is logged by its name, without the value after its `=` |
 | `zperf_iperf3.c`, `internal/zperf_iperf3.h` | zperf's iperf3 tests of `<zephyr/net/zperf.h>` (the builds on the Pico SDK only; built in by `port/pico_sdk/zperf.cmake`; the `zperf` command is `common/shell/zperf/`) |
 
 ### Work
@@ -233,15 +233,17 @@ its FIFO reads.
 
 ### Key-value store: copies of Zephyr's NVS and settings
 
-To write the same bytes to the flash as the Zephyr build, the NuttX, FreeRTOS and ThreadX builds use unchanged
-copies of the parts of Zephyr v4.5.0's NVS and settings that the Zephyr build uses, with the Zephyr build's
-configuration. When the Zephyr tree (`zephyr/zephyr`) is there, a host test (`zephyr_copies` in
-`common/tests/run.sh`) checks with `cmp` that the copies are the originals.
+To write the same bytes to the flash as the Zephyr build, the NuttX, FreeRTOS and ThreadX builds use copies of
+the parts of Zephyr v4.5.0's NVS and settings that the Zephyr build uses, with the Zephyr build's
+configuration; a copy that the Zephyr build changes with a local patch has the same change. When the Zephyr tree
+(`zephyr/zephyr`) is there, host tests in `common/tests/run.sh` check with `cmp` that the copies are the
+originals (`zephyr_copies`) or the originals with the patch applied (`zephyr_settings_nvs_patched`).
 
 | Copy (`common/compat/`) | Original (Zephyr v4.5.0) | Changes |
 |---|---|---|
 | `subsys/kvss/nvs/nvs.c`, `nvs_priv.h` | `subsys/kvss/nvs/` | none |
-| `subsys/settings/src/settings.c`, `settings_store.c`, `settings_init.c`, `settings_nvs.c`, `settings_priv.h` | `subsys/settings/src/` | none |
+| `subsys/settings/src/settings.c`, `settings_store.c`, `settings_init.c`, `settings_priv.h` | `subsys/settings/src/` | none |
+| `subsys/settings/src/settings_nvs.c` | `subsys/settings/src/` with the local patch 0012 | a stored largest name ID in use that is not a name ID (0x8000 to 0xbfff, 2 bytes) is logged and replaced by 0xbfff, so a load looks through all name IDs and never into the values' IDs; a load writes the lowered ID once |
 | `subsys/settings/include/settings/settings_nvs.h`, `settings_file.h` | `subsys/settings/include/settings/` | none |
 | `subsys/crc/crc8_sw.c` | `subsys/crc/crc8_sw.c` | none |
 | `lib/utils/hex.c` | `lib/utils/hex.c` | none |
@@ -318,7 +320,11 @@ configuration. When the Zephyr tree (`zephyr/zephyr`) is there, a host test (`ze
   area only (the Zephyr build's driver accepts the whole flash), splits writes into 256-byte pages and erases
   into sectors for the boundary. `flash_area_open()` checks once after boot what the area holds; if it is
   neither Zephyr's NVS nor erased, it logs that and returns `-EILSEQ` (the settings are not initialized and
-  nothing is written). After `kv wipe confirm` it checks again.
+  nothing is written). After `kv wipe confirm` it checks again. A sector is NVS's when its first ATE slot or
+  its close slot holds a valid ATE, or when the first ATE slot holds an interrupted write (power lost while NVS
+  wrote its first ATE into the erased area), the close slot is erased, and a valid ATE follows below, past
+  more interrupted writes, before the first erased slot (as NVS's start-up walks them). An area that is
+  erased but for such interrupted first ATE slots counts as erased: NVS mounts it and writes below them.
 
 ### Socket layer (`net_offload`)
 
@@ -405,11 +411,16 @@ Its headers are in `include/` (`shell_console.h`, `shell_engine.h`, `shell_seria
 - The consoles, the sessions and Telnet are the shell engine's, written on the layer's `k_mutex`, `k_sem`,
   `z_thread_static_start()` and thread custom data (`k_thread_custom_data_get()`). A console (`shell_console.c`)
   is a session's terminal (USB or Telnet); each task is bound to one console, and its `printf()` and
-  `fprintf(stderr)` go there. Tasks bound to no console write to USB.
+  `fprintf(stderr)` go there. Tasks bound to no console write to USB. A console has a terminal number
+  (`shell_console_terminal()`), which Telnet raises each time a client comes or goes: a `sensor stream` notes it
+  when it starts and stops at its next batch once it has changed, as `off` would (the Zephyr build does the same
+  with its local patch 0019).
 - Telnet (`shell_telnet.c`, built in by `port/pico_sdk/telnet.cmake`): port 23, one client at a time. As Zephyr's
   `shell_telnet.c`, it sends nothing on connection, takes Telnet commands out without answering, and does not
   echo. Where it differs from Zephyr is listed at the top of the file (it looks once more whether the first
-  client has closed before refusing a second, a new client starts with an empty line, and so on).
+  client has closed before refusing a second, a new client starts with an empty line, and so on). When a
+  client goes while a command runs, the rest of what that client sent (the other commands of the same packet
+  and the line being typed) is dropped, as Zephyr's backend empties its buffer on a new connection.
 - The getopt state is per session (`getopt_state.c`): USB and Telnet can run commands at the same time.
 - The console transport (USB) is the OS's ("Pico SDK" below).
 
@@ -631,9 +642,10 @@ path.
     from the command itself (the running task) goes to its stdout and stderr; text from another task or thread
     (the sensor shell's processing thread, after the command has returned) opens the terminal each time, writes
     it with one `write()` and closes it again. While no Telnet client is connected the terminal cannot be
-    opened, so the text is dropped, and it goes to the next client (as with Zephyr's Telnet backend). A Telnet
-    session's device is open only while text is written, so the end of the session (when its last descriptor is
-    closed) and the next connection are not held up.
+    opened, so the text is dropped. A `sensor stream` started from a Telnet client stops at its next batch after
+    the client has gone (the device is registered again for each client, so the inode number that
+    `sensor_shell_os_terminal()` reads changes). A Telnet session's device is open only while text is written,
+    so the end of the session (when its last descriptor is closed) and the next connection are not held up.
   - `SHELL_CMD_REGISTER()` makes the builtin command's entry. By default the entry is `main()`, and the
     application's main source (the first of its sources) is the builtin command as it is (`sensor_shell.c`, `imu_shell.c`,
     `kv_shell.c`, `ntp_shell.c`). A
@@ -644,7 +656,7 @@ path.
   While networking is off, `imu` selects `CONFIG_LIBC_IPv4_ADDRCONV` for the IPv4 conversions.
   `zsock_getaddrinfo()` and `zsock_freeaddrinfo()` are the NINA's resolver (`nina_dns_getaddrinfo()`; errors are
   NuttX's `EAI_*`). Sockets are the NINA's usrsock; `zsock_socket()`, `zsock_connect()`, `zsock_send()`,
-  `zsock_sendmsg()`, `zsock_sendto()`, `zsock_recv()`, `zsock_poll()` and `zsock_close()` are NuttX's functions
+  `zsock_sendmsg()`, `zsock_sendto()`, `zsock_recv()`, `zsock_recvfrom()`, `zsock_poll()` and `zsock_close()` are NuttX's functions
   (`socket()`, ..., `poll()`, `close()`), and `ZSOCK_MSG_DONTWAIT`, `struct zsock_pollfd`, `ZSOCK_POLLIN` and the
   others are `MSG_DONTWAIT`, `struct pollfd`, `POLLIN`. A blocking connect or send waits with the NINA driver's
   deadlines; a receive and `poll()` wait for `nina_event`'s events (the usrsock part of the
@@ -869,8 +881,11 @@ They need no board.
   the same settings, NVS and fake flash, with Zephyr's flash map's `flash_area_flatten()` in the test: the whole
   partition, an empty store after the wipe and after a restart, a failed erase, a partition that does not open).
 - **Copies of Zephyr's files** (`zephyr_copies`): when the Zephyr tree (`zephyr/zephyr`, v4.5.0) is there, `cmp`
-  checks that the 23 files of NVS, settings, CRC-8, the hex conversions, `fnmatch()`, getopt and
-  `wifi_credentials_shell.c` (the `wifi cred` command, `common/shell/wifi/`) with their headers are the originals. `wifi_credentials.c` and
+  checks that the 20 files of NVS, settings, CRC-8, the hex conversions, `fnmatch()` and getopt with their
+  headers are the originals. `getopt_long.c` and `wifi_credentials_shell.c` (the `wifi cred` command,
+  `common/shell/wifi/`) are compared with the originals with the local patches 0013, 0014 and 0015 applied to the
+  tree's HEAD in a scratch directory (`zephyr_wifi_shell_patched`, which also checks that
+  `common/shell/wifi/wifi_shell.c` prints SSIDs with the patched `wifi_shell.c`'s function). `wifi_credentials.c` and
   `wifi_credentials_backend_settings.c` are copies with changes (see their headers). The reduced copies of
   `net_offload/` are checked function by function against Zephyr's files with the local patch 0011, applied to the
   tree's HEAD in a scratch directory (`tests/net_offload_sync.py`, which lists the functions that differ and why).

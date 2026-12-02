@@ -1,0 +1,99 @@
+wapi: print ESSIDs as printable text
+
+Purpose: "wapi show" and "wapi scan" printed the ESSID bytes as the
+driver gave them.  An ESSID is up to 32 bytes of any value, chosen by
+whoever runs an access point in range, so it could put control
+characters and terminal escape sequences on the console.  The other
+builds' "wifi scan" and "wifi status" print SSIDs in the same form.
+
+- wireless/wapi/src/wapi.c: wapi_print_essid() prints printable ASCII
+  (0x20 to 0x7e) as it is and '\' and every other byte as \xNN; "wapi
+  show" and "wapi scan" print the ESSID through it.
+
+The ESSID still ends at its first NUL byte (wapi_get_essid() and the
+scan results do not keep its length).
+
+diff --git a/wireless/wapi/src/wapi.c b/wireless/wapi/src/wapi.c
+index e61274c..38962db 100644
+--- a/wireless/wapi/src/wapi.c
++++ b/wireless/wapi/src/wapi.c
+@@ -38,6 +38,7 @@
+ #include <ctype.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <string.h>
+ #include <unistd.h>
+ #include <strings.h>
+ #include <sys/param.h>
+@@ -79,6 +80,7 @@ static double wapi_str2double(FAR const char *str);
+ static unsigned int wapi_str2ndx(FAR const char *name,
+                                  FAR const char **list);
+ static void wapi_showusage(FAR const char *progname, int exitcode);
++static void wapi_print_essid(FAR const char *essid);
+ 
+ static int wapi_show_cmd         (int sock, int argc, FAR char **argv);
+ static int wapi_ip_cmd           (int sock, int argc, FAR char **argv);
+@@ -198,6 +200,36 @@ static double wapi_str2double(FAR const char *str)
+   return value;
+ }
+ 
++/****************************************************************************
++ * Name: wapi_print_essid
++ *
++ * Description:
++ *   Print an ESSID as text: printable ASCII as it is, '\\' and every other
++ *   byte as \xNN, so that the ESSID of a network in range cannot put
++ *   control characters on the terminal.
++ *
++ ****************************************************************************/
++
++static void wapi_print_essid(FAR const char *essid)
++{
++  size_t len = strnlen(essid, WAPI_ESSID_MAX_SIZE);
++  size_t i;
++
++  for (i = 0; i < len; i++)
++    {
++      uint8_t c = (uint8_t)essid[i];
++
++      if (c >= 0x20 && c <= 0x7e && c != '\\')
++        {
++          putchar(c);
++        }
++      else
++        {
++          printf("\\x%02x", c);
++        }
++    }
++}
++
+ /****************************************************************************
+  * Name: wapi_str2ndx
+  *
+@@ -345,7 +377,9 @@ static int wapi_show_cmd(int sock, int argc, FAR char **argv)
+     }
+   else
+     {
+-      printf("    ESSID: %s\n", essid);
++      printf("    ESSID: ");
++      wapi_print_essid(essid);
++      printf("\n");
+       printf("     Flag: %s\n", g_wapi_essid_flags[essid_flag]);
+     }
+ 
+@@ -816,11 +850,13 @@ static int wapi_scan_results_cmd(int sock, int argc, FAR char **argv)
+   printf("bssid / frequency / signal level / encode / ssid\n");
+   for (info = list.head.scan; info; info = info->next)
+     {
+-      printf("%02x:%02x:%02x:%02x:%02x:%02x\t%g\t%d\t%04x\t%s\n",
++      printf("%02x:%02x:%02x:%02x:%02x:%02x\t%g\t%d\t%04x\t",
+              info->ap.ether_addr_octet[0], info->ap.ether_addr_octet[1],
+              info->ap.ether_addr_octet[2], info->ap.ether_addr_octet[3],
+              info->ap.ether_addr_octet[4], info->ap.ether_addr_octet[5],
+-             info->freq, info->rssi, info->encode, info->essid);
++             info->freq, info->rssi, info->encode);
++      wapi_print_essid(info->essid);
++      printf("\n");
+     }
+ 
+   /* Free ap list */

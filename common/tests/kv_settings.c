@@ -566,6 +566,183 @@ static void test_foreign(void)
 	assert(layout() == FLASH_KV_LAYOUT_EMPTY);
 }
 
+/* Power lost while NVS wrote the first ATE of an erased area (its gc-done
+ * marker at offset 4080 of the sector): the slot holds part of it.  NVS
+ * steps over the slot and writes below it; the check takes the area as
+ * erased, and as NVS's once an ATE is below the slot.
+ */
+
+static const uint8_t torn_ate[8] = {0xff, 0xff, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff};
+static uint32_t torn_sector;
+
+static void boot_torn(void)
+{
+	char buf[8];
+
+	assert(kv_store_init() == 0);
+	assert(kv_store_get("imu.port", buf, sizeof(buf)) == -ENOENT);
+	assert(kv_store_set("imu.port", "18830", 5) == 0);
+	assert(kv_store_get("imu.port", buf, sizeof(buf)) == 5 && !memcmp(buf, "18830", 5));
+	assert(strstr(log_buf, "<err>") == NULL);
+}
+
+static void boot_torn_after(void)
+{
+	char buf[8];
+
+	assert(kv_store_get("imu.port", buf, sizeof(buf)) == 5 && !memcmp(buf, "18830", 5));
+	assert(kv_store_set("imu.odr", "6667", 4) == 0);
+	assert(strstr(log_buf, "<err>") == NULL);
+}
+
+static void test_torn_first_ate(void)
+{
+	for (torn_sector = 0; torn_sector < 2; torn_sector++) {
+		uint32_t first = torn_sector * 4096 + 4080;
+
+		kv_fake_init();
+		memcpy(area(first), torn_ate, 8);
+		assert(layout() == FLASH_KV_LAYOUT_EMPTY);
+		BOOT(boot_torn);
+		assert(!memcmp(area(first), torn_ate, 8));
+		assert(layout() == FLASH_KV_LAYOUT_NVS);
+		BOOT(boot_torn_after);
+		assert(!memcmp(area(first), torn_ate, 8));
+		assert(layout() == FLASH_KV_LAYOUT_NVS);
+	}
+
+	/* Two torn slots, then an ATE: NVS's. */
+	kv_fake_init();
+	memcpy(area(4080), torn_ate, 8);
+	memcpy(area(4072), torn_ate, 8);
+	ref_ate(area(4064), 0x8000, 0, 2);
+	assert(layout() == FLASH_KV_LAYOUT_NVS);
+	/* An erased slot between: the walk ends there, and the area holds
+	 * more than the torn slot.
+	 */
+	kv_fake_init();
+	memcpy(area(4080), torn_ate, 8);
+	ref_ate(area(4064), 0x8000, 0, 2);
+	assert(layout() == FLASH_KV_LAYOUT_FOREIGN);
+	/* The close slot not erased: no walk. */
+	kv_fake_init();
+	memcpy(area(4080), torn_ate, 8);
+	ref_ate(area(4072), 0x8000, 0, 2);
+	area(4095)[0] = 0x7f;
+	assert(layout() == FLASH_KV_LAYOUT_FOREIGN);
+	/* Anything else beside a torn slot: not erased. */
+	kv_fake_init();
+	memcpy(area(4096 + 4080), torn_ate, 8);
+	area(4096 + 4079)[0] = 0x7f;
+	assert(layout() == FLASH_KV_LAYOUT_FOREIGN);
+	kv_fake_init();
+	memcpy(area(4080), torn_ate, 8);
+	area(0)[0] = 0x7f;
+	assert(layout() == FLASH_KV_LAYOUT_FOREIGN);
+}
+
+/* The largest name ID in use (the entry 0x8000) as another writer or a bit
+ * error leaves it: out of the name IDs (0x0003, 0xc003), too large
+ * (0xa003) or one byte long.  The settings' next load keeps every
+ * setting and writes the entry at most once.
+ */
+
+static const char *const id_keys[3] = {"k1", "k2", "k3"};
+static uint8_t id_counter[2];
+static size_t id_counter_len;
+
+static void boot_three_keys(void)
+{
+	for (int i = 0; i < 3; i++) {
+		assert(kv_store_set(id_keys[i], id_keys[i], 2) == 0);
+	}
+}
+
+static void boot_counter_writer(void)
+{
+	struct nvs_fs fs = {
+		.offset = 0xffe000,
+		.sector_size = 4096,
+		.sector_count = 2,
+		.flash_device = &z_flash_kv_device,
+	};
+
+	assert(nvs_mount(&fs) == 0);
+	assert(nvs_write(&fs, 0x8000, id_counter, id_counter_len) == (ssize_t)id_counter_len);
+}
+
+/* The number of valid ATEs of the entry 0x8000 in the area. */
+static int counter_ates(void)
+{
+	int n = 0;
+
+	for (uint32_t sector = 0; sector < 2; sector++) {
+		for (uint32_t slot = 8; slot < 4088; slot += 8) {
+			const uint8_t *a = area(sector * 4096 + slot);
+
+			if (a[0] == 0x00 && a[1] == 0x80 && a[6] == 0xff && a[7] == ref_crc8(0xff, a, 7)) {
+				n++;
+			}
+		}
+	}
+	return n;
+}
+
+static void boot_counter_load(void)
+{
+	bool in_range = id_counter_len == 2 && id_counter[1] >= 0x80 && id_counter[1] < 0xc0;
+	int before = counter_ates();
+	char buf[8];
+
+	assert(kv_store_init() == 0);
+	for (int i = 0; i < 3; i++) {
+		assert(kv_store_get(id_keys[i], buf, sizeof(buf)) == 2 && !memcmp(buf, id_keys[i], 2));
+	}
+	assert(counter_ates() == before + 1);
+	assert(kv_fake->erases == 0);
+	assert((strstr(log_buf, "<err> settings: Invalid largest name ID in use, all name IDs "
+				"read\n") != NULL) == !in_range);
+	/* The next load: nothing to lower, nothing written. */
+	kv_fake->programs = 0;
+	assert(kv_store_get(id_keys[0], buf, sizeof(buf)) == 2);
+	assert(kv_fake->programs == 0);
+}
+
+static void boot_counter_after(void)
+{
+	char buf[8];
+
+	assert(kv_store_init() == 0);
+	for (int i = 0; i < 3; i++) {
+		assert(kv_store_get(id_keys[i], buf, sizeof(buf)) == 2 && !memcmp(buf, id_keys[i], 2));
+	}
+	assert(kv_fake->programs == 0);
+	assert(strstr(log_buf, "<err>") == NULL);
+	/* A new setting takes the next name ID. */
+	assert(kv_store_set("k4", "k4", 2) == 0);
+	assert(kv_store_get("k4", buf, sizeof(buf)) == 2);
+}
+
+static void test_name_id_range(void)
+{
+	static const struct {
+		uint8_t bytes[2];
+		size_t len;
+	} counters[] = {
+		{{0x03, 0x00}, 2}, {{0x03, 0xc0}, 2}, {{0x03, 0xa0}, 2}, {{0x03}, 1},
+	};
+
+	for (size_t i = 0; i < sizeof(counters) / sizeof(counters[0]); i++) {
+		kv_fake_init();
+		BOOT(boot_three_keys);
+		memcpy(id_counter, counters[i].bytes, sizeof(id_counter));
+		id_counter_len = counters[i].len;
+		BOOT(boot_counter_writer);
+		BOOT(boot_counter_load);
+		BOOT(boot_counter_after);
+	}
+}
+
 /* The flash device refuses everything outside the area. */
 
 static void boot_flash_api(void)
@@ -826,6 +1003,8 @@ int main(void)
 	test_gc();
 	test_full();
 	test_foreign();
+	test_torn_first_ate();
+	test_name_id_range();
 	test_flash_api();
 	test_raw_nvs();
 	test_power_loss();

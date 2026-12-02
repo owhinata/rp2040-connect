@@ -18,9 +18,9 @@
  * writes straight to that console (common/compat/port/generic/zshell_os_impl.h),
  * as Zephyr's processing thread prints on the shell instance that started
  * the read or the stream.  A console lives as long as the system: while
- * its session has no terminal (the USB port closed, the Telnet client
- * gone) the text is dropped and the thread goes on; the next Telnet client
- * gets the rest of a stream, as with Zephyr's Telnet backend.
+ * its session has no terminal (the USB port closed) the text is dropped and
+ * the thread goes on; a stream started from a Telnet client stops when the
+ * client goes (sensor_shell_os_terminal()).
  *
  * The wait (sensor_shell_os.c): Zephyr's "sensor get" returns at once and
  * the processing thread's lines come after the prompt, which Zephyr's shell
@@ -71,5 +71,15 @@ void sensor_shell_os_get_wait(void *ctx, int err);
  */
 void sensor_shell_os_processing_callback(int result, uint8_t *buf, uint32_t buf_len,
 					 void *userdata);
+
+struct shell;
+
+/* The number of the terminal of SH's session (shell_console_terminal(): it
+ * changes when the Telnet client goes or another comes), which
+ * sensor_shell_stream.c compares at each completion of a stream with the
+ * number at its start, to stop the stream when the session that started it
+ * has lost its terminal.
+ */
+uint32_t sensor_shell_os_terminal(const struct shell *sh);
 
 #endif /* COMMON_SHELL_PORT_GENERIC_SENSOR_SHELL_OS_H */

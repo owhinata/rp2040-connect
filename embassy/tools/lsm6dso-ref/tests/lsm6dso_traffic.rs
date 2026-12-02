@@ -507,26 +507,41 @@ fn route_int1() {
 
 #[test]
 fn read_timestamp() {
+    // The board clock advances 13 us a reading: 26 us from before the
+    // first read to after the second allow 26 / 20 + 4 = 5 ticks.
+    let pairs = [
+        (100, 150),
+        (0x0000_00ff, 0x0001_0100),
+        (0xffff_fff0, 0x0000_0010),
+        (7, 7),
+        (7, 12),
+        (7, 13),
+        (0xffff_fffe, 0x0000_0001),
+        // Torn at the second byte (0x1ff to 0x200 between the low byte
+        // and the next), and not torn.
+        (0x1fe, 0x2ff),
+        (0x1fe, 0x200),
+        (9, 8),
+    ];
     let script = |side: &mut dyn Side, out: &mut Vec<String>| {
-        for _ in 0..4 {
+        for _ in 0..pairs.len() {
             rec(out, "timestamp", side.read_timestamp());
         }
     };
-    compare_failures(
-        "timestamp",
-        &|chip| {
-            chip.timestamps.extend([
-                100,
-                150,
-                0x0000_00ff,
-                0x0001_0100,
-                0xffff_fff0,
-                0x0000_0010,
-                7,
-                7,
-            ]);
-        },
-        &script,
+    let setup = |chip: &mut Chip| {
+        for (a, b) in pairs {
+            chip.timestamps.extend([a, b]);
+        }
+    };
+    compare_failures("timestamp", &setup, &script);
+    let mut chip = Chip::new();
+    setup(&mut chip);
+    let mut side = RustSide::new(chip.shared());
+    let results: Vec<i32> = (0..pairs.len()).map(|_| side.read_timestamp().0).collect();
+    let eagain = Errno::EAGAIN.neg();
+    assert_eq!(
+        results,
+        [eagain, eagain, eagain, 0, 0, eagain, 0, eagain, 0, eagain]
     );
 }
 
@@ -552,6 +567,22 @@ fn at_rest(chip: &mut Chip) {
     chip.gyro_out = [-30, 12, 5];
 }
 
+/// The values written to a register of the user bank, in order.
+fn writes_of(chip: &Chip, reg: u8) -> Vec<u8> {
+    chip.log
+        .iter()
+        .filter_map(|e| match e {
+            Event::Write {
+                bank: USER,
+                reg: r,
+                data,
+                ret: 0,
+            } if *r == reg => Some(data[0]),
+            _ => None,
+        })
+        .collect()
+}
+
 #[test]
 fn measure_gyro_bias() {
     for (accel_hz, gyro_hz) in [(0, 0), (6667, 6667), (104, 0), (0, 12)] {
@@ -570,6 +601,19 @@ fn measure_gyro_bias() {
             &measure_script(accel_hz, gyro_hz),
         );
     }
+    // Set to 6667 Hz (as "imu start" leaves them): the reading runs both at
+    // 104 Hz (ODR 4), then both go back to 6667 Hz (ODR 10). CTRL1_XL and
+    // CTRL2_G (0x10, 0x11) with 8 g and 2000 dps in their low bits.
+    let chip = compare(
+        "measure at rest after 6667 Hz",
+        &at_rest,
+        &measure_script(6667, 6667),
+    );
+    let accel = writes_of(&chip, 0x10);
+    let gyro = writes_of(&chip, 0x11);
+    assert_eq!(accel[accel.len() - 3..], [0xac, 0x4c, 0xac]);
+    assert_eq!(gyro[gyro.len() - 3..], [0xac, 0x4c, 0xac]);
+    assert!(chip.log.contains(&Event::MsleepMs(200)));
     // Far from the stored bias.
     compare(
         "measure, far from the stored bias",
@@ -737,4 +781,64 @@ fn stream_on_random_registers() {
             &stream_script,
         );
     }
+}
+
+// The calibration's selection against a range change ----------------------------
+
+/// A lookup on the chip's table that, once armed, lets the other futures
+/// run (yields) in its lookup of the accelerometer at 244 ug/LSB, as a
+/// key-value read that waits for the store's lock lets another task run.
+struct YieldingLookup {
+    chip: lsm6dso_ref::chip::SharedChip,
+    armed: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
+impl lsm6dso::lsm6dso_os::CalLookup for YieldingLookup {
+    async fn lookup(&self, kind: CalKind, gain: u32) -> Option<Cal> {
+        let found = self.chip.borrow_mut().cal_lookup(kind, gain);
+        if kind == CalKind::Accel && gain == 244 && self.armed.replace(false) {
+            embassy_futures::yield_now().await;
+        }
+        found
+    }
+}
+
+#[test]
+fn reload_against_range_change() {
+    use embassy_futures::{block_on, join::join};
+    use lsm6dso::lsm6dso_core::Lsm6dso;
+    use lsm6dso_ref::traffic::SimOs;
+
+    let mut chip = Chip::new();
+    stored_cals(&mut chip);
+    let chip = chip.shared();
+    let armed = std::rc::Rc::new(std::cell::Cell::new(false));
+    let core = Lsm6dso::new(
+        SimOs(chip.clone()),
+        YieldingLookup {
+            chip: chip.clone(),
+            armed: armed.clone(),
+        },
+    );
+    assert_eq!(block_on(core.lsm6dso_init(&board_cfg())), Ok(()));
+    block_on(core.set_cal_lookup());
+    let status = block_on(core.get_cal_status());
+    assert!(status.accel_gain == 244 && status.accel_calibrated);
+    // The reload's lookup for 8 g yields; a change to 2 g runs to its end
+    // in between. The conversion left in effect is the nominal one of 2 g,
+    // not the stored one of 8 g.
+    armed.set(true);
+    block_on(join(core.reload_cal(), async {
+        let mut state = core.acquire().await.unwrap();
+        core.accel_range_set(&mut state, 2).await
+    }))
+    .1
+    .unwrap();
+    assert!(!armed.get());
+    let status = block_on(core.get_cal_status());
+    assert_eq!(status.accel_gain, 61);
+    assert!(!status.accel_calibrated);
+    assert_eq!(core.copy_cal().0, Cal::nominal(CalKind::Accel, 61));
+    // The gyro's conversion is still the stored one.
+    assert!(status.gyro_calibrated);
 }

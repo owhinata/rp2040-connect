@@ -12,8 +12,8 @@
 //! 60 s validity ([`TimeSync`]), and the rule that pushes the realtime
 //! clock forward ([`realtime_step`]).
 //!
-//! The seam: the task and its waits, the UDP socket (send, the reply polled
-//! at 1 ms intervals for up to [`NTP_REPLY_WAIT_MS`], the retry after
+//! The seam: the task and its waits, the UDP socket (send, the reply and
+//! its sender polled at 1 ms intervals for up to [`NTP_REPLY_WAIT_MS`], the retry after
 //! [`NTP_RETRY_MS`]), the server's address (the default gateway or a
 //! resolved name), the Wi-Fi connect and disconnect events (a new
 //! connection resets the estimate: [`TimeSync::reset`]), the lock around
@@ -55,11 +55,18 @@ pub fn request(id: i64) -> [u8; NTP_PACKET_SIZE] {
     packet
 }
 
-/// Whether a datagram received is the reply to `request`: a whole packet
+/// Whether a datagram received from `sender` is the reply to `request`,
+/// sent to `server`: a whole packet from the server's address and port
 /// whose origin timestamp is the request's transmit timestamp. Anything
-/// else is a late reply to an earlier request, and the wait goes on.
-pub fn reply_matches(request: &[u8; NTP_PACKET_SIZE], reply: &[u8]) -> bool {
-    reply.len() == NTP_PACKET_SIZE && reply[24..32] == request[40..48]
+/// else is a late reply to an earlier request or a datagram from another
+/// sender, and the wait goes on.
+pub fn reply_matches<A: PartialEq>(
+    request: &[u8; NTP_PACKET_SIZE],
+    server: &A,
+    sender: &A,
+    reply: &[u8],
+) -> bool {
+    reply.len() == NTP_PACKET_SIZE && sender == server && reply[24..32] == request[40..48]
 }
 
 /// ntp_to_unix_us(): an NTP timestamp to Unix microseconds. Seconds below

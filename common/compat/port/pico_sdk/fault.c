@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "pico.h"
+#include "hardware/structs/psm.h"
 #include "hardware/structs/watchdog.h"
 #include "hardware/sync.h"
 #include "hardware/watchdog.h"
@@ -30,6 +31,46 @@ static bool last_valid;
 
 /* Set by the first entry; a fatal error inside the exit only restarts. */
 static volatile bool exiting;
+
+/* The time the exit has before the watchdog restarts the board anyway: a
+ * fatal error inside the exit, which on the Cortex-M0+ locks the core up
+ * when it happens in the HardFault handler, still restarts the board.
+ * Plain numbers, without the Pico SDK's "u", for isr_hardfault()'s
+ * assembly; checked against the SDK's below.
+ */
+#define FAULT_WATCHDOG_US              100000
+/* The watchdog's LOAD for it (the RP2040's counter goes down by 2 each
+ * microsecond: erratum RP2040-E1).
+ */
+#define FAULT_WATCHDOG_LOAD            200000
+/* PSM WDSEL: the watchdog resets everything but the oscillators, as the
+ * Pico SDK's watchdog_reboot() sets it.
+ */
+#define FAULT_PSM_WDSEL_ADDR           0x40010008
+#define FAULT_PSM_WDSEL_VALUE          0x0001fffc
+/* WATCHDOG, its CTRL (ENABLE, not paused by the debugger) and the offsets
+ * of LOAD and SCRATCH4 (0: the boot ROM boots normally).
+ */
+#define FAULT_WATCHDOG_BASE            0x40058000
+#define FAULT_WATCHDOG_CTRL_ENABLE     0x40000000
+#define FAULT_WATCHDOG_LOAD_OFFSET     0x04
+#define FAULT_WATCHDOG_SCRATCH4_OFFSET 0x1c
+
+_Static_assert(FAULT_WATCHDOG_LOAD == FAULT_WATCHDOG_US * 2 &&
+		       FAULT_WATCHDOG_LOAD <= WATCHDOG_LOAD_BITS,
+	       "FAULT_WATCHDOG_LOAD");
+_Static_assert(FAULT_PSM_WDSEL_ADDR == PSM_BASE + PSM_WDSEL_OFFSET &&
+		       FAULT_PSM_WDSEL_VALUE ==
+			       (PSM_WDSEL_BITS & ~(PSM_WDSEL_ROSC_BITS | PSM_WDSEL_XOSC_BITS)),
+	       "FAULT_PSM_WDSEL");
+_Static_assert(FAULT_WATCHDOG_BASE == WATCHDOG_BASE &&
+		       FAULT_WATCHDOG_CTRL_ENABLE == WATCHDOG_CTRL_ENABLE_BITS &&
+		       FAULT_WATCHDOG_LOAD_OFFSET == WATCHDOG_LOAD_OFFSET &&
+		       FAULT_WATCHDOG_SCRATCH4_OFFSET == WATCHDOG_SCRATCH4_OFFSET,
+	       "FAULT_WATCHDOG");
+
+#define FAULT_STR_(x) #x
+#define FAULT_STR(x)  FAULT_STR_(x)
 
 static uint32_t current_exception(void)
 {
@@ -68,6 +109,18 @@ static void __attribute__((noreturn)) restart(void)
 	}
 }
 
+/* Arms the watchdog to restart the board FAULT_WATCHDOG_US from now, as
+ * isr_hardfault() does: the exit's restart is then certain even if the
+ * exit itself fails.
+ */
+static void watchdog_arm(void)
+{
+	psm_hw->wdsel = FAULT_PSM_WDSEL_VALUE;
+	watchdog_hw->scratch[4] = 0;
+	watchdog_hw->load = FAULT_WATCHDOG_LOAD;
+	watchdog_hw->ctrl = FAULT_WATCHDOG_CTRL_ENABLE;
+}
+
 /* The common exit (fault.h) ---------------------------------------------*/
 
 struct fault_record *fault_begin(uint32_t reason, uint32_t pc)
@@ -75,6 +128,7 @@ struct fault_record *fault_begin(uint32_t reason, uint32_t pc)
 	struct fault_record *r = &fault_ram;
 
 	(void)save_and_disable_interrupts();
+	watchdog_arm();
 	if (exiting) {
 		return NULL;
 	}
@@ -190,12 +244,26 @@ static void __attribute__((used, noreturn)) hardfault(const uint32_t *frame, uin
 }
 
 /* The HardFault exception (crt0's weak isr_hardfault waits at a
- * breakpoint): picks the stack the processor saved the frame on, from bit 2
- * of EXC_RETURN in LR, and continues in hardfault() on the main stack.
+ * breakpoint): without using the stack, masks the interrupts and arms the
+ * watchdog (watchdog_arm(): PSM WDSEL, SCRATCH4, LOAD, CTRL); picks the
+ * stack the processor saved the frame on, from bit 2 of EXC_RETURN in LR;
+ * and continues in hardfault() on the main stack.
  */
+/* clang-format off */
 void __attribute__((naked, noreturn)) isr_hardfault(void)
 {
-	__asm volatile("movs r0, #4\n\t"
+	__asm volatile("cpsid i\n\t"
+		       "ldr r2, =" FAULT_STR(FAULT_PSM_WDSEL_ADDR) "\n\t"
+		       "ldr r3, =" FAULT_STR(FAULT_PSM_WDSEL_VALUE) "\n\t"
+		       "str r3, [r2]\n\t"
+		       "ldr r2, =" FAULT_STR(FAULT_WATCHDOG_BASE) "\n\t"
+		       "movs r3, #0\n\t"
+		       "str r3, [r2, #" FAULT_STR(FAULT_WATCHDOG_SCRATCH4_OFFSET) "]\n\t"
+		       "ldr r3, =" FAULT_STR(FAULT_WATCHDOG_LOAD) "\n\t"
+		       "str r3, [r2, #" FAULT_STR(FAULT_WATCHDOG_LOAD_OFFSET) "]\n\t"
+		       "ldr r3, =" FAULT_STR(FAULT_WATCHDOG_CTRL_ENABLE) "\n\t"
+		       "str r3, [r2]\n\t"
+		       "movs r0, #4\n\t"
 		       "mov r1, lr\n\t"
 		       "tst r0, r1\n\t"
 		       "beq 1f\n\t"
@@ -208,6 +276,7 @@ void __attribute__((naked, noreturn)) isr_hardfault(void)
 		       "bx r2\n\t"
 		       ".ltorg");
 }
+/* clang-format on */
 
 /* The record ----------------------------------------------------------------*/
 

@@ -102,10 +102,10 @@ FreeRTOS 版と ThreadX 版は、汎用の実装（`kernel_generic/`）が使う
 | `zephyr_net_mgmt.c`、`zephyr_wifi_mgmt.c` | `net_mgmt` のイベントの待ち行列とスレッド（スレッドは `z_thread_static_start()` で起動。優先度とスタックの大きさは `priorities.h` の `APP_PRIO_NET_MGMT`・`APP_STACK_NET_MGMT`）、Wi-Fi の要求の処理（Zephyr の `subsys/net/l2/wifi/wifi_mgmt.c` の検査のコピー）とイベント、`NET_REQUEST_WIFI_CONNECT_STORED`（同じファイルの `connect_stored_command()` のコピー。`CONFIG_WIFI_CREDENTIALS` のとき）。NuttX 版は `CONFIG_NINA_NET` のときだけ |
 | `zephyr_wifi_utils.c` | `wifi_security_txt()`・`wifi_band_txt()`（Zephyr の `wifi_mgmt.c`）、チャネルの検査（`wifi_utils.c`）、`net_bytes_from_str()`（`subsys/net/ip/utils.c`）のコピー。`wifi cred` が使う。OS に依存しない。NuttX 版は `CONFIG_NINA_NET` のときだけ |
 | `sensor_shell_stream.c` | Zephyr の `drivers/sensor/sensor_shell_stream.c` のコピー（sensor シェルの処理スレッド）。OS の `sensor_shell_os.h` を最初に読み、処理スレッドのコールバックを `sensor_shell_os_processing_callback()` にした（NuttX 版は `common/shell/sensor/port/nuttx/sensor_shell_nuttx.c`、Pico SDK の上の OS は `common/shell/sensor/port/generic/sensor_shell_os.c`） |
-| `wifi_credentials.c`、`wifi_credentials_backend_settings.c` | Zephyr の `subsys/net/lib/wifi_credentials/` に Zephyr 版のローカルのパッチ 0009（`zephyr/manifest/zephyr/patches.yml`）を当てたもののコピー（保存した Wi-Fi の資格情報）。パッチの内容: 番号が負の項目と SSID が 32 バイトより長い項目を読み込みのときに飛ばす（SSID のキャッシュの外に書くため）、読み出した長さが配列より大きい項目を壊れたものとして断る、呼び出し側のバッファーより長いパスワードを `-ENOBUFS` で断る。バックエンドの変更は 2 つ: 読み込みのバッファーを 8 バイトに揃えた（構造体として読むため。Cortex-M0+ は揃っていない読み出しで止まる）、番号の書式を `%zu` にした |
+| `wifi_credentials.c`、`wifi_credentials_backend_settings.c` | Zephyr の `subsys/net/lib/wifi_credentials/` に Zephyr 版のローカルのパッチ 0009（`zephyr/manifest/zephyr/patches.yml`）を当てたもののコピー（保存した Wi-Fi の資格情報）。パッチの内容: 番号が負の項目と SSID が 32 バイトより長い項目を読み込みのときに飛ばす（SSID のキャッシュの外に書くため）、項目の読み出しの失敗を全部読めたものとしない（読み出しの戻り値を符号つきのまま見る）、読み出した長さが配列より大きい項目を壊れたものとして断る、呼び出し側のバッファーより長いパスワードを `-ENOBUFS` で断る。バックエンドの変更は 2 つ: 読み込みのバッファーを 8 バイトに揃えた（構造体として読むため。Cortex-M0+ は揃っていない読み出しで止まる）、番号の書式を `%zu` にした |
 | `subsys/kvss/nvs/`、`subsys/settings/`、`subsys/crc/crc8_sw.c`、`lib/utils/hex.c` | Zephyr v4.5.0 の NVS、settings、CRC-8、16 進の変換のコピー（無改変。下の「KV」） |
 | `zephyr_flash_kv.c` | KV の領域の flash デバイスと flash map（下の「KV」） |
-| `subsys/portability/posix/c_lib_ext/fnmatch.c`、`lib/utils/getopt/` | Zephyr の `fnmatch()` と getopt のコピー（無改変。newlib に `fnmatch()` が無いため。getopt の状態は、シェルのエンジンがセッションごとに持つ） |
+| `subsys/portability/posix/c_lib_ext/fnmatch.c`、`lib/utils/getopt/` | Zephyr の `fnmatch()` と getopt のコピー（newlib に `fnmatch()` が無いため。getopt の状態は、シェルのエンジンがセッションごとに持つ）。`getopt_long.c` だけ Zephyr 版のローカルのパッチ 0013 を当てたもの（知らない長いオプションは、`=` のあとの値を除いた名前だけをログに書く）で、ほかは無改変 |
 | `zperf_iperf3.c`、`internal/zperf_iperf3.h` | `<zephyr/net/zperf.h>` の zperf の iperf3 の試験（Pico SDK の上の OS だけ。組み込みは `port/pico_sdk/zperf.cmake`。`zperf` コマンドは `common/shell/zperf/`） |
 
 ### ワーク
@@ -207,13 +207,15 @@ Zephyr 版の `k_cycle_get_*()` は 125 MHz の SysTick の数（負荷で遅れ
 ### KV: Zephyr の NVS と settings のコピー
 
 NuttX 版・FreeRTOS 版・ThreadX 版の KV は、Zephyr 版と同じバイト列を flash に書くため、Zephyr v4.5.0 の NVS と settings のうち
-Zephyr 版が使う部分を改変せずにコピーし、Zephyr 版と同じ設定で動かします。コピーしたファイルが元と同じことは、Zephyr のツリー
-（`zephyr/zephyr`）があるときにホストテスト（`common/tests/run.sh` の `zephyr_copies`）が `cmp` で確かめます。
+Zephyr 版が使う部分をコピーし、Zephyr 版と同じ設定で動かします。Zephyr 版がローカルのパッチで変えているファイルは、コピーにも同じ変更を
+入れます。コピーが元（またはパッチを当てた元）と同じことは、Zephyr のツリー（`zephyr/zephyr`）があるときにホストテスト
+（`common/tests/run.sh` の `zephyr_copies` と `zephyr_settings_nvs_patched`）が `cmp` で確かめます。
 
 | コピー（`common/compat/`） | 元（Zephyr v4.5.0） | 変更 |
 |---|---|---|
 | `subsys/kvss/nvs/nvs.c`、`nvs_priv.h` | `subsys/kvss/nvs/` | なし |
-| `subsys/settings/src/settings.c`、`settings_store.c`、`settings_init.c`、`settings_nvs.c`、`settings_priv.h` | `subsys/settings/src/` | なし |
+| `subsys/settings/src/settings.c`、`settings_store.c`、`settings_init.c`、`settings_priv.h` | `subsys/settings/src/` | なし |
+| `subsys/settings/src/settings_nvs.c` | `subsys/settings/src/` にパッチ 0012 を当てたもの | 保存された「使っている最大の名前の ID」が名前の ID（0x8000〜0xbfff、2 バイト）でなければログに出して 0xbfff に置き換え、読み込みが名前の ID の全体を探して値の ID に入らないようにする。読み込みは下げた ID を 1 回だけ書く |
 | `subsys/settings/include/settings/settings_nvs.h`、`settings_file.h` | `subsys/settings/include/settings/` | なし |
 | `subsys/crc/crc8_sw.c` | `subsys/crc/crc8_sw.c` | なし |
 | `lib/utils/hex.c` | `lib/utils/hex.c` | なし |
@@ -279,7 +281,10 @@ Zephyr 版が使う部分を改変せずにコピーし、Zephyr 版と同じ設
 - `zephyr_flash_kv.c`: flash のデバイス（`z_flash_kv_device`）と flash map。要求は領域の中だけを受け付け（Zephyr 版のドライバーは flash
   全体）、書き込みを 256 バイトのページに分け、消去をセクターごとに境界へ渡します。`flash_area_open()` は起動後に 1 回、領域の中身を判定し、
   Zephyr の NVS でも消去済みでもなければログに出して `-EILSEQ` を返します（settings は初期化されず、何も書かない）。
-  `kv wipe confirm` の後にもう一度判定します。
+  `kv wipe confirm` の後にもう一度判定します。セクターは、最初の ATE の位置か閉じる ATE の位置に正しい ATE があるとき、または
+  最初の ATE の位置が書きかけ（消去済みの領域に NVS が最初の ATE を書いている間の電源断）で、閉じる ATE の位置が消去済みで、
+  その下を最初の消去済みの位置までたどる間に（書きかけの位置を飛ばして）正しい ATE があるとき、NVS のものとします（NVS の起動と同じたどり方）。
+  そのような書きかけの最初の ATE の位置のほかは消去済みの領域は、消去済みとします（NVS はそこにマウントし、その下に書きます）。
 
 ### ソケット層（`net_offload`）
 
@@ -351,10 +356,12 @@ Zephyr 版が使う部分を改変せずにコピーし、Zephyr 版と同じ設
 - コンソール、セッション、Telnet はシェルのエンジンのもので、互換層の `k_mutex`・`k_sem`・`z_thread_static_start()` とスレッドのカスタム
   データ（`k_thread_custom_data_get()`）の上で書いています。コンソール（`shell_console.c`）はセッションの端末（USB と Telnet）で、各タスクを
   1 つのコンソールに結び付けます。タスクの `printf()`・`fprintf(stderr)` はそのコンソールに出ます。結び付いていないタスクの出力は USB に
-  出ます。
+  出ます。コンソールは端末の番号（`shell_console_terminal()`）を持ち、Telnet はクライアントが来るたび・去るたびに 1 つ増やします。
+  `sensor stream` は始めるときの番号を覚え、変わっていたら次のバッチで `off` と同じように止まります（Zephyr 版はローカルのパッチ 0019 で同じことをします）。
 - Telnet（`shell_telnet.c`。`port/pico_sdk/telnet.cmake` が組み込む）: ポート 23、同時 1 接続。Zephyr の `shell_telnet.c` と同じく、接続しても
   何も送らず、Telnet のコマンドは取り除いて応答せず、エコーしません。Zephyr 版と違えた点はファイルの先頭のコメントにあります
-  （2 本目を断る前に 1 本目が閉じていないか確かめ直す、新しいクライアントは空の行から、など）。
+  （2 本目を断る前に 1 本目が閉じていないか確かめ直す、新しいクライアントは空の行から、など）。コマンドの実行中にクライアントが去ると、
+  そのクライアントが送った残り（同じパケットのほかのコマンドと入力中の行）は捨てます（Zephyr のバックエンドは新しい接続でバッファーを空にする）。
 - getopt の状態はセッションごとに持ちます（`getopt_state.c`）。USB と Telnet で同時にコマンドを実行できます。
 - コンソールの経路（USB）は OS が用意します（下の「Pico SDK」）。
 
@@ -535,8 +542,9 @@ Zephyr の flash map で settings の区画を消す）で、互換層の `flash
     `/dev/ttyACM0`、Telnet は `/dev/telnet0`。`F_GETPATH`、Telnet の装置はそれをソケットに渡してしまうので `/dev` の中から `fstat()` の i-node
     番号で探す）。Zephyr のシェルのインスタンスと同じく、起動中ずっと残ります。そのコマンド自身が書くとき（実行中のタスク）は標準出力・
     標準エラーに、ほかのタスク・スレッドが書くとき（sensor シェルの処理スレッドが、コマンドが戻った後に書くとき）は、1 回ごとに端末を
-    開いて 1 回の `write()` で書き、閉じます。Telnet のクライアントがいない間は開けないので捨て、次のクライアントに続きます（Zephyr の
-    Telnet のバックエンドと同じ）。Telnet のセッションの装置を書く間しか開いていないので、セッションの終わり（最後の記述子が閉じたとき）と
+    開いて 1 回の `write()` で書き、閉じます。Telnet のクライアントがいない間は開けないので捨てます。Telnet のクライアントから始めた
+    `sensor stream` は、クライアントが去ったあとの次のバッチで止まります（装置はクライアントごとに登録し直すので、
+    `sensor_shell_os_terminal()` が読む i-node 番号が変わる）。Telnet のセッションの装置を書く間しか開いていないので、セッションの終わり（最後の記述子が閉じたとき）と
     次の接続を妨げません。
   - `SHELL_CMD_REGISTER()` が組み込みコマンドの入口を作ります。入口は既定では `main()` で、アプリの main のソース（ソースの 1 つ目）がそのまま
     組み込みコマンドになります（`sensor_shell.c`、`imu_shell.c`、`kv_shell.c`、`ntp_shell.c`）。`Z_SHELL_CMD_NAMED_MAIN` を付けて
@@ -546,7 +554,7 @@ Zephyr の flash map で settings の区画を消す）で、互換層の `flash
 - **ネットワーク**: `zsock_inet_pton()`・`zsock_inet_ntop()` は C ライブラリの `inet_pton()`・`inet_ntop()` です。ネットワークが無効な間は、
   `imu` が `CONFIG_LIBC_IPv4_ADDRCONV` を選んで IPv4 の変換を入れます。`zsock_getaddrinfo()`・`zsock_freeaddrinfo()` は NINA の名前解決
   （`nina_dns_getaddrinfo()`。エラーは NuttX の `EAI_*`）です。ソケットは NINA の usrsock で、`zsock_socket()`・`zsock_connect()`・`zsock_send()`・
-  `zsock_sendmsg()`・`zsock_sendto()`・`zsock_recv()`・`zsock_poll()`・`zsock_close()` は NuttX の関数（`socket()` … `poll()`・`close()`）、
+  `zsock_sendmsg()`・`zsock_sendto()`・`zsock_recv()`・`zsock_recvfrom()`・`zsock_poll()`・`zsock_close()` は NuttX の関数（`socket()` … `poll()`・`close()`）、
   `ZSOCK_MSG_DONTWAIT`・`struct zsock_pollfd`・`ZSOCK_POLLIN` などは `MSG_DONTWAIT`・`struct pollfd`・`POLLIN` です。ブロッキングの接続と送信の
   待ちと期限は NINA のドライバーのもので、受信と `poll()` は `nina_event` のイベントを待ちます（[NINA-W102 のドライバー](../drivers/nina/README_ja.md)の
   usrsock の説明）。`poll()` の結果は、Zephyr 版の NINA の `poll()`（`nina_socket.c` の `do_poll()`）と 2 つの場合に違います: 接続していない
@@ -720,7 +728,9 @@ ThreadX の内部（`_tx_thread_preempt_disable` など）を使うところの�
   Zephyr 版の `kv_store_wipe()`（`kv_store_wipe_zephyr`: `port/zephyr/kv_store_wipe.c` を同じ settings・NVS・偽の flash と、テストが持つ Zephyr の
   flash map の `flash_area_flatten()` の上で。区画全体の消去、消したあとと再起動のあとの空のストア、消去の失敗、区画を開けないとき）。
 - **Zephyr のファイルのコピー**（`zephyr_copies`）: Zephyr のツリー（`zephyr/zephyr`、v4.5.0）があるとき、NVS・settings・CRC-8・16 進の変換・
-  `fnmatch()`・getopt・`wifi_credentials_shell.c`（`wifi cred` のコマンド。`common/shell/wifi/`）とそのヘッダーの 23 ファイルが元と同じことを `cmp` で確かめます。`wifi_credentials.c` と
+  `fnmatch()`・getopt とそのヘッダーの 20 ファイルが元と同じことを `cmp` で確かめます。`getopt_long.c` と `wifi_credentials_shell.c`
+  （`wifi cred` のコマンド。`common/shell/wifi/`）は、ツリーの HEAD にローカルのパッチ 0013・0014・0015 を一時ディレクトリーで当てたものと
+  比べます（`zephyr_wifi_shell_patched`。`common/shell/wifi/wifi_shell.c` が SSID をパッチを当てた `wifi_shell.c` と同じ関数で表示することも）。`wifi_credentials.c` と
   `wifi_credentials_backend_settings.c` は変更のあるコピーです（それぞれの先頭に書いてある）。`net_offload/` の縮めたコピーは、ツリーの HEAD に
   ローカルのパッチ 0011 を一時ディレクトリーで当てた Zephyr のファイルと関数ごとに比べます（`tests/net_offload_sync.py`。違う関数と
   その理由はそこに書いてある）。

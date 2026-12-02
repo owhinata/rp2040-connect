@@ -5,6 +5,8 @@
  * the OS's assertion and assert(), the OS's own entries (the OS's
  * fault_os.c: FreeRTOS's stack overflow hook, ThreadX's stack check's
  * handler) and _exit() all end in one exit, which disables interrupts,
+ * arms the watchdog (a fatal error inside the exit still restarts the board
+ * 100 ms later; the HardFault handler arms it before it uses the stack),
  * fills a record (common/compat/include/fault_record.h: reason, PC, LR, SP, the
  * exception frame of a HardFault, the running thread, the time and a
  * message), keeps it in RAM that the start-up code leaves alone
@@ -66,7 +68,8 @@ const struct fault_record *fault_last(void);
  * or call the OS.
  */
 
-/* Disables interrupts (for good) and starts a cleared record with REASON
+/* Disables interrupts (for good), arms the watchdog to restart the board
+ * 100 ms later whatever happens next, and starts a cleared record with REASON
  * (FAULT_REASON_..., fault_record.h), the exception number, PC (a return
  * address, its Thumb bit is cleared; 0 when there is none) and the stack
  * pointer.  Returns NULL when a fatal error happens inside the exit itself

@@ -296,6 +296,10 @@ static void test_get(void)
 	assert(run("get", "lsm6dsox", "foo", "gyro_x") == EXIT_SUCCESS);
 	assert(strncmp(text, "Failed to read channel (foo)\n", 29) == 0 && lines() == 2);
 	assert(strstr(text, "channel type=4(gyro_x) index=0 shift="));
+	/* A number past INT16_MAX is no channel (not channel 0 or 2). */
+	assert(run("get", "lsm6dsox", "65536", "65538") == EXIT_FAILURE);
+	expect("Failed to read channel (65536)\nFailed to read channel (65538)\n"
+	       "No channels to read, bailing\n");
 	/* A channel number. */
 	assert(run("get", "lsm6dsox", "2") == EXIT_SUCCESS);
 	assert(lines() == 1 && has_channel(2, "accel_z", " (9.810572)"));
@@ -388,6 +392,21 @@ static void test_attrs(void)
 	expect("Channel 'bogus' unknown\n");
 	assert(run("attr_set", "lsm6dsox", "all", "bogus", "1") == EXIT_FAILURE);
 	expect("Attribute 'bogus' unknown\n");
+	/* An incomplete group: nothing is set (no value is not 0). */
+	assert(run("attr_set", "lsm6dsox", "all", "fifo_watermark") == EXIT_FAILURE);
+	expect("Wrong number of args\n");
+	assert(run("attr_set", "lsm6dsox", "all", "fifo_watermark", "40", "all") == EXIT_FAILURE);
+	expect("Wrong number of args\n");
+	assert(run("attr_get", "lsm6dsox", "all") == EXIT_FAILURE);
+	expect("Wrong number of args\n");
+	assert(run("attr_get", "lsm6dsox", "all", "fifo_watermark") == EXIT_SUCCESS);
+	expect("lsm6dsox@6a(channel=all, attr=fifo_watermark) value=48.000000 value=0.000000 "
+	       "value=0.000000\n");
+	/* Numbers: the empty word and those past INT16_MAX are no channel. */
+	assert(run("attr_set", "lsm6dsox", "", "fifo_watermark", "40") == EXIT_FAILURE);
+	expect("Channel '' unknown\n");
+	assert(run("attr_get", "lsm6dsox", "65614", "fifo_watermark") == EXIT_SUCCESS);
+	expect("Channel '65614' unknown\n");
 	/* The standard attributes go to the driver: the ODR. */
 	assert(run("attr_set", "lsm6dsox", "accel_xyz", "sampling_frequency", "104", "gyro_xyz",
 		   "sampling_frequency", "104.000000") == EXIT_SUCCESS);
@@ -450,17 +469,15 @@ static void test_trig(void)
 {
 	char want[128];
 
-	/* The driver has no trigger_set (CONFIG_LSM6DSO_TRIGGER_NONE); the slot
-	 * stays taken, so the next "on" finds none (the copied code).
+	/* The driver has no trigger_set (CONFIG_LSM6DSO_TRIGGER_NONE); the
+	 * failed "on" frees the slot again, so the next one gets the driver's
+	 * error too.
 	 */
 	assert(run("trig", "lsm6dsox", "on", "data_ready") == EXIT_FAILURE);
 	snprintf(want, sizeof(want), "Error while setting trigger 1 on device lsm6dsox (%d)\n",
 		 -ENOSYS);
 	expect(want);
 	assert(run("trig", "lsm6dsox", "on", "data_ready") == EXIT_FAILURE);
-	snprintf(want, sizeof(want),
-		 "Unable to support more simultaneous sensor trigger devices\n"
-		 "Error while setting trigger 1 on device lsm6dsox (%d)\n", -ENOTSUP);
 	expect(want);
 	assert(run("trig", "lsm6dsox", "on", "tap") == EXIT_FAILURE);
 	snprintf(want, sizeof(want), "Unsupported trigger type (tap)\n");

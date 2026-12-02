@@ -133,6 +133,7 @@ async fn print_start_error(sh: &mut Sh, step: ImuStreamStartStep, rc: i32) {
         ImuStreamStartStep::Sensor => shell_error!(sh, "Sensor setup failed ({})", rc),
         ImuStreamStartStep::Session => shell_error!(sh, "Cannot assign a session ID ({})", rc),
         ImuStreamStartStep::Transport => shell_error!(sh, "Transport not ready ({})", rc),
+        ImuStreamStartStep::Canceled => shell_error!(sh, "Stopped while starting"),
     }
 }
 

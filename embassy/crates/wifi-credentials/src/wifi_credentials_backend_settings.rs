@@ -7,13 +7,14 @@
 //! copy of Zephyr v4.5.0's subsys/net/lib/wifi_credentials/
 //! wifi_credentials_backend_settings.c with the local patch 0009 of the
 //! Zephyr build: an entry with a negative index or an SSID longer than
-//! WIFI_SSID_MAX_LEN is skipped when the SSID cache is loaded; Copyright
-//! (c) 2024 Nordic Semiconductor ASA), on [`kv::KvStore`]'s settings.
+//! WIFI_SSID_MAX_LEN is skipped when the SSID cache is loaded, and a failed
+//! read of an entry is not taken for a complete one; Copyright (c) 2024
+//! Nordic Semiconductor ASA), on [`kv::KvStore`]'s settings.
 //!
 //! The indices of the names are read with the C's atoi() (strtol() on the
 //! board's 32-bit `long`), so that "01", " 1" or "1x" select what they
-//! select in the C. The value's read callback may return a negative errno;
-//! as in the C, it is then taken as a huge length (not "incomplete").
+//! select in the C. The value's read callback may return a negative errno:
+//! the entry is then incomplete.
 
 use kv::{Error, KvFlash, KvLog, KvStore, SettingsRead};
 use log_ram::Level;
@@ -170,10 +171,10 @@ fn load_val_cb(
         return Error::EINVAL.errno();
     }
 
-    let length_read = read_cb.read(buf) as usize;
+    let length_read = read_cb.read(buf);
 
     // value validation
-    if length_read < len {
+    if length_read < 0 || (length_read as usize) < len {
         log_ram::log_err!("Settings error: entry incomplete");
         return Error::ENODATA.errno();
     }
@@ -219,13 +220,11 @@ fn load_key_cb(
         return Error::EINVAL.errno();
     }
 
-    // The C's buffer is not initialized: only a failed read (a negative
-    // count, taken as complete) leaves bytes that it did not fill.
     let mut buf = [0u8; ENTRY_MAX_LEN];
-    let length_read = read_cb.read(&mut buf) as usize;
+    let length_read = read_cb.read(&mut buf);
 
     // value validation
-    if length_read < len {
+    if length_read < 0 || (length_read as usize) < len {
         log_ram::log_err!("Settings error: entry incomplete");
         return Error::ENODATA.errno();
     }

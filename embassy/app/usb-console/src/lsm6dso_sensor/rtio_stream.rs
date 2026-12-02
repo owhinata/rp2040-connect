@@ -31,7 +31,11 @@
 //!
 //! The C's request ends at the step after its cancellation ("sensor stream
 //! ... off", or another "on"): its INT1 or its 20 ms poll; the stop's
-//! completion (-ECANCELED) prints nothing. A batch completed after the
+//! completion (-ECANCELED) prints nothing. The commands take the stream one
+//! at a time (the C's stream_lock). A completion (a batch or the end) for a
+//! session whose terminal has changed since the "on" (the Telnet client
+//! went, or another came) cancels the request instead, as "off" would, and
+//! prints nothing. A batch completed after the
 //! cancellation is dropped with the request, and the next step stops the
 //! FIFO. After each batch the request is submitted again, which runs the
 //! next step at once (lsm6dso_stream_submit()).
@@ -44,6 +48,7 @@ use core::task::{Context, Poll};
 use embassy_futures::select::select;
 use embassy_sync::blocking_mutex::Mutex as BlockingMutex;
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
+use embassy_sync::mutex::{Mutex, MutexGuard};
 use embassy_sync::signal::Signal;
 use embassy_time::{Duration, Instant, Timer};
 use lsm6dso::lsm6dso_stream::{Lsm6dsoStream, STREAM_CANCEL_POLL_MS, StreamRun};
@@ -66,8 +71,10 @@ struct State {
     /// The number of the next request.
     next: u32,
     /// The processing context's session (the C's static ctx.sh: the last
-    /// "on" sets it).
+    /// "on" sets it) and the number of its terminal then
+    /// (stream_terminal).
     session: Option<Session>,
+    terminal: u32,
 }
 
 static STATE: BlockingMutex<CriticalSectionRawMutex, Cell<State>> =
@@ -76,7 +83,22 @@ static STATE: BlockingMutex<CriticalSectionRawMutex, Cell<State>> =
         live: None,
         next: 0,
         session: None,
+        terminal: 0,
     }));
+
+/// The command's lock (stream_lock): one "sensor stream" at a time, from
+/// the check of the existing stream to the submission.
+static STREAM_LOCK: Mutex<CriticalSectionRawMutex, ()> = Mutex::new(());
+
+/// The number of `session`'s terminal (sensor_shell_os_terminal()): the
+/// Telnet client's, which changes when it goes or another comes; the USB
+/// port's stays.
+fn terminal(session: Session) -> u32 {
+    match session {
+        Session::Usb => 0,
+        Session::Telnet => crate::telnet::telnet_terminal(),
+    }
+}
 
 /// A request accepted for the FIFO stream's task.
 static REQUEST: Signal<CriticalSectionRawMutex, ()> = Signal::new();
@@ -102,6 +124,12 @@ impl ShellStream {
 }
 
 impl StreamControl for ShellStream {
+    type Guard = MutexGuard<'static, CriticalSectionRawMutex, ()>;
+
+    async fn lock(&self) -> Self::Guard {
+        STREAM_LOCK.lock().await
+    }
+
     fn device_get_binding(&self, name: &[u8]) -> Option<bool> {
         super::device_get_binding(name)
     }
@@ -113,17 +141,11 @@ impl StreamControl for ShellStream {
     /// rtio_sqe_cancel(): marks the request canceled if the handle still
     /// names the one the stream serves.
     fn cancel(&mut self) {
-        state(|s| {
-            if let (Some(handle), Some((live, _))) = (s.handle, s.live)
-                && handle == live
-            {
-                s.live = Some((live, true));
-            }
-        });
+        state(cancel_handle);
     }
 
-    /// sensor_stream(): a new request with this session as its context,
-    /// submitted to the device. For another device than the sensor (whose
+    /// sensor_stream(): a new request with this session (and the number of
+    /// its terminal) as its context, submitted to the device. For another device than the sensor (whose
     /// API is not a sensor's, which the C would call anyway) the
     /// submission is refused with -ENOTSUP, as the sensor API refuses a
     /// stream to a driver without a submit().
@@ -134,6 +156,7 @@ impl StreamControl for ShellStream {
             s.next = n.wrapping_add(1);
             s.handle = Some(n);
             s.session = Some(session);
+            s.terminal = terminal(session);
             n
         });
         if !sensor || trigger != SENSOR_TRIG_FIFO_WATERMARK || opt != SENSOR_STREAM_DATA_INCLUDE {
@@ -146,6 +169,35 @@ impl StreamControl for ShellStream {
         REQUEST.signal(());
         None
     }
+}
+
+/// rtio_sqe_cancel() of the command's handle, in the state's critical
+/// section.
+fn cancel_handle(s: &mut State) {
+    if let (Some(handle), Some((live, _))) = (s.handle, s.live)
+        && handle == live
+    {
+        s.live = Some((live, true));
+    }
+}
+
+/// Whether the session that started the stream has lost its terminal since
+/// (its Telnet client went, or another came): the request is then
+/// canceled, as "off" would, the handle cleared, and the completion
+/// dropped. While a command has the stream, the next completion looks
+/// again.
+fn orphaned() -> bool {
+    let Ok(_lock) = STREAM_LOCK.try_lock() else {
+        return false;
+    };
+    state(|s| {
+        let gone = s.handle.is_some() && s.session.is_some_and(|ses| terminal(ses) != s.terminal);
+        if gone {
+            cancel_handle(s);
+            s.handle = None;
+        }
+        gone
+    })
 }
 
 /// A request for [`serve`] was accepted; for the FIFO stream's task,
@@ -210,6 +262,9 @@ fn session() -> Option<Session> {
 /// -ECANCELED.
 async fn complete(number: u32, result: i32) {
     free(number);
+    if orphaned() {
+        return;
+    }
     if result != -ECANCELED
         && result < 0
         && let Some(session) = session()
@@ -223,6 +278,9 @@ async fn complete(number: u32, result: i32) {
 /// The processing of a batch (sensor_shell_processing_callback()): its
 /// lines on the context's session.
 async fn process(batch: &[u8]) {
+    if orphaned() {
+        return;
+    }
     let Some(session) = session() else {
         return;
     };

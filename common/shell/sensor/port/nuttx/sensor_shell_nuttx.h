@@ -3,7 +3,7 @@
  * shared with the Zephyr build in common/shell, and the
  * copies of Zephyr's sensor_shell_stream.c and sensor_shell.h in
  * common/compat) takes from the Zephyr build's configuration and logging,
- * and the two additions of the port (sensor_shell_nuttx.c).  Included first
+ * and the additions of the port (sensor_shell_nuttx.c).  Included first
  * by sensor_shell.c and sensor_shell_stream.c through sensor_shell_os.h.
  */
 
@@ -57,5 +57,15 @@ void sensor_shell_nuttx_get_wait(void *ctx, int err);
 void sensor_shell_nuttx_processing_callback(int result, uint8_t *buf,
                                             uint32_t buf_len,
                                             void *userdata);
+
+/* The number of the terminal of SH's session (sensor_shell_stream.c stops
+ * a stream when it changes): the inode number of the terminal's device,
+ * which telnetd registers anew for each client (and removes when the
+ * client's session ends), 0 while there is none.
+ */
+
+struct shell;
+
+uint32_t sensor_shell_nuttx_terminal(const struct shell *sh);
 
 #endif /* __COMMON_SHELL_PORT_NUTTX_SENSOR_SHELL_NUTTX_H */

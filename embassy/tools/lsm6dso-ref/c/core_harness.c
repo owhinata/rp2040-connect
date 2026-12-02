@@ -366,18 +366,26 @@ void ref_get_fifo_stats(struct ref_fifo_state *state, struct lsm6dso_fifo_stats 
 	lsm6dso_get_fifo_stats(&core, stats);
 }
 
+/* The board clock of read_timestamp(): before the first read, between the
+ * reads, after the second.
+ */
+static int64_t clock_values[3];
+static unsigned int clock_index;
+
 static int64_t clock_us(void)
 {
-	static int64_t now;
-
-	return now += 7;
+	return clock_values[clock_index++ % 3];
 }
 
 int ref_read_timestamp(const uint8_t first[4], const uint8_t second[4], int error,
-		       uint32_t *tick)
+		       int64_t elapsed_us, uint32_t *tick)
 {
 	int64_t before, after;
 
+	clock_values[0] = 1000000;
+	clock_values[1] = 1000000 + elapsed_us / 2;
+	clock_values[2] = 1000000 + elapsed_us;
+	clock_index = 0;
 	memcpy(timestamp_reads[0], first, 4);
 	memcpy(timestamp_reads[1], second, 4);
 	timestamp_index = 0;

@@ -59,6 +59,10 @@ fn get_reads() {
     p += &get(&[b"i2c0"]);
     p += &get(&[b"i2c@40044000", b"accel_x"]);
     p += &get(&[b"unknown"]);
+    // Channel numbers past the table, and the empty word.
+    p += &get(&[DEV, b"65536"]);
+    p += &get(&[DEV, b"65538", b"accel_xyz"]);
+    p += &get(&[DEV, b"79", b"-1", b""]);
     p += "dev 1 -16 7 0\n";
     p += &get(&[DEV, b"accel_xyz"]);
     p += "dev 1 -5 7 0\n";
@@ -111,6 +115,14 @@ fn attributes() {
     p += &cmd("attr_set", &[DEV, b"accel_xyz"]);
     p += &cmd("attr_set", &[DEV, b"accel_xyz", b"7"]);
     p += &cmd("attr_set", &[DEV]);
+    // Incomplete groups: refused before anything is set.
+    p += &cmd("attr_set", &[DEV, b"accel_xyz", b"sampling_frequency"]);
+    p += &cmd(
+        "attr_set",
+        &[DEV, b"gyro_xyz", b"full_scale", b"1", b"accel_xyz"],
+    );
+    p += &cmd("attr_set", &[DEV, b"79", b"sampling_frequency", b"104"]);
+    p += &cmd("attr_set", &[DEV, b"", b"sampling_frequency", b"104"]);
     p += &cmd("attr_set", &[b"nothing", b"accel_xyz", b"7", b"1"]);
     p += &cmd(
         "attr_get",
@@ -127,6 +139,11 @@ fn attributes() {
     p += &cmd(
         "attr_get",
         &[DEV, b"5", b"10", b"77", b"18", b"0x10", b"019"],
+    );
+    p += &cmd("attr_get", &[DEV, b"accel_x"]);
+    p += &cmd(
+        "attr_get",
+        &[DEV, b"65536", b"gain", b"accel_x", b"4294967296"],
     );
     p += &cmd("attr_get", &[b"i2c0", b"all", b"gain"]);
     // Every channel with every common attribute.

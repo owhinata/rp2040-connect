@@ -271,9 +271,10 @@ at rest.
 
 - During an `imu start` measurement and during `sensor stream` it is updated automatically
   each time the board has rested for about a second. It is not updated while moving.
-- While the sensor is not running, `imu cal zero` takes it on request. Put the board down and
-  run it; the sensor runs for one to three seconds and is switched off again. It cannot be used
-  during a measurement, which updates the bias itself.
+- While no measurement is running, `imu cal zero` takes it on request. Put the board down and
+  run it; both sensors run at 104 Hz for one to three seconds and then go back to the rate they
+  had (off, if they were off). It cannot be used during a measurement, which updates the bias
+  itself.
 - The value is kept in RAM only. A reboot, `imu cal reload` or a range change returns to the
   bias of the stored calibration.
 - A value more than 1 dps from the stored one is not used and counted as `rejected`, because

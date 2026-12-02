@@ -39,7 +39,11 @@
  *   not running, a refused imu.host, the settings of the key-value store
  *   in the start's message and the stored session counter, a second start,
  *   "imu cal zero" during the measurement, the counters while running and
- *   after the stop, and a start refused while "sensor stream" has the FIFO.
+ *   after the stop, a start refused while "sensor stream" has the FIFO, a
+ *   stored session counter that is not 4 bytes or cannot be read (refused),
+ *   a stop from the other session while a start is in progress (the start
+ *   canceled) and during the start's wait for the transport (no FIFO
+ *   started).
  * - "sensor info": no such subcommand (CONFIG_SENSOR_INFO is not set), the
  *   help of "sensor".
  * - Tab on the sessions (the engine's completion, shell_engine.c): the
@@ -76,6 +80,7 @@
 
 #include "cli.h"
 #include "imu_cal.h"
+#include "imu_raw_mqtt.h"
 #include "kv_store.h"
 #include "lsm6dso_sensor.h"
 #include "shell_console.h"
@@ -277,6 +282,11 @@ static struct {
 	size_t len;
 } kv[KV_MAX];
 
+/* Called once, by the next kv_store_set() of imu.session: what happens
+ * while a start is between its steps.
+ */
+static void (*session_set_hook)(void);
+
 ssize_t kv_store_get(const char *key, void *value, size_t capacity)
 {
 	for (int i = 0; i < KV_MAX; i++) {
@@ -295,6 +305,12 @@ int kv_store_set(const char *key, const void *value, size_t len)
 {
 	int i, free_slot = -1;
 
+	if (session_set_hook && strcmp(key, "imu.session") == 0) {
+		void (*hook)(void) = session_set_hook;
+
+		session_set_hook = NULL;
+		hook();
+	}
 	CHECK(len <= sizeof(kv[0].value) && strlen(key) < sizeof(kv[0].key));
 	for (i = 0; i < KV_MAX; i++) {
 		if (strcmp(kv[i].key, key) == 0) {
@@ -681,6 +697,11 @@ struct session {
 	size_t len;
 	volatile bool connected;
 	volatile unsigned int dropped;
+	/* A text after which the terminal stops taking output until this is
+	 * NULL again, and whether it does now.
+	 */
+	const char *volatile hold_at;
+	volatile bool holding;
 };
 
 static struct session sessions[2] = {
@@ -714,6 +735,13 @@ static void capture_out(struct shell_console *con, const char *buf, size_t len)
 	s->len += len;
 	s->text[s->len] = '\0';
 	(void)xTaskResumeAll();
+	if (s->hold_at != NULL && memmem(buf, len, s->hold_at, strlen(s->hold_at)) != NULL) {
+		s->holding = true;
+		while (s->hold_at != NULL) {
+			vTaskDelay(pdMS_TO_TICKS(1));
+		}
+		s->holding = false;
+	}
 }
 
 static void cli_write(void *ctx, const char *text, size_t len)
@@ -766,6 +794,18 @@ static void run(struct session *s, const char *line)
 {
 	clear(s);
 	xQueueSend(s->lines, &line, portMAX_DELAY);
+	CHECK(xSemaphoreTake(s->done, pdMS_TO_TICKS(10000)) == pdTRUE);
+}
+
+/* run() in two halves: types LINE, and later waits for the prompt. */
+static void type_line(struct session *s, const char *line)
+{
+	clear(s);
+	xQueueSend(s->lines, &line, portMAX_DELAY);
+}
+
+static void wait_prompt(struct session *s)
+{
 	CHECK(xSemaphoreTake(s->done, pdMS_TO_TICKS(10000)) == pdTRUE);
 }
 
@@ -1133,6 +1173,69 @@ static void test_other_stream(void)
 	CHECK(strstr(a->text, "(accel_xyz) index=0 shift=4 num_samples=1 value=") != NULL);
 }
 
+/* "sensor stream ... on" from both sessions at once: the second waits for
+ * the first to submit its stream, then finds it ("Disabling existing
+ * stream"); whatever the driver makes of the second (it serves one stream,
+ * and the first ends only at its next step), "off" stops what runs.
+ */
+static void test_stream_two_sessions(void)
+{
+	static const char on[] = "sensor stream lsm6dsox@6a on fifo_wm incl";
+	char want[160];
+
+	a->hold_at = "Enabling stream...";
+	type_line(a, on);
+	for (int i = 0; i < 2000 && !a->holding; i++) {
+		vTaskDelay(pdMS_TO_TICKS(1));
+	}
+	CHECK(a->holding);
+	type_line(b, on);
+	vTaskDelay(pdMS_TO_TICKS(100));
+	CHECK(!contains(b, "stream\r\n") && !contains(b, "stream..."));
+	a->hold_at = NULL;
+	wait_prompt(a);
+	wait_prompt(b);
+	snprintf(want, sizeof(want), "%s\r\nDisabling existing stream\r\nEnabling stream...\r\na$ ",
+		 on);
+	expect(a, want);
+	snprintf(want, sizeof(want), "%s\r\nDisabling existing stream\r\nEnabling stream...\r\n",
+		 on);
+	CHECK(starts(b, want));
+	run(b, "sensor stream lsm6dsox@6a off");
+	expect(b, "sensor stream lsm6dsox@6a off\r\nDisabling existing stream\r\nb$ ");
+	CHECK(wait_stream_ended());
+}
+
+/* The terminal of the session that started the stream goes (as the Telnet
+ * client's does, shell_console_terminal_changed()): the next batch cancels
+ * the stream, as "off" would, and is not printed; then there is no stream
+ * for "off".
+ */
+static void test_stream_terminal_gone(void)
+{
+	run(a, "sensor stream lsm6dsox@6a on fifo_wm incl");
+	expect(a, "sensor stream lsm6dsox@6a on fifo_wm incl\r\nDisabling existing stream\r\n"
+		  "Enabling stream...\r\na$ ");
+	for (int i = 0; i < 1000 && !stream_active(); i++) {
+		vTaskDelay(pdMS_TO_TICKS(1));
+	}
+	CHECK(stream_active());
+	shell_console_terminal_changed(&a->console);
+	clear(a);
+	push_pairs(20); /* 40 words, the watermark is 32 */
+	CHECK(wait_stream_ended());
+	vTaskDelay(pdMS_TO_TICKS(50));
+	CHECK(a->len == 0);
+	run(b, "sensor stream lsm6dsox@6a off");
+	expect(b, "sensor stream lsm6dsox@6a off\r\nb$ ");
+	xSemaphoreTake(fake_lock, portMAX_DELAY);
+	fifo_words = 0;
+	xSemaphoreGive(fake_lock);
+	update_int1();
+	run(a, "sensor get lsm6dsox@6a accel_xyz");
+	CHECK(strstr(a->text, "(accel_xyz) index=0 shift=4 num_samples=1 value=") != NULL);
+}
+
 /* Waits up to MS for "imu status" on S to show WHAT. */
 static bool wait_status(struct session *s, const char *what, int ms)
 {
@@ -1144,6 +1247,123 @@ static bool wait_status(struct session *s, const char *what, int ms)
 		vTaskDelay(pdMS_TO_TICKS(20));
 	}
 	return false;
+}
+
+/* The epochs of the info that the IMU service hands to the transport
+ * (imu_raw_mqtt_set_info(), wrapped by the link: -Wl,--wrap).
+ */
+static uint32_t info_epochs[16];
+static volatile int infos;
+
+void __real_imu_raw_mqtt_set_info(const struct imu_raw_info *info);
+
+void __wrap_imu_raw_mqtt_set_info(const struct imu_raw_info *info)
+{
+	if (infos < (int)ARRAY_SIZE(info_epochs)) {
+		info_epochs[infos] = info->epoch_id;
+	}
+	infos++;
+	__real_imu_raw_mqtt_set_info(info);
+}
+
+static bool wait_info(uint32_t epoch, int ms)
+{
+	for (int i = 0; i < ms; i++) {
+		if (infos > 0 && infos <= (int)ARRAY_SIZE(info_epochs) &&
+		    info_epochs[infos - 1] == epoch) {
+			return true;
+		}
+		vTaskDelay(pdMS_TO_TICKS(1));
+	}
+	return false;
+}
+
+/* A FIFO word of a tag that the service does not know. */
+static void push_unknown_word(void)
+{
+	xSemaphoreTake(fake_lock, portMAX_DELAY);
+	CHECK(fifo_words < LSM6DSO_FIFO_MAX_WORDS);
+	memset(fifo_data + fifo_words * LSM6DSO_FIFO_WORD_SIZE, 0, LSM6DSO_FIFO_WORD_SIZE);
+	fifo_data[fifo_words * LSM6DSO_FIFO_WORD_SIZE] = (uint8_t)(0x0e << 3);
+	fifo_words++;
+	xSemaphoreGive(fake_lock);
+}
+
+/* The info is handed over again for each new epoch: after an unknown FIFO
+ * word, which drops the rest of its batch, the info of epoch 1 follows.
+ */
+static void test_imu_info_epoch(void)
+{
+	infos = 0;
+	run(a, "imu start");
+	expect(a, "imu start\r\nStreaming 6667 Hz to 10.42.0.1, port 18831, as imu/test-1/raw\r\n"
+		  "a$ ");
+	for (int i = 0; i < 5000 && !stream_active(); i++) {
+		vTaskDelay(pdMS_TO_TICKS(1));
+	}
+	CHECK(stream_active());
+	push_pairs(20);
+	CHECK(wait_info(0, 2000) && infos == 1);
+	push_unknown_word();
+	push_pairs(20);
+	CHECK(wait_status(b, "  epoch:                  1\r\n", 3000));
+	CHECK(wait_info(1, 2000) && infos == 2);
+	run(a, "imu stop");
+	expect(a, "imu stop\r\na$ ");
+	CHECK(wait_status(b, "state: stopped\r\n", 5000));
+	CHECK(strstr(b->text, "  discontinuities:        1\r\n") != NULL);
+	CHECK(wait_stream_ended());
+	/* Not again at the stop: the info of epoch 1 was handed over. */
+	CHECK(infos == 2);
+}
+
+/* "imu stop" on the other session, accepted (no message). */
+static void stop_from_b(void)
+{
+	run(b, "imu stop");
+	expect(b, "imu stop\r\nb$ ");
+}
+
+static uint32_t fifo_generation(void)
+{
+	struct lsm6dso_fifo_stats stats;
+
+	lsm6dso_fifo_get_stats(imu(), &stats);
+	return stats.generation;
+}
+
+/* A stop from the other session while a start is in progress cancels the
+ * start; one during the start's wait for the transport ends the run before
+ * the FIFO starts.  The session counter is 1 before.
+ */
+static void test_imu_stop_while_starting(void)
+{
+	static const char third[] =
+		"  session:                01020304050607080000000300000000\r\n";
+	uint32_t generation = fifo_generation();
+	uint8_t counter[4];
+
+	session_set_hook = stop_from_b;
+	run(a, "imu start");
+	expect(a, "imu start\r\nStopped while starting\r\na$ ");
+	CHECK(session_set_hook == NULL);
+	run(b, "imu stop");
+	expect(b, "imu stop\r\nNot running\r\nb$ ");
+	/* The canceled start used up its session ID. */
+	CHECK(kv_store_get("imu.session", counter, sizeof(counter)) == 4 && counter[3] == 2);
+
+	run(a, "imu start");
+	expect(a, "imu start\r\nStreaming 6667 Hz to 10.42.0.1, port 18831, as imu/test-1/raw\r\n"
+		  "a$ ");
+	run(b, "imu stop");
+	expect(b, "imu stop\r\nb$ ");
+	CHECK(wait_status(b, "state: stopped\r\n", 5000));
+	CHECK(strstr(b->text, third) != NULL);
+	CHECK(strstr(b->text, "  fifo_packets:           0\r\n") != NULL);
+	CHECK(strstr(b->text, "  stream:                 0\r\n") != NULL);
+	CHECK(!stream_active() && fifo_generation() == generation);
+	run(a, "imu stop");
+	expect(a, "imu stop\r\nNot running\r\na$ ");
 }
 
 /* The "imu" command on the IMU service: start, stop and status through
@@ -1215,6 +1435,24 @@ static void test_imu(void)
 	CHECK(wait_stream_ended());
 	run(a, "imu stop");
 	expect(a, "imu stop\r\nNot running\r\na$ ");
+
+	/* imu.session that is not 4 bytes, or that cannot be read (the fake
+	 * store's -ENOSPC): refused, the value kept for the user to look at.
+	 */
+	CHECK(kv_store_set("imu.session", "\0\0\1", 3) == 0);
+	run(a, "imu start");
+	expect(a, "imu start\r\nCannot assign a session ID (-22)\r\na$ ");
+	CHECK(kv_store_get("imu.session", counter, sizeof(counter)) == 3);
+	CHECK(kv_store_set("imu.session", "\0\0\0\1\0", 5) == 0);
+	run(a, "imu start");
+	snprintf(want, sizeof(want), "imu start\r\nCannot assign a session ID (%d)\r\na$ ",
+		 -ENOSPC);
+	expect(a, want);
+	run(a, "imu stop");
+	expect(a, "imu stop\r\nNot running\r\na$ ");
+	CHECK(kv_store_set("imu.session", "\0\0\0\1", 4) == 0);
+	test_imu_stop_while_starting();
+	test_imu_info_epoch();
 	kv_remove("imu.host");
 	kv_remove("imu.port");
 	kv_remove("imu.device");
@@ -1241,6 +1479,8 @@ static void test_main(void *arg)
 	test_calibration();
 	test_stream();
 	test_other_stream();
+	test_stream_two_sessions();
+	test_stream_terminal_gone();
 	test_imu();
 	_exit(0);
 }

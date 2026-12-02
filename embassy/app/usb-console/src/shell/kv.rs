@@ -2,7 +2,8 @@
 //! "kv" (common/shell/kv/kv_shell.c): set, sethex, get and delete on the
 //! key-value store (src/kv_store.rs) and "kv wipe confirm", which erases
 //! the whole store. The word "confirm" is required, so that a mistyped
-//! "kv" line does not erase the calibration and the Wi-Fi credentials. The
+//! "kv" line does not erase the calibration and the Wi-Fi credentials; the
+//! wipe also empties the credentials' SSID cache (src/wifi_cred.rs). The
 //! firmware's keys ("sys.", [`kv_store_key_allowed`]) are refused. Same
 //! syntax, help texts, output and return codes.
 
@@ -11,7 +12,7 @@ use shell::hex::{bin2hex, hex2bin};
 use shell::{Entry, Subcmds, shell_error, shell_print};
 
 use super::{Cmd, Sh};
-use crate::kv_store;
+use crate::{kv_store, wifi_cred};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Id {
@@ -167,15 +168,17 @@ async fn cmd_wipe(sh: &mut Sh, word: &[u8]) -> i32 {
         );
         return Error::EINVAL.errno();
     }
-    let ret = kv_store::lock().await.wipe();
-    match ret {
-        Ok(()) => {
-            shell_print!(sh, "Erased");
-            0
-        }
-        Err(e) => {
-            shell_error!(sh, "KV wipe failed: {}", e);
-            e.errno()
-        }
+    let ret = kv_store::lock().await.wipe().map_err(|e| e.errno());
+    // The credentials' SSID cache too: on the erased store each delete
+    // finds nothing to write and uncaches the entry.
+    let ret = match ret {
+        Ok(()) => wifi_cred::delete_all().await,
+        Err(e) => e,
+    };
+    if ret != 0 {
+        shell_error!(sh, "KV wipe failed: {}", ret);
+        return ret;
     }
+    shell_print!(sh, "Erased");
+    0
 }

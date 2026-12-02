@@ -657,7 +657,7 @@ In order of importance:
 6. Two reports of unstable host tests: three tests of `tools/i2c-dw-ref` that each failed once, and a differential
    test of `tools/imu-mqtt-ref` that once stopped for more than 20 minutes (neither has been reproduced).
 
-Also not verified: Telnet's refusal of a second connection and where the output goes after a disconnection, the
-`cpu_active` of an image without `ps-cpu`, the receiver's `--drop-at` and `--stall-at`, XIP misses while sending, I2C's
-actual SCL frequency and its timeout and cancellation paths, `kv wipe confirm` and `script/kv_transfer.py restore`,
-and comparing the pure crates (`lsm6dso`, `imu`, `time-sync`) with the C on thumbv6m.
+Also not verified: Telnet's refusal of a second connection, where the output goes after a disconnection and the end
+of a `sensor stream` started from a client that has gone, the `cpu_active` of an image without `ps-cpu`, the
+receiver's `--drop-at` and `--stall-at`, XIP misses while sending, I2C's actual SCL frequency and its timeout and
+cancellation paths, `kv wipe confirm` and `script/kv_transfer.py restore`, and comparing the pure crates (`lsm6dso`, `imu`, `time-sync`) with the C on thumbv6m.

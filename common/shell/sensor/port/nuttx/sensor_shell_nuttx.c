@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* NuttX port of the sensor shell: the wait of "sensor get" for its printed
- * result (see sensor_shell_nuttx.h).
+ * result and the number of a session's terminal (see sensor_shell_nuttx.h).
  *
  * The read's completion reaches the processing thread
  * (sensor_shell_tid, common/compat/sensor_shell_stream.c), which prints the
@@ -12,6 +12,8 @@
  */
 
 #include "sensor_shell_nuttx.h"
+
+#include <sys/stat.h>
 
 #include <errno.h>
 #include <pthread.h>
@@ -79,4 +81,11 @@ void sensor_shell_nuttx_processing_callback(int result, uint8_t *buf, uint32_t b
 		g_get_ctx = NULL;
 		sem_post(&g_get_done);
 	}
+}
+
+uint32_t sensor_shell_nuttx_terminal(const struct shell *sh)
+{
+	struct stat st;
+
+	return stat(sh->path, &st) == 0 ? (uint32_t)st.st_ino : 0;
 }

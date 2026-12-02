@@ -42,8 +42,12 @@
 //!   and that task waits at most 100 ms for the console; the session's own
 //!   output waits up to 10 s per line for room;
 //! - a command that still runs when its client goes keeps running, and
-//!   its output goes to the next client, if one connects meanwhile; a new
-//!   client starts with an empty line;
+//!   its output goes to the next client, if one connects meanwhile; what
+//!   the previous client sent after it is not run once the next client has
+//!   come; a new client starts with an empty line;
+//! - the clients that come and go are counted ([`telnet_terminal`]), so
+//!   that a sensor stream started from the session stops when its client
+//!   goes (src/lsm6dso_sensor/rtio_stream.rs);
 //! - only the service closes the client (a failed send marks it).
 //!
 //! The console's lock (the line buffer, [`OUT`]) is taken once for each
@@ -55,6 +59,7 @@
 //! socket's index (0..9), not a file descriptor.
 
 use core::cell::RefCell;
+use core::sync::atomic::{AtomicU32, Ordering};
 
 use embassy_executor::{SendSpawner, Spawner};
 use embassy_sync::blocking_mutex::Mutex as BlockingMutex;
@@ -73,6 +78,7 @@ use shell::Console;
 use shell::Terminal;
 use shell::telnet::{
     RX_BUF_SIZE, SendTry, TELNET_TIMEOUT_MS, TelnetFilter, TelnetInput, TelnetLink, TelnetOut,
+    TelnetSession,
 };
 
 use crate::console::{PROMPT, Session, SessionTerm};
@@ -129,6 +135,26 @@ static RX: BlockingMutex<CriticalSectionRawMutex, RefCell<Rx>> =
 
 /// Given by the service when it has added to RX.
 static RX_SIGNAL: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+
+/// The number of the session's terminal (the C's console's, shell_console_
+/// terminal()): one more each time a client comes or its connection ends;
+/// the service alone changes it.
+static TERMINAL: AtomicU32 = AtomicU32::new(0);
+
+/// A client came or went.
+fn terminal_changed() {
+    TERMINAL.store(
+        TERMINAL.load(Ordering::Relaxed).wrapping_add(1),
+        Ordering::Relaxed,
+    );
+}
+
+/// The number of the Telnet session's terminal, for what a command left
+/// running on the session (the sensor stream) to stop when the client it
+/// was started from is gone. From any task.
+pub fn telnet_terminal() -> u32 {
+    TERMINAL.load(Ordering::Relaxed)
+}
 
 /// The output line buffer: the console's lock. The session's task, "zperf
 /// tcp download"'s server, the network events' ("wifi") and the sensor
@@ -296,6 +322,7 @@ async fn telnet_end_client_connection() {
     let mut c = CONN.lock().await;
     if let Some(client) = c.client.take() {
         let _ = NINA_SOCKETS.close(client).await;
+        terminal_changed();
     }
     c.broken = false;
 }
@@ -369,6 +396,7 @@ impl Service {
         c.client = Some(sock);
         c.broken = false;
         c.generation = generation;
+        terminal_changed();
     }
 
     async fn telnet_recv(&mut self, client: Socket) {
@@ -516,7 +544,6 @@ async fn telnet_service_task(listen: Socket) -> ! {
 async fn shell_telnet_task() -> ! {
     let mut input = TelnetInput::new();
     let mut sh = Sh::new(SessionTerm::new(Session::Telnet), &ROOT);
-    let mut session_generation = 0u32;
     loop {
         RX_SIGNAL.wait().await;
         loop {
@@ -533,24 +560,34 @@ async fn shell_telnet_task() -> ! {
             if n == 0 {
                 break;
             }
-            if generation != session_generation {
-                // A new client: a new line.
-                session_generation = generation;
-                input.reset();
-            }
-            for &c in &buf[..n] {
-                if input.input(c) {
-                    sh.write(b"\n").await;
-                    let line = input.line();
-                    if line.len() > 1 {
-                        sh.execute(line).await;
-                    }
-                    input.line_done();
-                    sh.write(PROMPT.as_bytes()).await;
-                }
-            }
+            input
+                .take(
+                    &mut TelnetShell(&mut sh),
+                    generation,
+                    &buf[..n],
+                    PROMPT.as_bytes(),
+                )
+                .await;
         }
         line_flush(true).await;
+    }
+}
+
+/// The session's shell as the input handling runs it, with the generation
+/// of the client the service keeps the input of.
+struct TelnetShell<'a>(&'a mut Sh);
+
+impl TelnetSession for TelnetShell<'_> {
+    async fn write(&mut self, bytes: &[u8]) {
+        self.0.write(bytes).await;
+    }
+
+    async fn execute(&mut self, line: &mut [u8]) {
+        self.0.execute(line).await;
+    }
+
+    fn generation(&self) -> u32 {
+        RX.lock(|rx| rx.borrow().generation)
     }
 }
 

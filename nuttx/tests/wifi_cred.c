@@ -313,8 +313,6 @@ int main(void)
 	/* Option errors. */
 	FAIL("add", "-s", "dummy-a", "-x");
 	assert(!strcmp(err, "Invalid option x\n\n"));
-	FAIL("add", "-s", "dummy-a", "-t", "5");
-	assert(!strcmp(err, "Invalid option @\n\n"));
 	FAIL("add", "-k", "1", "-s");
 	assert(!strcmp(err, "Invalid option s\n\n"));
 	FAIL("add", "-s", "dummy-a", "-c", "15");
@@ -329,6 +327,41 @@ int main(void)
 	assert(!strcmp(err, "Invalid IEEE 802.11w value: 3\n"));
 	FAIL("add", "-s", "dummy-a", "-m", "zz");
 	assert(!strcmp(err, "Invalid MAC address\n\n"));
+
+	/* -t: the entry's timeout, a decimal number from 0 to INT32_MAX. */
+	OK("add", "-s", "dummy-a", "-k", "1", "-p", "dummypass1", "-t", "10");
+	assert(out[0] == '\0' && err[0] == '\0' && entry(0)->header.timeout == 10);
+	OK("list");
+	assert(strstr(out, "\"dummypass1\", password_len: 10, MFP_OPTIONAL, timeout: 10\n"));
+	OK("add", "-s", "dummy-a", "-k", "1", "-p", "dummypass1", "--timeout=2147483647");
+	assert(entry(0)->header.timeout == 2147483647);
+	FAIL("add", "-s", "dummy-a", "-t", "10s");
+	assert(!strcmp(err, "Invalid timeout: 10s\n\n"));
+	FAIL("add", "-s", "dummy-a", "-t", "");
+	assert(!strcmp(err, "Invalid timeout: \n\n"));
+	FAIL("add", "-s", "dummy-a", "--timeout=2147483648");
+	assert(!strcmp(err, "Invalid timeout: 2147483648\n\n"));
+	FAIL("add", "-s", "dummy-a", "--timeout=-1");
+	assert(!strcmp(err, "Invalid timeout: -1\n\n"));
+	assert(entry(0)->header.timeout == 2147483647);
+
+	/* -a and -K: at most the 16 bytes of their arrays in the entry; a
+	 * longer one is refused and the entry, its PSK included, is unchanged.
+	 */
+	OK("add", "-s", "dummy-a", "-k", "1", "-p", "dummypass1", "-a", "dummy-identity-1",
+	   "-K", "dummy-keypass-16");
+	assert(entry(0)->header.aid_length == 16 &&
+	       !memcmp(entry(0)->header.anon_id, "dummy-identity-1", 16));
+	assert(entry(0)->header.key_passwd_length == 16 &&
+	       !memcmp(entry(0)->header.key_passwd, "dummy-keypass-16", 16));
+	assert(entry(0)->header.flags ==
+	       (WIFI_CREDENTIALS_FLAG_ANONYMOUS_IDENTITY | WIFI_CREDENTIALS_FLAG_KEY_PASSWORD));
+	assert(entry(0)->password_len == 10 && !memcmp(entry(0)->password, "dummypass1", 10));
+	FAIL("add", "-s", "dummy-a", "-k", "1", "-p", "dummypass2", "-a", "dummy-identity-17");
+	assert(!strcmp(err, "anon_id too long (max 16 characters)\n\n"));
+	FAIL("add", "-s", "dummy-a", "-k", "1", "-p", "dummypass2", "-K", "dummy-keypass-017");
+	assert(!strcmp(err, "key_passwd too long (max 16 characters)\n\n"));
+	assert(entry(0)->password_len == 10 && !memcmp(entry(0)->password, "dummypass1", 10));
 	FAIL("add", "-h");
 	assert(!strncmp(out, add_help_start, strlen(add_help_start)) && err[0] == '\0');
 	FAIL("add");
@@ -405,6 +438,19 @@ int main(void)
 				"corrupted\n"));
 	OK("delete", "dummy-pre");
 	assert(wifi_credentials_is_empty() && stored_names() == 0);
+
+	/* SSIDs as text: printable ASCII as it is, '\' and other bytes as \xNN. */
+	OK("add", "-s", "d\x1b[2J\\\x7f\xff", "-k", "0");
+	OK("list");
+	assert(!strcmp(out, "  network ssid: \"d\\x1b[2J\\x5c\\x7f\\xff\", ssid_len: 8, "
+			    "type: OPEN, MFP_OPTIONAL\n"));
+	FAIL("delete", "n\a");
+	assert(!strcmp(out, "\tDeleting network ssid: \"n\\x07\", ssid_len: 2\n"));
+	assert(!strcmp(err, "No matching network with SSID: \"n\\x07\" found\n"));
+	OK("delete", "d\x1b[2J\\\x7f\xff");
+	assert(!strcmp(out, "\tDeleting network ssid: \"d\\x1b[2J\\x5c\\x7f\\xff\", "
+			    "ssid_len: 8\n"));
+	assert(wifi_credentials_is_empty());
 
 	puts("wifi_cred tests passed");
 	return 0;

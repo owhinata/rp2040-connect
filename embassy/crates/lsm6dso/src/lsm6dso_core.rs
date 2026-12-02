@@ -21,9 +21,17 @@
 //!   waits for it.
 //! - `cal_lock`: a critical section around [`CalState`], the conversions in
 //!   effect, which the stream copies for each batch (a few hundred bytes
-//!   copied with the interrupts masked, as the C's spin lock).
+//!   copied with the interrupts masked, as the C's spin lock), and their
+//!   generation. The selection of a conversion looks up without a lock and
+//!   puts its result in effect only if the generation has not changed
+//!   meanwhile, else selects again, so that a reload takes no fifo_lock and
+//!   the stream's task never waits for the calibration's lookup (the
+//!   key-value store's lock).
 //! - `zero_lock`: an async mutex around the bias tracker, which the stream
 //!   feeds with each batch's words and the on-demand reading holds for 3 s.
+//!
+//! The order: fifo_lock, zero_lock, cal_lock; the lookup with fifo_lock
+//! alone (a range change) or no lock.
 //!
 //! The functions are not cancel-safe: a future dropped between two bus
 //! transfers releases its locks but leaves the chip and the core's state
@@ -152,6 +160,8 @@ pub struct CalState {
     pub gyro_calibrated: bool,
     pub acc_gain: u32,
     pub gyro_gain: u32,
+    /// Counts the selections put in effect.
+    pub generation: u32,
 }
 
 impl CalState {
@@ -163,6 +173,7 @@ impl CalState {
             gyro_calibrated: false,
             acc_gain: 0,
             gyro_gain: 0,
+            generation: 0,
         }
     }
 }
@@ -328,7 +339,7 @@ impl<O: Lsm6dsoOs, L: CalLookup> Lsm6dso<O, L> {
         let fs = accel_range_to_fs_val(range, chip.accel_range_double)?;
         self.accel_set_fs_raw(chip, fs).await?;
         chip.acc_gain = accel_fs_val_to_gain(fs, chip.accel_range_double).unwrap_or(0);
-        self.refresh_cal(CalKind::Accel, chip.acc_gain).await;
+        self.refresh_cal(CalKind::Accel, Some(chip.acc_gain)).await;
         Ok(())
     }
 
@@ -338,7 +349,7 @@ impl<O: Lsm6dsoOs, L: CalLookup> Lsm6dso<O, L> {
         let fs = gyro_range_to_fs_val(range)?;
         self.gyro_set_fs_raw(fs).await?;
         chip.gyro_gain = gyro_fs_val_to_gain(fs).unwrap_or(0);
-        self.refresh_cal(CalKind::Gyro, chip.gyro_gain).await;
+        self.refresh_cal(CalKind::Gyro, Some(chip.gyro_gain)).await;
         Ok(())
     }
 
@@ -359,40 +370,65 @@ impl<O: Lsm6dsoOs, L: CalLookup> Lsm6dso<O, L> {
 
     // The calibration ----------------------------------------------------------
 
-    /// lsm6dso_refresh_cal(): the conversion for the sensitivity `gain`:
-    /// the stored calibration if the lookup has one, the nominal one
-    /// otherwise; then the bias tracker starts over.
-    async fn refresh_cal(&self, kind: CalKind, gain: u32) {
-        let stored = if self.cal_lookup_set.load(Ordering::Acquire) {
-            self.cal_lookup.lookup(kind, gain).await
-        } else {
-            None
-        };
-        let (cal, calibrated) = select_cal(kind, gain, stored);
-        self.cal_lock.lock(|state| {
-            let mut state = state.borrow_mut();
-            match kind {
-                CalKind::Accel => {
-                    state.accel_cal = cal;
-                    state.accel_calibrated = calibrated;
-                    state.acc_gain = gain;
+    /// lsm6dso_refresh_cal(): the conversion for the sensitivity `gain`
+    /// (a range change's new one), or for the one in effect (`None`): the
+    /// stored calibration if the lookup has one, the nominal one otherwise;
+    /// then the bias tracker starts over. The lookup awaits without a
+    /// lock; its result is put in effect only if no other selection was put
+    /// in effect meanwhile, else the selection starts again. So the
+    /// conversion left in effect was selected after the last change of the
+    /// sensitivity and of the stored calibration, whichever task made it.
+    async fn refresh_cal(&self, kind: CalKind, gain: Option<u32>) {
+        loop {
+            let (gain, generation) = self.cal_lock.lock(|state| {
+                let state = state.borrow();
+                let in_effect = match kind {
+                    CalKind::Accel => state.acc_gain,
+                    CalKind::Gyro => state.gyro_gain,
+                };
+                (gain.unwrap_or(in_effect), state.generation)
+            });
+            let stored = if self.cal_lookup_set.load(Ordering::Acquire) {
+                self.cal_lookup.lookup(kind, gain).await
+            } else {
+                None
+            };
+            let (cal, calibrated) = select_cal(kind, gain, stored);
+            let put = self.cal_lock.lock(|state| {
+                let mut state = state.borrow_mut();
+                if state.generation != generation {
+                    return false;
                 }
-                CalKind::Gyro => {
-                    state.gyro_cal = cal;
-                    state.gyro_calibrated = calibrated;
-                    state.gyro_gain = gain;
+                state.generation = state.generation.wrapping_add(1);
+                match kind {
+                    CalKind::Accel => {
+                        state.accel_cal = cal;
+                        state.accel_calibrated = calibrated;
+                        state.acc_gain = gain;
+                    }
+                    CalKind::Gyro => {
+                        state.gyro_cal = cal;
+                        state.gyro_calibrated = calibrated;
+                        state.gyro_gain = gain;
+                    }
                 }
+                true
+            });
+            if put {
+                break;
             }
-        });
+        }
         self.zero_restart().await;
     }
 
     /// lsm6dso_zero_restart(): forgets the tracked gyro bias. Its limits are
     /// in LSB and its reference is the stored bias, so it starts over when
-    /// either sensitivity or the stored calibration changes.
+    /// either sensitivity or the stored calibration changes. The conversion
+    /// is read under zero_lock, so that the last restart uses the last
+    /// conversion put in effect.
     async fn zero_restart(&self) {
-        let state = self.cal_lock.lock(|state| *state.borrow());
         let mut zero = self.zero_lock.lock().await;
+        let state = self.cal_lock.lock(|state| *state.borrow());
         zero_restart(
             &mut zero,
             state.gyro_gain,
@@ -428,14 +464,12 @@ impl<O: Lsm6dsoOs, L: CalLookup> Lsm6dso<O, L> {
         })
     }
 
-    /// lsm6dso_reload_cal(): selects both conversions again.
+    /// lsm6dso_reload_cal(): selects both conversions again, for the
+    /// sensitivities in effect. Takes no fifo_lock (also while a stream
+    /// runs); a range change that comes in between its lookups wins.
     pub async fn reload_cal(&self) {
-        let (acc_gain, gyro_gain) = self.cal_lock.lock(|state| {
-            let state = state.borrow();
-            (state.acc_gain, state.gyro_gain)
-        });
-        self.refresh_cal(CalKind::Accel, acc_gain).await;
-        self.refresh_cal(CalKind::Gyro, gyro_gain).await;
+        self.refresh_cal(CalKind::Accel, None).await;
+        self.refresh_cal(CalKind::Gyro, None).await;
     }
 
     /// lsm6dso_set_cal_lookup(): the stored calibrations are looked up from
@@ -466,9 +500,11 @@ impl<O: Lsm6dsoOs, L: CalLookup> Lsm6dso<O, L> {
     }
 
     /// lsm6dso_measure_gyro_bias(): the gyro bias read at rest on demand,
-    /// with fifo_lock held throughout. A sensor that is off is run at
-    /// ZERO_POLL_HZ for the reading and switched off again; one that is on
-    /// keeps its rate and is read at the polling rate. After ZERO_SETTLE_MS,
+    /// with fifo_lock held throughout. Both sensors run at ZERO_POLL_HZ for
+    /// the reading, whatever their rates (a wider band at a higher rate is
+    /// too noisy for the test of rest), and go back to their rates
+    /// afterwards, also after an error; the rates of [`ChipState`] stay
+    /// those of the settings throughout. After ZERO_SETTLE_MS,
     /// up to ZERO_SECONDS * ZERO_POLL_HZ pairs of single reads, every
     /// ZERO_POLL_US, until the tracker has an estimate. 0, -EBUSY while
     /// the FIFO is owned, -EAGAIN (the sensor did not rest), -ERANGE (too
@@ -481,13 +517,10 @@ impl<O: Lsm6dsoOs, L: CalLookup> Lsm6dso<O, L> {
         let accel_freq = chip.accel_freq;
         let gyro_freq = chip.gyro_freq;
         let poll_odr = freq_to_odr_val(ZERO_POLL_HZ)?;
-        let mut ret = Ok(());
+        let mut ret = eio(lsm6dso_xl_data_rate_set(&self.os, poll_odr).await);
 
-        if accel_freq == 0 {
-            ret = self.accel_set_odr_raw(&mut chip, poll_odr).await;
-        }
-        if ret.is_ok() && gyro_freq == 0 {
-            ret = self.gyro_set_odr_raw(&mut chip, poll_odr).await;
+        if ret.is_ok() {
+            ret = eio(lsm6dso_gy_data_rate_set(&self.os, poll_odr).await);
         }
         if ret.is_ok() {
             self.os.msleep(ZERO_SETTLE_MS).await;
@@ -517,12 +550,8 @@ impl<O: Lsm6dsoOs, L: CalLookup> Lsm6dso<O, L> {
             // The next stream sets its own rate and starts a fresh window.
             zero.set_rate(0);
         }
-        if accel_freq == 0 {
-            let _ = self.accel_set_odr_raw(&mut chip, 0).await;
-        }
-        if gyro_freq == 0 {
-            let _ = self.gyro_set_odr_raw(&mut chip, 0).await;
-        }
+        let _ = lsm6dso_xl_data_rate_set(&self.os, freq_to_odr_val(accel_freq).unwrap_or(0)).await;
+        let _ = lsm6dso_gy_data_rate_set(&self.os, freq_to_odr_val(gyro_freq).unwrap_or(0)).await;
         ret
     }
 
@@ -530,9 +559,10 @@ impl<O: Lsm6dsoOs, L: CalLookup> Lsm6dso<O, L> {
 
     /// lsm6dso_fifo_hw_route_int1(), lsm6dso_fifo_route_int1(): the FIFO
     /// threshold routed to INT1 or taken off, INT1's other sources as they
-    /// are. Takes no lock (the stream calls it while it owns the FIFO).
-    /// -EIO.
+    /// are, with fifo_lock held across the transfers on the
+    /// embedded-functions bank. -EIO.
     pub async fn fifo_route_int1(&self, enabled: bool) -> Result<(), Errno> {
+        let _chip = self.fifo_lock.lock().await;
         let mut route = eio(lsm6dso_pin_int1_route_get(&self.os).await)?;
         route.set_fifo_th(enabled);
         eio(lsm6dso_pin_int1_route_set(&self.os, route).await)
@@ -691,8 +721,8 @@ impl<O: Lsm6dsoOs, L: CalLookup> Lsm6dso<O, L> {
 
     /// lsm6dso_read_timestamp(): the sensor's timestamp counter
     /// (TIMESTAMP0..3, read twice) with the board clock `clock_us` read
-    /// between the reads and after them: `(tick, before_us, after_us)`.
-    /// -EAGAIN for a torn read.
+    /// before, between and after the reads: `(tick, before_us, after_us)`.
+    /// -EAGAIN for a torn read ([`timestamp_check`]).
     pub async fn read_timestamp(
         &self,
         clock_us: impl Fn() -> i64,
@@ -703,6 +733,7 @@ impl<O: Lsm6dsoOs, L: CalLookup> Lsm6dso<O, L> {
         let mut after_us = 0;
 
         let chip = self.fifo_lock.lock().await;
+        let start_us = clock_us();
         let mut ret = self.os.read(LSM6DSO_TIMESTAMP0, &mut first).await;
         if ret.is_ok() {
             before_us = clock_us();
@@ -711,7 +742,7 @@ impl<O: Lsm6dsoOs, L: CalLookup> Lsm6dso<O, L> {
         }
         drop(chip);
         ret?;
-        let tick = timestamp_check(first, second)?;
+        let tick = timestamp_check(first, second, after_us - start_us)?;
         Ok((tick, before_us, after_us))
     }
 
@@ -829,7 +860,7 @@ impl<O: Lsm6dsoOs, L: CalLookup> Lsm6dso<O, L> {
             return Err(Errno::EIO);
         }
         chip.acc_gain = accel_fs_val_to_gain(fs, cfg.accel_range_double).unwrap_or(0);
-        self.refresh_cal(CalKind::Accel, chip.acc_gain).await;
+        self.refresh_cal(CalKind::Accel, Some(chip.acc_gain)).await;
 
         let odr = cfg.accel_odr;
         chip.accel_freq = odr_to_freq_val(odr as u16);
@@ -854,7 +885,7 @@ impl<O: Lsm6dsoOs, L: CalLookup> Lsm6dso<O, L> {
             return Err(Errno::EIO);
         }
         chip.gyro_gain = gyro_fs_val_to_gain(fs).unwrap_or(0);
-        self.refresh_cal(CalKind::Gyro, chip.gyro_gain).await;
+        self.refresh_cal(CalKind::Gyro, Some(chip.gyro_gain)).await;
 
         let odr = cfg.gyro_odr;
         chip.gyro_freq = odr_to_freq_val(odr as u16);

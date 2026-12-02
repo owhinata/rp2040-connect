@@ -533,6 +533,25 @@ fn read_failures_while_getting() {
 }
 
 #[test]
+fn read_failures_while_starting() {
+    let base = check(
+        &erased(),
+        &[
+            Op::Init,
+            set(b"TestNet-A", 1, b"made-up-pass-a"),
+            set(b"TestNet-B", 1, b"made-up-pass-b"),
+        ],
+    );
+    for n in 1..=400 {
+        let img = check(
+            &base,
+            &[Op::ReadFail(n), Op::Init, Op::ForEach, get(b"TestNet-B")],
+        );
+        check(&img, &[Op::Init, Op::ForEach]);
+    }
+}
+
+#[test]
 fn foreign_area_and_no_init() {
     let mut rng = Rng::new(7);
     let mut img = erased();

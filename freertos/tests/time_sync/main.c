@@ -27,9 +27,10 @@
  *   before Wi-Fi connects.
  * - A connection event (NET_EVENT_WIFI_CONNECT_RESULT through "net_mgmt"):
  *   one UDP socket, a request to the default gateway's port 123 at once,
- *   the reply polled for with MSG_DONTWAIT and k_sleep(K_MSEC(1)) between
- *   the polls; ready, the server's time within a few ms, the realtime clock
- *   stepped to it (realtime_clock_steps 1); the next request 2 s later
+ *   the reply (from the address and port the request went to) polled for
+ *   with MSG_DONTWAIT and k_sleep(K_MSEC(1)) between the polls; ready,
+ *   the server's time within a few ms, the realtime clock stepped to it
+ *   (realtime_clock_steps 1); the next request 2 s later
  *   (CONFIG_NINA_NTP_INTERVAL_MS of the prelude).
  * - A reply that does not come: -ETIMEDOUT after 250 ms (the layer's
  *   k_uptime_get()), counted in "timeouts", the estimate kept.
@@ -358,7 +359,7 @@ ssize_t zsock_recvfrom(int sock, void *buf, size_t max_len, int flags, struct so
 	int64_t t2;
 
 	assert(sock == FAKE_FD && max_len >= 48 && flags == ZSOCK_MSG_DONTWAIT &&
-	       src_addr == NULL && addrlen == NULL);
+	       src_addr != NULL && addrlen != NULL && *addrlen >= sizeof(net.to));
 	lock();
 	net.polls++;
 	if (net.first_poll_us == 0) {
@@ -385,6 +386,9 @@ ssize_t zsock_recvfrom(int sock, void *buf, size_t max_len, int flags, struct so
 	t2 = net.sent_us + ROUND_TRIP_US / 2 + SERVER_OFFSET_US;
 	put_ntp(reply + 32, t2);
 	put_ntp(reply + 40, t2 + SERVER_HOLD_US);
+	/* From the address and port the request went to. */
+	memcpy(src_addr, &net.to, sizeof(net.to));
+	*addrlen = sizeof(net.to);
 	unlock();
 	return 48;
 }

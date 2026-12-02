@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Zephyr's settings on its NVS backend: subsys/settings/src/settings.c,
 //! settings_store.c, settings_init.c and settings_nvs.c (v4.5.0, the
-//! copies in common/compat/subsys/settings; Copyright (c) 2018 Nordic
+//! copies in common/compat/subsys/settings, settings_nvs.c with the Zephyr
+//! build's local patch 0012; Copyright (c) 2018 Nordic
 //! Semiconductor ASA, Copyright (c) 2015 Runtime Inc, Copyright (c) 2019
 //! Laczen, Copyright (c) 2019 Nordic Semiconductor ASA), translated to
 //! Rust: the part that the key-value store and the Wi-Fi credentials use,
@@ -22,7 +23,7 @@
 
 use crate::errno::{Error, Rc};
 use crate::flash_kv::{
-    FLASH_KV_OFFSET, FLASH_KV_SECTOR_SIZE, FLASH_KV_SIZE, FlashKv, KvFlash, KvLog,
+    FLASH_KV_OFFSET, FLASH_KV_SECTOR_SIZE, FLASH_KV_SIZE, FlashKv, KvFlash, KvLog, Level,
 };
 use crate::nvs::NvsFs;
 
@@ -146,6 +147,7 @@ impl SettingsNvs {
         let mut ret: Rc = 0;
         let mut name = [0u8; NAME_BUF_LEN];
         let mut buf = [0u8; 1];
+        let stored_name_id = self.last_name_id;
         let mut name_id = self.last_name_id.wrapping_add(1);
 
         loop {
@@ -165,11 +167,6 @@ impl SettingsNvs {
                 // failure or a full partition): lower it.
                 if name_id == self.last_name_id {
                     self.last_name_id = self.last_name_id.wrapping_sub(1);
-                    let _ = self.cf_nvs.nvs_write(
-                        dev,
-                        NVS_NAMECNT_ID,
-                        &self.last_name_id.to_le_bytes(),
-                    );
                 }
                 continue;
             }
@@ -183,11 +180,6 @@ impl SettingsNvs {
 
                 if name_id == self.last_name_id {
                     self.last_name_id = self.last_name_id.wrapping_sub(1);
-                    let _ = self.cf_nvs.nvs_write(
-                        dev,
-                        NVS_NAMECNT_ID,
-                        &self.last_name_id.to_le_bytes(),
-                    );
                 }
                 continue;
             }
@@ -207,6 +199,13 @@ impl SettingsNvs {
             if ret != 0 {
                 break;
             }
+        }
+
+        // Store the largest ID in use once, if it was lowered.
+        if self.last_name_id != stored_name_id {
+            let _ = self
+                .cf_nvs
+                .nvs_write(dev, NVS_NAMECNT_ID, &self.last_name_id.to_le_bytes());
         }
         ret
     }
@@ -319,21 +318,32 @@ impl SettingsNvs {
     }
 
     /// settings_nvs_backend_init(): mounts NVS and reads the largest name
-    /// ID (0x8000 when there is none).
+    /// ID (0x8000 when there is none; the largest name ID, so that a load
+    /// looks through all names, when the stored one is not a name ID).
     fn settings_nvs_backend_init<F: KvFlash, L: KvLog>(&mut self, dev: &mut FlashKv<F, L>) -> Rc {
         let rc = self.cf_nvs.nvs_mount(dev);
         if rc != 0 {
             return rc;
         }
 
-        // A stored length of 1 leaves the high byte as it was (the C's is
-        // an uninitialized local; settings_nvs.c always writes 2 bytes).
-        let mut last_name_id = self.last_name_id.to_le_bytes();
+        let mut last_name_id = [0u8; 2];
         let rc = self.cf_nvs.nvs_read(dev, NVS_NAMECNT_ID, &mut last_name_id);
+        let last_name_id = u16::from_le_bytes(last_name_id);
         if rc < 0 {
             self.last_name_id = NVS_NAMECNT_ID;
+        } else if rc != 2
+            || !(NVS_NAMECNT_ID..NVS_NAMECNT_ID + NVS_NAME_ID_OFFSET).contains(&last_name_id)
+        {
+            // Not a name ID: look for names in the whole range, which
+            // never reaches the IDs of the values.
+            dev.log(
+                Level::Err,
+                "settings",
+                format_args!("Invalid largest name ID in use, all name IDs read"),
+            );
+            self.last_name_id = NVS_NAMECNT_ID + NVS_NAME_ID_OFFSET - 1;
         } else {
-            self.last_name_id = u16::from_le_bytes(last_name_id);
+            self.last_name_id = last_name_id;
         }
         0
     }

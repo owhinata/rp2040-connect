@@ -2,7 +2,7 @@
 /* The RTOS builds' Telnet shell (common/compat/shell_engine/shell_telnet.c,
  * included here whole, read only) on the host, as the reference of the
  * differential tests of embassy/crates/shell's telnet: its input handling
- * (telnet_filter(), session_input()) and its output handling (telnet_out(),
+ * (telnet_filter(), session_take()) and its output handling (telnet_out(),
  * line_send(), line_flush()) called directly, with one thread, a clock of
  * the harness's (a sleep moves it on) and a fake send that follows a
  * script.  Everything observable goes into one event log: the sends'
@@ -26,6 +26,11 @@ static size_t script_pos;
 /* What a send does after the script: 0 takes everything, 1 has no room. */
 static int script_then;
 static int current_session;
+/* The run of shell_engine_execute() at which another client comes (0:
+ * none), and the runs so far.
+ */
+static int change_at;
+static int executed;
 
 static void event(const char *tag, const void *data, size_t len)
 {
@@ -149,6 +154,11 @@ void shell_console_unlock(struct shell_console *con)
 	(void)con;
 }
 
+void shell_console_terminal_changed(struct shell_console *con)
+{
+	(void)con;
+}
+
 /* shell_console.c's write_crlf(). */
 void shell_console_write(struct shell_console *con, const char *buf, size_t len)
 {
@@ -176,6 +186,10 @@ void shell_console_write(struct shell_console *con, const char *buf, size_t len)
 int shell_engine_execute(char *line)
 {
 	event("X", line, strlen(line));
+	if (++executed == change_at) {
+		/* The service's accept of another client while the line runs. */
+		tn.rx_generation++;
+	}
 	return 0;
 }
 
@@ -299,6 +313,8 @@ void h_reset(int input, int client)
 	script_pos = 0;
 	script_then = 0;
 	current_session = 1;
+	change_at = 0;
+	executed = 0;
 }
 
 int h_filter(uint8_t *buf, size_t len)
@@ -306,9 +322,18 @@ int h_filter(uint8_t *buf, size_t len)
 	return telnet_filter(buf, len);
 }
 
-void h_input(uint8_t c)
+/* The session's handling of LEN bytes taken from the client of
+ * GENERATION.
+ */
+void h_take(const uint8_t *buf, size_t len, uint32_t generation)
 {
-	session_input((char)c);
+	session_take((const char *)buf, len, generation);
+}
+
+/* Another client comes while the CHANGE_AT-th line runs (0: none). */
+void h_change_at(int n)
+{
+	change_at = n;
 }
 
 void h_script(const int *results, size_t len, int then)

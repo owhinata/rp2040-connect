@@ -93,3 +93,10 @@ pub async fn delete_by_ssid(ssid: &[u8]) -> i32 {
     let mut store = kv_store::lock().await;
     rc(creds.wifi_credentials_delete_by_ssid(&mut store, ssid))
 }
+
+/// wifi_credentials_delete_all().
+pub async fn delete_all() -> i32 {
+    let mut creds = CREDS.lock().await;
+    let mut store = kv_store::lock().await;
+    rc(creds.wifi_credentials_delete_all(&mut store))
+}

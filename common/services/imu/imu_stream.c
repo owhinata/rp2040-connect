@@ -63,6 +63,9 @@ RTIO_DEFINE_WITH_MEMPOOL(imu_rtio, 4, 16, 128, 64, 4);
 K_SEM_DEFINE(start_request, 0, 1);
 K_SEM_DEFINE(stop_signal, 0, 1);
 K_MUTEX_DEFINE(snapshot_lock);
+/* Taking the run and clearing an earlier stop, and a stop's check and its
+ * flag, each as one step: a stop of this start is never cleared. */
+K_MUTEX_DEFINE(start_stop_lock);
 
 /* What imu_stream_status_get() returns. The stream thread works on its own
  * copy and publishes it under snapshot_lock. */
@@ -403,7 +406,7 @@ static void stream_once(const struct device *dev)
 	int64_t next_report = 0, next_time_point = 0, next_flush = 0;
 	uint64_t observed_batch = 0, packets_at_restart = 0;
 	unsigned int restarts_without_data = 0;
-	uint32_t dropped_before;
+	uint32_t dropped_before, info_epoch = 0;
 	bool flush_timed = false, info_sent = false;
 	int rc;
 
@@ -453,7 +456,8 @@ static void stream_once(const struct device *dev)
 	(void)cpu_load_get(true);
 	run.start_us = time_sync_mono_us();
 	run.error = run.batch_error;
-	if (!run.error) {
+	/* A stop during the wait ends the run before the FIFO starts. */
+	if (!run.error && !atomic_get(&stop_requested)) {
 		run.error = sensor_stream(&imu_iodev, &imu_rtio, NULL, &active_handle);
 	}
 	while (!run.error && !atomic_get(&stop_requested)) {
@@ -465,8 +469,6 @@ static void stream_once(const struct device *dev)
 			if (!restart_stream(dev, &packets_at_restart, &restarts_without_data)) {
 				break;
 			}
-			info_sent = false;
-			next_report = 0;
 		}
 		if (run.error) {
 			break;
@@ -505,8 +507,17 @@ static void stream_once(const struct device *dev)
 				next_report = 0; /* report while the point is fresh */
 			}
 		}
+		/* The info carries the epoch: send it again for each new one
+		 * (a stream restart, or an unknown FIFO word). */
+		if (info_sent && batch.meta.epoch_id != info_epoch) {
+			info_sent = false;
+			next_report = 0;
+		}
 		if (k_uptime_get() >= next_report) {
-			info_sent = report(dev, IMU_RAW_STATE_MEASURING, !info_sent) || info_sent;
+			if (report(dev, IMU_RAW_STATE_MEASURING, !info_sent) && !info_sent) {
+				info_sent = true;
+				info_epoch = run.epoch;
+			}
 			next_report = k_uptime_get() + REPORT_INTERVAL_MS;
 		}
 		wait = MIN(wait, next_report - k_uptime_get());
@@ -534,7 +545,7 @@ static void stream_once(const struct device *dev)
 	run.dropped_completions = (uint32_t)atomic_get(&imu_rtio.xcqcnt) - dropped_before;
 	run.cpu_permille = cpu_load_get(false);
 	run.running = false;
-	(void)report(dev, IMU_RAW_STATE_STOPPED, !info_sent);
+	(void)report(dev, IMU_RAW_STATE_STOPPED, !info_sent || batch.meta.epoch_id != info_epoch);
 	imu_raw_mqtt_stop();
 }
 
@@ -578,7 +589,9 @@ static bool kv_number(const char *key, unsigned long *value, unsigned long min, 
 	return text[0] >= '0' && text[0] <= '9' && !*end && *value >= min && *value <= max;
 }
 
-/* Unique per start across reboots: the chip's ID and a stored counter. */
+/* Unique per start across reboots: the chip's ID and a stored counter. The
+ * counter starts at 1 only when the key is not there; a value that cannot
+ * be read, or is not 4 bytes, refuses the start (-EINVAL for the length). */
 static int next_session(uint8_t session[16])
 {
 	uint8_t stored[4];
@@ -591,8 +604,11 @@ static int next_session(uint8_t session[16])
 	if (n <= 0) {
 		return n < 0 ? (int)n : -ENODEV;
 	}
-	if (kv_store_get(KEY_SESSION, stored, sizeof(stored)) == sizeof(stored)) {
+	n = kv_store_get(KEY_SESSION, stored, sizeof(stored));
+	if (n == sizeof(stored)) {
 		counter = sys_get_be32(stored);
+	} else if (n != -ENOENT) {
+		return n < 0 ? (int)n : -EINVAL;
 	}
 	counter++;
 	sys_put_be32(counter, stored);
@@ -622,10 +638,17 @@ int imu_stream_start(struct imu_stream_config *config, enum imu_stream_start_ste
 		*step = IMU_STREAM_START_BLOCKED;
 		return -EBUSY;
 	}
+	k_mutex_lock(&start_stop_lock, K_FOREVER);
 	if (!atomic_cas(&stream_running, 0, 1)) {
+		k_mutex_unlock(&start_stop_lock);
 		*step = IMU_STREAM_START_RUNNING;
 		return -EBUSY;
 	}
+	/* From here a stop (imu_stream_stop(), from another shell) is kept
+	 * and cancels this start, or ends the run it started. */
+	atomic_clear(&stop_requested);
+	k_sem_reset(&stop_signal);
+	k_mutex_unlock(&start_stop_lock);
 	lsm6dso_fifo_get_stats(dev, &fifo);
 	if (fifo.active) {
 		*step = IMU_STREAM_START_FIFO_BUSY;
@@ -667,8 +690,12 @@ int imu_stream_start(struct imu_stream_config *config, enum imu_stream_start_ste
 		*step = IMU_STREAM_START_TRANSPORT;
 		goto failed;
 	}
-	atomic_clear(&stop_requested);
-	k_sem_reset(&stop_signal);
+	if (atomic_get(&stop_requested)) {
+		imu_raw_mqtt_stop();
+		*step = IMU_STREAM_START_CANCELED;
+		rc = -ECANCELED;
+		goto failed;
+	}
 	config->odr_hz = odr.val1;
 	config->transport = *cfg;
 	*step = IMU_STREAM_START_OK;
@@ -681,11 +708,14 @@ failed:
 
 int imu_stream_stop(void)
 {
+	k_mutex_lock(&start_stop_lock, K_FOREVER);
 	if (!atomic_get(&stream_running)) {
+		k_mutex_unlock(&start_stop_lock);
 		return -EALREADY;
 	}
 	atomic_set(&stop_requested, 1);
 	k_sem_give(&stop_signal);
+	k_mutex_unlock(&start_stop_lock);
 	return 0;
 }
 

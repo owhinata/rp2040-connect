@@ -64,7 +64,7 @@ patches:
       DesignWare driver of patch 0003), instead of reporting "--" for every
       address and "0 devices found".
   - path: zephyr/0006-sensor-shell-fifo-attributes.patch
-    sha256sum: 127abe67c210aad4ad9276f31a9c58a4e528fa9ca25724905a5e1fa1e5ab4e82
+    sha256sum: f49cdb9b2d7faa376a72ad38fffa8f79b6980a76a918100848166f9305e7899e
     module: zephyr
     author: rp2040-connect
     email: noreply@example.invalid
@@ -78,6 +78,9 @@ patches:
       other builds' too (common/shell), sensor_shell_os.h is
       this build's.  The processing thread of sensor_shell_stream.c is
       sensor_shell_tid, which fits the name column of "kernel ps".
+      "sensor attr_set" and "attr_get" take complete groups only, a number
+      for a channel or attribute is checked, and a failed "sensor trig on"
+      frees its slot.
   - path: zephyr/0007-spi-pl022-dma-min-len.patch
     sha256sum: 1a3a8da653f5b17146e69a7798f9f872c54df7375f2c52ff8ec34c526d4f9f8b
     module: zephyr
@@ -105,7 +108,7 @@ patches:
       named after it (the LSM6DSO driver's module, lsm6dso_local), when it
       is the only object of its name; for the app's ram_code.cmake.
   - path: zephyr/0009-wifi-credentials-entry-checks.patch
-    sha256sum: ddb8fd94a2d1ec12b20878c157c25e5daf46687fa6b043598055e2583537d237
+    sha256sum: b4592387a3273db2d3edc15a86cd8efaf1b80392899020cfc0bf6636d9a96bf4
     module: zephyr
     author: rp2040-connect
     email: noreply@example.invalid
@@ -114,10 +117,11 @@ patches:
     comments: |
       The stored Wi-Fi credentials (subsys/net/lib/wifi_credentials): an
       entry with a negative index or an SSID longer than WIFI_SSID_MAX_LEN
-      is skipped when the SSID cache is loaded, an entry read back with a
-      length larger than its array is refused as corrupted, and a password
-      longer than the caller's buffer with -ENOBUFS.  The copies in
-      common/compat have the same checks.
+      is skipped when the SSID cache is loaded, an entry whose read fails
+      is incomplete (the read's result kept signed), an entry read back
+      with a length larger than its array is refused as corrupted, and a
+      password longer than the caller's buffer with -ENOBUFS.  The copies
+      in common/compat have the same checks.
   - path: zephyr/0010-zperf-iperf3-client-timeouts.patch
     sha256sum: 81464c8d9b74fed75caf21cf9b63d91805f18bae7c12da80b9b3f5a93b2cc9cb
     module: zephyr
@@ -148,3 +152,117 @@ patches:
       frees the entry under the lock; the entries' locks are initialized
       once instead of at each reserve.  The copies in
       common/compat/net_offload have the same change.
+  - path: zephyr/0012-settings-nvs-name-id-range.patch
+    sha256sum: 595af91e1ef0faeb9b2ba7d95d4c2a5eac62943da77a9c177c9dce23728cb3a1
+    module: zephyr
+    author: rp2040-connect
+    email: noreply@example.invalid
+    date: 2026-12-02
+    upstreamable: false
+    comments: |
+      The settings on NVS (subsys/settings/src/settings_nvs.c): a stored
+      largest name ID in use that is not a name ID, or not 2 bytes long,
+      is logged and replaced by the largest name ID, instead of making the
+      next load wrap into the values' IDs and delete every setting; a load
+      writes the lowered ID once instead of once per unused ID.
+      common/compat/subsys/settings/src/settings_nvs.c is the patched file.
+  - path: zephyr/0013-getopt-wifi-unknown-option-name-only.patch
+    sha256sum: 1f7e80fb5d0ffbbb88be32a0394f2dd83e8dc6f157262353b16d237df6c5ceba
+    module: zephyr
+    author: rp2040-connect
+    email: noreply@example.invalid
+    date: 2026-12-02
+    upstreamable: false
+    comments: |
+      An unknown long option is named without the value after its '=':
+      in sys_getopt_long()'s log message (lib/utils/getopt/getopt_long.c)
+      and in the "Invalid option" messages of "wifi connect", "wifi scan"
+      (subsys/net/l2/wifi/wifi_shell.c) and "wifi cred add"
+      (wifi_credentials_shell.c), so that a value typed after a misspelled
+      option stays out of the log and the terminal.  The copies
+      common/compat/lib/utils/getopt/getopt_long.c and
+      common/shell/wifi/wifi_credentials_shell.c are the patched files.
+  - path: zephyr/0014-wifi-credentials-shell-field-lengths.patch
+    sha256sum: 6be31cfb6f7f6cc584a7e448be3c41f0d68abfe2efed081f0f81123d87130945
+    module: zephyr
+    author: rp2040-connect
+    email: noreply@example.invalid
+    date: 2026-12-02
+    upstreamable: false
+    comments: |
+      "wifi cred add" (subsys/net/lib/wifi_credentials/
+      wifi_credentials_shell.c): the anonymous identity (-a) and key
+      password (-K) are checked against the stored entry's 16-byte arrays
+      instead of overflowing into the following fields, and -t/--timeout,
+      listed in its options and help, sets the entry's timeout.
+      common/shell/wifi/wifi_credentials_shell.c is the patched file.
+  - path: zephyr/0015-wifi-shell-printable-ssid.patch
+    sha256sum: dc47558f3a865811716445ac04c46d9821ebd6e63594ec3c89a500007446a88b
+    module: zephyr
+    author: rp2040-connect
+    email: noreply@example.invalid
+    date: 2026-12-02
+    upstreamable: false
+    comments: |
+      SSIDs printed as text: printable ASCII as it is, '\' and other
+      bytes as \xNN, in "wifi scan", "wifi status", "wifi ap status"
+      (subsys/net/l2/wifi/wifi_shell.c), "wifi cred list" and "wifi cred
+      delete" (wifi_credentials_shell.c), so that an SSID cannot send
+      control sequences to the terminal.
+      common/shell/wifi/wifi_credentials_shell.c is the patched file;
+      common/shell/wifi/wifi_shell.c has the same function.
+  - path: zephyr/0016-zperf-iperf3-server-listen-failure.patch
+    sha256sum: c1c9154419aedce3593648d1748e155fefbfb9abeccfdd5b2a0468ce146d441d
+    module: zephyr
+    author: rp2040-connect
+    email: noreply@example.invalid
+    date: 2026-12-02
+    upstreamable: false
+    comments: |
+      zperf's iperf3 server (subsys/net/lib/zperf/zperf_iperf3_server.c):
+      when its last listening socket fails (POLLERR or POLLNVAL), the
+      server stops as the download stops would stop it, instead of staying
+      enabled with nothing listening, so the next "zperf tcp download"
+      opens new listening sockets.  common/compat/zperf_iperf3.c does the
+      same.
+  - path: zephyr/0017-zperf-shell-attached-option-values.patch
+    sha256sum: 52bac6f9d126ed7a516135c9306a2d8b2407cee41e6153002513813bf3706490
+    module: zephyr
+    author: rp2040-connect
+    email: noreply@example.invalid
+    date: 2026-12-02
+    upstreamable: false
+    comments: |
+      zperf's shell (subsys/net/lib/zperf/zperf_shell.c): an option with
+      its value attached ("-S5", also -t, -p and -i of "zperf tcp|udp
+      upload" and "upload2") counts as one word, not two, so the
+      positional arguments after it are no longer shifted by one.
+      common/shell/zperf/zperf_shell.c does the same.
+  - path: zephyr/0018-sensor-shell-stream-running-request.patch
+    sha256sum: 9f481ffabbc8262e7ccaaecedd56c12c4cb7b77471fafffeea9d472859e8a3e4
+    module: zephyr
+    author: rp2040-connect
+    email: noreply@example.invalid
+    date: 2026-12-02
+    upstreamable: false
+    comments: |
+      "sensor stream" (drivers/sensor/sensor_shell_stream.c, after 0006)
+      holds a mutex from the check of the existing stream to the
+      submission, so that two sessions' "on" at once leave the handle and
+      the context of the stream that runs, which "off" then stops.
+      common/compat/sensor_shell_stream.c does the same.
+  - path: zephyr/0019-shell-telnet-sensor-stream-client.patch
+    sha256sum: 92046812fb8aba115e152963ff4bb6551fcb4a4ab295b802d6bb36b5a28824f7
+    module: zephyr
+    author: rp2040-connect
+    email: noreply@example.invalid
+    date: 2026-12-02
+    upstreamable: false
+    comments: |
+      The Telnet backend counts the clients that come and go
+      (shell_telnet_terminal()), and a "sensor stream" started from a
+      Telnet client is canceled, as "off" would, at its first completion
+      after the client has gone (sensor_shell_os_terminal() of
+      drivers/sensor/sensor_shell_os.h, after 0006 and 0018).
+      common/compat/sensor_shell_stream.c and the shell engine's Telnet
+      (common/compat/shell_engine/shell_telnet.c) do the same.

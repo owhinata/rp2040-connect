@@ -22,6 +22,9 @@ const SIZE: usize = FLASH_KV_SIZE as usize;
 struct Flash {
     mem: Vec<u8>,
     fail_next: u32,
+    /// The read that fails with EIO, counted from 1 (0: none).
+    read_fail_at: u32,
+    reads: u32,
 }
 
 impl Flash {
@@ -29,12 +32,18 @@ impl Flash {
         Flash {
             mem: vec![0xff; SIZE],
             fail_next: 0,
+            read_fail_at: 0,
+            reads: 0,
         }
     }
 }
 
 impl KvFlash for Flash {
     fn read(&mut self, offset: u32, buf: &mut [u8]) -> Result<(), Error> {
+        self.reads += 1;
+        if self.reads == self.read_fail_at {
+            return Err(Error::EIO);
+        }
         let i = (offset - FLASH_KV_OFFSET) as usize;
         buf.copy_from_slice(&self.mem[i..i + buf.len()]);
         Ok(())
@@ -445,6 +454,60 @@ fn store_failure_leaves_the_cache() {
         take_log().last().unwrap(),
         "<err> wifi_credentials: Failed to store WiFi credentials at index 0, err: -5"
     );
+}
+
+/// A flash read that fails while an entry is read: the entry is not
+/// taken from a buffer that the read did not fill, at loading the SSID
+/// cache or at getting the entry.
+#[test]
+fn failed_reads_are_not_entries() {
+    let _guard = lock();
+    let (mut store, mut creds) = started(Flash::new());
+    set_psk(&mut creds, &mut store, b"TestNet-A", b"made-up-pass-1").unwrap();
+    set_psk(&mut creds, &mut store, b"TestNet-B", b"made-up-pass-2").unwrap();
+    let (image, ()) = store.into_parts();
+    let stored = [b"TestNet-A".to_vec(), b"TestNet-B".to_vec()];
+    // The reads of a start and a get.
+    let mut flash = Flash::new();
+    flash.mem = image.mem.clone();
+    let (mut store, mut creds) = started(flash);
+    let mut e = WifiCredentialsPersonal::ZERO;
+    creds
+        .wifi_credentials_get_by_ssid_personal_struct(&mut store, b"TestNet-B", &mut e)
+        .unwrap();
+    let reads = store.flash_mut().reads;
+
+    let (mut incomplete, mut gets_failed) = (0, 0);
+    for n in 1..=reads {
+        // At the start: the cache holds stored SSIDs only.
+        let mut flash = Flash::new();
+        flash.mem = image.mem.clone();
+        flash.read_fail_at = n;
+        let (_store, creds) = started(flash);
+        assert!(ssids(&creds).iter().all(|s| stored.contains(s)));
+        incomplete += take_log()
+            .iter()
+            .filter(|l| l.contains("Settings error: entry incomplete"))
+            .count();
+
+        // At a get: the stored entry or an error.
+        let mut flash = Flash::new();
+        flash.mem = image.mem.clone();
+        let (mut store, mut creds) = started(flash);
+        let flash = store.flash_mut();
+        flash.read_fail_at = flash.reads + n;
+        let mut e = WifiCredentialsPersonal::ZERO;
+        e.password = [0x3c; WIFI_CREDENTIALS_MAX_PASSWORD_LEN];
+        match creds.wifi_credentials_get_by_ssid_personal_struct(&mut store, b"TestNet-B", &mut e) {
+            Ok(()) => {
+                assert_eq!(&e.password[..14], b"made-up-pass-2");
+                assert_eq!(e.password_len, 14);
+            }
+            Err(_) => gets_failed += 1,
+        }
+        take_log();
+    }
+    assert!(incomplete > 0 && gets_failed > 0);
 }
 
 #[test]

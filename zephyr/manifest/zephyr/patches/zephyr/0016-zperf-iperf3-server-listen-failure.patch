@@ -1,0 +1,63 @@
+Subject: [PATCH] net: zperf: iperf3 server stops when it cannot listen
+
+Local patch of this workspace (zephyr/manifest/zephyr/patches.yml), not
+meant for upstream.
+
+When the last listening socket reported POLLERR or POLLNVAL, the server
+closed it and ended the test, but left both protocols enabled: nothing
+listened any more, and "zperf tcp download" answered -EALREADY until
+"zperf tcp download stop". The server is now stopped as the download
+stops would stop it (the client of a test in progress is told
+SERVER_TERMINATE, the callbacks are cleared and the service is
+unregistered), so the next download opens new listening sockets.
+
+diff --git a/subsys/net/lib/zperf/zperf_iperf3_server.c b/subsys/net/lib/zperf/zperf_iperf3_server.c
+index df3b520..344ca95 100644
+--- a/subsys/net/lib/zperf/zperf_iperf3_server.c
++++ b/subsys/net/lib/zperf/zperf_iperf3_server.c
+@@ -120,6 +120,7 @@ static uint8_t data_buf[CONFIG_NET_ZPERF_TCP_RECEIVER_BUF_SIZE];
+ 
+ static void srv_handler(struct net_socket_service_event *pev);
+ static void idle_work_handler(struct k_work *work);
++static void srv_stop_all(void);
+ 
+ static K_MUTEX_DEFINE(srv_lock);
+ static K_WORK_DELAYABLE_DEFINE(idle_work, idle_work_handler);
+@@ -768,7 +769,11 @@ static void srv_handler(struct net_socket_service_event *pev)
+ 			slot_close(fd == srv.fds[SLOT_LISTEN4].fd ? SLOT_LISTEN4 : SLOT_LISTEN6);
+ 			srv_register();
+ 			if (!srv_listening()) {
+-				test_abort();
++				/* Nothing listens any more: stop the server, as
++				 * the download stops would, so that the next
++				 * download opens new listening sockets
++				 */
++				srv_stop_all();
+ 			}
+ 			goto out;
+ 		}
+@@ -1090,6 +1095,24 @@ out:
+ 	return ret;
+ }
+ 
++/* Stop both protocols at once, as srv_disable() does for each */
++static void srv_stop_all(void)
++{
++	if (srv.test.state != ST_IDLE && srv.test.state != ST_DONE) {
++		(void)ctrl_send_state(ZPERF_IPERF3_SERVER_TERMINATE);
++	}
++
++	test_abort();
++
++	ARRAY_FOR_EACH(srv.enabled, i) {
++		srv.enabled[i] = false;
++		srv.cb[i] = NULL;
++		srv.user_data[i] = NULL;
++	}
++
++	srv_close();
++}
++
+ int zperf_iperf3_tcp_download(const struct zperf_download_params *param, zperf_callback callback,
+ 		       void *user_data)
+ {

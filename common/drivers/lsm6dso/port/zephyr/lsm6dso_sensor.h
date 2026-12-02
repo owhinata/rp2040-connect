@@ -62,6 +62,12 @@ struct lsm6dso_config {
 struct lsm6dso_data {
 	/* The core's state: rates, ranges, samples, FIFO, calibration. */
 	struct lsm6dso core;
+	/* The last single read of each sensor, converted when it was fetched
+	 * (what channel_get returns); guarded by sample_lock.
+	 */
+	struct k_spinlock sample_lock;
+	int32_t accel_out[3];
+	int32_t gyro_out[3];
 #ifdef CONFIG_SENSOR_ASYNC_API
 	/* The FIFO stream (lsm6dso_rtio_stream.c), on the line fifo_gpio. */
 	struct lsm6dso_stream stream;

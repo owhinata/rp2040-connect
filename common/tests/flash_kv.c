@@ -395,6 +395,37 @@ static void test_zephyr_ate(void)
 	assert(!zvalid(s, 4080, 0) && !zvalid(s, 4088, 1));
 }
 
+static int zslot(const uint8_t s[8], uint32_t pos)
+{
+	return flash_kv_nvs_slot(s, zcrc(s, FLASH_KV_NVS_ATE_CRC_LEN), pos);
+}
+
+/* The slots that the check walks below a torn first ATE slot: valid,
+ * erased (the end of the walk), anything else (stepped over).
+ */
+static void test_zephyr_slots(void)
+{
+	uint8_t s[8];
+
+	assert(FLASH_KV_NVS_FIRST_SLOT == 4080 && FLASH_KV_NVS_CLOSE_SLOT == 4088);
+	memset(s, 0xff, sizeof(s));
+	assert(flash_kv_erased(s, 8) && zslot(s, 4072) == FLASH_KV_NVS_SLOT_ERASED);
+	for (int i = 0; i < 8; i++) {
+		memset(s, 0xff, sizeof(s));
+		s[i] = 0xfe;
+		assert(!flash_kv_erased(s, 8) && zslot(s, 4072) == FLASH_KV_NVS_SLOT_TORN);
+	}
+	assert(flash_kv_erased(s, 0));
+	zephyr_ate(s, 0x8000, 0, 2);
+	assert(zslot(s, 4072) == FLASH_KV_NVS_SLOT_ATE && zslot(s, 1) == FLASH_KV_NVS_SLOT_TORN);
+	/* A gc-done ATE with part of its bits programmed. */
+	zephyr_ate(s, 0xffff, 0, 0);
+	s[7] = 0xff;
+	assert(zslot(s, 4080) == FLASH_KV_NVS_SLOT_TORN);
+	memset(s, 0x00, sizeof(s));
+	assert(zslot(s, 4072) == FLASH_KV_NVS_SLOT_TORN);
+}
+
 /* The last 32 bytes of a block as each format leaves them, seen by the
  * other format's check (kv_layout() of zephyr_flash_kv.c reads the same).
  */
@@ -461,6 +492,7 @@ int main(void)
 	test_pages();
 	test_layout();
 	test_zephyr_ate();
+	test_zephyr_slots();
 	test_formats_apart();
 	puts("flash_kv ok");
 	return 0;

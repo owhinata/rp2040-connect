@@ -62,7 +62,7 @@ The FIFO can be read through Zephyr's Sensor Streaming API (`sensor_stream()` on
 | `lsm6dso_stream.c` (core) | The stream's state machine: the start at its first run (the FIFO, INT1 enabled and routed), a batch read at the watermark on each INT1 edge and at the poll every 20 ms, the graceful stop, the end on an error, an overrun or the user's cancellation; the watermark |
 | `lsm6dso_fifo.c` (core) | The FIFO words' parser (accelerometer, gyroscope, timestamp, other; tag counter) |
 | `lsm6dso_cal.c` (core) | Conversion to physical units and the gyro bias at rest (below), used by `lsm6dso.c` and the decoder |
-| `lsm6dso_sensor.c` (binding) | Upstream's driver on the core: the device, attributes, `sample_fetch` and the calibrated `channel_get`, the calls of the extended API that take a device |
+| `lsm6dso_sensor.c` (binding) | Upstream's driver on the core: the device, attributes, `sample_fetch` (which converts the sample with the calibration in effect and keeps it) and `channel_get` (which returns what the last fetch kept, without the chip), the calls of the extended API that take a device |
 | `lsm6dso_rtio_stream.c` (binding) | Each device's stream: its INT1 line from the devicetree, RTIO's request handed to the core's stream (another trigger `-ENOTSUP`, a second stream `-EBUSY`), the extended API's stop, watermark and timestamp decimation |
 | `lsm6dso_os.c` (binding) | The stream's work queue (`imu_fifo_worker`, Zephyr priority 10, 2048 bytes), INT1's GPIO interrupt, which wakes the stream through the system work queue |
 | `lsm6dso_rtio.c` (binding) | The driver's RTIO submit: a stream goes to `lsm6dso_rtio_stream.c`, a single read (`sensor get`) to a copy of the sensor API's fallback on the RTIO work queue |
@@ -102,7 +102,7 @@ work queue only wakes the stream's work queue, which does all the I2C reads.
   (`-ECANCELED`). Canceling the RTIO request directly could free a buffer that was read but not yet consumed. A
   cancellation (`rtio_sqe_cancel()`) is noticed at the worker's next run (INT1 or the 20 ms look) and stops at once,
   without pausing, ending with `-ECANCELED` (or the stop's error); the words left in the FIFO are dropped.
-- While the FIFO is in use, one-shot reads and attribute changes return `-EBUSY`.
+- While the FIFO is in use, one-shot reads (`sensor_sample_fetch()`) and attribute changes return `-EBUSY`.
 - The stream does not change the ODRs (`imu start` sets them and they stay after the stop).
 
 ### Time
@@ -113,7 +113,10 @@ and converting them to PC time is done by the application (section 7 of the
 [design document](../../../design/imu-raw-mqtt-design.md)).
 
 `lsm6dso_timestamp_read()` reads the sensor's timestamp register between two readings of the caller's clock, which
-relates the sensor clock to the board clock.
+relates the sensor clock to the board clock. It reads the register twice, with a third reading of the clock before the
+first, and returns `-EAGAIN` when the second value is before the first or ahead of it by more than the clock allows: a
+tick per 20 µs from before the first read to after the second (the tick is 25 µs, up to 19.2 % shorter with the
+frequency trim) and 4 more, never 256 or more, so that a read torn at the second byte or above is not taken.
 
 Sample times returned by the decoder are estimated from the host's read completion time and the nominal data rate.
 They include I2C transfer and interrupt latency and are not accurate.
@@ -145,12 +148,17 @@ out = M · (raw − bias)
 - Without a calibration the same function runs with the nominal sensitivity on the diagonal and a zero bias.
 - A calibration comes from the function registered with `lsm6dso_cal_set_lookup()`. The driver calls it with the
   current sensitivity at registration, on `lsm6dso_cal_reload()` (`imu cal reload`), and whenever a range is set. If it
-  has nothing, the nominal conversion is used. The driver does not read the KV store: the lookup function is registered
+  has nothing, the nominal conversion is used. The lookup (a KV read, which can wait) runs without the FIFO's lock, so a
+  reload does not hold up a stream's reads. Its result is put in effect only if no other selection was put in effect
+  meanwhile, else the driver looks up again for the sensitivity then in effect: a range change that comes in between
+  wins. The driver does not read the KV store: the lookup function is registered
   by the IMU service's `common/services/imu/imu_cal.c` (`imu_cal_init()`, which the application's start calls).
 - Each FIFO buffer carries the conversion in effect when it was read. The decoder needs only the buffer, and a range or
   calibration change in between does not affect buffers already read.
 - The calibration applies to the output of the single reads (`sensor_channel_get()`) and of the FIFO decoder, not to
-  the RAW the acquisition service sends over MQTT.
+  the RAW the acquisition service sends over MQTT. A single read is converted in `sensor_sample_fetch()`, with the chip
+  held; `sensor_channel_get()` returns those values (zeros before the first fetch) and does not touch the chip, so a
+  stream that starts or a range change between the two does not change or drop a channel.
 - `lsm6dso_cal_status()` reports whether the accelerometer and the gyro use a calibration, and the gyro bias in use.
 
 The gyro bias is taken again from data recorded at rest (the `lsm6dso_zero_*()` functions of `lsm6dso_cal.c`, driven by
@@ -161,8 +169,10 @@ The gyro bias is taken again from data recorded at rest (the `lsm6dso_zero_*()` 
   rate of that window is blended in: a plain average over the first 20 windows, then exponential smoothing with 1/20.
   Single samples are not judged, because at 6667 Hz one sample has too much noise (about 1.7 dps).
 - It runs whenever a FIFO stream runs (`imu start`, `sensor stream`). The driver never starts the sensor on its own.
-- `lsm6dso_cal_zero()` takes one reading on request. If the sensor is off, it runs at 104 Hz for up to three seconds
-  and is switched off again. While a stream owns the FIFO it returns `-EBUSY`.
+- `lsm6dso_cal_zero()` takes one reading on request. Both sensors run at 104 Hz for it, whatever their rates (at a
+  higher rate the wider band is too noisy for the test of rest), for 200 ms of settling and up to three seconds of
+  reads, and then go back to their rates (off if they were off), also after an error. The rates of the settings do not
+  change. While a stream owns the FIFO it returns `-EBUSY`.
 - The value is kept in RAM and dropped whenever a conversion is selected again (range set, reload). A window more than
   1 dps from the stored bias (5 dps from zero without a calibration) is not used.
 

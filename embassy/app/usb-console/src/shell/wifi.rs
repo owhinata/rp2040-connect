@@ -360,6 +360,33 @@ async fn pr(session: Session, args: core::fmt::Arguments<'_>) {
     session_print(session, line.as_bytes()).await;
 }
 
+/// The longest text of an SSID: [`WIFI_SSID_MAX_LEN`] bytes as `\xNN`.
+const WIFI_SSID_TXT_MAX: usize = WIFI_SSID_MAX_LEN * 4;
+
+/// wifi_ssid_txt(): an SSID as text, printable ASCII as it is, `\` and
+/// every other byte as `\xNN`, so that the SSID of a network in range
+/// cannot put control characters on the terminal. At most
+/// [`WIFI_SSID_MAX_LEN`] bytes of `ssid`; returns the length of the text.
+fn wifi_ssid_txt<const N: usize>(line: &mut Line<N>, ssid: &[u8]) -> usize {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut n = 0;
+    for &c in &ssid[..ssid.len().min(WIFI_SSID_MAX_LEN)] {
+        if (0x20..=0x7e).contains(&c) && c != b'\\' {
+            line.bytes(&[c]);
+            n += 1;
+        } else {
+            line.bytes(&[
+                b'\\',
+                b'x',
+                HEX[usize::from(c >> 4)],
+                HEX[usize::from(c & 0xf)],
+            ]);
+            n += 4;
+        }
+    }
+    n
+}
+
 async fn handle_wifi_scan_result(sh: Session, entry: &WifiScanResult) {
     let mut n = 0;
     context_set(|c| {
@@ -386,19 +413,23 @@ async fn handle_wifi_scan_result(sh: Session, entry: &WifiScanResult) {
     } else {
         Line::new()
     };
-    let mut line = Line::<192>::new();
-    line.fmt(format_args!("{:<4} | ", n))
-        .cstr_left(&entry.ssid[..WIFI_SSID_MAX_LEN], 32)
-        .fmt(format_args!(
-            " {:<5} | {:<4} ({:<6}) | {:<4} | {:<20} | ",
-            entry.ssid_length,
-            entry.channel,
-            wifi_band_txt(entry.band),
-            entry.rssi,
-            security
-        ))
-        .cstr_left(mac.as_bytes(), 17)
-        .fmt(format_args!(" | {:<8}\n", wifi_mfp_txt(entry.mfp)));
+    let mut line = Line::<{ 192 + WIFI_SSID_TXT_MAX }>::new();
+    line.fmt(format_args!("{:<4} | ", n));
+    let len = usize::from(entry.ssid_length).min(WIFI_SSID_MAX_LEN);
+    let width = wifi_ssid_txt(&mut line, &entry.ssid[..len]);
+    for _ in width..32 {
+        line.bytes(b" ");
+    }
+    line.fmt(format_args!(
+        " {:<5} | {:<4} ({:<6}) | {:<4} | {:<20} | ",
+        entry.ssid_length,
+        entry.channel,
+        wifi_band_txt(entry.band),
+        entry.rssi,
+        security
+    ))
+    .cstr_left(mac.as_bytes(), 17)
+    .fmt(format_args!(" | {:<8}\n", wifi_mfp_txt(entry.mfp)));
     session_print(sh, line.as_bytes()).await;
 }
 
@@ -504,6 +535,12 @@ fn shell_strtol(s: &[u8]) -> Option<i32> {
     (!r.overflow && r.end != 0 && r.end == s.len()).then_some(r.value)
 }
 
+/// `%.*s` of a refused option's word with `strcspn(word, "=")`: its name
+/// without a value after '='.
+fn option_name(word: &[u8]) -> &[u8] {
+    &word[..word.iter().position(|&c| c == b'=').unwrap_or(word.len())]
+}
+
 /// __wifi_args_to_params(): `Err(())` after the message (or for "-h"),
 /// when the caller prints the help.
 async fn wifi_args_to_params<'a>(
@@ -576,8 +613,9 @@ async fn wifi_args_to_params<'a>(
                     sh.write(b"Invalid option ").await;
                     sh.write(&c).await;
                 } else {
+                    // The name, not a value after '='.
                     sh.write(b"Invalid option ").await;
-                    sh.write(argv[state.optind - 1]).await;
+                    sh.write(option_name(argv[state.optind - 1])).await;
                 }
                 sh.write(b"\n").await;
                 sh.flush().await;
@@ -669,10 +707,11 @@ async fn cmd_wifi_status(sh: &mut Sh) -> i32 {
     if status.state >= WIFI_STATE_ASSOCIATED {
         shell_fprintf!(sh, "Interface Mode: {}\n", wifi_mode_txt(status.iface_mode));
         shell_fprintf!(sh, "Link Mode: {}\n", wifi_link_mode_txt(status.link_mode));
-        let mut line = Line::<48>::new();
-        line.bytes(b"SSID: ")
-            .cstr(&status.ssid[..WIFI_SSID_MAX_LEN])
-            .bytes(b"\n");
+        let mut line = Line::<{ 48 + WIFI_SSID_TXT_MAX }>::new();
+        line.bytes(b"SSID: ");
+        let len = (status.ssid_len as usize).min(WIFI_SSID_MAX_LEN);
+        wifi_ssid_txt(&mut line, &status.ssid[..len]);
+        line.bytes(b"\n");
         sh.write(line.as_bytes()).await;
         sh.flush().await;
         let bssid = ll_addr(&status.bssid);
@@ -726,11 +765,14 @@ mod off {
     pub const SSID: usize = 1;
     pub const SSID_LEN: usize = 36;
     pub const FLAGS: usize = 40;
+    pub const TIMEOUT: usize = 44;
     pub const BSSID: usize = 48;
     pub const CHANNEL: usize = 54;
     pub const ANON_ID: usize = 55;
+    pub const ANON_ID_SIZE: usize = 16;
     pub const AID_LENGTH: usize = 71;
     pub const KEY_PASSWD: usize = 72;
+    pub const KEY_PASSWD_SIZE: usize = 16;
     pub const KEY_PASSWD_LENGTH: usize = 88;
     pub const PASSWORD: usize = 92;
     pub const PASSWORD_LEN: usize = 220;
@@ -755,24 +797,24 @@ async fn print_network_info(sh: &mut Sh, ssid: &[u8]) {
     let creds = match wifi_cred::get_by_ssid_personal_struct(ssid).await {
         Ok(c) => c,
         Err(e) => {
-            let mut line = Line::<128>::new();
-            line.bytes(b"An error occurred when trying to load credentials for network \"")
-                .cstr(ssid)
-                .fmt(format_args!("\". err: {}\n", e));
+            let mut line = Line::<{ 128 + WIFI_SSID_TXT_MAX }>::new();
+            line.bytes(b"An error occurred when trying to load credentials for network \"");
+            wifi_ssid_txt(&mut line, ssid);
+            line.fmt(format_args!("\". err: {}\n", e));
             sh.write(line.as_bytes()).await;
             sh.flush().await;
             return;
         }
     };
     let h = &creds.header;
-    let mut line = Line::<320>::new();
-    line.bytes(b"  network ssid: \"")
-        .cstr(ssid)
-        .fmt(format_args!(
-            "\", ssid_len: {}, type: {}",
-            ssid.len(),
-            wifi_security_txt(h.r#type)
-        ));
+    let mut line = Line::<{ 320 + WIFI_SSID_TXT_MAX }>::new();
+    line.bytes(b"  network ssid: \"");
+    wifi_ssid_txt(&mut line, ssid);
+    line.fmt(format_args!(
+        "\", ssid_len: {}, type: {}",
+        ssid.len(),
+        wifi_security_txt(h.r#type)
+    ));
     if matches!(
         h.r#type,
         WIFI_SECURITY_TYPE_PSK
@@ -984,39 +1026,45 @@ async fn cmd_add_network(sh: &mut Sh, argv: &[&[u8]]) -> i32 {
                 let flags = get32(&creds, off::FLAGS) | WIFI_CREDENTIALS_FLAG_BSSID;
                 put32(&mut creds, off::FLAGS, flags);
             }
+            b't' => {
+                let r = strtol(optarg, 10);
+                if r.end == 0 || r.end < optarg.len() || r.overflow || r.value < 0 {
+                    error_word(sh, b"Invalid timeout: ", optarg, b"\n\n").await;
+                    return Errno::EINVAL.neg();
+                }
+                put32(&mut creds, off::TIMEOUT, r.value as u32);
+            }
             b'a' => {
-                // aid_length is a uint8_t, anon_id 16 bytes: the C's copy
-                // runs on into the next fields.
-                let len = optarg.len() as u8;
-                creds[off::AID_LENGTH] = len;
-                if len as usize > WIFI_ENT_IDENTITY_MAX_LEN {
+                // The stored entry's array, not the Wi-Fi management API's
+                // limit (WIFI_ENT_IDENTITY_MAX_LEN).
+                if optarg.len() > off::ANON_ID_SIZE {
                     shell_warn!(
                         sh,
                         "anon_id too long (max {} characters)\n",
-                        WIFI_ENT_IDENTITY_MAX_LEN
+                        off::ANON_ID_SIZE
                     );
                     return Errno::EINVAL.neg();
                 }
-                let len = len as usize;
-                creds[off::ANON_ID..off::ANON_ID + len].copy_from_slice(&optarg[..len]);
+                let len = optarg.len();
+                creds[off::AID_LENGTH] = len as u8;
+                creds[off::ANON_ID..off::ANON_ID + len].copy_from_slice(optarg);
                 let flags = get32(&creds, off::FLAGS) | WIFI_CREDENTIALS_FLAG_ANONYMOUS_IDENTITY;
                 put32(&mut creds, off::FLAGS, flags);
             }
             b'K' => {
-                // key_passwd_length is a uint8_t, key_passwd 16 bytes: the
-                // C's copy runs on into the next fields.
-                let len = optarg.len() as u8;
-                creds[off::KEY_PASSWD_LENGTH] = len;
-                if len as usize > WIFI_ENT_PSWD_MAX_LEN {
+                // The stored entry's array, not the Wi-Fi management API's
+                // limit (WIFI_ENT_PSWD_MAX_LEN).
+                if optarg.len() > off::KEY_PASSWD_SIZE {
                     shell_warn!(
                         sh,
                         "key_passwd too long (max {} characters)\n",
-                        WIFI_ENT_PSWD_MAX_LEN
+                        off::KEY_PASSWD_SIZE
                     );
                     return Errno::EINVAL.neg();
                 }
-                let len = len as usize;
-                creds[off::KEY_PASSWD..off::KEY_PASSWD + len].copy_from_slice(&optarg[..len]);
+                let len = optarg.len();
+                creds[off::KEY_PASSWD_LENGTH] = len as u8;
+                creds[off::KEY_PASSWD..off::KEY_PASSWD + len].copy_from_slice(optarg);
                 let flags = get32(&creds, off::FLAGS) | WIFI_CREDENTIALS_FLAG_KEY_PASSWORD;
                 put32(&mut creds, off::FLAGS, flags);
             }
@@ -1025,8 +1073,15 @@ async fn cmd_add_network(sh: &mut Sh, argv: &[&[u8]]) -> i32 {
                 return Errno::ENOEXEC.neg();
             }
             _ => {
-                let c = [state.optopt as u8];
-                error_word(sh, b"Invalid option ", &c, b"\n\n").await;
+                // optopt is 0 for an unknown long option: its name, not a
+                // value after '='.
+                if state.optopt != 0 {
+                    let c = [state.optopt as u8];
+                    error_word(sh, b"Invalid option ", &c, b"\n\n").await;
+                } else {
+                    let name = option_name(argv[state.optind - 1]);
+                    error_word(sh, b"Invalid option ", name, b"\n\n").await;
+                }
                 return Errno::EINVAL.neg();
             }
         }
@@ -1063,9 +1118,11 @@ async fn cmd_delete_network(sh: &mut Sh, argv: &[&[u8]]) -> i32 {
         shell_error!(sh, "SSID too long");
         return Errno::EINVAL.neg();
     }
-    let mut line = Line::<96>::new();
+    let mut ssid_print = Line::<WIFI_SSID_TXT_MAX>::new();
+    wifi_ssid_txt(&mut ssid_print, ssid);
+    let mut line = Line::<{ 64 + WIFI_SSID_TXT_MAX }>::new();
     line.bytes(b"\tDeleting network ssid: \"")
-        .bytes(ssid)
+        .bytes(ssid_print.as_bytes())
         .fmt(format_args!("\", ssid_len: {}\n", ssid.len()));
     sh.write(line.as_bytes()).await;
     sh.flush().await;
@@ -1075,7 +1132,7 @@ async fn cmd_delete_network(sh: &mut Sh, argv: &[&[u8]]) -> i32 {
         error_word(
             sh,
             b"No matching network with SSID: \"",
-            ssid,
+            ssid_print.as_bytes(),
             b"\" found\n",
         )
         .await;

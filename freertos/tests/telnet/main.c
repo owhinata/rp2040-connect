@@ -26,6 +26,9 @@
  *   listendown      200 ms later the listening socket fails and the next
  *                   three binds fail (the NINA not answering)
  *   socks           the descriptors in use
+ *   sleep <ms>      returns after <ms>
+ *   terminal        the number of the session's terminal
+ *                   (shell_console_terminal())
  *   zalloc [fail]   the blocks zperf holds from malloc() ("zalloc <n>"), or
  *                   makes its next allocation fail
  *   stats           the 10 ms task's worst lateness and print time, the
@@ -403,6 +406,26 @@ static int cmd_socks(const struct shell *sh, size_t argc, char **argv)
 
 SHELL_CMD_REGISTER(socks, NULL, "Descriptors in use", cmd_socks);
 
+static int cmd_sleep(const struct shell *sh, size_t argc, char **argv)
+{
+	(void)sh;
+	(void)argc;
+	k_msleep(atoi(argv[1]));
+	return 0;
+}
+
+SHELL_CMD_ARG_REGISTER(sleep, NULL, "Return after <ms>", cmd_sleep, 2, 0);
+
+static int cmd_terminal(const struct shell *sh, size_t argc, char **argv)
+{
+	(void)argc;
+	(void)argv;
+	shell_print(sh, "terminal %lu", (unsigned long)shell_console_terminal(sh->console));
+	return 0;
+}
+
+SHELL_CMD_REGISTER(terminal, NULL, "The number of the session's terminal", cmd_terminal);
+
 static int cmd_zalloc(const struct shell *sh, size_t argc, char **argv)
 {
 	if (argc == 2 && strcmp(argv[1], "fail") == 0) {
@@ -457,8 +480,10 @@ const struct shell_engine_cmd shell_engine_cmds[] = {
 	SHELL_ENGINE_CMD(listendown),
 	SHELL_ENGINE_CMD(netdown),
 	SHELL_ENGINE_CMD(quit),
+	SHELL_ENGINE_CMD(sleep),
 	SHELL_ENGINE_CMD(socks),
 	SHELL_ENGINE_CMD(stats),
+	SHELL_ENGINE_CMD(terminal),
 	SHELL_ENGINE_CMD(zalloc),
 	SHELL_ENGINE_CMD(zperf),
 };

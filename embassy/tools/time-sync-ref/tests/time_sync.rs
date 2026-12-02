@@ -15,14 +15,19 @@ use time_sync_ref::*;
 
 const SEC: i64 = 1_000_000;
 
-/// One datagram of the script: `Ok(bytes)` (any length up to 48), or a
+/// One datagram of the script: bytes (any length up to 48) from the
+/// server ([`SERVER`]) or from another sender (address, port), or a
 /// receive error: EAGAIN (nothing yet) or another one.
 #[derive(Clone)]
 enum Datagram {
     Data(Vec<u8>),
+    From(Vec<u8>, ([u8; 4], u16)),
     Again,
     Refused,
 }
+
+/// exchange()'s server: its address and port.
+const SERVER: ([u8; 4], u16) = ([10, 42, 0, 1], 123);
 
 /// The NTP timestamp of a Unix time in microseconds.
 fn ntp(unix_us: i64) -> [u8; 8] {
@@ -47,7 +52,7 @@ fn reply(origin: &[u8], first: u8, stratum: u8, t2: i64, t3: i64) -> Vec<u8> {
 
 /// exchange() of the C on the script, and the same loop in Rust with the
 /// pure functions: request(), reply_matches(), exchange_result(). Returns
-/// the Rust result after comparing everything.
+/// the Rust result after comparing everything. The server is [`SERVER`].
 fn exchange_both(
     mono: &[i64],
     datagrams: &[Datagram],
@@ -57,14 +62,23 @@ fn exchange_both(
     // C.
     let mut lengths: Vec<c_int> = Vec::new();
     let mut data = vec![0u8; datagrams.len() * NTP_PACKET_SIZE];
+    let mut addrs = vec![0u8; datagrams.len() * 4];
+    let mut ports: Vec<u16> = Vec::new();
     for (i, d) in datagrams.iter().enumerate() {
-        lengths.push(match d {
-            Datagram::Data(b) => {
+        let (bytes, sender) = match d {
+            Datagram::Data(b) => (Some(b), SERVER),
+            Datagram::From(b, sender) => (Some(b), *sender),
+            Datagram::Again | Datagram::Refused => (None, SERVER),
+        };
+        addrs[i * 4..i * 4 + 4].copy_from_slice(&sender.0);
+        ports.push(sender.1);
+        lengths.push(match (d, bytes) {
+            (_, Some(b)) => {
                 data[i * NTP_PACKET_SIZE..i * NTP_PACKET_SIZE + b.len()].copy_from_slice(b);
                 b.len() as c_int
             }
-            Datagram::Again => -1,
-            Datagram::Refused => -2,
+            (Datagram::Refused, _) => -2,
+            _ => -1,
         });
     }
     let mut out = [0i64; 3];
@@ -74,7 +88,14 @@ fn exchange_both(
     let (rc, reads, uptime_c) = unsafe {
         h_set_mono(mono.as_ptr(), mono.len());
         h_set_uptime(uptime);
-        h_set_recv(lengths.as_ptr(), data.as_ptr(), datagrams.len());
+        h_set_server(SERVER.0.as_ptr(), SERVER.1);
+        h_set_recv(
+            lengths.as_ptr(),
+            data.as_ptr(),
+            addrs.as_ptr(),
+            ports.as_ptr(),
+            datagrams.len(),
+        );
         h_set_send_result(if send_fails { -1 } else { 0 });
         let rc = h_exchange(out.as_mut_ptr(), sent.as_mut_ptr());
         (rc, h_mono_reads(), h_get_uptime())
@@ -107,8 +128,13 @@ fn exchange_both(
             if let Datagram::Refused = d {
                 break Err(None);
             }
-            if let Datagram::Data(b) = &d
-                && reply_matches(&packet, b)
+            let received = match &d {
+                Datagram::Data(b) => Some((b, SERVER)),
+                Datagram::From(b, sender) => Some((b, *sender)),
+                _ => None,
+            };
+            if let Some((b, sender)) = received
+                && reply_matches(&packet, &SERVER, &sender, b)
             {
                 break exchange_result(b[..].try_into().unwrap(), t1, t4).map_err(Some);
             }
@@ -211,6 +237,22 @@ fn exchanges() {
         exchange_both(&mono, &script[..2], 1000, false),
         Err(Some(Errno::ETIMEDOUT))
     );
+    // The reply from another address or another port is skipped like a
+    // late one; the server's own then ends the wait.
+    let good = reply(&origin, 0x24, 1, unix + 100, unix + 200);
+    let spoofed = vec![
+        Datagram::From(good.clone(), ([10, 42, 0, 99], 123)),
+        Datagram::From(good.clone(), ([10, 42, 0, 1], 124)),
+        Datagram::From(good.clone(), ([1, 0, 42, 10], 123)),
+        Datagram::Again,
+        Datagram::Data(good),
+    ];
+    let s = exchange_both(&mono_long, &spoofed, 5, false).unwrap();
+    assert_eq!(s.mono_us, (5000 + 5000 + 5 * 700) / 2);
+    assert_eq!(
+        exchange_both(&mono_long, &spoofed[..4], 5, false),
+        Err(Some(Errno::ETIMEDOUT))
+    );
     // Socket errors are returned as they are.
     assert_eq!(
         exchange_both(&mono, &[Datagram::Refused], 0, false),
@@ -248,6 +290,10 @@ fn random_datagram(rng: &mut Rng, id: i64, unix: i64, t1: i64, t4: i64) -> Datag
     match rng.below(20) {
         0 => Datagram::Again,
         1 => Datagram::Refused,
+        2 => Datagram::From(
+            r,
+            ([10, 42, 0, rng.below(3) as u8], 122 + rng.below(3) as u16),
+        ),
         _ => Datagram::Data(r),
     }
 }

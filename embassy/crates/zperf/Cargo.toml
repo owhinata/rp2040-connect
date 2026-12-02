@@ -12,6 +12,8 @@ publish = false
 
 [dependencies]
 embassy-sync.workspace = true
+# The RAM log ("dmesg").
+log-ram.workspace = true
 # The sockets' types and the board's error numbers, inet_pton().
 nina.workspace = true
 # The C library's strtoul() and strtol().

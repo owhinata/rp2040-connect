@@ -426,6 +426,22 @@ fn scripts() {
         &[start(Some(1)), start(Some(2)), Op::Step(1)],
     );
 
+    // A failed listening socket stops the server: a stop finds it stopped,
+    // and the next start opens a new socket that serves a whole test.
+    let mut s = vec![
+        start(Some(3)),
+        Op::Step(1),
+        Op::ListenPollErr,
+        Op::Step(2),
+        Op::StopBegin,
+        Op::Step(1),
+        start(Some(4)),
+        Op::Step(1),
+    ];
+    s.extend(whole_test(0, 3000));
+    let log = run("started again after the listening socket failed", &s);
+    assert!(log.contains("notify user=4 status=2 time="), "{log}");
+
     for (name, end) in [
         (
             "data ends early",

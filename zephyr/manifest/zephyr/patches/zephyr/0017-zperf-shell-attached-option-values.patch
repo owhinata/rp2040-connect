@@ -1,0 +1,171 @@
+Subject: [PATCH] net: zperf: shell: count the words an option value used
+
+Local patch of this workspace (zephyr/manifest/zephyr/patches.yml), not
+meant for upstream.
+
+parse_arg() takes an option's value attached to it ("-S5") or from the
+next word ("-S 5"), but every caller of "zperf tcp|udp upload" and
+"upload2" (-S, -t, -p, -i) counted two words for the option. With an
+attached value the address was then taken from the word after it and
+every other positional argument moved by one. parse_arg() now adds the
+words it used to the caller's opt_cnt.
+
+diff --git a/subsys/net/lib/zperf/zperf_shell.c b/subsys/net/lib/zperf/zperf_shell.c
+index 729bbc8..7c502e8 100644
+--- a/subsys/net/lib/zperf/zperf_shell.c
++++ b/subsys/net/lib/zperf/zperf_shell.c
+@@ -922,7 +922,10 @@ static int execute_upload(const struct shell *sh,
+ 	return 0;
+ }
+ 
+-static int parse_arg(size_t *i, size_t argc, char *argv[])
++/* The value of the option argv[*i], attached ("-S5") or in the next word
++ * ("-S 5", which moves *i to it); adds the words used to *opt_cnt
++ */
++static int parse_arg(size_t *i, size_t argc, char *argv[], size_t *opt_cnt)
+ {
+ 	int res = -1;
+ 	const char *str = argv[*i] + 2;
+@@ -934,9 +937,12 @@ static int parse_arg(size_t *i, size_t argc, char *argv[])
+ 		}
+ 
+ 		*i += 1;
++		*opt_cnt += 1;
+ 		str = argv[*i];
+ 	}
+ 
++	*opt_cnt += 1;
++
+ 	errno = 0;
+ 	if (strncmp(str, "0x", 2) == 0) {
+ 		res = strtol(str, &endptr, 16);
+@@ -996,7 +1002,7 @@ static int shell_cmd_upload(const struct shell *sh, size_t argc,
+ 
+ 		switch (argv[i][1]) {
+ 		case 'S': {
+-			int tos = parse_arg(&i, argc, argv);
++			int tos = parse_arg(&i, argc, argv, &opt_cnt);
+ 
+ 			if (tos < 0 || tos > UINT8_MAX) {
+ 				shell_fprintf(sh, SHELL_WARNING,
+@@ -1005,7 +1011,6 @@ static int shell_cmd_upload(const struct shell *sh, size_t argc,
+ 			}
+ 
+ 			param.options.tos = tos;
+-			opt_cnt += 2;
+ 			break;
+ 		}
+ 
+@@ -1026,13 +1031,12 @@ static int shell_cmd_upload(const struct shell *sh, size_t argc,
+ 
+ #ifdef CONFIG_ZPERF_SESSION_PER_THREAD
+ 		case 't':
+-			param.options.thread_priority = parse_arg(&i, argc, argv);
++			param.options.thread_priority = parse_arg(&i, argc, argv, &opt_cnt);
+ 			if (!check_priority(sh, param.options.thread_priority)) {
+ 				shell_fprintf(sh, SHELL_WARNING,
+ 					      "Parse error: %s\n", argv[i]);
+ 				return -ENOEXEC;
+ 			}
+-			opt_cnt += 2;
+ 			async = true;
+ 			break;
+ 
+@@ -1044,14 +1048,13 @@ static int shell_cmd_upload(const struct shell *sh, size_t argc,
+ 
+ #ifdef CONFIG_NET_CONTEXT_PRIORITY
+ 		case 'p':
+-			param.options.priority = parse_arg(&i, argc, argv);
++			param.options.priority = parse_arg(&i, argc, argv, &opt_cnt);
+ 			if (param.options.priority < 0 ||
+ 			    param.options.priority > UINT8_MAX) {
+ 				shell_fprintf(sh, SHELL_WARNING,
+ 					      "Parse error: %s\n", argv[i]);
+ 				return -ENOEXEC;
+ 			}
+-			opt_cnt += 2;
+ 			break;
+ #endif /* CONFIG_NET_CONTEXT_PRIORITY */
+ 
+@@ -1069,7 +1072,7 @@ static int shell_cmd_upload(const struct shell *sh, size_t argc,
+ 			break;
+ 
+ 		case 'i':
+-			seconds = parse_arg(&i, argc, argv);
++			seconds = parse_arg(&i, argc, argv, &opt_cnt);
+ 
+ 			if (is_udp) {
+ 				shell_fprintf(sh, SHELL_WARNING,
+@@ -1083,7 +1086,6 @@ static int shell_cmd_upload(const struct shell *sh, size_t argc,
+ 			}
+ 
+ 			param.options.report_interval_ms = seconds * MSEC_PER_SEC;
+-			opt_cnt += 2;
+ 			break;
+ 
+ 		default:
+@@ -1249,7 +1251,7 @@ static int shell_cmd_upload2(const struct shell *sh, size_t argc,
+ 
+ 		switch (argv[i][1]) {
+ 		case 'S': {
+-			int tos = parse_arg(&i, argc, argv);
++			int tos = parse_arg(&i, argc, argv, &opt_cnt);
+ 
+ 			if (tos < 0 || tos > UINT8_MAX) {
+ 				shell_fprintf(sh, SHELL_WARNING,
+@@ -1258,7 +1260,6 @@ static int shell_cmd_upload2(const struct shell *sh, size_t argc,
+ 			}
+ 
+ 			param.options.tos = tos;
+-			opt_cnt += 2;
+ 			break;
+ 		}
+ 
+@@ -1279,13 +1280,12 @@ static int shell_cmd_upload2(const struct shell *sh, size_t argc,
+ 
+ #ifdef CONFIG_ZPERF_SESSION_PER_THREAD
+ 		case 't':
+-			param.options.thread_priority = parse_arg(&i, argc, argv);
++			param.options.thread_priority = parse_arg(&i, argc, argv, &opt_cnt);
+ 			if (!check_priority(sh, param.options.thread_priority)) {
+ 				shell_fprintf(sh, SHELL_WARNING,
+ 					      "Parse error: %s\n", argv[i]);
+ 				return -ENOEXEC;
+ 			}
+-			opt_cnt += 2;
+ 			async = true;
+ 			break;
+ 
+@@ -1297,14 +1297,13 @@ static int shell_cmd_upload2(const struct shell *sh, size_t argc,
+ 
+ #ifdef CONFIG_NET_CONTEXT_PRIORITY
+ 		case 'p':
+-			param.options.priority = parse_arg(&i, argc, argv);
++			param.options.priority = parse_arg(&i, argc, argv, &opt_cnt);
+ 			if (param.options.priority == -1 ||
+ 			    param.options.priority > UINT8_MAX) {
+ 				shell_fprintf(sh, SHELL_WARNING,
+ 					      "Parse error: %s\n", argv[i]);
+ 				return -ENOEXEC;
+ 			}
+-			opt_cnt += 2;
+ 			break;
+ #endif /* CONFIG_NET_CONTEXT_PRIORITY */
+ 
+@@ -1322,7 +1321,7 @@ static int shell_cmd_upload2(const struct shell *sh, size_t argc,
+ 			break;
+ 
+ 		case 'i':
+-			seconds = parse_arg(&i, argc, argv);
++			seconds = parse_arg(&i, argc, argv, &opt_cnt);
+ 
+ 			if (is_udp) {
+ 				shell_fprintf(sh, SHELL_WARNING,
+@@ -1336,7 +1335,6 @@ static int shell_cmd_upload2(const struct shell *sh, size_t argc,
+ 			}
+ 
+ 			param.options.report_interval_ms = seconds * MSEC_PER_SEC;
+-			opt_cnt += 2;
+ 			break;
+ 
+ 		default:

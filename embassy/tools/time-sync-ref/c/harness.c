@@ -27,9 +27,12 @@ static int64_t mono_last;
 static int64_t uptime_ms;
 
 /* Each scripted datagram: its length, or -1 for EAGAIN, -2 for
- * ECONNREFUSED. */
+ * ECONNREFUSED; and its sender (the address in network order, the port in
+ * host order). */
 static int recv_len[SCRIPT_MAX];
 static uint8_t recv_data[SCRIPT_MAX][NTP_PACKET_SIZE + 8];
+static uint8_t recv_addr[SCRIPT_MAX][4];
+static uint16_t recv_port[SCRIPT_MAX];
 static size_t recv_count, recv_next;
 static uint8_t sent[NTP_PACKET_SIZE];
 static int send_result;
@@ -137,8 +140,10 @@ ssize_t zsock_sendto(int sock, const void *buf, size_t len, int flags,
 	return (ssize_t)len;
 }
 
-ssize_t zsock_recv(int sock, void *buf, size_t max_len, int flags)
+ssize_t zsock_recvfrom(int sock, void *buf, size_t max_len, int flags, struct sockaddr *src_addr,
+		       socklen_t *addrlen)
 {
+	struct sockaddr_in from = {.sin_family = AF_INET};
 	int n;
 
 	(void)sock;
@@ -162,6 +167,12 @@ ssize_t zsock_recv(int sock, void *buf, size_t max_len, int flags)
 		n = (int)max_len;
 	}
 	memcpy(buf, recv_data[recv_next], (size_t)n);
+	memcpy(&from.sin_addr, recv_addr[recv_next], 4);
+	from.sin_port = htons(recv_port[recv_next]);
+	if (src_addr && addrlen) {
+		memcpy(src_addr, &from, *addrlen < sizeof(from) ? *addrlen : sizeof(from));
+		*addrlen = sizeof(from);
+	}
 	recv_next++;
 	return n;
 }
@@ -234,14 +245,28 @@ size_t h_mono_reads(void)
 	return mono_next;
 }
 
-void h_set_recv(const int *lengths, const uint8_t *data, size_t n)
+/* ADDRS: 4 bytes per datagram; PORTS: one per datagram. */
+void h_set_recv(const int *lengths, const uint8_t *data, const uint8_t *addrs,
+		const uint16_t *ports, size_t n)
 {
 	recv_count = n < SCRIPT_MAX ? n : SCRIPT_MAX;
 	for (size_t i = 0; i < recv_count; i++) {
 		recv_len[i] = lengths[i];
 		memcpy(recv_data[i], data + i * NTP_PACKET_SIZE, NTP_PACKET_SIZE);
+		memcpy(recv_addr[i], addrs + i * 4, 4);
+		recv_port[i] = ports[i];
 	}
 	recv_next = 0;
+}
+
+/* exchange()'s server: the address in network order, the port in host
+ * order. */
+void h_set_server(const uint8_t addr[4], uint16_t port)
+{
+	memset(&server, 0, sizeof(server));
+	server.sin_family = AF_INET;
+	memcpy(&server.sin_addr, addr, 4);
+	server.sin_port = htons(port);
 }
 
 void h_set_send_result(int rc)

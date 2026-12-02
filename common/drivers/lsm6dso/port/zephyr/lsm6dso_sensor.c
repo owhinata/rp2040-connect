@@ -85,6 +85,40 @@ static int lsm6dso_attr_set_unlocked(const struct device *dev,
 	return 0;
 }
 
+/* Converts the sample just read with the conversion in effect, as the FIFO
+ * decoder converts (lsm6dso_convert()), and keeps it for channel_get.
+ */
+static void lsm6dso_keep_sample(struct lsm6dso_data *data, enum lsm6dso_cal_kind kind)
+{
+	int32_t out[3];
+	k_spinlock_key_t key;
+
+	lsm6dso_convert(&data->core, kind, out);
+	key = k_spin_lock(&data->sample_lock);
+	memcpy(kind == LSM6DSO_CAL_ACCEL ? data->accel_out : data->gyro_out, out, sizeof(out));
+	k_spin_unlock(&data->sample_lock, key);
+}
+
+static int lsm6dso_fetch_accel_kept(struct lsm6dso_data *data)
+{
+	int ret = lsm6dso_fetch_accel(&data->core);
+
+	if (ret == 0) {
+		lsm6dso_keep_sample(data, LSM6DSO_CAL_ACCEL);
+	}
+	return ret;
+}
+
+static int lsm6dso_fetch_gyro_kept(struct lsm6dso_data *data)
+{
+	int ret = lsm6dso_fetch_gyro(&data->core);
+
+	if (ret == 0) {
+		lsm6dso_keep_sample(data, LSM6DSO_CAL_GYRO);
+	}
+	return ret;
+}
+
 static int lsm6dso_sample_fetch_unlocked(const struct device *dev,
 				enum sensor_channel chan)
 {
@@ -93,17 +127,17 @@ static int lsm6dso_sample_fetch_unlocked(const struct device *dev,
 
 	switch (chan) {
 	case SENSOR_CHAN_ACCEL_XYZ:
-		ret = lsm6dso_fetch_accel(&data->core);
+		ret = lsm6dso_fetch_accel_kept(data);
 		break;
 	case SENSOR_CHAN_GYRO_XYZ:
-		ret = lsm6dso_fetch_gyro(&data->core);
+		ret = lsm6dso_fetch_gyro_kept(data);
 		break;
 	case SENSOR_CHAN_ALL:
-		ret = lsm6dso_fetch_accel(&data->core);
+		ret = lsm6dso_fetch_accel_kept(data);
 		if (ret != 0) {
 			break;
 		}
-		ret = lsm6dso_fetch_gyro(&data->core);
+		ret = lsm6dso_fetch_gyro_kept(data);
 		break;
 	default:
 		return -ENOTSUP;
@@ -133,14 +167,15 @@ void lsm6dso_cal_status(const struct device *dev, struct lsm6dso_cal_status *sta
 	lsm6dso_get_cal_status(&data->core, status);
 }
 
-/* The last fetched sample in the units of the sensor API, converted as the
- * FIFO decoder converts (lsm6dso_convert()).
+/* The last fetched sample in the units of the sensor API, as it was
+ * converted when it was fetched (lsm6dso_keep_sample()).
  */
 static int lsm6dso_converted_channel_get(const struct device *dev, enum sensor_channel chan,
 					 struct sensor_value *val, bool accel)
 {
 	struct lsm6dso_data *data = dev->data;
 	int32_t out[3];
+	k_spinlock_key_t key;
 	int first, last;
 
 	switch (chan) {
@@ -164,7 +199,9 @@ static int lsm6dso_converted_channel_get(const struct device *dev, enum sensor_c
 	default:
 		return -ENOTSUP;
 	}
-	lsm6dso_convert(&data->core, accel ? LSM6DSO_CAL_ACCEL : LSM6DSO_CAL_GYRO, out);
+	key = k_spin_lock(&data->sample_lock);
+	memcpy(out, accel ? data->accel_out : data->gyro_out, sizeof(out));
+	k_spin_unlock(&data->sample_lock, key);
 	for (int axis = first; axis <= last; axis++) {
 		int64_t micro = lsm6dso_cal_to_micro(out[axis]);
 
@@ -175,7 +212,12 @@ static int lsm6dso_converted_channel_get(const struct device *dev, enum sensor_c
 	return 0;
 }
 
-static int lsm6dso_channel_get_unlocked(const struct device *dev,
+/* The values of the last sample_fetch(), converted then, without the chip:
+ * a fetch and the channel_get() calls after it read one sample with one
+ * conversion, whatever happens to the chip in between (a stream that
+ * starts, a range change).  Before the first fetch, zeros.
+ */
+static int lsm6dso_channel_get(const struct device *dev,
 			       enum sensor_channel chan,
 			       struct sensor_value *val)
 {
@@ -263,20 +305,6 @@ int lsm6dso_cal_zero(const struct device *dev)
 	struct lsm6dso_data *data = dev->data;
 
 	return lsm6dso_measure_gyro_bias(&data->core);
-}
-
-static int lsm6dso_channel_get(const struct device *dev, enum sensor_channel chan,
-			       struct sensor_value *val)
-{
-	struct lsm6dso_data *data = dev->data;
-	int ret;
-
-	ret = lsm6dso_acquire(&data->core);
-	if (ret == 0) {
-		ret = lsm6dso_channel_get_unlocked(dev, chan, val);
-		lsm6dso_release(&data->core);
-	}
-	return ret;
 }
 
 int lsm6dso_timestamp_read(const struct device *dev, int64_t (*clock_us)(void), uint32_t *tick,

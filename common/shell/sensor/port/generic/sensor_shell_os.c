@@ -2,7 +2,8 @@
 /* The OS part of the sensor shell on the compatibility layer
  * (common/shell/sensor/port/generic): the wait of "sensor get" for its
  * printed result (sensor_shell_os.h), on the Zephyr compatibility layer's
- * semaphore.  The same behaviour as the NuttX build's
+ * semaphore, and the number of a session's terminal, the console's.  The
+ * same behaviour as the NuttX build's
  * common/shell/sensor/port/nuttx/sensor_shell_nuttx.c.
  *
  * The read's completion reaches the processing thread
@@ -23,6 +24,7 @@
 #include <zephyr/kernel.h>
 
 #include "sensor_shell.h"
+#include "shell_console.h"
 
 /* The host test (freertos/tests/sensor_shell) may wait less. */
 #ifndef SENSOR_SHELL_GET_WAIT_MS
@@ -58,4 +60,9 @@ void sensor_shell_os_processing_callback(int result, uint8_t *buf, uint32_t buf_
 		get_ctx = NULL;
 		k_sem_give(&get_done);
 	}
+}
+
+uint32_t sensor_shell_os_terminal(const struct shell *sh)
+{
+	return shell_console_terminal(sh->console);
 }

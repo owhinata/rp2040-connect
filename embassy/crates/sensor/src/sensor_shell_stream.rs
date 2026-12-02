@@ -24,7 +24,13 @@ use crate::sensor::{
 use crate::sensor_shell::{Part, print_line};
 
 /// What "sensor stream" uses of the firmware.
+#[allow(async_fn_in_trait)]
 pub trait StreamControl {
+    /// What [`StreamControl::lock`] gives: the lock held until it drops.
+    type Guard;
+    /// The command's lock (stream_lock): held by one command at a time,
+    /// from the check of the existing stream to the submission.
+    async fn lock(&self) -> Self::Guard;
     /// device_get_binding(): `None` for no ready device of that name,
     /// `Some(true)` for the sensor, `Some(false)` for another device.
     fn device_get_binding(&self, name: &[u8]) -> Option<bool>;
@@ -35,8 +41,8 @@ pub trait StreamControl {
     /// its next step; nothing for one that has ended.
     fn cancel(&mut self);
     /// sensor_stream() of the device with one trigger, its data option and
-    /// the command's session as the processing context: sets the handle
-    /// and submits. `Some(result)` when the submission completed at once
+    /// the command's session (and the number of its terminal) as the
+    /// processing context: sets the handle and submits. `Some(result)` when the submission completed at once
     /// (the driver refused it), `None` when the stream runs.
     fn stream(&mut self, sensor: bool, trigger: u32, opt: u32) -> Option<i32>;
 }
@@ -58,11 +64,24 @@ const TRIGGERS: [(&[u8], u32); 12] = [
 ];
 
 /// cmd_sensor_stream(): "<device> off" cancels the stream, "<device> on
-/// <trigger> <incl|drop|nop>" cancels it and starts a new one. A refusal
-/// of the submission is the processing's "Read failed: %d", printed on
-/// this session before the command returns (the C's processing thread
-/// has the higher priority). Returns 0 or the parsing's error.
+/// <trigger> <incl|drop|nop>" cancels it and starts a new one, under the
+/// command's lock (two sessions' "on" would otherwise both find no stream,
+/// and the one the driver refuses would leave its handle and session in
+/// place of the running stream's). A refusal of the submission is the
+/// processing's "Read failed: %d", printed on this session before the
+/// command returns (the C's processing thread has the higher priority).
+/// Returns 0 or the parsing's error.
 pub async fn cmd_sensor_stream<T: Terminal, H: Copy, C: StreamControl>(
+    sh: &mut Shell<T, H>,
+    argv: &[&[u8]],
+    ctl: &mut C,
+) -> i32 {
+    let _lock = ctl.lock().await;
+    sensor_shell_stream(sh, argv, ctl).await
+}
+
+/// The command under its lock (the C's sensor_shell_stream()).
+async fn sensor_shell_stream<T: Terminal, H: Copy, C: StreamControl>(
     sh: &mut Shell<T, H>,
     argv: &[&[u8]],
     ctl: &mut C,

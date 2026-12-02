@@ -158,7 +158,7 @@ fn messages() {
         [
             "option `--alp' is ambiguous",
             "option `--alpha' doesn't allow an argument",
-            "unrecognized option `--nope=2'",
+            "unrecognized option `--nope'",
             "invalid option -- \u{fffd}",
             "unrecognized option `--x\u{fffd}\u{fffd}'",
             "unrecognized option `-W nope'",

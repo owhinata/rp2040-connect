@@ -52,16 +52,22 @@ fn kv_numbers() {
     assert_eq!(kv_number(b"000000000123", 1, 6667), Some(12));
 }
 
-/// next_session(), imu_stream.c:582-605.
+/// next_session(), imu_stream.c: 1 only without a stored value; a value
+/// that is not 4 bytes refuses the start with -EINVAL.
 #[test]
 fn sessions() {
-    assert_eq!(session_counter_next(None), (1, [0, 0, 0, 1]));
+    assert_eq!(session_counter_next(None), Ok((1, [0, 0, 0, 1])));
     assert_eq!(
         session_counter_next(Some(&[0, 0, 1, 5])),
-        (262, [0, 0, 1, 6])
+        Ok((262, [0, 0, 1, 6]))
     );
-    assert_eq!(session_counter_next(Some(&[1, 2, 3])), (1, [0, 0, 0, 1]));
-    assert_eq!(session_counter_next(Some(&[0xff; 4])), (0, [0; 4]));
+    assert_eq!(session_counter_next(Some(&[1, 2, 3])), Err(Errno::EINVAL));
+    assert_eq!(session_counter_next(Some(&[])), Err(Errno::EINVAL));
+    assert_eq!(
+        session_counter_next(Some(&[0, 0, 0, 1, 0])),
+        Err(Errno::EINVAL)
+    );
+    assert_eq!(session_counter_next(Some(&[0xff; 4])), Ok((0, [0; 4])));
     assert_eq!(
         session_id(&[1, 2, 3, 4, 5, 6, 7, 8], 0x0a0b0c0d),
         [1, 2, 3, 4, 5, 6, 7, 8, 0x0a, 0x0b, 0x0c, 0x0d, 0, 0, 0, 0]

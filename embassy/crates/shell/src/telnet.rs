@@ -9,13 +9,17 @@
 //!   and one or two bytes) out of what the client sends, also across
 //!   reads; none is answered (no option negotiation); a subnegotiation
 //!   (IAC SB) ends the connection.
-//! - [`TelnetInput`] (session_input() with process_nl()): Zephyr's line
-//!   collection with echo off: printable characters are collected, CR,
-//!   LF, CR LF, LF CR and CR NUL each end one line (after a CR the LFs,
-//!   and after an LF the CRs, are skipped until another character comes;
-//!   CR CR and LF LF are two lines); the escape sequences, NUL, Tab,
-//!   Backspace, Delete, Ctrl-C and the other control characters are
-//!   ignored; bytes above 127 are dropped; at most 511 characters.
+//! - [`TelnetInput`] (session_take(), session_input() with process_nl()):
+//!   Zephyr's line collection with echo off: printable characters are
+//!   collected, CR, LF, CR LF, LF CR and CR NUL each end one line (after a
+//!   CR the LFs, and after an LF the CRs, are skipped until another
+//!   character comes; CR CR and LF LF are two lines); the escape
+//!   sequences, NUL, Tab, Backspace, Delete, Ctrl-C and the other control
+//!   characters are ignored; bytes above 127 are dropped; at most 511
+//!   characters. Each line runs on the session ([`TelnetSession`]) with
+//!   "\n" before it and the prompt after it; a new client starts a new
+//!   line, and once another client has come by the end of a line, the line
+//!   is not run and the rest of the input taken is dropped.
 //! - [`TelnetOut`] (telnet_out(), line_send(), line_flush()): the output
 //!   line buffer of 80 bytes, sent when it holds a line end or is full, and
 //!   otherwise [`TELNET_TIMEOUT_MS`] after its first byte; the session's
@@ -126,12 +130,29 @@ enum ReceiveState {
     EscSeq,
 }
 
-/// The session's line (the C's cmd_buff, last_nl, receive_state).
+/// What [`TelnetInput::take`] needs of the session (the firmware's: its
+/// shell, and the client the service takes the input from).
+#[allow(async_fn_in_trait)]
+pub trait TelnetSession {
+    /// The session's own write (the line end, the prompt).
+    async fn write(&mut self, bytes: &[u8]);
+
+    /// Runs a line (with its terminating NUL).
+    async fn execute(&mut self, line: &mut [u8]);
+
+    /// The generation of the client whose input the service keeps now (the
+    /// C's rx_generation).
+    fn generation(&self) -> u32;
+}
+
+/// The session's line (the C's cmd_buff, last_nl, receive_state,
+/// session_generation).
 pub struct TelnetInput {
     buf: [u8; CMD_BUFF_SIZE],
     len: usize,
     last_nl: u8,
     state: ReceiveState,
+    generation: u32,
 }
 
 impl Default for TelnetInput {
@@ -147,14 +168,43 @@ impl TelnetInput {
             len: 0,
             last_nl: 0,
             state: ReceiveState::Default,
+            generation: 0,
         }
     }
 
-    /// A new client: a new line.
-    pub fn reset(&mut self) {
-        self.len = 0;
-        self.last_nl = 0;
-        self.state = ReceiveState::Default;
+    /// session_take(): `buf`, taken from the input of the client of
+    /// `generation`, on `session`, with `prompt` after each line. The rest
+    /// of it, after a line by the end of which another client has come, is
+    /// the previous client's: dropped (the next input starts a new line).
+    pub async fn take<S: TelnetSession>(
+        &mut self,
+        session: &mut S,
+        generation: u32,
+        buf: &[u8],
+        prompt: &[u8],
+    ) {
+        if generation != self.generation {
+            // A new client: a new line.
+            self.generation = generation;
+            self.len = 0;
+            self.last_nl = 0;
+            self.state = ReceiveState::Default;
+        }
+        for &c in buf {
+            if !self.input(c) {
+                continue;
+            }
+            session.write(b"\n").await;
+            if self.len > 0 && session.generation() == self.generation {
+                session.execute(self.line()).await;
+            }
+            self.line_done();
+            if session.generation() != self.generation {
+                // The line ended after another client came: no prompt.
+                return;
+            }
+            session.write(prompt).await;
+        }
     }
 
     /// Zephyr's process_nl(): whether `c` ends a line.
@@ -173,7 +223,7 @@ impl TelnetInput {
     /// Zephyr's state_collect() with echo off, for one received
     /// character: true when it ends a line, which [`TelnetInput::line`]
     /// then holds (possibly empty) until [`TelnetInput::line_done`].
-    pub fn input(&mut self, c: u8) -> bool {
+    fn input(&mut self, c: u8) -> bool {
         if c > 127 {
             return false; // CONFIG_SHELL_ASCII_FILTER
         }
@@ -210,12 +260,12 @@ impl TelnetInput {
     /// The line that ended, with its terminating NUL (for
     /// [`crate::Shell::execute`]); its length without the NUL is
     /// `line().len() - 1`.
-    pub fn line(&mut self) -> &mut [u8] {
+    fn line(&mut self) -> &mut [u8] {
         &mut self.buf[..=self.len]
     }
 
     /// The line has run: the next one starts empty.
-    pub fn line_done(&mut self) {
+    fn line_done(&mut self) {
         self.len = 0;
     }
 }
@@ -480,5 +530,51 @@ mod tests {
         let l = lines(&[&long]);
         assert_eq!(l.len(), 1);
         assert_eq!(l[0].len(), 511);
+    }
+
+    /// The writes and lines of [`TelnetInput::take`]; another client
+    /// comes while the line `change_at` runs.
+    struct Record {
+        out: Vec<u8>,
+        change_at: &'static [u8],
+        generation: u32,
+    }
+
+    impl TelnetSession for Record {
+        async fn write(&mut self, bytes: &[u8]) {
+            self.out.extend_from_slice(bytes);
+        }
+
+        async fn execute(&mut self, line: &mut [u8]) {
+            let line = &line[..line.len() - 1];
+            self.out.extend_from_slice(b"<");
+            self.out.extend_from_slice(line);
+            self.out.extend_from_slice(b">");
+            if line == self.change_at {
+                self.generation += 1;
+            }
+        }
+
+        fn generation(&self) -> u32 {
+            self.generation
+        }
+    }
+
+    #[test]
+    fn another_client_while_a_line_runs() {
+        let mut input = TelnetInput::new();
+        let mut r = Record {
+            out: Vec::new(),
+            change_at: b"sleep 5000",
+            generation: 0,
+        };
+        // The rest of the read, "version" and the start of a line, is the
+        // previous client's: not run, no prompt after "sleep".
+        embassy_futures::block_on(input.take(&mut r, 0, b"x\rsleep 5000\rversion\rha", b"$ "));
+        assert_eq!(r.out, b"\n<x>$ \n<sleep 5000>");
+        // The new client's read starts a new line.
+        r.out.clear();
+        embassy_futures::block_on(input.take(&mut r, 1, b"lf\r", b"$ "));
+        assert_eq!(r.out, b"\n<lf>$ ");
     }
 }

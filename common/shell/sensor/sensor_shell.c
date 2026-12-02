@@ -7,6 +7,7 @@
 #include "sensor_shell_os.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -284,13 +285,18 @@ RTIO_DEFINE_WITH_MEMPOOL(sensor_read_rtio, 8, 8, 64, 64, 4);
 static int parse_named_int(const char *name, const char *const heystack[], size_t count)
 {
 	char *endptr;
+	unsigned long value;
 	int i;
 
-	/* Attempt to parse channel name as a number first */
-	i = strtoul(name, &endptr, 0);
+	/*
+	 * Attempt to parse channel name as a number first: a common or a private one, below
+	 * SENSOR_CHAN_MAX and SENSOR_ATTR_MAX (INT16_MAX)
+	 */
+	errno = 0;
+	value = strtoul(name, &endptr, 0);
 
-	if (*endptr == '\0') {
-		return i;
+	if (endptr != name && *endptr == '\0') {
+		return errno == 0 && value < INT16_MAX ? (int)value : -ENOTSUP;
 	}
 
 	/* Channel name is not a number, look it up */
@@ -688,6 +694,11 @@ static int cmd_sensor_attr_set(const struct shell *sh, size_t argc, char *argv[]
 		return -ENODEV;
 	}
 
+	if ((argc - 2) % 3 != 0) {
+		shell_error(sh, "Wrong number of args");
+		return -EINVAL;
+	}
+
 	for (size_t i = 2; i < argc; i += 3) {
 		int channel = parse_named_int(argv[i], sensor_channel_name,
 					      ARRAY_SIZE(sensor_channel_name));
@@ -772,6 +783,10 @@ static int cmd_sensor_attr_get(const struct shell *sh, size_t argc, char *argv[]
 	}
 
 	if (argc > 2) {
+		if ((argc - 2) % 2 != 0) {
+			shell_error(sh, "Wrong number of args");
+			return -EINVAL;
+		}
 		for (size_t i = 2; i < argc; i += 2) {
 			cmd_sensor_attr_get_handler(sh, dev, argv[i], argv[i + 1],
 						    /*print_missing_attribute=*/true);
@@ -1147,6 +1162,10 @@ static int cmd_trig_sensor(const struct shell *sh, size_t argc, char **argv)
 			}
 			err = sensor_trigger_set(dev, &sensor_trigger_table[trigger].trigger,
 						 sensor_trigger_table[trigger].handler);
+			if (err) {
+				/* The trigger is not set: free the entry again */
+				sensor_trigger_devices[sensor_idx] = NULL;
+			}
 			trigger_enabled = true;
 		}
 	} else if (strcmp(argv[2], "off") == 0) {

@@ -11,7 +11,11 @@
  *
  * The expected output is the Zephyr build's text, errors on stderr:
  * "Saved", "Deleted", "Reserved key", the hex value, the error lines, the
- * help and the argument errors of the Zephyr shell, "wipe" included.
+ * help and the argument errors of the Zephyr shell, "wipe" included.  With
+ * the stored Wi-Fi credentials (CONFIG_WIFI_CREDENTIALS, the copies of
+ * Zephyr's wifi_credentials.c and its settings backend in common/compat),
+ * "kv wipe confirm" also empties their SSID cache.  Only made-up SSIDs
+ * and passwords.
  */
 
 #ifndef _GNU_SOURCE
@@ -28,6 +32,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <zephyr/net/wifi_credentials.h>
 #include <zephyr/settings/settings.h>
 
 #include "kv_flash_fake.h"
@@ -113,6 +118,30 @@ static int run(const char *first, ...)
 
 #define OUT(text) assert(strcmp(out, (text)) == 0 && err[0] == '\0')
 #define ERR(text) assert(out[0] == '\0' && strcmp(err, (text)) == 0)
+
+/* The SSIDs in the credentials' cache, one per line. */
+static char ssids[256];
+
+static void ssid_cb(void *cb_arg, const char *ssid, size_t ssid_len)
+{
+	size_t n = strlen(ssids);
+
+	(void)cb_arg;
+	snprintf(ssids + n, sizeof(ssids) - n, "%.*s\n", (int)ssid_len, ssid);
+}
+
+static const char *cached_ssids(void)
+{
+	ssids[0] = '\0';
+	wifi_credentials_for_each_ssid(ssid_cb, NULL);
+	return ssids;
+}
+
+static int add_network(const char *ssid)
+{
+	return wifi_credentials_set_personal(ssid, strlen(ssid), WIFI_SECURITY_TYPE_PSK, NULL, 0,
+					     "dummypass1", 10, 0, 0, 0);
+}
 
 static const char kv_help[] =
 	"kv - Application key-value storage\n"
@@ -273,6 +302,24 @@ int main(void)
 	assert(settings_load_one("wifi_cred/0", buf, sizeof(buf)) == 0);
 	assert(run("kv", "set", "imu.port", "18830", NULL) == EXIT_SUCCESS);
 	OUT("Saved\n");
+
+	/* Both slots of the credentials in use, then a wipe: the cache is
+	 * empty, and a new network takes a slot.
+	 */
+	assert(wifi_credentials_init() == 0);
+	assert(wifi_credentials_is_empty());
+	assert(add_network("dummy-a") == 0 && add_network("dummy-b") == 0);
+	assert(add_network("dummy-c") == -ENOBUFS);
+	assert(!strcmp(cached_ssids(), "dummy-a\ndummy-b\n"));
+	assert(run("kv", "wipe", "confirm", NULL) == EXIT_SUCCESS);
+	OUT("Erased\n");
+	assert(!strstr(log_buf, "<err>"));
+	assert(wifi_credentials_is_empty());
+	assert(settings_load_one("wifi_cred/0", buf, sizeof(buf)) == 0);
+	assert(add_network("dummy-c") == 0);
+	assert(!strcmp(cached_ssids(), "dummy-c\n"));
+	assert(run("kv", "get", "imu.port", NULL) == EXIT_FAILURE);
+	ERR("KV read failed: -2\n");
 
 	unlink(out_path);
 	unlink(err_path);

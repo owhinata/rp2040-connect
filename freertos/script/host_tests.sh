@@ -732,7 +732,8 @@ fi
 # "sensor get", the calibration in the printed values, "sensor stream" from one session and "off"
 # from the other, a session whose terminal is gone, the FIFO taken by another stream; "imu
 # start", "imu stop" and "imu status" (a start waits 3 s for the transport, which never
-# connects).  About 6 s.
+# connects), a stop from the other session during a start, a stored session counter that
+# cannot be used, and the info again after an unknown FIFO word.  About 12 s.
 if (( have_stdc )); then
     ssinc=(-D_GNU_SOURCE -DZ_SHELL_CMD_ROOT_GLOBAL -DCONFIG_GETOPT_LONG=1 -DCONFIG_LSM6DSO_STREAM=1
            -U_FORTIFY_SOURCE -Itests/shell -I../common/compat/port/generic
@@ -797,7 +798,9 @@ if (( have_stdc )); then
     for o in "${kernobjs[@]}"; do
         [[ $(basename "$o") == common_zephyr_init.o ]] || sskern+=("$o")
     done
-    cc "${flags[@]}" -Wl,--gc-sections "${wraps[@]}" "${sskern[@]}" "${ssobjs[@]}" -lm -o "$out/sensor_shell"
+    # The test sees the info that the IMU service hands to the transport.
+    cc "${flags[@]}" -Wl,--gc-sections "${wraps[@]}" -Wl,--wrap=imu_raw_mqtt_set_info \
+        "${sskern[@]}" "${ssobjs[@]}" -lm -o "$out/sensor_shell"
     if (( verbose )); then
         timeout 120 "$out/sensor_shell"
     else

@@ -1,0 +1,77 @@
+Subject: [PATCH] settings: nvs: check the largest name ID in use
+
+Local patch of this workspace (zephyr/manifest/zephyr/patches.yml), not
+meant for upstream.
+
+settings_nvs_backend_init() took the largest name ID in use from the
+NVS entry NVS_NAMECNT_ID as it was read. A value outside the name IDs
+(0x8000..0xbfff), or an entry shorter than two bytes, made the next load
+count down through the IDs of the values and wrap around: it took the
+value of a setting for a name, deleted it as half a setting, and then
+deleted every name whose value was gone, writing the counter once per
+ID on the way. Such a counter is now logged and replaced by the largest
+name ID, so that the load looks for names in the whole range and lowers
+it to the largest one in use.
+
+settings_nvs_load() lowers the counter in RAM while it goes down past
+IDs that are no longer in use, and writes it once after the loop if it
+changed, instead of once per ID.
+
+diff --git a/subsys/settings/src/settings_nvs.c b/subsys/settings/src/settings_nvs.c
+index 1a1e8bb0290..bf6fa18a982 100644
+--- a/subsys/settings/src/settings_nvs.c
++++ b/subsys/settings/src/settings_nvs.c
+@@ -134,6 +134,7 @@ static int settings_nvs_load(struct settings_store *cs,
+ 	char buf;
+ 	ssize_t rc1, rc2;
+ 	uint16_t name_id = NVS_NAMECNT_ID;
++	uint16_t stored_name_id = cf->last_name_id;
+ 
+ #if CONFIG_SETTINGS_NVS_NAME_CACHE
+ 	uint16_t cached = 0;
+@@ -170,8 +171,6 @@ static int settings_nvs_load(struct settings_store *cs,
+ 			 */
+ 			if (name_id == cf->last_name_id) {
+ 				cf->last_name_id--;
+-				nvs_write(&cf->cf_nvs, NVS_NAMECNT_ID,
+-					  &cf->last_name_id, sizeof(uint16_t));
+ 			}
+ 
+ 			continue;
+@@ -188,8 +187,6 @@ static int settings_nvs_load(struct settings_store *cs,
+ 
+ 			if (name_id == cf->last_name_id) {
+ 				cf->last_name_id--;
+-				nvs_write(&cf->cf_nvs, NVS_NAMECNT_ID,
+-					  &cf->last_name_id, sizeof(uint16_t));
+ 			}
+ 
+ 			continue;
+@@ -217,6 +214,12 @@ static int settings_nvs_load(struct settings_store *cs,
+ 			break;
+ 		}
+ 	}
++
++	/* Store the largest ID in use once, if it was lowered. */
++	if (cf->last_name_id != stored_name_id) {
++		nvs_write(&cf->cf_nvs, NVS_NAMECNT_ID, &cf->last_name_id,
++			  sizeof(uint16_t));
++	}
+ 	return ret;
+ }
+ 
+@@ -386,6 +389,14 @@ int settings_nvs_backend_init(struct settings_nvs *cf)
+ 		      sizeof(last_name_id));
+ 	if (rc < 0) {
+ 		cf->last_name_id = NVS_NAMECNT_ID;
++	} else if ((rc != sizeof(last_name_id)) ||
++		   (last_name_id < NVS_NAMECNT_ID) ||
++		   (last_name_id >= NVS_NAMECNT_ID + NVS_NAME_ID_OFFSET)) {
++		/* Not a name ID: look for names in the whole range, which
++		 * never reaches the IDs of the values.
++		 */
++		LOG_ERR("Invalid largest name ID in use, all name IDs read");
++		cf->last_name_id = NVS_NAMECNT_ID + NVS_NAME_ID_OFFSET - 1;
+ 	} else {
+ 		cf->last_name_id = last_name_id;
+ 	}

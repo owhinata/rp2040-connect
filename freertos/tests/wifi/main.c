@@ -344,8 +344,13 @@ uint32_t nina_proto_module_capabilities(void)
 	return fake_caps;
 }
 
-/* Two networks: index 0 WPA2 on channel 6, 1 open on channel 11. */
-static const char *const scan_ssids[] = {"TestAP-1", "TestAP-2"};
+/* Three networks: index 0 WPA2 on channel 6, the others open on channel 11;
+ * the third's SSID has bytes that are not printable ASCII, a NUL among them.
+ */
+static const struct {
+	const char *ssid;
+	size_t len;
+} scan_ssids[] = {{"TestAP-1", 8}, {"TestAP-2", 8}, {"Ev\x1b[2J\\\0\xc3", 9}};
 
 int nina_proto_request(uint8_t cmd, const struct nina_proto_param *p, size_t nparams,
 		       bool wide_params, bool wide_response, uint8_t *out, size_t cap,
@@ -436,10 +441,10 @@ int nina_proto_request(uint8_t cmd, const struct nina_proto_param *p, size_t npa
 		assert(!(fake_caps & NINA_CAP_ASYNC_SCAN) || fw.scan_state == 2);
 		fw.scans++;
 		for (size_t i = 0; i < ARRAY_SIZE(scan_ssids); i++) {
-			size_t len = strlen(scan_ssids[i]);
+			size_t len = scan_ssids[i].len;
 
 			b[n++] = (uint8_t)len;
-			memcpy(b + n, scan_ssids[i], len);
+			memcpy(b + n, scan_ssids[i].ssid, len);
 			n += len;
 		}
 		reply(out, cap, out_len, b, n);
@@ -719,7 +724,18 @@ static void test_start(void)
 	expect_text("Usage: connect");
 	cap_clear();
 	assert(run("wifi connect -s " TEST_SSID " --channel=6") == 1);
-	expect_text("Invalid option");
+	expect_text("Invalid option --channel\r\n");
+	/* A misspelled long option: its name, not the value after '=', on the
+	 * session and in the log.
+	 */
+	cap_clear();
+	log_buf[0] = '\0';
+	assert(run("wifi connect -s " TEST_SSID " --passphrse=example-value -k 1") == 1);
+	expect_text("Invalid option --passphrse\r\n");
+	assert(strstr(log_buf, "<wrn> sys_getopt: unrecognized option `--passphrse'\n") != NULL);
+	if (strstr(cap.text, "example-value") != NULL || strstr(log_buf, "example-value") != NULL) {
+		fail("wifi connect --passphrse=...: the value is printed");
+	}
 	cap_clear();
 	assert(run("wifi connect -s " TEST_SSID " -i 1") == 1);
 	expect_text("Invalid option i");
@@ -776,6 +792,41 @@ static void test_cred(void)
 	assert(run("wifi cred delete Other") == 1);
 	expect_text("No matching network with SSID: \"Other\" found");
 	assert(!wifi_credentials_is_empty());
+
+	/* Refused: an unknown long option (its name only), an anonymous
+	 * identity longer than the entry's 16 bytes, a timeout that is not a
+	 * number; the entry is unchanged.
+	 */
+	cap_clear();
+	log_buf[0] = '\0';
+	assert(run("wifi cred add -s " TEST_SSID " --passphrse=example-value -k 1") == 1);
+	expect_text("Invalid option --passphrse\r\n");
+	if (strstr(cap.text, "example-value") != NULL || strstr(log_buf, "example-value") != NULL) {
+		fail("wifi cred add --passphrse=...: the value is printed");
+	}
+	cap_clear();
+	assert(run("wifi cred add -s " TEST_SSID " -k 1 -p " TEST_PSK " -a dummy-identity-17") ==
+	       1);
+	expect_text("anon_id too long (max 16 characters)");
+	cap_clear();
+	assert(run("wifi cred add -s " TEST_SSID " -k 1 -p " TEST_PSK " -t 10s") == 1);
+	expect_text("Invalid timeout: 10s");
+	memset(&entry, 0, sizeof(entry));
+	assert(settings_load_one("wifi_cred/0", &entry, sizeof(entry)) == (ssize_t)sizeof(entry));
+	assert(entry.header.flags == 0 && entry.header.timeout == 0 &&
+	       entry.password_len == strlen(TEST_PSK) &&
+	       memcmp(entry.password, TEST_PSK, entry.password_len) == 0);
+
+	/* An SSID with a control character, as the shell reads "\x1b" inside
+	 * quotes: printed as \x1b, which reads back the same way.
+	 */
+	cap_clear();
+	assert(run("wifi cred delete \"Ot\\x1bher\"") == 1);
+	expect_text("Deleting network ssid: \"Ot\\x1bher\", ssid_len: 6");
+	expect_text("No matching network with SSID: \"Ot\\x1bher\" found");
+	if (strchr(cap.text, 0x1b) != NULL) {
+		fail("wifi cred delete: the SSID's control character is printed");
+	}
 	report("ok  cred\n");
 }
 
@@ -810,11 +861,27 @@ static void test_connect(void)
 	expect_text("Status: successful");
 	expect_text("State: COMPLETED");
 	expect_text("Interface Mode: STATION");
-	expect_text("SSID: " TEST_SSID);
+	expect_text("SSID: " TEST_SSID "\r\n");
 	expect_text("BSSID: 11:22:33:44:55:66");
 	expect_text("Band: 2.4GHz");
 	expect_text("Security:  UNKNOWN");
 	expect_text("RSSI: -45");
+
+	/* The module's SSID is printed as text: '\\' and the bytes outside
+	 * 0x20-0x7e as \xNN.
+	 */
+	vTaskSuspendAll();
+	strcpy(fw.ssid, "Te\a\x1b[2Jst\\\xff");
+	(void)xTaskResumeAll();
+	cap_clear();
+	assert(run("wifi status") == 0);
+	expect_text("SSID: Te\\x07\\x1b[2Jst\\x5c\\xff\r\n");
+	if (strchr(cap.text, 0x1b) != NULL || strchr(cap.text, 0x07) != NULL) {
+		fail("wifi status: the SSID's control characters are printed");
+	}
+	vTaskSuspendAll();
+	strcpy(fw.ssid, TEST_SSID);
+	(void)xTaskResumeAll();
 	report("ok  connect, status\n");
 }
 
@@ -849,6 +916,12 @@ static void test_disconnect_scan(void)
 		    "WPA2-PSK             | 01:02:03:04:05:06 | UNKNOWN ");
 	expect_text("2    | TestAP-2                         8     | 11   (2.4GHz) | -71  | "
 		    "OPEN                 | 11:12:13:14:15:16 | UNKNOWN ");
+	/* Printed as text, its NUL too, in the 32 columns. */
+	expect_text("3    | Ev\\x1b[2J\\x5c\\x00\\xc3            9     | 11   (2.4GHz) | -71  | "
+		    "OPEN                 | 11:12:13:14:15:16 | UNKNOWN ");
+	if (strchr(cap.text, 0x1b) != NULL) {
+		fail("wifi scan: the SSID's control character is printed");
+	}
 
 	/* A second scan: the callback is not added twice. */
 	cap_clear();

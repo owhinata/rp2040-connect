@@ -2,7 +2,8 @@
 //! The store on a fake flash, against the format and the rules of the RTOS
 //! builds (common/tests/kv_settings.c, flash_kv.c): the bytes of the first
 //! writes computed here, reads, writes, deletes, the key and value limits,
-//! a full store, foreign and NuttX-format areas, the wipe, the flash not
+//! a full store, foreign and NuttX-format areas, an interrupted first
+//! ATE, a stored largest name ID out of range, the wipe, the flash not
 //! ready, the area's helpers (ranges, page writes, ATE checks, the
 //! layout). The comparison with the C itself is tools/kv-ref.
 
@@ -596,6 +597,122 @@ fn ate_checks_and_layouts() {
     assert_eq!(flash_kv_layout_classify(0, 0, false), Layout::Foreign);
     assert_eq!(flash_kv_layout_classify(2, 0, false), Layout::Nvs);
     assert_eq!(flash_kv_layout_classify(1, 1, false), Layout::Nvs);
+}
+
+/// An area that NVS wrote by hand: a gc done ATE in sector 0, then the
+/// entries `(id, data)` in order.
+fn nvs_area(entries: &[(u16, &[u8])]) -> [u8; SIZE] {
+    let mut mem = [0xff; SIZE];
+    mem[4080..4088].copy_from_slice(&ate(0xffff, 0, 0));
+    let (mut slot, mut data) = (4072usize, 0usize);
+    for (id, bytes) in entries {
+        mem[data..data + bytes.len()].copy_from_slice(bytes);
+        mem[slot..slot + 8].copy_from_slice(&ate(*id, data as u16, bytes.len() as u16));
+        data += bytes.len();
+        slot -= 8;
+    }
+    mem
+}
+
+/// The number of valid ATEs of the entry 0x8000.
+fn counter_ates(s: &Store) -> usize {
+    let mem = &s.flash().mem;
+    (0..2)
+        .flat_map(|sector| (1..511).map(move |slot| sector * 4096 + slot * 8))
+        .filter(|&at| {
+            mem[at..at + 2] == [0x00, 0x80]
+                && mem[at + 6] == 0xff
+                && mem[at + 7] == crc8_ccitt(0xff, &mem[at..at + 7])
+        })
+        .count()
+}
+
+/// The largest name ID in use out of the name IDs, too large or one byte
+/// long: every setting kept, the entry written once by the next load.
+#[test]
+fn the_largest_name_id_out_of_range() {
+    const ERR: &str = "<err> settings: Invalid largest name ID in use, all name IDs read\n";
+    for (counter, in_range) in [
+        (&[0x03u8, 0x00][..], false),
+        (&[0x03, 0xc0][..], false),
+        (&[0x03, 0xa0][..], true),
+        (&[0x03][..], false),
+    ] {
+        let mut s = store(nvs_area(&[
+            (0x8000, &[0x03, 0x80]),
+            (0xc001, b"k1"),
+            (0x8001, b"app_kv/k1"),
+            (0xc002, b"k2"),
+            (0x8002, b"app_kv/k2"),
+            (0xc003, b"k3"),
+            (0x8003, b"app_kv/k3"),
+            (0x8000, counter),
+        ]));
+        let before = counter_ates(&s);
+        let mut buf = [0u8; 8];
+        assert_eq!(s.init(), Ok(()));
+        for k in [&b"k1"[..], b"k2", b"k3"] {
+            assert_eq!(s.get(k, &mut buf), Ok(2));
+            assert_eq!(&buf[..2], k);
+        }
+        assert_eq!(counter_ates(&s), before + 1);
+        assert_eq!(s.settings().last_name_id(), 0x8003);
+        assert_eq!(s.log_mut().0.contains(ERR), !in_range);
+        let programs = s.flash().programs;
+        assert_eq!(s.get(b"k1", &mut buf), Ok(2));
+        assert_eq!(s.flash().programs, programs);
+
+        let mut s = reboot(s);
+        assert_eq!(s.init(), Ok(()));
+        for k in [&b"k1"[..], b"k2", b"k3"] {
+            assert_eq!(s.get(k, &mut buf), Ok(2));
+        }
+        assert_eq!(s.flash().programs, 0);
+        assert!(!s.log_mut().0.contains("<err>"));
+    }
+}
+
+/// Power lost while NVS wrote the first ATE of an erased area: the slot
+/// is stepped over (common/tests/kv_settings.c, test_torn_first_ate()).
+#[test]
+fn a_torn_first_ate() {
+    const TORN: [u8; 8] = [0xff, 0xff, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff];
+    let mut buf = [0u8; 8];
+    for sector in 0..2usize {
+        let first = sector * 4096 + 4080;
+        let mut mem = [0xff; SIZE];
+        mem[first..first + 8].copy_from_slice(&TORN);
+        let mut s = store(mem);
+        assert_eq!(s.layout(), Ok(Layout::Empty));
+        assert_eq!(s.init(), Ok(()));
+        assert_eq!(s.set(b"imu.port", b"18830"), Ok(()));
+        assert_eq!(s.flash().mem[first..first + 8], TORN);
+        let mut s = reboot(s);
+        assert_eq!(s.layout(), Ok(Layout::Nvs));
+        assert_eq!(s.get(b"imu.port", &mut buf), Ok(5));
+        assert_eq!(&buf[..5], b"18830");
+        assert!(!s.log_mut().0.contains("<err>"));
+    }
+
+    let with = |parts: &[(usize, [u8; 8])]| {
+        let mut mem = [0xff; SIZE];
+        for (at, b) in parts {
+            mem[*at..*at + 8].copy_from_slice(b);
+        }
+        store(mem)
+    };
+    // Two torn slots, then an ATE.
+    let mut s = with(&[(4080, TORN), (4072, TORN), (4064, ate(0x8000, 0, 2))]);
+    assert_eq!(s.layout(), Ok(Layout::Nvs));
+    // An erased slot between ends the walk.
+    let mut s = with(&[(4080, TORN), (4064, ate(0x8000, 0, 2))]);
+    assert_eq!(s.layout(), Ok(Layout::Foreign));
+    // The close slot not erased: no walk.
+    let mut s = with(&[(4080, TORN), (4072, ate(0x8000, 0, 2)), (4088, [0x7f; 8])]);
+    assert_eq!(s.layout(), Ok(Layout::Foreign));
+    // Anything else beside a torn slot.
+    let mut s = with(&[(4096 + 4080, TORN), (4096 + 4072, [0x7f; 8])]);
+    assert_eq!(s.layout(), Ok(Layout::Foreign));
 }
 
 #[test]

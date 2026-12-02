@@ -10,12 +10,17 @@
  * reaches the chip through ST's lsm6dso_reg.c and the OS through
  * lsm6dso_os.h.  The FIFO stream on top of it is lsm6dso_stream.h.
  *
- * Three locks: fifo_lock serializes the accesses to the chip (all but INT1's
- * routing, which the stream makes while it owns the FIFO) and gives the
+ * Three locks: fifo_lock serializes the accesses to the chip and gives the
  * FIFO its owner (fifo_owned) while a stream runs; cal_lock guards the
- * conversions, which the stream's thread copies for each batch; zero_lock
- * guards the bias tracker.  The functions that take no lock say so: the
- * binding calls them between lsm6dso_acquire() and lsm6dso_release().
+ * conversions, which the stream's thread copies for each batch, and their
+ * generation; zero_lock guards the bias tracker.  They are taken in that
+ * order (fifo_lock, zero_lock, cal_lock), the calibration's lookup (the
+ * key-value store's lock) with fifo_lock alone or none.  The selection of a
+ * conversion looks up without cal_lock and puts its result in effect only
+ * if the generation has not changed meanwhile, else selects again, so that
+ * a reload needs no fifo_lock and does not hold up a stream's reads.  The
+ * functions that take no lock say so: the binding calls them between
+ * lsm6dso_acquire() and lsm6dso_release().
  *
  * The names: lsm6dso_*, but where that would repeat a call of the extended
  * API that takes a device (<zephyr/drivers/sensor/lsm6dso.h>), which keeps
@@ -88,6 +93,8 @@ struct lsm6dso {
 	struct lsm6dso_cal gyro_cal;
 	bool accel_calibrated;
 	bool gyro_calibrated;
+	/* Counts the selections put in effect. */
+	uint32_t cal_generation;
 	lsm6dso_cal_lookup_t cal_lookup;
 	/* Gyro bias tracked at rest; guarded by zero_lock. */
 	lsm6dso_os_mutex_t zero_lock;
@@ -146,7 +153,10 @@ int lsm6dso_fetch_gyro(struct lsm6dso *core);
 void lsm6dso_convert(struct lsm6dso *core, enum lsm6dso_cal_kind kind, int32_t out[3]);
 
 /* The calibration (<zephyr/drivers/sensor/lsm6dso.h> describes the calls
- * that take a device).  lsm6dso_measure_gyro_bias() takes fifo_lock itself.
+ * that take a device).  lsm6dso_set_cal_lookup() and lsm6dso_reload_cal()
+ * take no fifo_lock (also while a stream runs); a range change that comes
+ * in between their lookups wins.  lsm6dso_measure_gyro_bias() takes
+ * fifo_lock itself.
  */
 void lsm6dso_set_cal_lookup(struct lsm6dso *core, lsm6dso_cal_lookup_t lookup);
 void lsm6dso_reload_cal(struct lsm6dso *core);
@@ -187,7 +197,8 @@ void lsm6dso_fifo_record_stop_error(struct lsm6dso *core, int error);
 int lsm6dso_set_timestamp_decimation(struct lsm6dso *core, unsigned int decimation);
 unsigned int lsm6dso_get_timestamp_decimation(struct lsm6dso *core);
 /* Routes the FIFO threshold to INT1 or takes it off, leaving INT1's other
- * sources as they are.  Takes no lock.  0, or -EIO.
+ * sources as they are, with fifo_lock held across its transfers on the
+ * embedded-functions bank.  0, or -EIO.
  */
 int lsm6dso_fifo_route_int1(struct lsm6dso *core, bool enabled);
 

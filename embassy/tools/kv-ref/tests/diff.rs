@@ -7,8 +7,9 @@
 //! every size, with remounts; enough writes for many garbage collections;
 //! a full store; a power cut at every program and erase (and a second cut
 //! during the recovery); a failed program or erase at every one; foreign,
-//! erased, NuttX-format and corrupted areas; each side mounting the
-//! other's image.
+//! erased, NuttX-format and corrupted areas, interrupted first ATEs, a
+//! stored largest name ID out of range; each side mounting the other's
+//! image.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -857,6 +858,92 @@ fn nvs_images_made_by_hand() {
         short_sequence(&mut p, i as u64 + 5000);
     }
     print_stats("nvs_images_made_by_hand");
+}
+
+/// An area that NVS wrote by hand: a gc done ATE in sector 0, then the
+/// entries `(id, data)` in order.
+fn nvs_area(entries: &[(u16, &[u8])]) -> Image {
+    let mut img = erased();
+    zephyr_ate(&mut img, 0xff0, 0xffff, 0, 0);
+    let (mut slot, mut data) = (0xfe8usize, 0usize);
+    for (id, bytes) in entries {
+        img[data..data + bytes.len()].copy_from_slice(bytes);
+        zephyr_ate(&mut img, slot, *id, data as u16, bytes.len() as u16);
+        data += bytes.len();
+        slot -= 8;
+    }
+    img
+}
+
+/// The largest name ID in use (the entry 0x8000) out of the name IDs, too
+/// large, one byte long, and the ID's limits, with three settings.
+#[test]
+fn largest_name_ids_out_of_range() {
+    let counters: [&[u8]; 8] = [
+        &[0x03, 0x00],
+        &[0x03, 0xc0],
+        &[0xff, 0xff],
+        &[0x00, 0x80],
+        &[0xff, 0xbf],
+        &[0x00, 0xc0],
+        &[0x03, 0xa0],
+        &[0x03],
+    ];
+    for (i, counter) in counters.iter().enumerate() {
+        let img = nvs_area(&[
+            (0x8000, &[0x03, 0x80]),
+            (0xc001, b"k1"),
+            (0x8001, b"app_kv/k1"),
+            (0xc002, b"k2"),
+            (0x8002, b"app_kv/k2"),
+            (0xc003, b"k3"),
+            (0x8003, b"app_kv/k3"),
+            (0x8000, counter),
+        ]);
+        let mut p = Pair::new(&img);
+        p.op(&Op::Init);
+        for k in ["k1", "k2", "k3"] {
+            p.op(&Op::Get(k.as_bytes().to_vec(), 8));
+        }
+        p.op(&Op::LoadDirect(None, 64, 0));
+        short_sequence(&mut p, i as u64 + 7000);
+    }
+    print_stats("largest_name_ids_out_of_range");
+}
+
+/// Power lost while NVS wrote the first ATE of an erased area, alone and
+/// with slots below it.
+#[test]
+fn torn_first_ates() {
+    let torn = [0xffu8, 0xff, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff];
+    let mut images = Vec::new();
+    for sector in [0usize, 0x1000] {
+        let mut img = erased();
+        img[sector + 0xff0..sector + 0xff8].copy_from_slice(&torn);
+        images.push(img);
+        let mut two = img;
+        two[sector + 0xfe8..sector + 0xff0].copy_from_slice(&torn);
+        zephyr_ate(&mut two, sector + 0xfe0, 0x8000, 0, 2);
+        two[sector..sector + 2].copy_from_slice(&0x8001u16.to_le_bytes());
+        images.push(two);
+        let mut gap = img;
+        zephyr_ate(&mut gap, sector + 0xfe0, 0x8000, 0, 2);
+        images.push(gap);
+        let mut closed = img;
+        zephyr_ate(&mut closed, sector + 0xfe8, 0x8000, 0, 2);
+        closed[sector + 0xfff] = 0x7f;
+        images.push(closed);
+        let mut beside = img;
+        beside[sector + 0xfef] = 0x7f;
+        images.push(beside);
+    }
+    for (i, img) in images.iter().enumerate() {
+        let mut p = Pair::new(img);
+        short_sequence(&mut p, i as u64 + 8000);
+        p.op(&Op::Wipe);
+        p.op(&Op::Layout);
+    }
+    print_stats("torn_first_ates");
 }
 
 /// The check of what the area holds, on the last bytes of the sectors:

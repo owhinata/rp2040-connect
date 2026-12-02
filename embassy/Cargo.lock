@@ -1824,6 +1824,7 @@ version = "0.1.0"
 dependencies = [
  "critical-section",
  "embassy-sync",
+ "log-ram",
  "nina",
  "shell",
 ]

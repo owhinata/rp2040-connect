@@ -30,7 +30,14 @@ unsafe extern "C" {
     pub fn h_get_uptime() -> i64;
     pub fn h_set_mono(values: *const i64, n: usize);
     pub fn h_mono_reads() -> usize;
-    pub fn h_set_recv(lengths: *const c_int, data: *const u8, n: usize);
+    pub fn h_set_recv(
+        lengths: *const c_int,
+        data: *const u8,
+        addrs: *const u8,
+        ports: *const u16,
+        n: usize,
+    );
+    pub fn h_set_server(addr: *const u8, port: u16);
     pub fn h_set_send_result(rc: c_int);
     pub fn h_set_realtime(ok: bool, sec: i64, nsec: i64, settime_rc: c_int);
     pub fn h_get_realtime(out: *mut i64);

@@ -9,17 +9,19 @@
  *   the first read in bytes 40..47 (big endian), the rest zero, to the
  *   server's address.  t1 is the clock read right before sendto(), t4 the
  *   read right after the receive that returned the reply.
- * - The wait (the layer's zsock_recv() with ZSOCK_MSG_DONTWAIT, NuttX's
- *   recv()): one recv(MSG_DONTWAIT) per pass, which usrsock answers -1
- *   with EAGAIN until it holds RECVFROM_AVAIL (raised by the NINA's event
- *   thread some time after the datagram arrived: the fake's event delay,
- *   which ends up in t4), k_sleep(K_MSEC(1)) between passes that found
- *   nothing, the next pass at once after a datagram that is not the reply
- *   (a late reply to an earlier request), -ETIMEDOUT once 250 ms have gone
- *   by, other errors passed on.
- * - The socket calls: the layer's zsock_socket(), zsock_recv() and
- *   zsock_close() are NuttX's socket(), recv() (its flags as given; one
- *   without ZSOCK_MSG_DONTWAIT waits in NuttX) and close().
+ * - The wait (the layer's zsock_recvfrom() with ZSOCK_MSG_DONTWAIT,
+ *   NuttX's recvfrom()): one recvfrom(MSG_DONTWAIT) per pass, which usrsock
+ *   answers -1 with EAGAIN until it holds RECVFROM_AVAIL (raised by the
+ *   NINA's event thread some time after the datagram arrived: the fake's
+ *   event delay, which ends up in t4), k_sleep(K_MSEC(1)) between passes
+ *   that found nothing, the next pass at once after a datagram that is not
+ *   the reply (a late reply to an earlier request, or a datagram from
+ *   another address or port than the server's), -ETIMEDOUT once 250 ms
+ *   have gone by, other errors passed on.
+ * - The socket calls: the layer's zsock_socket(), zsock_recvfrom() and
+ *   zsock_close() are NuttX's socket(), recvfrom() (its flags as given, the
+ *   sender's address; one without ZSOCK_MSG_DONTWAIT waits in NuttX) and
+ *   close().
  * - The checks of the reply (-EPROTO): mode, leap indicator 3, stratum
  *   0 and 16, no transmit time, transmit before receive, receive time
  *   before 2020, a round trip shorter than the server's time.  The NTP era
@@ -65,7 +67,8 @@ int64_t test_now_us = 1000000;
  */
 #define socket(f, t, p) fake_socket(f, t, p)
 #define close(fd) fake_close(fd)
-#define recv(fd, buf, len, flags) fake_recv(fd, buf, len, flags)
+#define recvfrom(fd, buf, len, flags, from, fromlen) \
+	fake_recvfrom(fd, buf, len, flags, from, fromlen)
 #define sendto(fd, buf, len, flags, to, tolen) fake_sendto(fd, buf, len, flags, to, tolen)
 #define clock_gettime(id, ts) fake_clock_gettime(id, ts)
 #define clock_settime(id, ts) fake_clock_settime(id, ts)
@@ -73,7 +76,8 @@ int64_t test_now_us = 1000000;
 struct timespec;
 int fake_socket(int family, int type, int protocol);
 int fake_close(int fd);
-ssize_t fake_recv(int fd, void *buf, size_t len, int flags);
+ssize_t fake_recvfrom(int fd, void *buf, size_t len, int flags, struct sockaddr *from,
+		      socklen_t *fromlen);
 ssize_t fake_sendto(int fd, const void *buf, size_t len, int flags, const struct sockaddr *to,
 		    socklen_t tolen);
 int fake_clock_gettime(clockid_t id, struct timespec *ts);
@@ -110,16 +114,17 @@ static struct {
 	uint8_t data[64];
 	size_t len;
 	int64_t arrival_us;
+	struct sockaddr_in from;
 } queue[4];
 static int queued;
-/* recv() calls, those that read a datagram, sendto() calls. */
+/* recvfrom() calls, those that read a datagram, sendto() calls. */
 static int calls, reads, sends;
 static int recv_error, send_error;
 static int64_t send_entry_us, recv_exit_us;
 static uint8_t sent[64];
 static size_t sent_len;
 static struct sockaddr_in sent_to;
-/* What one call costs on the module (SPI and its wait).  A recv() that
+/* What one call costs on the module (SPI and its wait).  A recvfrom() that
  * usrsock answers itself (EAGAIN) costs nothing.
  */
 static int64_t recv_cost_us = 400, send_cost_us = 300;
@@ -133,6 +138,11 @@ static int64_t reply_after_us = 5000, server_hold_us = 50, server_offset_us;
 static uint8_t reply_mode = 0x24, reply_stratum = 2;
 static bool reply_wanted = true, reply_no_transmit, reply_swap_times;
 static int64_t reply_t2_override, reply_t3_extra_us;
+/* A copy of the server's answer from SPOOF_FROM, there at once; without
+ * the server's own when spoof_only.
+ */
+static bool spoof_wanted, spoof_only;
+static struct sockaddr_in spoof_from;
 
 static void put_be32(uint8_t *p, uint32_t v)
 {
@@ -151,12 +161,14 @@ static void put_ntp(uint8_t *p, int64_t unix_us)
 	put_be32(p + 4, (uint32_t)frac);
 }
 
-static void push(const uint8_t *data, size_t len, int64_t arrival_us)
+static void push(const uint8_t *data, size_t len, int64_t arrival_us,
+		 const struct sockaddr_in *from)
 {
 	assert(queued < 4);
 	memcpy(queue[queued].data, data, len);
 	queue[queued].len = len;
 	queue[queued].arrival_us = arrival_us;
+	queue[queued].from = *from;
 	queued++;
 }
 
@@ -186,11 +198,13 @@ int fake_close(int fd)
 	return 0;
 }
 
-/* NuttX's recv() on a usrsock socket: without RECVFROM_AVAIL, -1 with
+/* NuttX's recvfrom() on a usrsock socket: without RECVFROM_AVAIL, -1 with
  * EAGAIN at once (MSG_DONTWAIT) or a wait for it (blocking); then one
- * request to the driver, which reads the datagram.
+ * request to the driver, which reads the datagram and its sender (the
+ * address and its length when FROM is given, as usrsock copies them).
  */
-ssize_t fake_recv(int fd, void *buf, size_t len, int flags)
+ssize_t fake_recvfrom(int fd, void *buf, size_t len, int flags, struct sockaddr *from,
+		      socklen_t *fromlen)
 {
 	size_t n;
 
@@ -214,6 +228,11 @@ ssize_t fake_recv(int fd, void *buf, size_t len, int flags)
 	recv_exit_us = test_now_us;
 	n = queue[0].len < len ? queue[0].len : len;
 	memcpy(buf, queue[0].data, n);
+	if (from) {
+		assert(fromlen && *fromlen >= sizeof(queue[0].from));
+		memcpy(from, &queue[0].from, sizeof(queue[0].from));
+		*fromlen = sizeof(queue[0].from);
+	}
 	queued--;
 	memmove(&queue[0], &queue[1], sizeof(queue[0]) * queued);
 	return (ssize_t)n;
@@ -258,7 +277,13 @@ ssize_t fake_sendto(int fd, const void *buf, size_t len, int flags, const struct
 	if (!reply_no_transmit) {
 		put_ntp(reply + 40, t3);
 	}
-	push(reply, sizeof(reply), test_now_us + reply_after_us + server_hold_us);
+	if (spoof_wanted) {
+		push(reply, sizeof(reply), test_now_us, &spoof_from);
+	}
+	if (!spoof_only) {
+		push(reply, sizeof(reply), test_now_us + reply_after_us + server_hold_us,
+		     &sent_to);
+	}
 	return (ssize_t)len;
 }
 
@@ -340,6 +365,7 @@ static void reset_net(void)
 	reply_wanted = true;
 	reply_no_transmit = reply_swap_times = false;
 	reply_t2_override = reply_t3_extra_us = 0;
+	spoof_wanted = spoof_only = false;
 }
 
 static int64_t be64(const uint8_t *p)
@@ -446,7 +472,7 @@ static void test_exchange_late_reply(void)
 	server_hold_us = 0;
 	/* A late reply to an earlier request is already there. */
 	memset(late + 24, 0x55, 8);
-	push(late, sizeof(late), test_now_us);
+	push(late, sizeof(late), test_now_us, &server);
 	before = test_now_us;
 	assert(exchange(FAKE_FD, &sample) == 0);
 	/* Read at once, then the reply, without a sleep between. */
@@ -457,8 +483,40 @@ static void test_exchange_late_reply(void)
 	server_offset_us = 1794614400LL * 1000000 - test_now_us;
 	reply_after_us = 0;
 	server_hold_us = 0;
-	push(late, 20, test_now_us);
+	push(late, 20, test_now_us, &server);
 	assert(exchange(FAKE_FD, &sample) == 0 && reads == 2 && sleeps == 0);
+}
+
+static void test_exchange_other_sender(void)
+{
+	struct time_offset_sample sample;
+	int64_t sent_us;
+
+	/* The server's answer, byte for byte, from another address and from
+	 * another port of the server's address: skipped like a late reply,
+	 * and the server's own is taken.
+	 */
+	for (int i = 0; i < 2; i++) {
+		reset_net();
+		server_offset_us = 1794614400LL * 1000000 - test_now_us;
+		spoof_wanted = true;
+		spoof_from = server;
+		if (i == 0) {
+			spoof_from.sin_addr.s_addr = htonl(0x0a2a0063);
+		} else {
+			spoof_from.sin_port = htons(124);
+		}
+		assert(exchange(FAKE_FD, &sample) == 0);
+		sent_us = send_entry_us + send_cost_us;
+		assert(reads == 2 && recv_exit_us - sent_us >= reply_after_us + server_hold_us);
+	}
+	/* Only from another sender: nothing is accepted. */
+	reset_net();
+	server_offset_us = 1794614400LL * 1000000 - test_now_us;
+	spoof_wanted = spoof_only = true;
+	spoof_from = server;
+	spoof_from.sin_addr.s_addr = htonl(0x0a2a0063);
+	assert(exchange(FAKE_FD, &sample) == -ETIMEDOUT && reads == 1);
 }
 
 static void test_exchange_event_delay(void)
@@ -509,22 +567,29 @@ static void test_socket(void)
 static void test_recv_waits(void)
 {
 	uint8_t data[4] = {1, 2, 3, 4}, buf[8];
+	struct sockaddr_in from;
+	socklen_t fromlen;
 	int64_t start;
 
-	/* Without ZSOCK_MSG_DONTWAIT: NuttX's recv() itself waits for the
-	 * event, without the caller's sleeps.
+	/* Without ZSOCK_MSG_DONTWAIT: NuttX's recvfrom() itself waits for the
+	 * event, without the caller's sleeps.  The sender as usrsock gives it.
 	 */
 	reset_net();
 	start = test_now_us;
 	event_delay_us = 1000;
-	push(data, sizeof(data), start + 50000);
-	assert(zsock_recv(FAKE_FD, buf, sizeof(buf), 0) == 4 && !memcmp(buf, data, 4));
+	push(data, sizeof(data), start + 50000, &server);
+	fromlen = sizeof(from);
+	assert(zsock_recvfrom(FAKE_FD, buf, sizeof(buf), 0, (struct sockaddr *)&from, &fromlen) ==
+		       4 &&
+	       !memcmp(buf, data, 4));
+	assert(fromlen == sizeof(from) && from.sin_addr.s_addr == server.sin_addr.s_addr &&
+	       from.sin_port == server.sin_port);
 	assert(calls == 1 && reads == 1 && sleeps == 0);
 	assert(recv_exit_us - start == 50000 + event_delay_us + recv_cost_us);
 	/* Its error is the call's. */
 	reset_net();
 	recv_error = EIO;
-	assert(zsock_recv(FAKE_FD, buf, sizeof(buf), 0) == -1 && errno == EIO);
+	assert(zsock_recvfrom(FAKE_FD, buf, sizeof(buf), 0, NULL, NULL) == -1 && errno == EIO);
 	assert(calls == 1 && sleeps == 0);
 	recv_error = 0;
 }
@@ -546,7 +611,8 @@ static void test_exchange_errors(void)
 	reset_net();
 	reply_wanted = false;
 	errno = 0;
-	assert(zsock_recv(FAKE_FD, out, 48, ZSOCK_MSG_DONTWAIT) == -1 && errno == EAGAIN);
+	assert(zsock_recvfrom(FAKE_FD, out, 48, ZSOCK_MSG_DONTWAIT, NULL, NULL) == -1 &&
+	       errno == EAGAIN);
 	assert(calls == 1 && reads == 0);
 }
 
@@ -803,6 +869,7 @@ int main(void)
 	test_ntp_time();
 	test_exchange_ok();
 	test_exchange_late_reply();
+	test_exchange_other_sender();
 	test_exchange_event_delay();
 	test_exchange_timeout();
 	test_socket();

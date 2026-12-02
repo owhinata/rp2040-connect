@@ -296,17 +296,32 @@ impl FifoStats {
     }
 }
 
+/// The bound on the timestamp counter's advance between the two reads of
+/// lsm6dso_read_timestamp(). Its tick is nominally 25 us and up to 19.2 %
+/// shorter at the extreme of INTERNAL_FREQ_FINE, so one tick per 20 us of
+/// the board's clock from before the first read to after the second, and
+/// a few ticks for where in their transfers the reads sample the counter.
+/// Never 256 ticks or more, so that no wrong carry into the second byte or
+/// above passes.
+pub const TIMESTAMP_TICK_MIN_US: u32 = 20;
+pub const TIMESTAMP_SLACK_TICKS: u32 = 4;
+pub const TIMESTAMP_MAX_TICKS: u32 = 255;
+
 /// lsm6dso_read_timestamp()'s check of its two reads of TIMESTAMP0..3
-/// (little-endian): the second value, or EAGAIN if it is more than 400
-/// ticks (10 ms) after the first, or before it, which a torn multi-byte
-/// read would produce.
-pub fn timestamp_check(first: [u8; 4], second: [u8; 4]) -> Result<u32, Errno> {
+/// (little-endian), `elapsed_us` of the board's clock apart from before
+/// the first to after the second: the second value, or EAGAIN if it is
+/// before the first or further after it than the bound above, which a torn
+/// multi-byte read would produce.
+pub fn timestamp_check(first: [u8; 4], second: [u8; 4], elapsed_us: i64) -> Result<u32, Errno> {
     let a = u32::from_le_bytes(first);
     let b = u32::from_le_bytes(second);
+    let ticks = b.wrapping_sub(a);
 
-    // 400 ticks are 10 ms: far more than two reads take, far less than a
-    // wrong carry into the second byte or above would produce.
-    if b.wrapping_sub(a) > 400 {
+    // The product in 32 bits (at most 5100): no 64-bit multiplication.
+    if ticks > TIMESTAMP_MAX_TICKS
+        || (ticks * TIMESTAMP_TICK_MIN_US) as i64
+            > elapsed_us + (TIMESTAMP_SLACK_TICKS * TIMESTAMP_TICK_MIN_US) as i64
+    {
         return Err(Errno::EAGAIN);
     }
     Ok(b)
@@ -371,14 +386,16 @@ pub const ZERO_POLL_US: u32 = 1000000 / ZERO_POLL_HZ as u32;
 /// calibration), else EAGAIN (the sensor did not rest).
 ///
 /// The procedure, for the firmware's driver: under fifo_lock (EBUSY while
-/// a stream owns the FIFO), run each sensor that is off at ZERO_POLL_HZ;
+/// a stream owns the FIFO), run both sensors at ZERO_POLL_HZ whatever their
+/// rates (the core's rates stay those of the settings);
 /// sleep ZERO_SETTLE_MS; under zero_lock, `set_rate(0)` then
 /// `set_rate(ZERO_POLL_HZ)`, note `updates` and `rejected`; up to
 /// `ZERO_SECONDS * ZERO_POLL_HZ` times read the accelerometer then the
 /// gyro (stop at an error), feed `accel()` then `gyro()`, and when that
 /// returns true copy the bias into the gyro conversion and stop, else sleep
-/// ZERO_POLL_US; then this result, `set_rate(0)`, and switch the sensors
-/// that were off off again.
+/// ZERO_POLL_US; then this result, `set_rate(0)`, and put both sensors
+/// back to the rates of the settings (off for a sensor that is off), also
+/// after an error.
 pub fn measure_gyro_bias_result(zero: &Zero, updates: u32, rejected: u32) -> Result<(), Errno> {
     if zero.updates != updates {
         Ok(())

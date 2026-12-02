@@ -235,38 +235,6 @@ const OPTIONS: &[&str] = &[
     "--",
 ];
 
-/// Whether the C's option count passes the words' (as if every "-S"
-/// value were valid).
-fn reads_past(words: &[&str]) -> bool {
-    let argc = words.len();
-    let mut opt_cnt = 0;
-    let mut i = 1;
-    while i < argc && words[i].starts_with('-') {
-        match words[i].as_bytes().get(1) {
-            Some(b'S') => {
-                if words[i].len() == 2 {
-                    if i + 1 >= argc {
-                        return false;
-                    }
-                    i += 1;
-                }
-                opt_cnt += 2;
-            }
-            Some(b'n') => opt_cnt += 1,
-            Some(b'I') => {
-                i += 1;
-                if i >= argc {
-                    return false;
-                }
-                opt_cnt += 2;
-            }
-            _ => return false,
-        }
-        i += 1;
-    }
-    opt_cnt > argc
-}
-
 #[test]
 fn upload() {
     let _g = c_lock();
@@ -287,6 +255,9 @@ fn upload() {
         &["upload", "-n", "192.0.2.2", "5201", "10", "1064"],
         &["upload", "-S", "5", "-n", "192.0.2.2"],
         &["upload", "-S5", "192.0.2.2", "x"],
+        &["upload", "-S5", "192.0.2.2", "6000", "3", "512"],
+        &["upload", "-S0x10", "-n", "192.0.2.2", "6000"],
+        &["upload", "-S5", "-S", "7", "192.0.2.2", "6000"],
         &["upload", "-S", "300", "192.0.2.2"],
         &["upload", "-S"],
         &["upload", "-I"],
@@ -309,11 +280,6 @@ fn upload() {
         let pools = [ADDRS, PORTS, DURATIONS, SIZES, RATES];
         for pool in pools.iter().take(rng.below(6) as usize) {
             words.push(pool[rng.below(pool.len() as u64) as usize]);
-        }
-        // "-S5"-style options counted as two words make the C read past
-        // the words (undefined): only lines where the count fits.
-        if reads_past(&words) {
-            continue;
         }
         let r = ZperfResults {
             nb_packets_sent: rng.next_u64() as u32 >> rng.below(32),

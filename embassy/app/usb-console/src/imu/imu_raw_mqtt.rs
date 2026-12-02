@@ -290,6 +290,8 @@ static PUBLISH_STATS: BlockingMutex<CriticalSectionRawMutex, RefCell<PublishStat
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static WORKER_ACTIVE: AtomicBool = AtomicBool::new(false);
 static CONNECTED: AtomicBool = AtomicBool::new(false);
+/// Set by mqtt_event() in the sender when a CONNACK has come.
+static CONNACK_SEEN: AtomicBool = AtomicBool::new(false);
 static PUBLISHED: AtomicU32 = AtomicU32::new(0);
 static FAILURES: AtomicU32 = AtomicU32::new(0);
 static CONNECTS: AtomicU32 = AtomicU32::new(0);
@@ -407,14 +409,17 @@ impl MqttUptime for Uptime {
     }
 }
 
-/// mqtt_event(): CONNACK sets the connected flag (accepted or not), a
-/// DISCONNECT clears it.
+/// mqtt_event(): CONNACK notes that it came and sets the connected flag
+/// (accepted or not), a DISCONNECT clears it.
 struct Events;
 
 impl MqttEvtCb for Events {
     fn evt_cb(&mut self, evt: &MqttEvt<'_>) {
         match evt.param {
-            MqttEvtParam::Connack(_) => CONNECTED.store(evt.result == 0, Ordering::Release),
+            MqttEvtParam::Connack(_) => {
+                CONNACK_SEEN.store(true, Ordering::Relaxed);
+                CONNECTED.store(evt.result == 0, Ordering::Release);
+            }
             MqttEvtParam::Disconnect => CONNECTED.store(false, Ordering::Release),
             _ => {}
         }
@@ -676,7 +681,9 @@ impl Session<'_> {
 
 /// open_connection(): the broker (the configured address, or the default
 /// gateway: `ENETUNREACH` while there is none), the client initialized,
-/// mqtt_connect() and the CONNACK within CONNACK_WAIT_MS.
+/// mqtt_connect() and the CONNACK within CONNACK_WAIT_MS, read in as many
+/// passes as it takes (a partial packet is kept by the client's input);
+/// `ECONNREFUSED` only for a CONNACK that refuses.
 async fn open_connection(client: &mut Client<'_>) -> Result<(), Errno> {
     let broker = SETTINGS.lock(|s| {
         let mut s = s.borrow_mut();
@@ -702,18 +709,32 @@ async fn open_connection(client: &mut Client<'_>) -> Result<(), Errno> {
     client.param = MqttClientParam::new(client_id);
     client.unacked_ping = 0;
     client.transport.broker = broker;
+    CONNACK_SEEN.store(false, Ordering::Relaxed);
     client.connect().await?;
     let mut fds = [PollFd {
         sock: client.transport.sock,
         events: POLLIN,
         revents: 0,
     }];
-    match NINA_SOCKETS.poll(&mut fds, CONNACK_WAIT_MS).await {
-        Err(e) => return Err(e),
-        Ok(0) => return Err(Errno::ETIMEDOUT),
-        Ok(_) => {}
+    let deadline = uptime_ms() + i64::from(CONNACK_WAIT_MS);
+    while !CONNACK_SEEN.load(Ordering::Relaxed) {
+        let remaining = deadline - uptime_ms();
+        if remaining <= 0 {
+            return Err(Errno::ETIMEDOUT);
+        }
+        match NINA_SOCKETS.poll(&mut fds, remaining as i32).await {
+            Err(e) => return Err(e),
+            Ok(0) => return Err(Errno::ETIMEDOUT),
+            Ok(_) => {}
+        }
+        client.input().await?;
+        // Hung up or failed before the whole CONNACK came.
+        if !CONNACK_SEEN.load(Ordering::Relaxed)
+            && fds[0].revents & (POLLERR | POLLHUP | POLLNVAL) != 0
+        {
+            return Err(Errno::EIO);
+        }
     }
-    client.input().await?;
     if CONNECTED.load(Ordering::Acquire) {
         Ok(())
     } else {

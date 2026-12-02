@@ -79,6 +79,7 @@ source nuttx/script/setup.sh
 | `apps/0005-iperf-free-argtable` | `iperf` が実行のたびにヒープを失うのを直す |
 | `apps/0006-iperf-len-option-udp-eagain` | `iperf` に `-l` を足し、UDP の送信の `EAGAIN` で待って送り直す |
 | `apps/0007-builtin-cmake-sorted-by-name` | 組み込みのコマンドを名前の順に並べる（`help` の表示） |
+| `apps/0008-wapi-printable-essid` | `wapi show`・`wapi scan` が SSID を文字として表示する（表示できる ASCII 以外のバイトは `\xNN`） |
 
 ## ビルド
 

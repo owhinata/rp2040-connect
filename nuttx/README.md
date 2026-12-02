@@ -87,6 +87,7 @@ with its purpose and the Zephyr code it matches.
 | `apps/0005-iperf-free-argtable` | Fixes `iperf` leaking heap on every run |
 | `apps/0006-iperf-len-option-udp-eagain` | Adds `-l` to `iperf` and retries a UDP send that fails with `EAGAIN` |
 | `apps/0007-builtin-cmake-sorted-by-name` | Lists the builtin commands by name (the order in `help`) |
+| `apps/0008-wapi-printable-essid` | `wapi show` and `wapi scan` print the SSID as text (`\xNN` for a byte that is not printable ASCII) |
 
 ## Build
 

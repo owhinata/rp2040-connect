@@ -222,15 +222,19 @@ pub fn inet_pton4(text: &[u8]) -> Option<[u8; 4]> {
     (p == text.len()).then_some(bytes)
 }
 
-/// next_session(), the counter: the stored one (if `stored` is its 4
-/// bytes, big-endian) plus one, wrapping, and its bytes to store back.
-pub fn session_counter_next(stored: Option<&[u8]>) -> (u32, [u8; 4]) {
+/// next_session(), the counter: from the stored value of [`KEY_SESSION`]
+/// (`None`: the key is not there, the counter starts at 1), that value
+/// (4 bytes, big-endian) plus one, wrapping, and its bytes to store back.
+/// `EINVAL` for a stored value that is not 4 bytes: the start is refused
+/// and the value left for the user to look at.
+pub fn session_counter_next(stored: Option<&[u8]>) -> Result<(u32, [u8; 4]), Errno> {
     let counter = match stored {
+        None => 0,
         Some(&[a, b, c, d]) => u32::from_be_bytes([a, b, c, d]),
-        _ => 0,
+        Some(_) => return Err(Errno::EINVAL),
     };
     let counter = counter.wrapping_add(1);
-    (counter, counter.to_be_bytes())
+    Ok((counter, counter.to_be_bytes()))
 }
 
 /// next_session(), the ID: the chip's ID (the first up to 8 bytes of

@@ -88,10 +88,13 @@ pub enum ImuStreamStartStep {
     Host,
     /// The data rates or the watermark were refused by the driver.
     Sensor,
-    /// The session counter could not be stored (or no device ID).
+    /// No device ID, or the session counter (imu.session) could not be
+    /// read (-EINVAL: not 4 bytes) or stored.
     Session,
     /// The transport refused the start.
     Transport,
+    /// imu_stream_stop() was called while starting: -ECANCELED.
+    Canceled,
 }
 
 /// `struct imu_stream_config`: what a start used.
@@ -578,6 +581,7 @@ impl Acquisition {
         let mut restarts_without_data = 0u32;
         let mut flush_timed = false;
         let mut info_sent = false;
+        let mut info_epoch = 0u32;
 
         self.run = ImuStreamStatus::new();
         self.earlier_fifo = FifoStats::new();
@@ -613,19 +617,18 @@ impl Acquisition {
         let _ = cpu_load_get(true);
         self.run.start_us = time_sync_mono_us();
         self.run.error = self.run.batch_error;
-        if self.run.error == 0 {
+        // A stop during the wait ends the run before the FIFO starts.
+        if self.run.error == 0 && !STOP_REQUESTED.load(Ordering::Acquire) {
             self.sensor_stream();
         }
         while self.run.error == 0 && !STOP_REQUESTED.load(Ordering::Acquire) {
-            if self.terminal_seen && self.run.error == 0 {
-                if !self
+            if self.terminal_seen
+                && self.run.error == 0
+                && !self
                     .restart_stream(&mut packets_at_restart, &mut restarts_without_data)
                     .await
-                {
-                    break;
-                }
-                info_sent = false;
-                next_report = 0;
+            {
+                break;
             }
             if self.run.error != 0 {
                 break;
@@ -666,8 +669,17 @@ impl Acquisition {
                     next_report = 0;
                 }
             }
+            // The info carries the epoch: send it again for each new one
+            // (a stream restart, or an unknown FIFO word).
+            if info_sent && self.batch.meta.epoch_id != info_epoch {
+                info_sent = false;
+                next_report = 0;
+            }
             if uptime_ms() >= next_report {
-                info_sent = self.report(ImuRawState::Measuring, !info_sent).await || info_sent;
+                if self.report(ImuRawState::Measuring, !info_sent).await && !info_sent {
+                    info_sent = true;
+                    info_epoch = self.run.epoch;
+                }
                 next_report = uptime_ms() + REPORT_INTERVAL_MS;
             }
             let now = uptime_ms();
@@ -695,7 +707,8 @@ impl Acquisition {
         self.run.dropped_completions = 0;
         self.run.cpu_permille = cpu_load_get(false);
         self.run.running = false;
-        let _ = self.report(ImuRawState::Stopped, !info_sent).await;
+        let send_info = !info_sent || self.batch.meta.epoch_id != info_epoch;
+        let _ = self.report(ImuRawState::Stopped, send_info).await;
         imu_raw_mqtt_stop().await;
     }
 }
@@ -755,16 +768,18 @@ async fn kv_number(key: &str, min: u32, max: u32) -> (Option<u32>, Option<u32>) 
 }
 
 /// next_session(): unique per start across reboots: the chip's ID and a
-/// stored counter.
+/// stored counter. The counter starts at 1 only when the key is not there;
+/// a value that cannot be read, or is not 4 bytes, refuses the start.
 async fn next_session() -> Result<[u8; 16], i32> {
     let device_id = unique_id::get().ok_or(Errno::ENODEV.neg())?;
     let mut store = kv_store::lock().await;
     let mut stored = [0u8; 4];
     let previous = match store.get(KEY_SESSION.as_bytes(), &mut stored) {
-        Ok(4) => Some(&stored[..]),
-        _ => None,
+        Ok(n) => Some(&stored[..n]),
+        Err(kv::Error::ENOENT) => None,
+        Err(e) => return Err(e.errno()),
     };
-    let (counter, bytes) = session_counter_next(previous);
+    let (counter, bytes) = session_counter_next(previous).map_err(|e| e.neg())?;
     store
         .set(KEY_SESSION.as_bytes(), &bytes)
         .map_err(|e| e.errno())?;
@@ -782,10 +797,20 @@ pub async fn imu_stream_start() -> Result<ImuStreamConfig, (ImuStreamStartStep, 
     if RESTART_BLOCKED.load(Ordering::Acquire) {
         return Err((ImuStreamStartStep::Blocked, Errno::EBUSY.neg()));
     }
-    if STREAM_RUNNING
-        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-        .is_err()
-    {
+    // Taking the run and clearing an earlier stop as one step (the C's
+    // start_stop_lock): from here a stop (imu_stream_stop(), from another
+    // shell) is kept and cancels this start, or ends the run it started.
+    let taken = critical_section::with(|_| {
+        let taken = STREAM_RUNNING
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok();
+        if taken {
+            STOP_REQUESTED.store(false, Ordering::Release);
+            STOP_SIGNAL.reset();
+        }
+        taken
+    });
+    if !taken {
         return Err((ImuStreamStartStep::Running, Errno::EBUSY.neg()));
     }
     let result = start_configured().await;
@@ -843,8 +868,10 @@ async fn start_configured() -> Result<ImuStreamConfig, (ImuStreamStartStep, i32)
         .await
         .map_err(|rc| (ImuStreamStartStep::Session, rc))?;
     imu_raw_mqtt_start(&cfg).map_err(|e| (ImuStreamStartStep::Transport, e.neg()))?;
-    STOP_REQUESTED.store(false, Ordering::Release);
-    STOP_SIGNAL.reset();
+    if STOP_REQUESTED.load(Ordering::Acquire) {
+        imu_raw_mqtt_stop().await;
+        return Err((ImuStreamStartStep::Canceled, Errno::ECANCELED.neg()));
+    }
     START_REQUEST.signal(cfg.session_id);
     Ok(ImuStreamConfig {
         odr_hz: odr,
@@ -853,15 +880,19 @@ async fn start_configured() -> Result<ImuStreamConfig, (ImuStreamStartStep, i32)
 }
 
 /// imu_stream_stop(): asks the task to end the run; it flushes the last
-/// batch, reports and stops the transport. -EALREADY when no run is
-/// starting or running.
+/// batch, reports and stops the transport. A start in progress (from
+/// another shell) is refused with [`ImuStreamStartStep::Canceled`]
+/// instead. -EALREADY when no run is starting or running.
 pub fn imu_stream_stop() -> Result<(), Errno> {
-    if !STREAM_RUNNING.load(Ordering::Acquire) {
-        return Err(Errno::EALREADY);
-    }
-    STOP_REQUESTED.store(true, Ordering::Release);
-    STOP_SIGNAL.signal(());
-    Ok(())
+    // The check and the flag as one step (the C's start_stop_lock).
+    critical_section::with(|_| {
+        if !STREAM_RUNNING.load(Ordering::Acquire) {
+            return Err(Errno::EALREADY);
+        }
+        STOP_REQUESTED.store(true, Ordering::Release);
+        STOP_SIGNAL.signal(());
+        Ok(())
+    })
 }
 
 /// imu_stream_is_running(): from imu_stream_start() until the task has

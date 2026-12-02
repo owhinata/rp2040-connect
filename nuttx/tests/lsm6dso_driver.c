@@ -19,7 +19,9 @@
  *   write (NOSTOP) + read, a register write as one message.
  * - sample_fetch()/channel_get(): the registers read, the conversion
  *   (signs of val1/val2, one axis or three) against lsm6dso_cal.c and
- *   against the physical value.
+ *   against the physical value; channel_get() gives the sample as fetched
+ *   and converted then, after a range change or while a stream owns the
+ *   FIFO.
  * - attr_set(): ODR and full scale, the rounding of m/s^2 to g and of
  *   rad/s to dps, the refused values and channels, -EBUSY while the FIFO
  *   is owned.
@@ -31,9 +33,11 @@
  *   read's bounds and errors.
  * - the core's FIFO functions (lsm6dso_fifo_*()): start (registers,
  *   stats), read (status, burst, counters), pause, stop (bypass), and
- *   lsm6dso_timestamp_read().
- * - lsm6dso_cal_zero(): the 104 Hz run, the 200 ms settling, switching
- *   the sensors off again.
+ *   lsm6dso_timestamp_read() with its bound from the caller's clock.
+ * - the calibration's selection: a reload whose lookup lets a range change
+ *   in leaves the conversion of the final range.
+ * - lsm6dso_cal_zero(): the 104 Hz run, also of sensors set to 6667 Hz,
+ *   the 200 ms settling, the rates put back (off, or 6667 Hz).
  * - the FIFO stream (the core's lsm6dso_stream.c, the binding's
  *   lsm6dso_rtio_stream.c, lsm6dso_os.c with INT1, lsm6dso_rtio.c and
  *   the decoder, on the compatibility layer's RTIO, work queues and
@@ -579,6 +583,87 @@ static void test_fetch(void)
 	for (int i = 0; i < 100; i++) {
 		assert(sensor_sample_fetch(imu()) == 0);
 	}
+	/* channel_get() gives the sample converted when it was fetched: not
+	 * the registers now, nor the conversion of a range set since.
+	 */
+	set_raw(LSM6DSO_OUTX_L_A, accel[0], accel[1], accel[2]);
+	assert(sensor_sample_fetch(imu()) == 0);
+	set_raw(LSM6DSO_OUTX_L_A, 7, 7, 7);
+	sensor_g_to_ms2(2, &v[0]);
+	assert(sensor_attr_set(imu(), SENSOR_CHAN_ACCEL_XYZ, SENSOR_ATTR_FULL_SCALE, &v[0]) == 0);
+	assert(sensor_channel_get(imu(), SENSOR_CHAN_ACCEL_XYZ, v) == 0);
+	for (int i = 0; i < 3; i++) {
+		assert(micro(&v[i]) == expected_micro(LSM6DSO_CAL_ACCEL, 244, accel, i));
+	}
+	assert(sensor_sample_fetch(imu()) == 0);
+	assert(sensor_channel_get(imu(), SENSOR_CHAN_ACCEL_X, v) == 0);
+	{
+		const int16_t sevens[3] = {7, 7, 7};
+
+		assert(micro(&v[0]) == expected_micro(LSM6DSO_CAL_ACCEL, 61, sevens, 0));
+	}
+	sensor_g_to_ms2(8, &v[0]);
+	assert(sensor_attr_set(imu(), SENSOR_CHAN_ACCEL_XYZ, SENSOR_ATTR_FULL_SCALE, &v[0]) == 0);
+	set_raw(LSM6DSO_OUTX_L_A, 1, 2, 3);
+	assert(sensor_sample_fetch(imu()) == 0);
+}
+
+/* A lookup that lets a range change in while it runs, as a key-value read
+ * that blocks would let another shell's "sensor attr_set" run: once, on
+ * the first lookup of the accelerometer at 244 ug/LSB.  It has a stored
+ * calibration for 244 ug/LSB only.
+ */
+static bool race_armed;
+
+static bool race_lookup(enum lsm6dso_cal_kind kind, uint32_t gain, struct lsm6dso_cal *cal)
+{
+	if (kind != LSM6DSO_CAL_ACCEL || gain != 244) {
+		return false;
+	}
+	if (race_armed) {
+		struct sensor_value v;
+
+		race_armed = false;
+		sensor_g_to_ms2(2, &v);
+		assert(sensor_attr_set(imu(), SENSOR_CHAN_ACCEL_XYZ, SENSOR_ATTR_FULL_SCALE, &v) ==
+		       0);
+	}
+	lsm6dso_cal_nominal(cal, kind, gain);
+	cal->bias[0] = 1000;
+	return true;
+}
+
+static void test_cal_race(void)
+{
+	static const int16_t raw[3] = {100, -200, 4100};
+	struct lsm6dso_cal_status status;
+	struct sensor_value v[3];
+
+	/* Without a race: the stored calibration at 8 g. */
+	lsm6dso_cal_set_lookup(imu(), race_lookup);
+	lsm6dso_cal_status(imu(), &status);
+	assert(status.accel_gain == 244 && status.accel_calibrated);
+	/* The reload's lookup for 8 g lets a change to 2 g in: the conversion
+	 * left in effect is the nominal one of 2 g, not the stored one of 8 g.
+	 */
+	race_armed = true;
+	lsm6dso_cal_reload(imu());
+	assert(!race_armed);
+	lsm6dso_cal_status(imu(), &status);
+	assert(status.accel_gain == 61 && !status.accel_calibrated);
+	assert((regs[USER][LSM6DSO_CTRL1_XL] & 0x0c) == 0x00);
+	set_raw(LSM6DSO_OUTX_L_A, raw[0], raw[1], raw[2]);
+	assert(sensor_sample_fetch(imu()) == 0);
+	assert(sensor_channel_get(imu(), SENSOR_CHAN_ACCEL_XYZ, v) == 0);
+	for (int i = 0; i < 3; i++) {
+		assert(micro(&v[i]) == expected_micro(LSM6DSO_CAL_ACCEL, 61, raw, i));
+	}
+	/* Back to 8 g, without a lookup. */
+	lsm6dso_cal_set_lookup(imu(), NULL);
+	sensor_g_to_ms2(8, &v[0]);
+	assert(sensor_attr_set(imu(), SENSOR_CHAN_ACCEL_XYZ, SENSOR_ATTR_FULL_SCALE, &v[0]) == 0);
+	lsm6dso_cal_status(imu(), &status);
+	assert(status.accel_gain == 244 && !status.accel_calibrated);
 }
 
 static void test_attr(void)
@@ -819,7 +904,7 @@ static void test_fifo(void)
 	const struct device *bus = DEVICE_DT_GET(DT_BUS(DT_NODELABEL(lsm6dsox)));
 	struct lsm6dso_fifo_status status;
 	struct lsm6dso_fifo_stats stats;
-	struct sensor_value v = {.val1 = 6667};
+	struct sensor_value v = {.val1 = 6667}, fetched[3];
 	static uint8_t buf[LSM6DSO_FIFO_MAX_WORDS * LSM6DSO_FIFO_WORD_SIZE];
 	uint32_t tick;
 	int64_t before, after;
@@ -829,6 +914,7 @@ static void test_fifo(void)
 	expect_frequency = 1000000;
 	assert(sensor_attr_set(imu(), SENSOR_CHAN_ACCEL_XYZ, SENSOR_ATTR_SAMPLING_FREQUENCY, &v) == 0);
 	assert(sensor_attr_set(imu(), SENSOR_CHAN_GYRO_XYZ, SENSOR_ATTR_SAMPLING_FREQUENCY, &v) == 0);
+	assert(sensor_channel_get(imu(), SENSOR_CHAN_ACCEL_XYZ, fetched) == 0);
 	/* Not started: everything but start is -EIO. */
 	assert(lsm6dso_fifo_read(core(), buf, 512, &status) == -EIO);
 	assert(lsm6dso_fifo_status(core(), &status) == -EIO);
@@ -847,9 +933,17 @@ static void test_fifo(void)
 	assert(stats.accel_hz == 6667 && stats.gyro_hz == 6667 && stats.freq_fine == -3);
 	assert(stats.accel_ug_per_lsb == 244 && stats.gyro_udps_per_lsb == 70000);
 	assert(lsm6dso_fifo_start(core(), 32, true, true) == -EBUSY);
-	/* Owned: the single reads and attributes are refused. */
+	/* Owned: the single reads and attributes are refused; channel_get()
+	 * still gives the last sample fetched.
+	 */
 	assert(sensor_sample_fetch(imu()) == -EBUSY);
-	assert(sensor_channel_get(imu(), SENSOR_CHAN_ACCEL_XYZ, &v) == -EBUSY);
+	{
+		struct sensor_value xyz[3];
+
+		assert(sensor_channel_get(imu(), SENSOR_CHAN_ACCEL_XYZ, xyz) == 0);
+		assert(xyz[0].val1 == fetched[0].val1 && xyz[0].val2 == fetched[0].val2);
+		assert(xyz[2].val1 == fetched[2].val1 && xyz[2].val2 == fetched[2].val2);
+	}
 	assert(sensor_attr_set(imu(), SENSOR_CHAN_ACCEL_XYZ, SENSOR_ATTR_SAMPLING_FREQUENCY, &v) ==
 	       -EBUSY);
 	assert(lsm6dso_cal_zero(imu()) == -EBUSY);
@@ -865,13 +959,29 @@ static void test_fifo(void)
 	assert(stats.transfers == 1 && stats.words_read == 40 && stats.buffer_too_small == 1);
 	assert(stats.transfer_time_ns == 250000 && stats.max_transfer_time_ns == 250000);
 	assert(lsm6dso_fifo_read(core(), buf, 512, &status) == 0 && status.words == 0);
-	/* The timestamp register between two clock readings. */
+	/* The timestamp register between two clock readings, a clock reading
+	 * before it (1 ms apart): 2 ms from before the first read to after the
+	 * second allow 2000 / 20 + 4 = 104 ticks.
+	 */
 	timestamp = 0x12345678;
 	timestamp_step = 3;
 	assert(lsm6dso_timestamp_read(imu(), NULL, &tick, &before, &after) == -EINVAL);
 	assert(lsm6dso_timestamp_read(imu(), fake_clock, &tick, &before, &after) == 0);
-	assert(tick == 0x1234567b && before == 1000 && after == 2000);
+	assert(tick == 0x1234567b && before == 2000 && after == 3000);
+	timestamp_step = 104;
+	assert(lsm6dso_timestamp_read(imu(), fake_clock, &tick, &before, &after) == 0);
+	timestamp_step = 105;
+	assert(lsm6dso_timestamp_read(imu(), fake_clock, &tick, &before, &after) == -EAGAIN);
 	timestamp_step = 401;
+	assert(lsm6dso_timestamp_read(imu(), fake_clock, &tick, &before, &after) == -EAGAIN);
+	/* Torn at the second byte: 0x1fe, then 0x2ff (the carry of 0x1ff to
+	 * 0x200 between the low byte and the next) is refused.
+	 */
+	timestamp = 0x1fe;
+	timestamp_step = 0x101;
+	assert(lsm6dso_timestamp_read(imu(), fake_clock, &tick, &before, &after) == -EAGAIN);
+	/* Going back is refused. */
+	timestamp_step = (uint32_t)-1;
 	assert(lsm6dso_timestamp_read(imu(), fake_clock, &tick, &before, &after) == -EAGAIN);
 	timestamp_step = 3;
 	/* Pause, drain, stop. */
@@ -905,6 +1015,7 @@ static void test_fifo(void)
 static void test_cal_zero(void)
 {
 	struct lsm6dso_cal_status status;
+	struct sensor_value v = {0};
 
 	/* Both off: run at 104 Hz (ODR index 4) and switch off again. */
 	set_raw(LSM6DSO_OUTX_L_A, 0, 0, 4100);
@@ -930,6 +1041,31 @@ static void test_cal_zero(void)
 	assert(status.gyro_bias_updates == 1 && status.gyro_bias_rejected > 0);
 	assert(status.gyro_bias[0] == 10 * 256); /* the earlier bias stays */
 	assert(regs[USER][LSM6DSO_CTRL1_XL] == 0x0c && regs[USER][LSM6DSO_CTRL2_G] == 0x0c);
+	/* Both at 6667 Hz (as "imu start" leaves them): read at 104 Hz all the
+	 * same, then 6667 Hz again; the rates of the settings stay 6667 Hz.
+	 */
+	set_raw(LSM6DSO_OUTX_L_G, 10, -5, 2);
+	v.val1 = 6667;
+	assert(sensor_attr_set(imu(), SENSOR_CHAN_ACCEL_XYZ, SENSOR_ATTR_SAMPLING_FREQUENCY, &v) == 0);
+	assert(sensor_attr_set(imu(), SENSOR_CHAN_GYRO_XYZ, SENSOR_ATTR_SAMPLING_FREQUENCY, &v) == 0);
+	reset_logs();
+	log_writes = true;
+	assert(lsm6dso_cal_zero(imu()) == 0);
+	log_writes = false;
+	assert(strncmp(events, "U10=4c U11=4c sleep200ms ", 25) == 0);
+	assert(strcmp(events + strlen(events) - 14, "U10=ac U11=ac ") == 0);
+	assert(regs[USER][LSM6DSO_CTRL1_XL] == 0xac && regs[USER][LSM6DSO_CTRL2_G] == 0xac);
+	assert(core()->accel_freq == 6667 && core()->gyro_freq == 6667);
+	/* An I2C error on the change to 104 Hz: the rates are put back all the same. */
+	nack_at = transfers;
+	assert(lsm6dso_cal_zero(imu()) == -EIO);
+	nack_at = -1;
+	assert(regs[USER][LSM6DSO_CTRL1_XL] == 0xac && regs[USER][LSM6DSO_CTRL2_G] == 0xac);
+	assert(core()->accel_freq == 6667 && core()->gyro_freq == 6667);
+	/* Off again. */
+	v.val1 = 0;
+	assert(sensor_attr_set(imu(), SENSOR_CHAN_ACCEL_XYZ, SENSOR_ATTR_SAMPLING_FREQUENCY, &v) == 0);
+	assert(sensor_attr_set(imu(), SENSOR_CHAN_GYRO_XYZ, SENSOR_ATTR_SAMPLING_FREQUENCY, &v) == 0);
 }
 
 
@@ -1153,6 +1289,7 @@ int main(void)
 	test_init_errors();
 	test_init();
 	test_fetch();
+	test_cal_race();
 	test_attr();
 	test_fifo_hw();
 	test_fifo();

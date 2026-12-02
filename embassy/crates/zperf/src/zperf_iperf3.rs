@@ -64,9 +64,12 @@ use core::task::{Context, Poll};
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::mutex::Mutex;
 use embassy_sync::signal::Signal;
+use log_ram::log_err;
 use nina::Errno;
 use nina::nina_sock::{POLLERR, POLLIN, POLLNVAL};
 pub use nina::nina_sock::{PollFd, SockAddrIn, Socket};
+
+log_ram::log_module!(net_zperf);
 
 // zperf_iperf3.h ------------------------------------------------------------
 
@@ -1214,8 +1217,8 @@ impl SrvTest {
 
 /// The server's state (the C's srv) with its buffers (struct srv_buf).
 /// Under the server's lock. enabled: started by zperf_tcp_download() until
-/// the task has stopped it; stop: zperf_tcp_download_stop() asks the task
-/// to. The sockets are opened by zperf_tcp_download() while the task waits
+/// the task has stopped it (cleared by the task when the listening socket
+/// fails); stop: zperf_tcp_download_stop() asks the task to. The sockets are opened by zperf_tcp_download() while the task waits
 /// and otherwise used and closed by the task only.
 struct Srv<U> {
     enabled: bool,
@@ -1658,9 +1661,12 @@ impl<U: Copy> Srv<U> {
         let ev = fds[0].revents;
         if fds[0].sock.is_some() && fds[0].sock == self.listen_fd && ev != 0 {
             if ev & (POLLERR | POLLNVAL) != 0 {
-                // Stop polling it, or the error comes back for ever.
-                close_fd(os, &mut self.listen_fd).await;
-                self.test_abort(os).await;
+                // Nothing listens any more: stop the server, as
+                // zperf_tcp_download_stop() would, so that the next
+                // zperf_tcp_download() opens a new socket.
+                log_err!("iperf3 listening socket failed");
+                self.server_stop(os).await;
+                self.enabled = false;
                 return;
             }
             self.on_accept(os).await;
@@ -1755,11 +1761,16 @@ impl<U: Copy> ZperfServer<U> {
         let mut fds = {
             let mut srv = self.srv.lock().await;
             if srv.stop || !srv.enabled {
+                // A stop of its own (the listening socket failed) has no
+                // caller waiting.
+                let asked = srv.stop;
                 srv.server_stop(os).await;
                 srv.enabled = false;
                 srv.stop = false;
                 drop(srv);
-                self.stopped.signal(());
+                if asked {
+                    self.stopped.signal(());
+                }
                 return false;
             }
             let fd = |sock| PollFd {

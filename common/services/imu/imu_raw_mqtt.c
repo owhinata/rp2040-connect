@@ -31,6 +31,8 @@ static char topic[80], status_topic[80], info_topic[80], client_id[64];
 static char device_id[IMU_RAW_MQTT_DEVICE_ID_MAX + 1];
 static char json[768];
 static atomic_t running, worker_active, connected;
+/* Set by mqtt_event() in the sender's thread when a CONNACK has come. */
+static bool connack_seen;
 static atomic_t published, failures, connects, status_published, info_published;
 static struct k_spinlock publish_stats_lock;
 static uint64_t publish_total_us, publish_max_us, publish_total_bytes;
@@ -47,6 +49,7 @@ static void mqtt_event(struct mqtt_client *unused, const struct mqtt_evt *evt)
 {
 	ARG_UNUSED(unused);
 	if (evt->type == MQTT_EVT_CONNACK) {
+		connack_seen = true;
 		atomic_set(&connected, evt->result == 0);
 	} else if (evt->type == MQTT_EVT_DISCONNECT) {
 		atomic_clear(&connected);
@@ -184,6 +187,7 @@ static bool status_is_forced(void)
 static int open_connection(void)
 {
 	struct zsock_pollfd fd;
+	int64_t deadline;
 	int rc;
 
 	if (configured_address.s_addr) {
@@ -210,19 +214,35 @@ static int open_connection(void)
 	client.rx_buf_size = sizeof(rx_buf);
 	client.tx_buf = tx_buf;
 	client.tx_buf_size = sizeof(tx_buf);
+	connack_seen = false;
 	rc = mqtt_connect(&client);
 	if (rc) {
 		return rc;
 	}
 	fd.fd = client.transport.tcp.sock;
 	fd.events = ZSOCK_POLLIN;
-	rc = zsock_poll(&fd, 1, CONNACK_WAIT_MS);
-	if (rc <= 0) {
-		return rc ? -errno : -ETIMEDOUT;
-	}
-	rc = mqtt_input(&client);
-	if (rc) {
-		return rc;
+	/* The CONNACK may come in more than one read: mqtt_input() keeps a
+	 * partial packet and returns 0. */
+	deadline = k_uptime_get() + CONNACK_WAIT_MS;
+	while (!connack_seen) {
+		int64_t remaining = deadline - k_uptime_get();
+
+		if (remaining <= 0) {
+			return -ETIMEDOUT;
+		}
+		rc = zsock_poll(&fd, 1, (int)remaining);
+		if (rc <= 0) {
+			return rc ? -errno : -ETIMEDOUT;
+		}
+		rc = mqtt_input(&client);
+		if (rc) {
+			return rc;
+		}
+		/* Hung up or failed before the whole CONNACK came. */
+		if (!connack_seen &&
+		    (fd.revents & (ZSOCK_POLLERR | ZSOCK_POLLHUP | ZSOCK_POLLNVAL))) {
+			return -EIO;
+		}
 	}
 	return atomic_get(&connected) ? 0 : -ECONNREFUSED;
 }

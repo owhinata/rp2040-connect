@@ -12,12 +12,14 @@
  * - open_connection(): -ENETUNREACH without a default gateway (no socket),
  *   the configured address or the gateway, the port; the socket calls in
  *   order (NuttX's socket(), connect(), send() of CONNECT with keep-alive
- *   60 and no clean session), the CONNACK wait in NuttX's poll() (one call,
- *   5000 ms, until the event of the NINA's event thread, without the
- *   caller's sleeps); the reads with MSG_DONTWAIT, answered from the
- *   RECVFROM_AVAIL that usrsock holds; a CONNACK in two pieces, whose
- *   second piece comes through the RECVFROM_AVAIL that the driver keeps
- *   after a receive that filled its request; -ETIMEDOUT, -ECONNREFUSED.
+ *   60 and no clean session), the CONNACK wait in NuttX's poll() (5000 ms,
+ *   until the event of the NINA's event thread, without the caller's
+ *   sleeps); the reads with MSG_DONTWAIT, answered from the RECVFROM_AVAIL
+ *   that usrsock holds; a CONNACK in two pieces, whose second piece comes
+ *   through the RECVFROM_AVAIL that the driver keeps after a receive that
+ *   filled its request; a CONNACK whose rest comes later, awaited by
+ *   another poll() for what is left of the 5000 ms; -ETIMEDOUT,
+ *   -ECONNREFUSED.
  * - serve_connection(): info (QoS 1, retain, message ID 1), then status
  *   (QoS 0), then the batch (QoS 0), each one PUBLISH in one sendmsg()
  *   call with the header and the body as two vectors; status every 1000
@@ -211,6 +213,7 @@ static struct {
 	int nmsg;
 	int sendmsg_errno;
 	uint64_t send_us;       /* cycles one sendmsg() takes */
+	uint64_t recv_us;       /* time a receive that reaches the driver takes */
 	uint8_t rx[512];
 	size_t rx_len, rx_pos, seg_end[16];
 	int segs, seg;
@@ -220,6 +223,8 @@ static struct {
 	bool closed;
 	bool no_module;  /* not connected: POLLIN, POLLOUT and POLLHUP */
 	uint64_t arrive_at_us;  /* the CONNACK arrives then (0: not) */
+	const uint8_t *later;   /* what arrives then instead (NULL: the CONNACK) */
+	size_t later_len;
 	uint64_t event_delay_us; /* from an arrival to RECVFROM_AVAIL */
 	int poll_errno;
 	int connect_errno;
@@ -332,6 +337,7 @@ ssize_t fake_recv(int sock, void *buf, size_t len, int flags)
 		return -1;
 	}
 	record(EV_RECV, (long)len, flags);
+	set_time_us(now_us + fk.recv_us);
 	if (!readable()) {
 		fk.avail = false;
 		errno = EAGAIN;
@@ -393,7 +399,11 @@ int fake_poll(struct pollfd *fds, nfds_t n, int timeout)
 
 		set_time_us(fk.arrive_at_us + fk.event_delay_us);
 		fk.arrive_at_us = 0;
-		arrive(connack, sizeof(connack));
+		if (fk.later) {
+			arrive(fk.later, fk.later_len);
+		} else {
+			arrive(connack, sizeof(connack));
+		}
 		fds[0].revents = revents_now(fds[0].events);
 		return 1;
 	}
@@ -810,6 +820,44 @@ int main(void)
 		assert(fk.ev[4].us - fk.ev[3].us == 1010000 + 15000);
 	}
 	set_connected(false);
+	finish();
+
+	/* Only the CONNACK's first byte is there; the rest arrives 300 ms
+	 * later.  The read keeps the byte, and another poll() waits for what
+	 * is left of the 5000 ms. */
+	start("rp2040");
+	fake_reset();
+	arrive(connack_ok, 1);
+	fk.arrive_at_us = now_us + 300000;
+	fk.later = connack_ok + 1;
+	fk.later_len = sizeof(connack_ok) - 1;
+	{
+		static const enum ev seq[] = {EV_SOCKET, EV_CONNECT, EV_SEND, EV_POLL, EV_RECV,
+					      EV_POLL, EV_RECV, EV_RECV};
+
+		assert(open_connection() == 0 && atomic_get(&connected));
+		expect(0, seq, 8);
+		assert(fk.ev[3].arg == CONNACK_WAIT_MS && fk.ev[5].arg == CONNACK_WAIT_MS);
+		/* The fixed header's second byte, then the variable header. */
+		assert(fk.ev[4].arg == 2 && fk.ev[6].arg == 1 && fk.ev[7].arg == 2);
+		assert(fk.ev[6].us - fk.ev[5].us == 300000);
+	}
+	set_connected(false);
+	finish();
+
+	/* The rest never comes: -ETIMEDOUT at 5000 ms, not -ECONNREFUSED; the
+	 * second poll() waits after 1000 ms in the first piece's read. */
+	start("rp2040");
+	fake_reset();
+	arrive(connack_ok, 1);
+	fk.recv_us = 1000000;
+	{
+		uint64_t t0 = now_us;
+
+		assert(open_connection() == -ETIMEDOUT && !atomic_get(&connected));
+		assert(now_us - t0 >= 5000000 && now_us - t0 < 5001000);
+		assert(fk.nev == 6 && fk.ev[5].type == EV_POLL && fk.ev[5].arg == 4000);
+	}
 	finish();
 
 	/* Refused (return code 5): -ECONNREFUSED. */

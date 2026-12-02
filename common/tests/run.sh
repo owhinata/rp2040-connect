@@ -316,13 +316,21 @@ for f in "${svc_public[@]}"; do
     printf '#include "%s"\n' "${f##*/}" | cc "${flags[@]}" -I"${f%/*}" "${deps[@]}" -fsyntax-only -x c -
 done
 # The "kv" command (shell/kv/kv_shell.c) compiles on the layer's shell (the fake kernel,
-# tests/zephyr_fakes) and reads nothing of the key-value store but its public header.
+# tests/zephyr_fakes), also with the stored Wi-Fi credentials (CONFIG_WIFI_CREDENTIALS, the
+# builds on the Pico SDK's network headers), and reads nothing of the key-value store but its
+# public header.
 kvsh_inc=(-D_DEFAULT_SOURCE -I. -Itests/zephyr_fakes -Icompat/port/generic -Icompat/include
           -Icompat/port -Iservices/kv/include)
+kvsh_wifi=(-DCONFIG_WIFI_CREDENTIALS=1 -Icompat/net_offload/include)
 printf '#include "shell/kv/kv_shell.c"\n' | cc "${flags[@]}" "${kvsh_inc[@]}" -fsyntax-only -x c -
-kvsh_svc=$(printf '#include "shell/kv/kv_shell.c"\n' | cc "${flags[@]}" "${kvsh_inc[@]}" -M -x c - |
-           tr ' \\' '\n\n' | grep -v -e '^$' -e ':$' | xargs -r -d '\n' realpath -m --relative-to=. |
-           grep '^services/' || true)
+printf '#include "shell/kv/kv_shell.c"\n' |
+    cc "${flags[@]}" "${kvsh_wifi[@]}" "${kvsh_inc[@]}" -fsyntax-only -x c -
+kvsh_svc=$(for w in "" "${kvsh_wifi[*]}"; do
+               printf '#include "shell/kv/kv_shell.c"\n' |
+                   cc "${flags[@]}" $w "${kvsh_inc[@]}" -M -x c - |
+                   tr ' \\' '\n\n' | grep -v -e '^$' -e ':$' |
+                   xargs -r -d '\n' realpath -m --relative-to=. | grep '^services/' || true
+           done | sort -u)
 if [[ $kvsh_svc != services/kv/include/kv_store.h ]]; then
     printf 'services: shell/kv/kv_shell.c reads %s, not the public header of services/kv alone\n' \
         "$(tr '\n' ' ' <<<"$kvsh_svc")"
@@ -574,8 +582,10 @@ run kv_store_wipe_zephyr "${flags[@]}" -include compat/include/zephyr_kv_config.
 
 # The copies of Zephyr's files (v4.5.0) are unchanged: compared with the Zephyr tree when it is
 # there (zephyr/zephyr, "west update").  wifi_credentials.c and
-# wifi_credentials_backend_settings.c are copies with changes (see their headers); the
-# reduced copies of compat/net_offload are checked function by function below.
+# wifi_credentials_backend_settings.c are copies with changes (see their headers);
+# settings_nvs.c, getopt_long.c and wifi_credentials_shell.c are compared below with the
+# tree's files and their local patches; the reduced copies of compat/net_offload are checked
+# function by function below.
 ztree=../zephyr/zephyr
 if [[ -f $ztree/VERSION ]]; then
     grep -q '^VERSION_MAJOR = 4$' "$ztree/VERSION"
@@ -587,7 +597,6 @@ if [[ -f $ztree/VERSION ]]; then
         compat/subsys/settings/src/settings.c:subsys/settings/src/settings.c \
         compat/subsys/settings/src/settings_store.c:subsys/settings/src/settings_store.c \
         compat/subsys/settings/src/settings_init.c:subsys/settings/src/settings_init.c \
-        compat/subsys/settings/src/settings_nvs.c:subsys/settings/src/settings_nvs.c \
         compat/subsys/settings/src/settings_priv.h:subsys/settings/src/settings_priv.h \
         compat/subsys/settings/include/settings/settings_nvs.h:subsys/settings/include/settings/settings_nvs.h \
         compat/subsys/settings/include/settings/settings_file.h:subsys/settings/include/settings/settings_file.h \
@@ -600,11 +609,9 @@ if [[ -f $ztree/VERSION ]]; then
         compat/subsys/portability/posix/c_lib_ext/fnmatch.c:subsys/portability/posix/c_lib_ext/fnmatch.c \
         compat/include/zephyr/posix/fnmatch.h:include/zephyr/posix/fnmatch.h \
         compat/lib/utils/getopt/getopt.c:lib/utils/getopt/getopt.c \
-        compat/lib/utils/getopt/getopt_long.c:lib/utils/getopt/getopt_long.c \
         compat/lib/utils/getopt/getopt_common.h:lib/utils/getopt/getopt_common.h \
         compat/lib/utils/getopt/README:lib/utils/getopt/README \
-        compat/include/zephyr/sys/sys_getopt.h:include/zephyr/sys/sys_getopt.h \
-        shell/wifi/wifi_credentials_shell.c:subsys/net/lib/wifi_credentials/wifi_credentials_shell.c; do
+        compat/include/zephyr/sys/sys_getopt.h:include/zephyr/sys/sys_getopt.h; do
         cmp "${pair%%:*}" "$ztree/${pair#*:}"
     done
     # The reduced copies of the socket layer and descriptor table (compat/net_offload) against
@@ -618,7 +625,7 @@ if [[ -f $ztree/VERSION ]]; then
     (cd "$ztmp" && git apply "$OLDPWD"/../zephyr/manifest/zephyr/patches/zephyr/0011-zvfs-*.patch)
     python3 tests/net_offload_sync.py "$ztmp" compat/net_offload > "$out/net_offload_sync.log" ||
         { cat "$out/net_offload_sync.log"; exit 1; }
-    printf 'ok  zephyr_copies (23 files; net_offload: %d checks with patch 0011; Zephyr v4.5.0)\n' \
+    printf 'ok  zephyr_copies (20 files; net_offload: %d checks with patch 0011; Zephyr v4.5.0)\n' \
         "$(grep -c '^ok' "$out/net_offload_sync.log")"
 
     # The I2C core (drivers/i2c_dw) against the Zephyr build's driver, Zephyr's with the local
@@ -640,16 +647,23 @@ if [[ -f $ztree/VERSION ]]; then
     # drivers/sensor/sensor_shell.c with the local patch 0006, applied here to the tree's HEAD in a
     # scratch directory, as script/setup.sh applies it to the tree, is byte for byte
     # shell/sensor/sensor_shell.c (its sensor_shell_os.h is per build).  The patch also
-    # names the processing thread of sensor_shell_stream.c, so that file is taken out of HEAD too.
+    # names the processing thread of sensor_shell_stream.c, which the patches 0018 and 0019
+    # change further: that file with the three applied is compat/sensor_shell_stream.c without
+    # its port note and with the OS's processing callback.
     zpatches=../zephyr/manifest/zephyr/patches/zephyr
     ztmp=$out/zephyr_sensor_shell
     mkdir -p "$ztmp"
     git -C "$ztree" archive HEAD drivers/sensor/sensor_shell.c drivers/sensor/sensor_shell_stream.c |
         tar -x -C "$ztmp"
     (cd "$ztmp" && git apply --include='drivers/sensor/*' \
-        "$OLDPWD/$zpatches"/0006-sensor-shell-*.patch)
+        "$OLDPWD/$zpatches"/0006-sensor-shell-*.patch \
+        "$OLDPWD/$zpatches"/0018-sensor-shell-stream-*.patch \
+        "$OLDPWD/$zpatches"/0019-shell-telnet-sensor-stream-*.patch)
     cmp shell/sensor/sensor_shell.c "$ztmp/drivers/sensor/sensor_shell.c"
-    printf 'ok  zephyr_sensor_shell_patched (patch 0006)\n'
+    sed -e '/^\/\* Port: a copy/,/^ \*\/$/d' \
+        -e 's/sensor_shell_os_processing_callback(result/sensor_shell_processing_callback(result/' \
+        compat/sensor_shell_stream.c | cmp - "$ztmp/drivers/sensor/sensor_shell_stream.c"
+    printf 'ok  zephyr_sensor_shell_patched (patches 0006, 0018, 0019)\n'
 
     # The I2C shell of the FreeRTOS build is the file of the Zephyr build's patched tree too:
     # Zephyr's drivers/i2c/i2c_shell.c with the local patch 0004 ("i2c scan" probes with
@@ -662,9 +676,45 @@ if [[ -f $ztree/VERSION ]]; then
         "$OLDPWD/$zpatches"/0004-i2c-shell-*.patch)
     cmp shell/i2c/i2c_shell.c "$ztmp/drivers/i2c/i2c_shell.c"
     printf 'ok  zephyr_i2c_shell_patched (patch 0004)\n'
+
+    # The settings on NVS: Zephyr's subsys/settings/src/settings_nvs.c with the local patch 0012
+    # (the largest name ID in use checked, written once per load), applied to the tree's HEAD in a
+    # scratch directory, is byte for byte compat/subsys/settings/src/settings_nvs.c.
+    ztmp=$out/zephyr_settings_nvs
+    mkdir -p "$ztmp"
+    git -C "$ztree" archive HEAD subsys/settings/src/settings_nvs.c | tar -x -C "$ztmp"
+    (cd "$ztmp" && git apply "$OLDPWD/$zpatches"/0012-settings-nvs-*.patch)
+    cmp compat/subsys/settings/src/settings_nvs.c "$ztmp/subsys/settings/src/settings_nvs.c"
+    printf 'ok  zephyr_settings_nvs_patched (patch 0012)\n'
+
+    # getopt and "wifi cred": Zephyr's lib/utils/getopt/getopt_long.c and
+    # subsys/net/lib/wifi_credentials/wifi_credentials_shell.c with the local patches 0013 (an
+    # unknown long option named without its value), 0014 ("wifi cred add" checks the enterprise
+    # fields against their arrays, -t sets the timeout) and 0015 (SSIDs printed as text), applied
+    # in that order to the tree's HEAD in a scratch directory, are byte for byte the copies
+    # compat/lib/utils/getopt/getopt_long.c and shell/wifi/wifi_credentials_shell.c; the
+    # reduced "wifi" command shell/wifi/wifi_shell.c has the SSID function of the patched
+    # subsys/net/l2/wifi/wifi_shell.c.
+    ztmp=$out/zephyr_wifi_shell
+    mkdir -p "$ztmp"
+    git -C "$ztree" archive HEAD lib/utils/getopt/getopt_long.c subsys/net/l2/wifi/wifi_shell.c \
+        subsys/net/lib/wifi_credentials/wifi_credentials_shell.c | tar -x -C "$ztmp"
+    (cd "$ztmp" && for p in 0013-getopt-wifi-* 0014-wifi-credentials-shell-* 0015-wifi-shell-*; do
+        git apply "$OLDPWD/$zpatches"/$p.patch
+    done)
+    cmp compat/lib/utils/getopt/getopt_long.c "$ztmp/lib/utils/getopt/getopt_long.c"
+    cmp shell/wifi/wifi_credentials_shell.c \
+        "$ztmp/subsys/net/lib/wifi_credentials/wifi_credentials_shell.c"
+    ssid_txt='/^\/\* An SSID as text/,/^}/p'
+    cmp <(sed -n "$ssid_txt" shell/wifi/wifi_shell.c) \
+        <(sed -n "$ssid_txt" "$ztmp/subsys/net/l2/wifi/wifi_shell.c")
+    [[ -n $(sed -n "$ssid_txt" shell/wifi/wifi_shell.c) ]]
+    printf 'ok  zephyr_wifi_shell_patched (patches 0013, 0014, 0015)\n'
 else
     printf 'skip zephyr_copies (no zephyr/zephyr: run west update)\n'
     printf 'skip i2c_dw_sync (no zephyr/zephyr: run west update)\n'
     printf 'skip zephyr_sensor_shell_patched (no zephyr/zephyr: run west update)\n'
     printf 'skip zephyr_i2c_shell_patched (no zephyr/zephyr: run west update)\n'
+    printf 'skip zephyr_settings_nvs_patched (no zephyr/zephyr: run west update)\n'
+    printf 'skip zephyr_wifi_shell_patched (no zephyr/zephyr: run west update)\n'
 fi

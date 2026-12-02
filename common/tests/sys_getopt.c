@@ -5,7 +5,8 @@
  * are not options, the errors, and that two states parse two command lines
  * interleaved, one option at a time, as two shell sessions do (the OS
  * returns the state of the calling session from sys_getopt_state_get();
- * here the test chooses it).
+ * here the test chooses it).  An unknown long option's warning names the
+ * option only, not the value after its '='.
  */
 
 #include <assert.h>
@@ -23,6 +24,7 @@
 static struct sys_getopt_state states[2];
 static struct sys_getopt_state *current = &states[0];
 static int warnings;
+static char warning[128];
 
 int sys_getopt_opterr = 1;
 int sys_getopt_optind = 1;
@@ -46,10 +48,9 @@ void app_log_vprintf(int level, const char *module, const char *func, const char
 {
 	(void)module;
 	(void)func;
-	(void)fmt;
-	(void)ap;
 	if (level == LOG_LEVEL_WRN) {
 		warnings++;
+		vsnprintf(warning, sizeof(warning), fmt, ap);
 	}
 }
 
@@ -102,6 +103,8 @@ int main(void)
 	char *b[] = {b0, b1, b2, b3, b4, NULL};
 	char c0[] = "add", c1[] = "-s";
 	char *c[] = {c0, c1, NULL};
+	char d0[] = "add", d1[] = "--passphrse=example-value", d2[] = "--bogus";
+	char *d[] = {d0, d1, d2, NULL};
 
 	/* Two sessions, one option of each in turn. */
 	use(0);
@@ -145,6 +148,16 @@ int main(void)
 	sys_getopt_init();
 	assert(sys_getopt_state_get()->optind == 1);
 	assert(next(1, c) == -1);
+
+	/* Unknown long options: the warning has the name, not the value. */
+	sys_getopt_init();
+	assert(next(3, d) == '?');
+	assert(sys_getopt_state_get()->optopt == 0);
+	assert(sys_getopt_state_get()->optind == 2);
+	assert(strcmp(warning, "unrecognized option `--passphrse'") == 0);
+	assert(next(3, d) == '?');
+	assert(strcmp(warning, "unrecognized option `--bogus'") == 0);
+	assert(next(3, d) == -1);
 
 	printf("sys_getopt: ok\n");
 	return 0;

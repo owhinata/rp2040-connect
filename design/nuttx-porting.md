@@ -529,6 +529,9 @@ with the other builds) through the core's NuttX binding (`common/drivers/nina/po
 - `wapi` prints nothing when it fails (its error messages go through NuttX's debug output
   `wlerr()`, which this configuration leaves out). Its exit status is 1, so `echo $?` tells. The
   Zephyr build's `wifi` commands print the error value.
+- `wapi show` and `wapi scan` print the SSID as text, as the other builds' `wifi status` and `wifi scan`
+  do: printable ASCII as it is, `\` and every other byte as `\xNN` (local patch `apps/0008`). The
+  SSID still ends at its first NUL byte (`wapi` does not keep its length).
 - `ifconfig wlan0 down` and `up` do nothing (the Zephyr build's interface is always up as well).
 
 ### Stored Wi-Fi credentials and automatic reconnection (`wifi cred`)
@@ -567,14 +570,19 @@ nsh$ wifi cred list
 - Type (`-k`): Zephyr's number (0 none, 1 WPA2-PSK, 2 WPA2-PSK-SHA256, 3 WPA3-SAE and so on; see the
   help of `-h`) is stored as it is. As in the Zephyr build only 0 and 1 can connect; stored
   networks of other types are skipped by the automatic connection. A passphrase without `-k` is
-  stored with the warning `Passphrase provided without security configuration`. `-t` gives
-  `Invalid option`, as in the Zephyr build (it is in the option string but not handled).
+  stored with the warning `Passphrase provided without security configuration`. `-t` sets the
+  stored timeout (seconds, 0 to `INT32_MAX`; anything else is `Invalid timeout`), and `-a`, `-K`
+  take at most 16 characters, the entry's arrays (`anon_id too long (max 16 characters)`), as in
+  the Zephyr build. SSIDs are printed as text: printable ASCII as it is, `\` and every other byte
+  as `\xNN`.
 - `wifi cred`, `wifi` alone, or an unknown word print the help; `add` with other than 1 to 13
   words prints `add: wrong parameter count` and the help (see "Subcommands of the commands"). The
   only subcommand of `wifi` is `cred` (the others are `wapi` and `ifconfig`).
 - Options are parsed by NuttX's `getopt_long()`, which, unlike Zephyr's `sys_getopt_long()`, does
   not move the words that are not options to the end (options after such a word are not read),
-  and does not log the line the Zephyr build logs for an unknown option (`<wrn> sys_getopt`).
+  and does not log the line the Zephyr build logs for an unknown option (`<wrn> sys_getopt`). An
+  unknown long option is refused with the first letter of its name (`Invalid option p` for
+  `--passphrse=...`), where the other builds print its name without the value.
 - Storage: each network is written at once, on every `add` and `delete`, to the settings name
   `wifi_cred/<index>` (the lowest free index), as Zephyr's `struct wifi_credentials_personal` (the
   copy of the Zephyr library's settings backend; it reads with `settings_load_subtree_direct()` as
@@ -852,7 +860,8 @@ runs on the Zephyr build's own files (`common/drivers/lsm6dso/port/zephyr/`) (be
   above the request (12, 26, 52, 104, 208, 417, 833, 1667, 3333, 6667 Hz); the accelerometer full
   scale is m/s² rounded to g and only 2, 4, 8 or 16 g; the gyro full scale is rad/s rounded to
   dps and only 125, 250, 500, 1000 or 2000 dps (anything else is `-EINVAL`). While the FIFO is in
-  use, single readings and attribute changes are `-EBUSY`.
+  use, single readings (`sensor_sample_fetch()`) and attribute changes are `-EBUSY`;
+  `sensor_channel_get()` returns what the last fetch read and converted, without the sensor.
 - **FIFO stream**: the core's `lsm6dso_stream.c` and the binding's `lsm6dso_rtio_stream.c`, `lsm6dso_os.c`
   (with INT1) and `lsm6dso_rtio.c` are the same files as the Zephyr build's (`common/drivers/lsm6dso/`, on
   the core's FIFO calls). As there, a stream starts with `sensor_stream()`; a rising edge of INT1
@@ -959,10 +968,11 @@ stack, started by init at boot) writes them.
   prompt or the line being typed again, so the output comes in the middle of what is typed (the
   Zephyr build draws the prompt and the line again after each line). `sensor stream
   lsm6dsox@6a off`, from any terminal, stops it (so does `reboot`).
-- When the Telnet client goes, the output is dropped until the next client connects (there is no
-  terminal device to open) and then goes to that client (as with the Zephyr build's Telnet
-  backend). The processing thread has the terminal open only while it writes, so it does not hold
-  up the next connection (no `Telnet client already connected.`).
+- When the Telnet client goes, the output is dropped (there is no terminal device to open), and a
+  `sensor stream` started from that client stops at its next batch, as `off` would (the device is
+  registered again for each client, so its inode number changes; the Zephyr build does the same).
+  The processing thread has the terminal open only while it writes, so it does not hold up the
+  next connection (no `Telnet client already connected.`).
 - While the PC has the USB port closed, the output is dropped like all other output (see "Shell").
 
 ## IMU acquisition (`imu`)
@@ -1068,8 +1078,9 @@ events that advance them are the same as in the Zephyr build.
   the NINA about it (every 20 ms, or at the IRQ line's edges with the socket events) and reports
   what it finds as events ("NuttX" in `common/drivers/nina/README.md`). The Zephyr build asks
   the NINA only from `imu_raw_mqtt_tid` (one `CMD_POLL` per input check, every 100 ms).
-- The input check (`zsock_poll()`, every 100 ms, timeout 0) and the CONNACK wait (`zsock_poll()`,
-  5000 ms) answer from the events usrsock holds; the CONNACK wait ends at the event. A failed
+- The input check (`zsock_poll()`, every 100 ms, timeout 0) and the CONNACK wait (`zsock_poll()`
+  for what is left of 5000 ms, then a read, again until the whole CONNACK is in) answer from the
+  events usrsock holds; each poll of the CONNACK wait ends at the event. A failed
   connection that the NINA reports (POLL_ERROR, or a failed poll) is `ZSOCK_POLLHUP` (usrsock's
   `REMOTE_CLOSED`; the Zephyr build gives `ZSOCK_POLLERR`); `imu_raw_mqtt.c` ends the connection on
   either. The reads (`zsock_recv()` with `ZSOCK_MSG_DONTWAIT`) reach the driver only while usrsock
@@ -1116,9 +1127,9 @@ Subcommands:
   `timeouts`, one that fails the checks in `rejected`, and the next query follows at the next
   interval. When there is no address, no socket or the send fails, the error goes to `last_error`
   and the thread tries again after 5 seconds.
-- Waiting for the reply: the file calls `zsock_recv()` with `ZSOCK_MSG_DONTWAIT` about every
-  millisecond. In the Zephyr build its NINA driver asks the module for the socket's state each time
-  (`CMD_POLL`) and reads what has arrived. Here it is NuttX's `recv(MSG_DONTWAIT)`, which usrsock
+- Waiting for the reply: the file calls `zsock_recvfrom()` with `ZSOCK_MSG_DONTWAIT` about every
+  millisecond, and takes only a datagram from the server's address and port. In the Zephyr build its NINA driver asks the module for the socket's state each time
+  (`CMD_POLL`) and reads what has arrived. Here it is NuttX's `recvfrom(MSG_DONTWAIT)`, which usrsock
   answers `EAGAIN` itself until it holds the readable mark (`RECVFROM_AVAIL`); `nina_event` raises
   the mark from its polls of the socket (the first right after the first send, which creates the
   NINA's socket; then every 20 ms, or at the IRQ line's edge with the socket events), and the

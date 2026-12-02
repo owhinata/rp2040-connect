@@ -403,11 +403,23 @@ kvobjs+=("$ctests/kv_flash_fake.c" "$ccompat/zephyr_flash_kv.c")
 # common/compat/shell_cmd/zshell.c with the NuttX backends) on the key-value store
 # (common/services/kv: kv_store.c, port/generic/kv_store_wipe.c) on that store: the output of
 # every subcommand (the NuttX build's before it was shared: Saved, Deleted, Reserved key, hex,
-# the errors, the help) on stdout and stderr, the stored bytes, "kv wipe" on foreign data.
-cc "${flags[@]}" -D_GNU_SOURCE -DZ_SHELL_CMD_NAMED_MAIN -Itests/lsm6dso_fakes "${zinc[@]}" \
-    "${kvset[@]}" -I"$ckv/include" "${shinc[@]}" -I"$shnuttx" \
+# the errors, the help) on stdout and stderr, the stored bytes, "kv wipe" on foreign data; with
+# the stored Wi-Fi credentials (CONFIG_WIFI_CREDENTIALS: the copies of Zephyr's
+# wifi_credentials.c and its settings backend in common/compat, built as for wifi_cred below),
+# whose SSID cache "kv wipe confirm" empties.
+kvwobjs=()
+for f in "$ccompat/wifi_credentials.c" "$ccompat/wifi_credentials_backend_settings.c"; do
+    o="$out/kv_cmd_$(basename "$f" .c).o"
+    cc "${flags[@]}" -Wno-unused-parameter -Wno-sign-compare -D_GNU_SOURCE \
+        -DCONFIG_WIFI_CREDENTIALS=1 -Itests/lsm6dso_fakes "${zinc[@]}" "${kvset[@]}" \
+        -I"$ckv/include" -c "$f" -o "$o"
+    kvwobjs+=("$o")
+done
+cc "${flags[@]}" -D_GNU_SOURCE -DZ_SHELL_CMD_NAMED_MAIN -DCONFIG_WIFI_CREDENTIALS=1 \
+    -Itests/lsm6dso_fakes "${zinc[@]}" "${kvset[@]}" -I"$ckv/include" "${shinc[@]}" -I"$shnuttx" \
     tests/kv_cmd.c "$cshell/kv/kv_shell.c" "$ckv/kv_store.c" "$ckv/port/generic/kv_store_wipe.c" \
-    "$cshcmd/zshell.c" "$cshcmd/subcmd.c" "${kvobjs[@]}" "${compat[@]}" "$link" -o "$out/kv_cmd"
+    "$cshcmd/zshell.c" "$cshcmd/subcmd.c" "${kvwobjs[@]}" "${kvobjs[@]}" "${compat[@]}" "$link" \
+    -o "$out/kv_cmd"
 "$out/kv_cmd" >/dev/null
 printf 'ok  kv_cmd\n'
 # The stored Wi-Fi credentials (common/compat: the copies of Zephyr's wifi_credentials.c and its

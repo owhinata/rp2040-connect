@@ -133,7 +133,10 @@ OS と Pico SDK だけが答えられるカーネルのコマンドは、`common
 - 異常停止（`common/compat/port/pico_sdk/fault.c`、`common/compat/port/fault.h`）: `panic()`、HardFault、OS のアサーションと `assert()`、OS 自身の入口（`<OS>/port/` の
   `fault_os.c`。FreeRTOS 版はスタックのあふれのフック、ThreadX 版はスタックの検査のハンドラー）、`_exit()` が 1 つの出口に入り、
   記録（理由、PC、LR、SP、例外のフレーム、スレッド、時刻）を RAM と watchdog の scratch レジスター 0〜3 に残して watchdog で
-  再起動します。次の起動で記録を `dmesg` に書き、`fault` とコンソールのバナーで表示します。記録の形式、HardFault の例外のフレームの読み取り
+  再起動します。次の起動で記録を `dmesg` に書き、`fault` とコンソールのバナーで表示します。出口は最初に割り込みを止めて watchdog を
+  100 ms で仕掛けます（HardFault のハンドラーの入口 `isr_hardfault` は、スタックを使う前にアセンブリーで仕掛けます）。Cortex-M0+ では
+  HardFault のハンドラーの中の異常停止でコアが止まります（lockup）が、出口の中で異常停止が起きても watchdog が再起動します。そのときは、
+  出口が記録を封印していた（か scratch レジスターのコピーを書いていた）場合だけ次の起動で記録を表示し、そうでなければ何も表示しません。記録の形式、HardFault の例外のフレームの読み取り
   （フレームが RAM の中にあるときだけ）、次の起動での RAM の記録と scratch レジスターのコピーの選び方は `common/compat/log/fault_record.c`・`common/compat/include/fault_record.h`。
   `fault.c` に残るのは入口、ハンドラーの入口（`isr_hardfault`）、watchdog のレジスターと再起動です。OS が書くのは、動いている
   スレッドの名前（`fault_os_thread_name()`）と、`fault.h` の `fault_begin()`・`fault_finish()` を呼ぶ OS 自身の入口です。
@@ -324,8 +327,8 @@ tick の割り込みは負荷に入ります（Zephyr 版・NuttX 版にはこ�
 | `sockets` | 偽の実装の上の互換層のソケットの部分: fd の表、登録の順、全呼び出しの振り分け、ほかのタスクの close に先を越された呼び出し（`EBADF`。番号とオブジェクトがまた使われていても）、fcntl、poll（オフロード、ほかの種類、混在）、名前解決、`k_heap` |
 | `socket` | 互換層の上の NINA のソケット: fd、待ちのループ、オプション、poll、fd のロック（待ちの間は放す。close は待っている呼び出しを `EINTR` で終わらせる）、名前解決 |
 | `wifi` | インターフェース、イベント、資格情報、再接続、`wifi`・`ifconfig`、ファームウェアのビットによるスキャン（接続を保つ、非同期、失敗、終わらない、スキャン中の切断、3.0.2） |
-| `telnet` | Telnet のプロトコル、1 接続、再接続、`zperf`（ホストの python3 と iperf3。iperf3 が無ければその部分を skip） |
-| `sensor_shell` | `sensor` コマンド、2 つのセッション、動的なサブコマンドの Tab 補完、校正、IMU のサービスの上の `imu` コマンド（開始・停止・状態）（ST の `lsm6dso_reg.c` が無ければ skip） |
+| `telnet` | Telnet のプロトコル、1 接続、再接続、クライアントが去ったときに残った入力、`zperf`（ホストの python3 と iperf3。iperf3 が無ければその部分を skip） |
+| `sensor_shell` | `sensor` コマンド、2 つのセッション（両方から同時の `sensor stream on`、端末が去ったストリームも）、動的なサブコマンドの Tab 補完、校正、IMU のサービスの上の `imu` コマンド（開始・停止・状態）（ST の `lsm6dso_reg.c` が無ければ skip） |
 
 `compat` のうち OS に依存しない本体は `common/tests/zephyr_kernel/`（OS の部分とプラットフォームの部分が用意するものは
 `zephyr_kernel_test.h`、基本の操作の上の項目は `kernel_generic/zephyr_kernel_test_os.h`）で、FreeRTOS 版の部分は `freertos/tests/compat/` です。

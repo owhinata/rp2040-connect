@@ -248,12 +248,13 @@ async fn exchange(sock: Socket, server: &SockAddrIn) -> Result<TimeOffsetSample,
     }
     let deadline = uptime_ms() + NTP_REPLY_WAIT_MS;
     let t4 = loop {
-        let n = NINA_SOCKETS.recv(sock, &mut reply, MSG_DONTWAIT).await;
+        let n = NINA_SOCKETS.recvfrom(sock, &mut reply, MSG_DONTWAIT).await;
         let t4 = time_sync_mono_us();
         match n {
             Err(e) if e != Errno::EAGAIN => return Err(e),
-            Ok(n) if reply_matches(&packet, &reply[..n]) => break t4,
-            // Anything else is a late reply to an earlier request.
+            Ok((n, from)) if reply_matches(&packet, server, &from, &reply[..n]) => break t4,
+            // Anything else is a late reply to an earlier request or a
+            // datagram from another sender.
             _ => {}
         }
         if uptime_ms() >= deadline {

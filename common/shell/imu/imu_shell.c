@@ -46,6 +46,9 @@ static void print_start_error(const struct shell *sh, enum imu_stream_start_step
 	case IMU_STREAM_START_TRANSPORT:
 		shell_error(sh, "Transport not ready (%d)", rc);
 		break;
+	case IMU_STREAM_START_CANCELED:
+		shell_error(sh, "Stopped while starting");
+		break;
 	}
 }
 

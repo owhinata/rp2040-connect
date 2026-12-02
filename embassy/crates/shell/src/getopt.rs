@@ -505,11 +505,7 @@ impl<'a> GetoptState<'a> {
                 return -1;
             }
             if print_error {
-                log_wrn!(
-                    "unrecognized option `{}{}'",
-                    current_dash,
-                    Bytes(current_argv)
-                );
+                log_wrn!("unrecognized option `{}{}'", current_dash, Bytes(current));
             }
             self.optopt = 0;
             return BADCH;

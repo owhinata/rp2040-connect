@@ -1,0 +1,201 @@
+Subject: [PATCH] net: wifi: shell: print SSIDs as printable text
+
+Local patch of this workspace (zephyr/manifest/zephyr/patches.yml), not
+meant for upstream.
+
+"wifi scan", "wifi status" and "wifi ap status" printed the SSID bytes
+as the driver gave them. An SSID is up to 32 bytes of any value, chosen
+by whoever runs an access point in range, so it could put control
+characters and terminal escape sequences on the shell's terminal, and a
+NUL byte cut it short. They now print the SSID's ssid_length or
+ssid_len bytes through wifi_ssid_txt(): printable ASCII (0x20 to 0x7e)
+as it is, and '\' and every other byte as \xNN, which the shell reads
+back inside quotes; the scan table keeps its 32 columns for an SSID of
+printable characters.
+
+"wifi cred list" and "wifi cred delete" print the SSIDs of the stored
+entries and of the command line through the same function.
+
+diff --git a/subsys/net/l2/wifi/wifi_shell.c b/subsys/net/l2/wifi/wifi_shell.c
+index 61dfae8493e..8cddb2d49d1 100644
+--- a/subsys/net/l2/wifi/wifi_shell.c
++++ b/subsys/net/l2/wifi/wifi_shell.c
+@@ -278,13 +278,43 @@ static uint64_t twt_mantissa_exp_to_us(uint16_t mantissa, uint8_t exponent)
+ 	return (uint64_t)mantissa << exponent;
+ }
+ 
++/* An SSID as text: printable ASCII as it is, '\\' and every other byte as
++ * \xNN, so that the SSID of a network in range cannot put control
++ * characters on the terminal.  At most WIFI_SSID_MAX_LEN bytes of SSID;
++ * BUF holds WIFI_SSID_TXT_MAX bytes.
++ */
++#define WIFI_SSID_TXT_MAX (WIFI_SSID_MAX_LEN * 4 + 1)
++
++static const char *wifi_ssid_txt(const uint8_t *ssid, size_t len, char *buf)
++{
++	static const char hex[] = "0123456789abcdef";
++	size_t n = 0;
++
++	len = MIN(len, WIFI_SSID_MAX_LEN);
++	for (size_t i = 0; i < len; i++) {
++		uint8_t c = ssid[i];
++
++		if (c >= 0x20 && c <= 0x7e && c != '\\') {
++			buf[n++] = (char)c;
++		} else {
++			buf[n++] = '\\';
++			buf[n++] = 'x';
++			buf[n++] = hex[c >> 4];
++			buf[n++] = hex[c & 0xf];
++		}
++	}
++	buf[n] = '\0';
++
++	return buf;
++}
++
+ static void handle_wifi_scan_result(struct net_mgmt_event_callback *cb)
+ {
+ 	const struct wifi_scan_result *entry =
+ 		(const struct wifi_scan_result *)cb->info;
+ 	uint8_t mac_string_buf[sizeof("xx:xx:xx:xx:xx:xx")];
+ 	const struct shell *sh = context.sh;
+-	uint8_t ssid_print[WIFI_SSID_MAX_LEN + 1];
++	char ssid_print[WIFI_SSID_TXT_MAX];
+ 
+ 	context.scan_result++;
+ 
+@@ -293,8 +323,7 @@ static void handle_wifi_scan_result(struct net_mgmt_event_callback *cb)
+ 		   "Num", "SSID", "(len)", "Chan (Band)", "RSSI", "Security", "BSSID", "MFP");
+ 	}
+ 
+-	strncpy(ssid_print, entry->ssid, sizeof(ssid_print) - 1);
+-	ssid_print[sizeof(ssid_print) - 1] = '\0';
++	wifi_ssid_txt(entry->ssid, entry->ssid_length, ssid_print);
+ 
+ 	PR("%-4d | %-32s %-5u | %-4u (%-6s) | %-4d | %-20s | %-17s | %-8s\n",
+ 	   context.scan_result, ssid_print, entry->ssid_length, entry->channel,
+@@ -1633,10 +1662,12 @@ static int cmd_wifi_status(const struct shell *sh, size_t argc, char *argv[])
+ 
+ 	if (status.state >= WIFI_STATE_ASSOCIATED) {
+ 		uint8_t mac_string_buf[sizeof("xx:xx:xx:xx:xx:xx")];
++		char ssid_print[WIFI_SSID_TXT_MAX];
+ 
+ 		PR("Interface Mode: %s\n", wifi_mode_txt(status.iface_mode));
+ 		PR("Link Mode: %s\n", wifi_link_mode_txt(status.link_mode));
+-		PR("SSID: %.32s\n", status.ssid);
++		PR("SSID: %s\n", wifi_ssid_txt((const uint8_t *)status.ssid, status.ssid_len,
++						 ssid_print));
+ 		PR("BSSID: %s\n",
+ 		   net_sprint_ll_addr_buf(status.bssid,
+ 					  WIFI_MAC_ADDR_LEN, mac_string_buf,
+@@ -1666,6 +1697,7 @@ static int cmd_wifi_ap_status(const struct shell *sh, size_t argc, char *argv[])
+ 	struct net_if *iface = get_iface(IFACE_TYPE_SAP, argc, argv);
+ 	struct wifi_iface_status status = {0};
+ 	uint8_t mac_string_buf[sizeof("xx:xx:xx:xx:xx:xx")];
++	char ssid_print[WIFI_SSID_TXT_MAX];
+ 
+ 	context.sh = sh;
+ 
+@@ -1707,7 +1739,7 @@ static int cmd_wifi_ap_status(const struct shell *sh, size_t argc, char *argv[])
+ 
+ 	PR("Interface Mode: %s\n", wifi_mode_txt(status.iface_mode));
+ 	PR("Link Mode: %s\n", wifi_link_mode_txt(status.link_mode));
+-	PR("SSID: %.32s\n", status.ssid);
++	PR("SSID: %s\n", wifi_ssid_txt((const uint8_t *)status.ssid, status.ssid_len, ssid_print));
+ 	PR("BSSID: %s\n", net_sprint_ll_addr_buf(status.bssid, WIFI_MAC_ADDR_LEN, mac_string_buf,
+ 						 sizeof(mac_string_buf)));
+ 	PR("Band: %s\n", wifi_band_txt(status.band));
+diff --git a/subsys/net/lib/wifi_credentials/wifi_credentials_shell.c b/subsys/net/lib/wifi_credentials/wifi_credentials_shell.c
+index 7d2a0f511a8..2216fd2e621 100644
+--- a/subsys/net/lib/wifi_credentials/wifi_credentials_shell.c
++++ b/subsys/net/lib/wifi_credentials/wifi_credentials_shell.c
+@@ -32,23 +32,56 @@ LOG_MODULE_REGISTER(wifi_credentials_shell, CONFIG_WIFI_CREDENTIALS_LOG_LEVEL);
+ #define MAX_BANDS_STR_LEN 64
+ #define MACSTR "%02hhx:%02hhx:%02hhx:%02hhx:%02hhx:%02hhx"
+ 
++/* An SSID as text: printable ASCII as it is, '\\' and every other byte as
++ * \xNN, so that the SSID of a network in range cannot put control
++ * characters on the terminal.  At most WIFI_SSID_MAX_LEN bytes of SSID;
++ * BUF holds WIFI_SSID_TXT_MAX bytes.
++ */
++#define WIFI_SSID_TXT_MAX (WIFI_SSID_MAX_LEN * 4 + 1)
++
++static const char *wifi_ssid_txt(const uint8_t *ssid, size_t len, char *buf)
++{
++	static const char hex[] = "0123456789abcdef";
++	size_t n = 0;
++
++	len = MIN(len, WIFI_SSID_MAX_LEN);
++	for (size_t i = 0; i < len; i++) {
++		uint8_t c = ssid[i];
++
++		if (c >= 0x20 && c <= 0x7e && c != '\\') {
++			buf[n++] = (char)c;
++		} else {
++			buf[n++] = '\\';
++			buf[n++] = 'x';
++			buf[n++] = hex[c >> 4];
++			buf[n++] = hex[c & 0xf];
++		}
++	}
++	buf[n] = '\0';
++
++	return buf;
++}
++
+ static void print_network_info(void *cb_arg, const char *ssid, size_t ssid_len)
+ {
+ 	int ret = 0;
+ 	struct wifi_credentials_personal creds = {0};
+ 	const struct shell *sh = (const struct shell *)cb_arg;
++	char ssid_print[WIFI_SSID_TXT_MAX];
++
++	wifi_ssid_txt((const uint8_t *)ssid, ssid_len, ssid_print);
+ 
+ 	ret = wifi_credentials_get_by_ssid_personal_struct(ssid, ssid_len, &creds);
+ 	if (ret) {
+ 		shell_error(sh,
+-			    "An error occurred when trying to load credentials for network \"%.*s\""
++			    "An error occurred when trying to load credentials for network \"%s\""
+ 			    ". err: %d",
+-			    (int)ssid_len, ssid, ret);
++			    ssid_print, ret);
+ 		return;
+ 	}
+ 
+ 	shell_fprintf(sh, SHELL_VT100_COLOR_DEFAULT,
+-		      "  network ssid: \"%.*s\", ssid_len: %d, type: %s", (int)ssid_len, ssid,
++		      "  network ssid: \"%s\", ssid_len: %d, type: %s", ssid_print,
+ 		      ssid_len, wifi_security_txt(creds.header.type));
+ 
+ 	if (creds.header.type == WIFI_SECURITY_TYPE_PSK ||
+@@ -357,6 +390,8 @@ static int cmd_add_network(const struct shell *sh, size_t argc, char *argv[])
+ 
+ static int cmd_delete_network(const struct shell *sh, size_t argc, char *argv[])
+ {
++	char ssid_print[WIFI_SSID_TXT_MAX];
++
+ 	if (argc != 2) {
+ 		shell_print(sh, "Usage: wifi cred delete \"network name\"");
+ 		return -EINVAL;
+@@ -367,7 +402,9 @@ static int cmd_delete_network(const struct shell *sh, size_t argc, char *argv[])
+ 		return -EINVAL;
+ 	}
+ 
+-	shell_print(sh, "\tDeleting network ssid: \"%s\", ssid_len: %d", argv[1], strlen(argv[1]));
++	wifi_ssid_txt((const uint8_t *)argv[1], strlen(argv[1]), ssid_print);
++	shell_print(sh, "\tDeleting network ssid: \"%s\", ssid_len: %d", ssid_print,
++		    strlen(argv[1]));
+ 
+ #ifdef CONFIG_WIFI_SHELL_RUNTIME_CERTIFICATES
+ 	/* Clear the certificates */
+@@ -377,7 +414,7 @@ static int cmd_delete_network(const struct shell *sh, size_t argc, char *argv[])
+ 	int ret = wifi_credentials_delete_by_ssid(argv[1], strlen(argv[1]));
+ 
+ 	if (ret == -ENOENT) {
+-		shell_error(sh, "No matching network with SSID: \"%s\" found", argv[1]);
++		shell_error(sh, "No matching network with SSID: \"%s\" found", ssid_print);
+ 	} else if (ret != 0) {
+ 		shell_error(sh, "Failed to delete network credentials, err: %d", ret);
+ 	}

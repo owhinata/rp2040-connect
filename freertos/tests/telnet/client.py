@@ -236,6 +236,29 @@ def test_second_client(board):
     c.close()
 
 
+def test_left_input(board):
+    """A client sends two commands in one packet and goes while the first
+    runs; the second is not run once the next client has come.  The
+    terminal's number changes when a client comes and when it goes."""
+    c, _ = connect_session(board)
+    out = c.command("terminal")
+    check(out.startswith(b"terminal "), "terminal: %r" % out)
+    first = int(out.split()[1])
+    c.send(b"sleep 2000\r\nlines 7\r\n")
+    time.sleep(0.2)
+    c.close()
+    # The board has seen the close by now (it polls every 20 ms): the next
+    # client is taken while the sleep runs.  Nothing comes to it when the
+    # sleep ends: no prompt, no "lines 7".
+    time.sleep(0.3)
+    d = Client(board.port)
+    check(d.nothing_for(2.5), "the previous client's input ran, or the client was refused")
+    check(d.command("lines 1") == b"line 1\r\n", "the next client's command")
+    out = d.command("terminal")
+    check(out == b"terminal %d\r\n" % (first + 2), "terminal after a new client: %r" % out)
+    d.close()
+
+
 def test_reconnect(board):
     refused = 0
     t0 = time.monotonic()
@@ -546,6 +569,7 @@ def main():
               "no start log: %r" % line)
         test_protocol(board)
         test_second_client(board)
+        test_left_input(board)
         refused = test_reconnect(board)
         test_mixing(board)
         test_netdown(board)

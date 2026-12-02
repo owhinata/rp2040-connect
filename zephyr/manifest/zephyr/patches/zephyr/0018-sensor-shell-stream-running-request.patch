@@ -1,0 +1,63 @@
+Subject: [PATCH] drivers: sensor: shell: one sensor stream command at a time
+
+Local patch of this workspace (zephyr/manifest/zephyr/patches.yml), not
+meant for upstream.
+
+"sensor stream" keeps one streaming handle and one processing context.
+Two sessions that ran "sensor stream ... on" at the same time both found
+no stream; one submission ran and the other, which the driver refused
+(it serves one stream), left its handle and context in place of the
+running stream's, so that "off" could not stop it and its batches went
+to the other session. The handle and the context now live beside a
+mutex, which the command holds from the check of the existing stream to
+the submission.
+
+diff --git a/drivers/sensor/sensor_shell_stream.c b/drivers/sensor/sensor_shell_stream.c
+index 70e8077..465e15f 100644
+--- a/drivers/sensor/sensor_shell_stream.c
++++ b/drivers/sensor/sensor_shell_stream.c
+@@ -24,6 +24,14 @@ static struct sensor_read_config iodev_sensor_shell_stream_config = {
+ RTIO_IODEV_DEFINE(iodev_sensor_shell_stream, &__sensor_iodev_api,
+ 		  &iodev_sensor_shell_stream_config);
+ 
++/* The stream of the command: its handle and its processing context, set by
++ * one command at a time (from the check of the existing stream to the
++ * submission).
++ */
++static K_MUTEX_DEFINE(stream_lock);
++static rtio_sqe_handle_t current_streaming_handle = RTIO_SQE_HANDLE_INVALID;
++static struct sensor_shell_processing_context ctx;
++
+ static void sensor_shell_processing_entry_point(void *a, void *b, void *c)
+ {
+ 	ARG_UNUSED(a);
+@@ -38,10 +46,8 @@ static void sensor_shell_processing_entry_point(void *a, void *b, void *c)
+ K_THREAD_DEFINE(sensor_shell_tid, CONFIG_SENSOR_SHELL_THREAD_STACK_SIZE,
+ 		sensor_shell_processing_entry_point, NULL, NULL, NULL, 0, 0, 0);
+ 
+-int cmd_sensor_stream(const struct shell *sh, size_t argc, char *argv[])
++static int sensor_shell_stream(const struct shell *sh, size_t argc, char *argv[])
+ {
+-	static rtio_sqe_handle_t current_streaming_handle = RTIO_SQE_HANDLE_INVALID;
+-	static struct sensor_shell_processing_context ctx;
+ 	const struct device *dev = device_get_binding(argv[1]);
+ 
+ 	if (argc != 5 && argc != 3) {
+@@ -124,3 +130,17 @@ int cmd_sensor_stream(const struct shell *sh, size_t argc, char *argv[])
+ 	}
+ 	return rc;
+ }
++
++int cmd_sensor_stream(const struct shell *sh, size_t argc, char *argv[])
++{
++	int rc;
++
++	/* Two sessions' "on" would otherwise both find no stream, and the one
++	 * the driver refuses (it serves one stream) would leave its handle and
++	 * context in place of the running stream's.
++	 */
++	k_mutex_lock(&stream_lock, K_FOREVER);
++	rc = sensor_shell_stream(sh, argc, argv);
++	k_mutex_unlock(&stream_lock);
++	return rc;
++}

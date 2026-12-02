@@ -567,6 +567,6 @@ Telnet のシェルのセッション（5,016 バイト）です。ヒープは�
 6. ホストテストの不安定の報告 2 つ: `tools/i2c-dw-ref` の 3 本がそれぞれ 1 回失敗した報告と、`tools/imu-mqtt-ref` の差分テストが 1 回 20 分以上
    止まった報告（どちらも再現していない）。
 
-ほかに確かめていないこと: Telnet の 2 本目の接続の拒否と切断後の出力の行き先、`ps-cpu` を外したイメージの `cpu_active`、受信側の `--drop-at`・
-`--stall-at`、送信中の XIP キャッシュの外れ、I2C の実際の SCL の周波数・期限切れ・取り消しの経路、`kv wipe confirm` と `script/kv_transfer.py restore`、
+ほかに確かめていないこと: Telnet の 2 本目の接続の拒否と切断後の出力の行き先、去ったクライアントから始めた `sensor stream` が止まること、
+`ps-cpu` を外したイメージの `cpu_active`、受信側の `--drop-at`・`--stall-at`、送信中の XIP キャッシュの外れ、I2C の実際の SCL の周波数・期限切れ・取り消しの経路、`kv wipe confirm` と `script/kv_transfer.py restore`、
 計算だけのクレート（`lsm6dso`・`imu`・`time-sync`）を thumbv6m の上で C と比べること。

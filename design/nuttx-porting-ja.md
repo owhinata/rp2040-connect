@@ -448,6 +448,8 @@ NINA は NuttX のネットワークデバイス `wlan0` です。Zephyr 版の 
 - スキャン中の接続、接続中のスキャンは Zephyr 版と同じく `EBUSY` です。
 - `wapi` は失敗したときに何も表示しません（エラーの表示が NuttX のデバッグ出力 `wlerr()` で、この構成では
   無効）。終了状態は 1 になるので、`echo $?` で分かります。Zephyr 版の `wifi` のコマンドはエラーの値を表示します。
+- `wapi show`・`wapi scan` は、ほかの OS の `wifi status`・`wifi scan` と同じく SSID を文字として表示します: 表示できる ASCII は
+  そのまま、`\` とほかのバイトは `\xNN`（ローカルのパッチ `apps/0008`）。SSID は最初の NUL で終わります（`wapi` は長さを持たない）。
 - `ifconfig wlan0 down`・`up` は何もしません（Zephyr 版のインターフェースも常に有効）。
 
 ### Wi-Fi の資格情報と自動再接続（`wifi cred`）
@@ -480,13 +482,16 @@ nsh$ wifi cred list
 - 種類（`-k`）: Zephyr の番号（0 なし、1 WPA2-PSK、2 WPA2-PSK-SHA256、3 WPA3-SAE など。`-h` のヘルプ）を
   そのまま保存します。接続できるのは Zephyr 版と同じく 0 と 1 だけで、ほかの種類の資格情報は自動接続で
   飛ばされます。`-k` なしでパスフレーズを付けると `Passphrase provided without security configuration` と
-  出して保存します。`-t` は Zephyr 版と同じく `Invalid option` になります（オプションの表にあるが処理が無い）。
+  出して保存します。`-t` は保存する timeout（秒。0〜`INT32_MAX`。それ以外は `Invalid timeout`）を設定し、`-a`・`-K` は
+  項目の配列の 16 文字まで（`anon_id too long (max 16 characters)`）です（Zephyr 版と同じ）。SSID は文字として表示します:
+  表示できる ASCII はそのまま、`\` とほかのバイトは `\xNN`。
 - `wifi cred`・`wifi` だけ、または知らない語ではヘルプを、`add` の引数の数が 1〜13 語でなければ
   `add: wrong parameter count` とヘルプを出します（「コマンドのサブコマンド」の節）。`wifi` のサブコマンドは
   `cred` だけです（ほかは `wapi`・`ifconfig`）。
 - オプションの解析は NuttX の `getopt_long()` で、Zephyr の `sys_getopt_long()` と違い、オプションでない語を
   後ろへ回しません（オプションでない語より後のオプションは読まない）。知らないオプションのときに Zephyr 版が
-  ログ（`<wrn> sys_getopt`）に出す行もありません。
+  ログ（`<wrn> sys_getopt`）に出す行もありません。知らない長いオプションは名前の最初の文字で断ります
+  （`--passphrse=...` なら `Invalid option p`。ほかの OS は値を除いた名前を表示する）。
 - 保存: 1 件ずつ settings の `wifi_cred/<番号>`（番号は空いている最小のもの）に、Zephyr の
   `struct wifi_credentials_personal` のまま書きます（Zephyr のライブラリの settings のバックエンドのコピー。
   読み出しも Zephyr と同じく `settings_load_subtree_direct()`）。`add`・`delete` のたびにすぐ書きます。起動時に
@@ -726,7 +731,8 @@ OS を持たないコア `lsm6dso.c`・`lsm6dso_stream.c`（FIFO のストリー
   その場でのゼロ点の取り直し（`lsm6dso_cal_zero()`）は Zephyr 版と同じ動作です。ODR は指定値以上で最小の
   段（12、26、52、104、208、417、833、1667、3333、6667 Hz）、加速度のフルスケールは m/s² を g に四捨五入して
   2・4・8・16 g、ジャイロは rad/s を dps に四捨五入して 125・250・500・1000・2000 dps だけを受け付けます
-  （ほかは `-EINVAL`）。FIFO を使っている間の単発取得と属性の変更は `-EBUSY` です。
+  （ほかは `-EINVAL`）。FIFO を使っている間の単発取得（`sensor_sample_fetch()`）と属性の変更は `-EBUSY` です。
+  `sensor_channel_get()` はセンサーに触れず、最後の fetch が読んで変換した値を返します。
 - **FIFO のストリーム**: コアの `lsm6dso_stream.c` とグルーコードの `lsm6dso_rtio_stream.c`・`lsm6dso_os.c`（INT1 を含む）・`lsm6dso_rtio.c`
   は Zephyr 版と同じファイル（`common/drivers/lsm6dso/`。コアの FIFO の呼び出しを使う）で、Zephyr 版と同じく `sensor_stream()` で始まり、INT1（GPIO24）の立ち上がりエッジの割り込み →
   システムワークキュー（`sysworkq`）→ FIFO のワーカー（`imu_fifo_worker`）が FIFO を読んで RTIO の完了に
@@ -813,9 +819,9 @@ channel type=3(accel_xyz) index=0 shift=4 num_samples=1 value=<時刻>ns, (<x>, 
 - `sensor stream` の出力は、プロンプトに戻った後も続きます。nsh はプロンプトや入力中の行を描き直さないので、
   入力の途中に出力が挟まります（Zephyr 版は 1 行ごとにプロンプトと入力中の行を描き直します）。止めるには、
   どの端末からでも `sensor stream lsm6dsox@6a off` を実行します（`reboot` でも止まります）。
-- Telnet のクライアントが切れると、次のクライアントが繋がるまでの出力は捨て（端末の装置が無く開けない）、
-  次に繋いだクライアントに出力が続きます（Zephyr 版の Telnet のバックエンドと同じ）。処理スレッドは書く間しか
-  端末を開いていないので、次の接続を妨げません（`Telnet client already connected.` になりません）。
+- Telnet のクライアントが切れると、出力は捨て（端末の装置が無く開けない）、そのクライアントから始めた `sensor stream` は
+  次のバッチで `off` と同じように止まります（装置はクライアントごとに登録し直すので i-node 番号が変わる。Zephyr 版も同じ）。
+  処理スレッドは書く間しか端末を開いていないので、次の接続を妨げません（`Telnet client already connected.` になりません）。
 - PC が USB のポートを閉じている間の出力は、ほかの出力と同じく捨てます（「シェル」の節）。
 
 ## IMU の取得（`imu`）
@@ -906,8 +912,9 @@ status は 0、info は 1 で retain）、クライアント ID（`imu-<device>`
   ソケットは普通の usrsock のソケットです: `nina_event` が NINA に問い合わせ（20 ms ごと、ソケットのイベントがあれば
   IRQ の線のエッジ）、見つけたものをイベントにします（`common/drivers/nina/README_ja.md` の「NuttX」）。
   Zephyr 版は `imu_raw_mqtt_tid` だけが問い合わせます（受信の確認のたびに `CMD_POLL` を 1 回、100 ms ごと）。
-- 受信の確認（`zsock_poll()`、100 ms ごと、待ち時間 0）と CONNACK の待ち（`zsock_poll()`、5000 ms）は、usrsock が
-  持っているイベントで答え、CONNACK の待ちはイベントで終わります。NINA が報告する接続の異常（POLL_ERROR、
+- 受信の確認（`zsock_poll()`、100 ms ごと、待ち時間 0）と CONNACK の待ち（5000 ms の残りの `zsock_poll()` のあと
+  読み、CONNACK が全部そろうまで繰り返す）は、usrsock が持っているイベントで答え、CONNACK の待ちの各 poll は
+  イベントで終わります。NINA が報告する接続の異常（POLL_ERROR、
   または poll の失敗）は `ZSOCK_POLLHUP` です（usrsock の `REMOTE_CLOSED`。Zephyr 版は `ZSOCK_POLLERR`）。
   `imu_raw_mqtt.c` はどちらでも接続を終えます。受信（`zsock_recv()` の `ZSOCK_MSG_DONTWAIT`）がドライバーに届くのは
   usrsock が `RECVFROM_AVAIL` を持っている間だけです。2 バイトずつ 2 回に分けて読む CONNACK の 2 回目は、求めた
@@ -948,9 +955,9 @@ Subcommands:
   （2000 ms）です。応答は 250 ms 待ち、来なければ `timeouts`、検査に通らなければ `rejected` に数えて次の
   周期へ進みます。アドレスが決まらない、ソケットを作れない、送信に失敗した、などのときは `last_error` に
   入れて 5 秒後にやり直します。
-- 応答の待ち方: ファイルは `zsock_recv()` を `ZSOCK_MSG_DONTWAIT` で約 1 ms ごとに呼びます。Zephyr 版では NINA の
+- 応答の待ち方: ファイルは `zsock_recvfrom()` を `ZSOCK_MSG_DONTWAIT` で約 1 ms ごとに呼び、サーバーのアドレスとポートから来たデータグラムだけを受け取ります。Zephyr 版では NINA の
   ドライバーがそのたびにソケットの状態を問い合わせ（`CMD_POLL`）、届いていれば読みます。こちらでは NuttX の
-  `recv(MSG_DONTWAIT)` で、usrsock は受信可の印（`RECVFROM_AVAIL`）を持つまで自分で `EAGAIN` を返します。印は
+  `recvfrom(MSG_DONTWAIT)` で、usrsock は受信可の印（`RECVFROM_AVAIL`）を持つまで自分で `EAGAIN` を返します。印は
   `nina_event` がソケットの poll から立て（最初は NINA 側のソケットを作る最初の送信の直後、以後 20 ms ごと、
   ソケットのイベントがあれば IRQ の線のエッジ）、受信はその poll の結果を使って poll を重ねずにデータグラムを
   読みます。そのため t4 は `nina_event` が応答に気づいたときに読みます: ソケットのイベントがあれば応答のエッジの

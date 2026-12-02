@@ -249,43 +249,68 @@ int lsm6dso_fetch_gyro(struct lsm6dso *core)
 }
 
 /* Selects the conversion for the current sensitivity: the stored calibration
- * if the lookup has one, the nominal sensitivity otherwise.
+ * if the lookup has one, the nominal sensitivity otherwise.  The lookup may
+ * block (a key-value read) and runs without a lock.  Its result is put in
+ * effect only if no other selection was put in effect meanwhile; otherwise
+ * the selection starts again with the sensitivity then in effect.  So the
+ * conversion left in effect was selected after the last change of the
+ * sensitivity and of the stored calibration, whichever thread made it.
  */
 static void lsm6dso_refresh_cal(struct lsm6dso *core, enum lsm6dso_cal_kind kind)
 {
-	uint32_t gain = kind == LSM6DSO_CAL_ACCEL ? core->acc_gain : core->gyro_gain;
 	struct lsm6dso_cal cal;
-	bool calibrated = core->cal_lookup != NULL && core->cal_lookup(kind, gain, &cal);
+	bool calibrated, stored = false;
+	uint32_t gain, generation;
 	lsm6dso_os_spinlock_key_t key;
 
-	if (!calibrated) {
-		lsm6dso_cal_nominal(&cal, kind, gain);
+	while (!stored) {
+		key = lsm6dso_os_spin_lock(&core->cal_lock);
+		gain = kind == LSM6DSO_CAL_ACCEL ? core->acc_gain : core->gyro_gain;
+		generation = core->cal_generation;
+		lsm6dso_os_spin_unlock(&core->cal_lock, key);
+		calibrated = core->cal_lookup != NULL && core->cal_lookup(kind, gain, &cal);
+		if (!calibrated) {
+			lsm6dso_cal_nominal(&cal, kind, gain);
+		}
+		key = lsm6dso_os_spin_lock(&core->cal_lock);
+		stored = core->cal_generation == generation;
+		if (stored) {
+			core->cal_generation++;
+			if (kind == LSM6DSO_CAL_ACCEL) {
+				core->accel_cal = cal;
+				core->accel_calibrated = calibrated;
+			} else {
+				core->gyro_cal = cal;
+				core->gyro_calibrated = calibrated;
+			}
+		}
+		lsm6dso_os_spin_unlock(&core->cal_lock, key);
 	}
-	key = lsm6dso_os_spin_lock(&core->cal_lock);
-	if (kind == LSM6DSO_CAL_ACCEL) {
-		core->accel_cal = cal;
-		core->accel_calibrated = calibrated;
-	} else {
-		core->gyro_cal = cal;
-		core->gyro_calibrated = calibrated;
-	}
-	lsm6dso_os_spin_unlock(&core->cal_lock, key);
 	lsm6dso_zero_restart(core);
 }
 
 /* Forgets the tracked gyro bias. Its limits are in LSB and its reference is
  * the stored bias, so it starts over when either sensitivity or the stored
- * calibration changes.
+ * calibration changes.  The conversion is read under zero_lock, so that the
+ * last restart uses the last conversion put in effect.
  */
 static void lsm6dso_zero_restart(struct lsm6dso *core)
 {
 	struct lsm6dso_zero_limits limits;
-	struct lsm6dso_cal accel, gyro;
+	struct lsm6dso_cal gyro;
+	uint32_t gyro_gain, acc_gain;
+	bool calibrated;
+	lsm6dso_os_spinlock_key_t key;
 
-	lsm6dso_copy_cal(core, &accel, &gyro);
-	lsm6dso_zero_limits(&limits, core->gyro_gain, core->acc_gain, core->gyro_calibrated);
 	lsm6dso_os_mutex_lock(&core->zero_lock);
-	lsm6dso_zero_reset(&core->zero, &limits, core->gyro_calibrated ? gyro.bias : NULL);
+	key = lsm6dso_os_spin_lock(&core->cal_lock);
+	gyro = core->gyro_cal;
+	calibrated = core->gyro_calibrated;
+	gyro_gain = core->gyro_gain;
+	acc_gain = core->acc_gain;
+	lsm6dso_os_spin_unlock(&core->cal_lock, key);
+	lsm6dso_zero_limits(&limits, gyro_gain, acc_gain, calibrated);
+	lsm6dso_zero_reset(&core->zero, &limits, calibrated ? gyro.bias : NULL);
 	lsm6dso_os_mutex_unlock(&core->zero_lock);
 }
 
@@ -392,14 +417,14 @@ int lsm6dso_measure_gyro_bias(struct lsm6dso *core)
 	}
 	accel_freq = core->accel_freq;
 	gyro_freq = core->gyro_freq;
-	/* A sensor that is off is run for the reading and switched off again; one
-	 * that is on keeps its rate, and is read at the polling rate.
+	/* Both sensors run at the polling rate for the reading, whatever their
+	 * rates (a wider band at a higher rate is too noisy for the test of
+	 * rest), and go back to their rates afterwards.  The rates of the core
+	 * (accel_freq, gyro_freq) stay those of the settings throughout.
 	 */
-	if (accel_freq == 0) {
-		ret = lsm6dso_accel_set_odr_raw(core, lsm6dso_freq_to_odr_val(ZERO_POLL_HZ));
-	}
-	if (ret == 0 && gyro_freq == 0) {
-		ret = lsm6dso_gyro_set_odr_raw(core, lsm6dso_freq_to_odr_val(ZERO_POLL_HZ));
+	if (lsm6dso_xl_data_rate_set(core->ctx, lsm6dso_freq_to_odr_val(ZERO_POLL_HZ)) < 0 ||
+	    lsm6dso_gy_data_rate_set(core->ctx, lsm6dso_freq_to_odr_val(ZERO_POLL_HZ)) < 0) {
+		ret = -EIO;
 	}
 	if (ret == 0) {
 		lsm6dso_os_msleep(ZERO_SETTLE_MS);
@@ -430,12 +455,8 @@ int lsm6dso_measure_gyro_bias(struct lsm6dso *core)
 		lsm6dso_zero_set_rate(&core->zero, 0);
 		lsm6dso_os_mutex_unlock(&core->zero_lock);
 	}
-	if (accel_freq == 0) {
-		(void)lsm6dso_accel_set_odr_raw(core, 0);
-	}
-	if (gyro_freq == 0) {
-		(void)lsm6dso_gyro_set_odr_raw(core, 0);
-	}
+	(void)lsm6dso_xl_data_rate_set(core->ctx, lsm6dso_freq_to_odr_val(accel_freq));
+	(void)lsm6dso_gy_data_rate_set(core->ctx, lsm6dso_freq_to_odr_val(gyro_freq));
 	lsm6dso_os_mutex_unlock(&core->fifo_lock);
 	return ret;
 }
@@ -539,7 +560,15 @@ static int lsm6dso_fifo_hw_route_int1(const stmdev_ctx_t *ctx, bool enabled)
 
 int lsm6dso_fifo_route_int1(struct lsm6dso *core, bool enabled)
 {
-	return lsm6dso_fifo_hw_route_int1(core->ctx, enabled);
+	int ret;
+
+	/* The routing goes through the embedded-functions bank: no other access
+	 * to the chip may come in between.
+	 */
+	lsm6dso_os_mutex_lock(&core->fifo_lock);
+	ret = lsm6dso_fifo_hw_route_int1(core->ctx, enabled);
+	lsm6dso_os_mutex_unlock(&core->fifo_lock);
+	return ret;
 }
 
 int lsm6dso_fifo_start(struct lsm6dso *core, uint16_t watermark, bool accel, bool gyro)
@@ -689,17 +718,30 @@ int lsm6dso_fifo_status(struct lsm6dso *core, struct lsm6dso_fifo_status *status
 	return ret;
 }
 
+/* The bound on the timestamp counter's advance between its two reads.  Its
+ * tick is nominally 25 us and up to 19.2 % shorter at the extreme of
+ * INTERNAL_FREQ_FINE, so one tick per 20 us of the board's clock from before
+ * the first read to after the second, and a few ticks for where in their
+ * transfers the reads sample the counter.  Never 256 ticks or more, so that
+ * no wrong carry into the second byte or above passes.
+ */
+#define TIMESTAMP_TICK_MIN_US 20
+#define TIMESTAMP_SLACK_TICKS 4
+#define TIMESTAMP_MAX_TICKS   255
+
 int lsm6dso_read_timestamp(struct lsm6dso *core, int64_t (*clock_us)(void), uint32_t *tick,
 			   int64_t *before_us, int64_t *after_us)
 {
 	uint8_t first[4], second[4];
 	uint32_t a, b;
+	int64_t start_us;
 	int ret;
 
 	if (!clock_us || !tick || !before_us || !after_us) {
 		return -EINVAL;
 	}
 	lsm6dso_os_mutex_lock(&core->fifo_lock);
+	start_us = clock_us();
 	ret = lsm6dso_os_bus_read(core->ctx, LSM6DSO_TIMESTAMP0, first, sizeof(first));
 	if (ret == 0) {
 		*before_us = clock_us();
@@ -715,9 +757,10 @@ int lsm6dso_read_timestamp(struct lsm6dso *core, int64_t (*clock_us)(void), uint
 	    (uint32_t)first[3] << 24;
 	b = (uint32_t)second[0] | (uint32_t)second[1] << 8 | (uint32_t)second[2] << 16 |
 	    (uint32_t)second[3] << 24;
-	/* 400 ticks are 10 ms: far more than two reads take, far less than a
-	 * wrong carry into the second byte or above would produce. */
-	if ((uint32_t)(b - a) > 400U) {
+	/* The product in 32 bits (at most 5100): no 64-bit multiplication. */
+	if ((uint32_t)(b - a) > TIMESTAMP_MAX_TICKS ||
+	    (int64_t)((uint32_t)(b - a) * TIMESTAMP_TICK_MIN_US) >
+		    *after_us - start_us + TIMESTAMP_SLACK_TICKS * TIMESTAMP_TICK_MIN_US) {
 		return -EAGAIN;
 	}
 	*tick = b;

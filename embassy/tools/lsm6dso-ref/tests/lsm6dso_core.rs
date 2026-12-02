@@ -410,18 +410,7 @@ fn fifo_start_and_reads_match_c() {
 fn timestamp_check_matches_c() {
     let _guard = lock();
     reset();
-    let mut rng = Rng(42);
-    for _ in 0..200000 {
-        let a = rng.next_u32();
-        let delta = match rng.below(5) {
-            0 => rng.below(401) as u32,
-            1 => 400 + rng.below(3) as u32,
-            2 => 0u32.wrapping_sub(rng.below(3) as u32),
-            3 => 1 << (8 * rng.below(4)),
-            _ => rng.next_u32(),
-        };
-        let b = a.wrapping_add(delta);
-        let error = if rng.below(20) == 0 { -5 } else { 0 };
+    let c_read = |a: u32, b: u32, error: i32, elapsed_us: i64| {
         let mut tick = 0;
         // SAFETY: the harness's core, two 4-byte values.
         let c = board(unsafe {
@@ -429,18 +418,60 @@ fn timestamp_check_matches_c() {
                 a.to_le_bytes().as_ptr(),
                 b.to_le_bytes().as_ptr(),
                 error,
+                elapsed_us,
                 &mut tick,
             )
         });
+        (c, tick)
+    };
+    let mut rng = Rng(42);
+    for _ in 0..200000 {
+        let a = rng.next_u32();
+        let elapsed_us = match rng.below(4) {
+            0 => rng.below(200) as i64,
+            1 => rng.below(6000) as i64,
+            2 => 5000 + rng.below(400) as i64,
+            _ => rng.next_u32() as i64,
+        };
+        let delta = match rng.below(6) {
+            0 => rng.below(401) as u32,
+            1 => (elapsed_us / 20 + 3 + rng.below(3) as i64) as u32,
+            2 => 0u32.wrapping_sub(rng.below(3) as u32),
+            3 => 1 << (8 * rng.below(4)),
+            4 => 254 + rng.below(4) as u32,
+            _ => rng.next_u32(),
+        };
+        let b = a.wrapping_add(delta);
+        let error = if rng.below(20) == 0 { -5 } else { 0 };
+        let (c, tick) = c_read(a, b, error, elapsed_us);
         if error != 0 {
             assert_eq!(c, error);
             continue;
         }
-        match timestamp_check(a.to_le_bytes(), b.to_le_bytes()) {
+        match timestamp_check(a.to_le_bytes(), b.to_le_bytes(), elapsed_us) {
             Ok(t) => assert!(c == 0 && t == tick),
             Err(e) => assert_eq!(e.neg(), c),
         }
     }
+    // Torn at the second byte: the counter goes from 0x1ff to 0x200 between
+    // the reads of the low byte and of the next, so 0x1fe then 0x2ff. Not
+    // accepted, however long the reads took; the untorn 0x1fe then 0x200
+    // is.
+    for elapsed_us in [100, 1000, 6400, 100000] {
+        assert_eq!(
+            timestamp_check(0x1feu32.to_le_bytes(), 0x2ffu32.to_le_bytes(), elapsed_us),
+            Err(Errno::EAGAIN)
+        );
+        assert_eq!(c_read(0x1fe, 0x2ff, 0, elapsed_us).0, Errno::EAGAIN.neg());
+        assert_eq!(
+            timestamp_check(0x1feu32.to_le_bytes(), 0x200u32.to_le_bytes(), elapsed_us),
+            Ok(0x200)
+        );
+        assert_eq!(c_read(0x1fe, 0x200, 0, elapsed_us), (0, 0x200));
+    }
+    // The bound: 100 us allow 100 / 20 + 4 = 9 ticks.
+    assert_eq!(c_read(1000, 1009, 0, 100), (0, 1009));
+    assert_eq!(c_read(1000, 1010, 0, 100).0, Errno::EAGAIN.neg());
 }
 
 /// The Rust model of the core's conversions and bias tracker.

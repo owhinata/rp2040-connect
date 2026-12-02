@@ -53,10 +53,13 @@ enum imu_stream_start_step {
 	IMU_STREAM_START_HOST,
 	/* The data rates or the watermark were refused by the driver. */
 	IMU_STREAM_START_SENSOR,
-	/* The session counter could not be stored (or no device ID). */
+	/* No device ID, or the session counter (imu.session) could not be
+	 * read (-EINVAL: not 4 bytes) or stored. */
 	IMU_STREAM_START_SESSION,
 	/* The transport refused the start (imu_raw_mqtt_start()). */
 	IMU_STREAM_START_TRANSPORT,
+	/* imu_stream_stop() was called while starting: -ECANCELED. */
+	IMU_STREAM_START_CANCELED,
 };
 
 /* What a start used: the data rate of both sensors and the transport's
@@ -76,8 +79,9 @@ struct imu_stream_config {
 int imu_stream_start(struct imu_stream_config *config, enum imu_stream_start_step *step);
 
 /* Asks the stream thread to end the run; it flushes the last batch, reports
- * and stops the transport.  Returns -EALREADY when no run is starting or
- * running.
+ * and stops the transport.  A start in progress (from another shell) is
+ * refused with IMU_STREAM_START_CANCELED instead.  Returns -EALREADY when no
+ * run is starting or running.
  */
 int imu_stream_stop(void);
 

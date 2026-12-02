@@ -411,6 +411,7 @@ unsafe extern "C" {
         first: *const u8,
         second: *const u8,
         error: i32,
+        elapsed_us: i64,
         tick: *mut u32,
     ) -> i32;
     pub fn ref_set_timestamp_decimation(decimation: u32, owned: bool, encoded: *mut u8) -> i32;

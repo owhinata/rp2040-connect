@@ -8,7 +8,8 @@
 unsafe extern "C" {
     fn h_reset(input: i32, client: i32);
     fn h_filter(buf: *mut u8, len: usize) -> i32;
-    fn h_input(c: u8);
+    fn h_take(buf: *const u8, len: usize, generation: u32);
+    fn h_change_at(n: i32);
     fn h_script(results: *const i32, len: usize, then: i32);
     fn h_out(buf: *const u8, len: usize, session: i32);
     fn h_flush(block: i32);
@@ -41,10 +42,18 @@ impl C {
         unsafe { h_filter(buf.as_mut_ptr(), buf.len()) }
     }
 
-    /// session_input().
-    pub fn input(&mut self, c: u8) {
+    /// session_take(): `buf` taken from the input of the client of
+    /// `generation`.
+    pub fn take(&mut self, buf: &[u8], generation: u32) {
+        // SAFETY: `buf.len()` bytes.
+        unsafe { h_take(buf.as_ptr(), buf.len(), generation) }
+    }
+
+    /// Another client comes while the `n`-th line runs (0: none; the
+    /// input's generation is one more from then on).
+    pub fn change_at(&mut self, n: i32) {
         // SAFETY: a plain call.
-        unsafe { h_input(c) }
+        unsafe { h_change_at(n) }
     }
 
     /// The sends' results from now on (> 0: bytes taken at most, 0:

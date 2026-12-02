@@ -284,6 +284,13 @@ void sensor_shell_os_processing_callback(int result, uint8_t *buf, uint32_t buf_
 	sensor_shell_processing_callback(result, buf, buf_len, userdata);
 }
 
+/* One terminal that stays. */
+uint32_t sensor_shell_os_terminal(const struct shell *sh)
+{
+	(void)sh;
+	return 0;
+}
+
 int z_shell_cmd_main(const struct shell_static_entry *root, int argc, char **argv)
 {
 	(void)root;

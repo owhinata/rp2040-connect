@@ -24,4 +24,5 @@ void shell_console_write(struct shell_console *con, const char *buf, size_t len)
 void shell_console_set_other_lock_timeout(struct shell_console *con, uint32_t ms);
 bool shell_console_lock(struct shell_console *con, uint32_t timeout_ms);
 void shell_console_unlock(struct shell_console *con);
+void shell_console_terminal_changed(struct shell_console *con);
 #endif

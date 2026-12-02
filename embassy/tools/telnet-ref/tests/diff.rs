@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! crates/shell's telnet against the C (shell_telnet.c in the harness):
 //! for the same bytes from the client, the same lines run and the same
-//! writes of the session ("\r\n" and the prompt); for the same writes,
+//! writes of the session ("\r\n" and the prompt), also when another
+//! client comes while a line runs; for the same writes,
 //! flushes, clients, clock and send results, the same sends (bytes and
 //! socket), the same log lines and the same state of the connection.
 //! Random scenarios and chosen ones. One test function: the C side and
@@ -67,12 +68,49 @@ impl Terminal for Capture {
     async fn flush(&mut self) {}
 }
 
+/// The session as the harness has it: the writes and the lines run as
+/// events; another client comes while the `change_at`-th line runs.
+struct Session {
+    con: Console<Capture>,
+    events: Rc<RefCell<Vec<u8>>>,
+    executed: usize,
+    change_at: usize,
+    generation: u32,
+}
+
+impl TelnetSession for Session {
+    async fn write(&mut self, bytes: &[u8]) {
+        self.con.write(bytes).await;
+    }
+
+    async fn execute(&mut self, line: &mut [u8]) {
+        event(&mut self.events.borrow_mut(), "X", &line[..line.len() - 1]);
+        self.executed += 1;
+        if self.executed == self.change_at {
+            self.generation += 1;
+        }
+    }
+
+    fn generation(&self) -> u32 {
+        self.generation
+    }
+}
+
 /// The client's reads through both: the events and whether the
-/// connection ended (a subnegotiation).
-fn run_input(chunks: &[Vec<u8>]) {
+/// connection ended (a subnegotiation). Another client comes while the
+/// `change_at`-th line runs (0: none); the reads after that are the new
+/// client's.
+fn run_input(chunks: &[Vec<u8>], change_at: usize) {
     let mut c = C::new(true, 3);
+    c.change_at(change_at as i32);
     let events = Rc::new(RefCell::new(Vec::new()));
-    let mut con = Console::new(Capture(events.clone()));
+    let mut session = Session {
+        con: Console::new(Capture(events.clone())),
+        events: events.clone(),
+        executed: 0,
+        change_at,
+        generation: 0,
+    };
     let mut filter = TelnetFilter::new();
     let mut input = TelnetInput::new();
     let mut c_ended = false;
@@ -94,25 +132,17 @@ fn run_input(chunks: &[Vec<u8>]) {
             r_ended = true;
             break;
         };
-        for i in 0..n {
-            c.input(cb[i]);
-            if input.input(rb[i]) {
-                block_on(con.write(b"\n"));
-                let line = input.line();
-                let len = line.len() - 1;
-                if len > 0 {
-                    event(&mut events.borrow_mut(), "X", &line[..len]);
-                }
-                input.line_done();
-                block_on(con.write(b"p$ "));
-            }
-        }
+        // The read is stamped with the client the service keeps the input
+        // of at that time.
+        let generation = session.generation;
+        c.take(&cb[..n], generation);
+        block_on(input.take(&mut session, generation, &rb[..n], b"p$ "));
     }
     assert_eq!(c_ended, r_ended);
     assert_eq!(
         String::from_utf8_lossy(&events.borrow()),
         String::from_utf8_lossy(&c.events()),
-        "input {chunks:x?}"
+        "input {chunks:x?}, another client at line {change_at}"
     );
 }
 
@@ -145,12 +175,24 @@ fn input_cases(rng: &mut Rng) {
         &[b"\x1b\r\x1b[\rq\r"],
     ];
     for chunks in chosen {
-        run_input(&chunks.iter().map(|c| c.to_vec()).collect::<Vec<_>>());
+        run_input(&chunks.iter().map(|c| c.to_vec()).collect::<Vec<_>>(), 0);
     }
     // A line longer than 511 characters.
     let mut long = vec![b'y'; 700];
     long.extend_from_slice(b"\r\n");
-    run_input(&long.chunks(128).map(|c| c.to_vec()).collect::<Vec<_>>());
+    run_input(&long.chunks(128).map(|c| c.to_vec()).collect::<Vec<_>>(), 0);
+    // Another client comes while a line runs: the rest of the read, with
+    // the line it was in, is dropped, and no prompt follows; the next
+    // read (the new client's) starts a new line.
+    let change: &[(&[&[u8]], usize)] = &[
+        (&[b"sleep 5000\r\nversion\r\n"], 1),
+        (&[b"a\r\nb\r\nc\r\n"], 2),
+        (&[b"a\r\nhalf", b"x\r\n"], 1),
+        (&[b"a\r\n\r\nb\r\n", b"c\r\n"], 1),
+    ];
+    for (chunks, at) in change {
+        run_input(&chunks.iter().map(|c| c.to_vec()).collect::<Vec<_>>(), *at);
+    }
     // Random reads.
     for _ in 0..3000 {
         let reads = 1 + rng.below(6) as usize;
@@ -160,7 +202,12 @@ fn input_cases(rng: &mut Rng) {
                 (0..n).map(|_| input_byte(rng)).collect()
             })
             .collect();
-        run_input(&chunks);
+        let change_at = if rng.below(2) == 0 {
+            0
+        } else {
+            1 + rng.below(3) as usize
+        };
+        run_input(&chunks, change_at);
     }
 }
 

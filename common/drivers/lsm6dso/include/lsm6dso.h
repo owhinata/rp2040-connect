@@ -30,8 +30,9 @@ int lsm6dso_fifo_buffer_words(const uint8_t *buffer, size_t length, const uint8_
 void lsm6dso_cal_set_lookup(const struct device *dev, lsm6dso_cal_lookup_t lookup);
 void lsm6dso_cal_reload(const struct device *dev);
 void lsm6dso_cal_status(const struct device *dev, struct lsm6dso_cal_status *status);
-/* Takes the gyro bias from the sensor at rest, now. Runs the sensor at a low
- * rate for up to three seconds if it is off, and switches it off again.
+/* Takes the gyro bias from the sensor at rest, now. Runs both sensors at a
+ * low rate (104 Hz) for up to three seconds, whatever their rates, and puts
+ * them back to their rates (off if they were off).
  * Returns 0 when the bias was updated, -EBUSY while a stream owns the sensor,
  * -EAGAIN if the sensor did not rest, -ERANGE if the reading was too far from
  * the stored calibration to be a bias.
@@ -57,7 +58,10 @@ void lsm6dso_fifo_get_stats(const struct device *dev, struct lsm6dso_fifo_stats 
  * timestamp words) between two readings of the caller's clock, so that the
  * two clocks can be related. The counter was sampled somewhere between
  * *before_us and *after_us. Returns -EAGAIN if two consecutive reads
- * disagree, which would indicate a torn multi-byte read.
+ * disagree, which would indicate a torn multi-byte read: the second is
+ * before the first, or later than the caller's clock allows from before
+ * the first read to after the second (a tick per 20 us and 4 more, never
+ * 256 or more).
  * Thread context only; waits for a FIFO transfer in progress. */
 int lsm6dso_timestamp_read(const struct device *dev, int64_t (*clock_us)(void), uint32_t *tick,
 			   int64_t *before_us, int64_t *after_us);

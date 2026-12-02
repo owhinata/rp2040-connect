@@ -205,6 +205,11 @@ struct StreamState {
 }
 
 impl StreamControl for Stream<'_> {
+    /// One command at a time: nothing to wait for.
+    type Guard = ();
+
+    async fn lock(&self) {}
+
     fn device_get_binding(&self, name: &[u8]) -> Option<bool> {
         if name == b"lsm6dsox@6a" {
             return self.cfg.get().ready.then_some(true);

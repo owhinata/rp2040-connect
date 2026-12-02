@@ -495,12 +495,18 @@ pub fn strtoul_base0(s: &[u8]) -> (u32, usize) {
     (value, if any != 0 { i } else { 0 })
 }
 
-/// parse_named_int(): a number (strtoul(), base 0, of the whole word, as
-/// an `int`), else the index of the name in `heystack`, else -ENOTSUP.
+/// parse_named_int(): a number (strtoul(), base 0, of the whole word, at
+/// least one digit) below SENSOR_CHAN_MAX and SENSOR_ATTR_MAX (INT16_MAX:
+/// a common or a private one; else -ENOTSUP), else the index of the name
+/// in `heystack`, else -ENOTSUP.
 pub fn parse_named_int(name: &[u8], heystack: &[&str]) -> i32 {
     let (value, end) = strtoul_base0(name);
-    if end == name.len() {
-        return value as i32;
+    if end != 0 && end == name.len() {
+        return if value < i16::MAX as u32 {
+            value as i32
+        } else {
+            -ENOTSUP
+        };
     }
     heystack
         .iter()
@@ -1007,9 +1013,11 @@ pub async fn get_read<T: Terminal, H: Copy, D: SensorDevice>(
     sensor_shell_processing_callback(sh, rc, Some(SensorBuf::Generic(frame))).await;
 }
 
-/// cmd_sensor_attr_set(): each group of channel, attribute and value; an
-/// unknown channel or attribute or a bad value ends the command with
-/// -EINVAL, a failed set is printed and the next group follows.
+/// cmd_sensor_attr_set(): each group of channel, attribute and value
+/// ("Wrong number of args" and -EINVAL, before any is set, when the last
+/// group is not complete); an unknown channel or attribute or a bad value
+/// ends the command with -EINVAL, a failed set is printed and the next
+/// group follows.
 pub async fn cmd_sensor_attr_set<T: Terminal, H: Copy, D: SensorDevice>(
     sh: &mut Shell<T, H>,
     dev: Option<&D>,
@@ -1018,10 +1026,13 @@ pub async fn cmd_sensor_attr_set<T: Terminal, H: Copy, D: SensorDevice>(
     let Some(dev) = dev else {
         return device_unknown(sh, word(argv, 1)).await;
     };
+    if !argv.len().saturating_sub(2).is_multiple_of(3) {
+        print_line(sh, &[S(b"Wrong number of args")]).await;
+        return -EINVAL;
+    }
     let mut i = 2;
     while i < argv.len() {
-        let (chan_name, attr_name, value_str) =
-            (word(argv, i), word(argv, i + 1), word(argv, i + 2));
+        let (chan_name, attr_name, value_str) = (argv[i], argv[i + 1], argv[i + 2]);
         let channel = parse_named_int(chan_name, &SENSOR_CHANNEL_NAME);
         let attr = parse_sensor_attribute(dev.is_lsm6dsox(), attr_name);
         if channel < 0 {
@@ -1122,8 +1133,9 @@ async fn attr_get_handler<T: Terminal, H: Copy, D: SensorDevice>(
     );
 }
 
-/// cmd_sensor_attr_get(): the pairs of channel and attribute, or every
-/// channel with every common attribute (failures other than -EINVAL
+/// cmd_sensor_attr_get(): the pairs of channel and attribute ("Wrong
+/// number of args" and -EINVAL when the last pair is not complete), or
+/// every channel with every common attribute (failures other than -EINVAL
 /// printed).
 pub async fn cmd_sensor_attr_get<T: Terminal, H: Copy, D: SensorDevice>(
     sh: &mut Shell<T, H>,
@@ -1134,9 +1146,13 @@ pub async fn cmd_sensor_attr_get<T: Terminal, H: Copy, D: SensorDevice>(
         return device_unknown(sh, word(argv, 1)).await;
     };
     if argv.len() > 2 {
+        if !(argv.len() - 2).is_multiple_of(2) {
+            print_line(sh, &[S(b"Wrong number of args")]).await;
+            return -EINVAL;
+        }
         let mut i = 2;
         while i < argv.len() {
-            attr_get_handler(sh, dev, word(argv, i), word(argv, i + 1), true).await;
+            attr_get_handler(sh, dev, argv[i], argv[i + 1], true).await;
             i += 2;
         }
     } else {
@@ -1186,6 +1202,10 @@ pub async fn cmd_trig_sensor<T: Terminal, H: Copy, D: SensorDevice>(
         } else {
             slot.store(true, Ordering::Release);
             err = dev.trigger_set(trigger as u32, true).await;
+            if err != 0 {
+                // The trigger is not set: free the entry again.
+                slot.store(false, Ordering::Release);
+            }
             trigger_enabled = true;
         }
     } else if argv[2] == b"off" {
@@ -1250,9 +1270,13 @@ mod tests {
         assert_eq!(parse_named_int(b"7", ch), 7);
         assert_eq!(parse_named_int(b"0x10", ch), 16);
         assert_eq!(parse_named_int(b"010", ch), 8);
-        assert_eq!(parse_named_int(b"", ch), 0);
-        assert_eq!(parse_named_int(b"-1", ch), -1);
-        assert_eq!(parse_named_int(b"4294967296", ch), -1);
+        assert_eq!(parse_named_int(b"", ch), -134);
+        assert_eq!(parse_named_int(b"79", ch), 79);
+        assert_eq!(parse_named_int(b"32766", ch), 32766);
+        assert_eq!(parse_named_int(b"32767", ch), -134);
+        assert_eq!(parse_named_int(b"65536", ch), -134);
+        assert_eq!(parse_named_int(b"-1", ch), -134);
+        assert_eq!(parse_named_int(b"4294967296", ch), -134);
         assert_eq!(parse_named_int(b"0x", ch), -134);
         assert_eq!(parse_named_int(b"acc", ch), -134);
         assert_eq!(parse_sensor_attribute(true, b"fifo_watermark"), 19);

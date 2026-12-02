@@ -473,7 +473,12 @@ after moving to another access point the board connects to the PC behind that on
 
 `imu start` waits up to 3 s for the first connection before acquisition begins. If the
 connection is not made in time, acquisition starts alone and batches are discarded and counted
-until it is.
+until it is. The connection waits up to 5 s for the broker's CONNACK, reading it in as many
+pieces as it comes in.
+
+An `imu stop` (from the other shell: USB console or Telnet) while `imu start` is still
+configuring cancels that start ("Stopped while starting"); one during the 3 s wait ends the
+run before the sensor's FIFO is started.
 
 ### 4.3 States
 
@@ -499,9 +504,10 @@ entry `imu.device` (default `rp2040`).
 
 ### 5.1 info
 
-Sent when a measurement starts, on reconnection and when the stream restarts after a FIFO
-error. It uses QoS 1, but is not resent when no PUBACK arrives; it goes out again at the next
-reconnection or change.
+Sent when a measurement starts, on reconnection and whenever the epoch changes (a stream
+restart after a FIFO error, or an unknown FIFO word), so the retained info always carries the
+epoch of the batches. It uses QoS 1, but is not resent when no PUBACK arrives; it goes out
+again at the next reconnection or change.
 
 | Field | Meaning |
 |---|---|
@@ -607,7 +613,10 @@ second and about 0.68 Mbit/s of payload.
 A `session_id` is assigned at every `imu start`. The first 8 bytes are the chip's unique ID,
 the next 4 a counter kept in the key-value store (big-endian), and the rest 0. The counter is
 stored before the measurement starts, so an ID is never reused across reboots or power loss.
-Erasing the key-value store resets the counter to 1.
+Erasing the key-value store resets the counter to 1. The counter starts at 1 only when
+`imu.session` is not there: a value that cannot be read, or is not 4 bytes, refuses
+`imu start` ("Cannot assign a session ID", -22 for the length) and is left for the user to
+look at or delete.
 
 ## 7. Time
 
@@ -674,7 +683,8 @@ access point) by default, or a fixed server set with `CONFIG_NINA_NTP_SERVER`. T
 point's subnet (`allow 10.42.0.0/24`, `local stratum 10`).
 
 - A query is sent every 2 s (`CONFIG_NINA_NTP_INTERVAL_MS`) and the reply is polled for at
-  1 ms intervals.
+  1 ms intervals. Only a datagram from the server's address and port that carries the
+  request's transmit time is taken as the reply.
 - Of the last eight exchanges, the one with the shortest round trip gives the offset. The
   error from an asymmetric path is bounded by half the round trip, so a short one is the more
   certain.
@@ -824,7 +834,8 @@ replaced; `M` stays the calibration's.
   from zero without a calibration) bounds the damage.
 - **The sensor is never started automatically.** Tracking runs only while a FIFO stream runs
   (an `imu start` measurement, `sensor stream`). Otherwise `imu cal zero` takes one reading on
-  request, running the sensor at 104 Hz for up to three seconds.
+  request, running both sensors at 104 Hz for up to three seconds whatever their rates, and
+  putting their rates back afterwards.
 - The value is kept in RAM only. A reboot, a reload from the KV store or a range change
   returns to the stored bias.
 - It is not applied to the RAW data sent over MQTT. When the PC applies a calibration to the
@@ -835,8 +846,7 @@ Replaying the two recordings at hand (about 6 minutes each) through this code ga
 while the pose was being changed and resumed updating one to two seconds after the board was
 put down. The final value agreed with the mean over the resting periods within 0.3 LSB
 (0.02 dps). On hardware the bias was updated every second during a measurement, and
-`cpu_active` rose by 0.3 to 0.6 points. `imu cal zero` took about 1.4 seconds, and the result
-differed by less than 0.3 LSB between a sensor that had been off and one that was running.
+`cpu_active` rose by 0.3 to 0.6 points. `imu cal zero` took about 1.4 seconds.
 
 ### 8.6 What has been verified, and limits
 
@@ -1143,6 +1153,9 @@ does what Zephyr's NVS does (the mount fails if the ends of both sectors are
 written; if either is erased, it erases the area and starts empty). `kv wipe confirm` erases the settings' partition
 (`storage_partition`, chosen by the same expression as the NVS backend's) and starts the settings again
 (`common/services/kv/port/zephyr/kv_store_wipe.c`), which also makes an area that does not mount usable.
+The command (`common/shell/kv/kv_shell.c`, shared by the builds) then empties the stored Wi-Fi credentials'
+SSID cache (`wifi_credentials_delete_all()`), so the erased networks are no longer listed and their slots are
+free before a restart.
 
 #### 9.2.5 Fatal errors and the log
 
@@ -1242,8 +1255,9 @@ the SPI at the caller's priority and serializes with `nina_lock`. The lock order
   and writes what the other stored.
 - If the area holds data that is neither Zephyr's NVS nor erased (the NuttX port's earlier format,
   what another firmware left), the NuttX port does not erase it, reports it in `dmesg`, and the
-  KV operations return an error (`-EILSEQ`). `kv wipe confirm` erases it. What
-  the Zephyr build does is in section 9.2.4.
+  KV operations return an error (`-EILSEQ`). `kv wipe confirm` erases it. An area where power was lost
+  while NVS wrote its first ATE is not such data: it is mounted as NVS's start-up would
+  (`common/compat/README.md`). What the Zephyr build does is in section 9.2.4.
 
 #### 9.3.5 Fatal errors and the log
 

@@ -216,6 +216,39 @@ pub fn flash_kv_nvs_ate_valid(slot: &[u8; 8], crc: u8, slot_pos: u32, close: boo
     true
 }
 
+/// The sector offsets of the first ATE slot and of the close slot.
+pub const FLASH_KV_NVS_FIRST_SLOT: u32 = FLASH_KV_SECTOR_SIZE - 2 * FLASH_KV_NVS_ATE_SIZE;
+pub const FLASH_KV_NVS_CLOSE_SLOT: u32 = FLASH_KV_SECTOR_SIZE - FLASH_KV_NVS_ATE_SIZE;
+
+/// flash_kv_erased(): whether all of `p` reads as the erase value.
+pub fn flash_kv_erased(p: &[u8]) -> bool {
+    p.iter().all(|&b| b == FLASH_KV_ERASE_VALUE)
+}
+
+/// An ATE slot as nvs_startup() sees it when it walks the slots of the
+/// write sector down to its write position (enum flash_kv_nvs_slot_e).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NvsSlot {
+    /// A valid ATE ([`flash_kv_nvs_ate_valid`]).
+    Ate = 0,
+    /// Erased: the write position.
+    Erased = 1,
+    /// Neither: an ATE whose write was interrupted, which NVS steps over.
+    Torn = 2,
+}
+
+/// flash_kv_nvs_slot(): what the 8 bytes `slot` at sector offset
+/// `slot_pos` are (`crc` is crc8_ccitt(0xff, slot, 7)).
+pub fn flash_kv_nvs_slot(slot: &[u8; 8], crc: u8, slot_pos: u32) -> NvsSlot {
+    if flash_kv_erased(slot) {
+        NvsSlot::Erased
+    } else if flash_kv_nvs_ate_valid(slot, crc, slot_pos, false) {
+        NvsSlot::Ate
+    } else {
+        NvsSlot::Torn
+    }
+}
+
 /// The NuttX build's earlier format (NuttX's NVS): 16-byte ATEs.
 pub const FLASH_KV_NUTTX_ATE_SIZE: u32 = 16;
 pub const FLASH_KV_NUTTX_ATE_CRC_LEN: usize = 11;
@@ -284,7 +317,7 @@ pub fn flash_kv_nuttx_ate_plausible(slot: &[u8; 16], crc: u8, blocksize: u32, cl
 pub enum Layout {
     /// At least one sector in Zephyr's NVS layout.
     Nvs = 0,
-    /// All erased.
+    /// Erased (first ATE slots aside).
     Empty = 1,
     /// The NuttX build's earlier format.
     Nuttx = 2,
@@ -417,8 +450,32 @@ impl<F: KvFlash, L: KvLog> FlashKv<F, L> {
         0
     }
 
-    /// flash_kv_layout(): reads the last 32 bytes of each sector and,
-    /// unless a sector is Zephyr's, the whole area.
+    /// kv_layout_torn_sector(): a sector at `start` whose first ATE slot is
+    /// torn and close slot erased is Zephyr's NVS if, walking the slots
+    /// below the first one down to an erased slot as nvs_startup() does,
+    /// one holds a valid ATE.
+    fn kv_layout_torn_sector(&mut self, start: u32) -> Result<bool, Error> {
+        let mut slot = [0u8; FLASH_KV_NVS_ATE_SIZE as usize];
+        let mut pos = FLASH_KV_NVS_FIRST_SLOT - FLASH_KV_NVS_ATE_SIZE;
+        while pos > 0 {
+            self.flash.read(start + pos, &mut slot)?;
+            match flash_kv_nvs_slot(
+                &slot,
+                crc8_ccitt(0xff, &slot[..FLASH_KV_NVS_ATE_CRC_LEN]),
+                pos,
+            ) {
+                NvsSlot::Ate => return Ok(true),
+                NvsSlot::Erased => return Ok(false),
+                NvsSlot::Torn => {}
+            }
+            pos -= FLASH_KV_NVS_ATE_SIZE;
+        }
+        Ok(false)
+    }
+
+    /// flash_kv_layout(): reads the last 32 bytes of each sector, the
+    /// slots below a torn first ATE slot and, unless a sector is Zephyr's,
+    /// the whole area.
     pub fn flash_kv_layout(&mut self) -> Result<Layout, Error> {
         let mut nvs_sectors = 0;
         let mut nuttx_blocks = 0;
@@ -426,21 +483,27 @@ impl<F: KvFlash, L: KvLog> FlashKv<F, L> {
         let mut erased = true;
 
         for sector in 0..FLASH_KV_SECTORS {
-            let end = FLASH_KV_OFFSET + (sector + 1) * FLASH_KV_SECTOR_SIZE;
-            self.flash.read(end - tail.len() as u32, &mut tail)?;
+            let start = FLASH_KV_OFFSET + sector * FLASH_KV_SECTOR_SIZE;
+            self.flash
+                .read(start + FLASH_KV_SECTOR_SIZE - tail.len() as u32, &mut tail)?;
             let nvs_first: &[u8; 8] = tail[16..24].try_into().unwrap();
             let nvs_close: &[u8; 8] = tail[24..32].try_into().unwrap();
-            if flash_kv_nvs_ate_valid(
+            // A valid first or close ATE, or a torn first slot with a
+            // valid ATE below it (the walk reads only then).
+            let nvs = flash_kv_nvs_ate_valid(
                 nvs_first,
                 crc8_ccitt(0xff, &nvs_first[..FLASH_KV_NVS_ATE_CRC_LEN]),
-                FLASH_KV_SECTOR_SIZE - 2 * FLASH_KV_NVS_ATE_SIZE,
+                FLASH_KV_NVS_FIRST_SLOT,
                 false,
             ) || flash_kv_nvs_ate_valid(
                 nvs_close,
                 crc8_ccitt(0xff, &nvs_close[..FLASH_KV_NVS_ATE_CRC_LEN]),
-                FLASH_KV_SECTOR_SIZE - FLASH_KV_NVS_ATE_SIZE,
+                FLASH_KV_NVS_CLOSE_SLOT,
                 true,
-            ) {
+            ) || (flash_kv_erased(nvs_close)
+                && !flash_kv_erased(nvs_first)
+                && self.kv_layout_torn_sector(start)?);
+            if nvs {
                 nvs_sectors += 1;
             }
             if flash_kv_nuttx_ate_plausible(
@@ -457,10 +520,15 @@ impl<F: KvFlash, L: KvLog> FlashKv<F, L> {
                 nuttx_blocks += 1;
             }
         }
+        // Erased but for the first ATE slot of each sector.
         let mut off = 0;
         while off < FLASH_KV_SIZE && erased && nvs_sectors == 0 {
             self.flash.read(FLASH_KV_OFFSET + off, &mut tail)?;
-            erased = tail.iter().all(|&b| b == FLASH_KV_ERASE_VALUE);
+            erased = tail.iter().enumerate().all(|(i, &b)| {
+                let pos = (off + i as u32) % FLASH_KV_SECTOR_SIZE;
+                b == FLASH_KV_ERASE_VALUE
+                    || (FLASH_KV_NVS_FIRST_SLOT..FLASH_KV_NVS_CLOSE_SLOT).contains(&pos)
+            });
             off += tail.len() as u32;
         }
         Ok(flash_kv_layout_classify(nvs_sectors, nuttx_blocks, erased))

@@ -8,7 +8,8 @@
 //! (common/drivers/lsm6dso/port/zephyr/lsm6dso_sensor.c with
 //! lsm6dso_rtio.c and lsm6dso_rtio_stream.c): its attributes
 //! (lsm6dso_attr_set(), lsm6dso_attr_get()), the single read's
-//! sample_fetch() and channel_get() with the conversion in effect, no
+//! sample_fetch(), which converts with the conversion in effect, and
+//! channel_get(), which gives what the last fetch converted, no
 //! trigger_set(), the sensor clock; the devices of the RTOS builds' list
 //! as the shell finds them by name ([`shell_device_get_binding`],
 //! [`device_get_binding`], [`shell_device_filter`]); and its FIFO stream
@@ -21,9 +22,13 @@
 
 pub mod rtio_stream;
 
+use core::cell::Cell;
+
+use embassy_sync::blocking_mutex::Mutex as BlockingMutex;
+use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use log_ram::log_wrn;
 use lsm6dso::Errno;
-use lsm6dso::lsm6dso_cal::cal_to_micro;
+use lsm6dso::lsm6dso_cal::{CalKind, cal_to_micro};
 use lsm6dso::lsm6dso_fifo::LSM6DSO_FIFO_MAX_WATERMARK;
 use sensor::errno::{EINVAL, ENOSYS, ENOTSUP};
 use sensor::sensor::{
@@ -88,16 +93,34 @@ pub fn shell_device_filter(idx: usize) -> Option<&'static str> {
     (idx == 0 && is_ready()).then_some(LSM6DSOX_NODE_NAME)
 }
 
+/// The last single read of each sensor (accelerometer, gyro), converted
+/// when it was fetched (`struct lsm6dso_data`'s accel_out and gyro_out,
+/// under its sample_lock): what channel_get() returns. Zeros before the
+/// first fetch.
+static SAMPLE: BlockingMutex<CriticalSectionRawMutex, Cell<[[i32; 3]; 2]>> =
+    BlockingMutex::new(Cell::new([[0; 3]; 2]));
+
+/// lsm6dso_keep_sample(): the sample just read, converted with the
+/// conversion in effect as the FIFO decoder converts (lsm6dso_convert()),
+/// kept for channel_get().
+fn keep_sample(kind: CalKind, raw: [i16; 3]) {
+    let (accel_cal, gyro_cal) = LSM6DSOX.copy_cal();
+    let (out, slot) = match kind {
+        CalKind::Accel => (accel_cal.apply(&raw), 0),
+        CalKind::Gyro => (gyro_cal.apply(&raw), 1),
+    };
+    SAMPLE.lock(|sample| {
+        let mut kept = sample.get();
+        kept[slot] = out;
+        sample.set(kept);
+    });
+}
+
 /// The converted single read of one sensor's channel
-/// (lsm6dso_converted_channel_get()): its last sample through the
-/// conversion in effect, in micro-units as `sensor_value`s; -ENOTSUP for
+/// (lsm6dso_converted_channel_get()): its last sample as it was converted
+/// when it was fetched, in micro-units as `sensor_value`s; -ENOTSUP for
 /// another channel.
-fn converted_channel_get(
-    acc: [i16; 3],
-    gyro: [i16; 3],
-    chan: u16,
-    val: &mut [SensorValue; 3],
-) -> i32 {
+fn converted_channel_get(chan: u16, val: &mut [SensorValue; 3]) -> i32 {
     let (accel, first, last) = match chan {
         SENSOR_CHAN_ACCEL_X => (true, 0, 0),
         SENSOR_CHAN_ACCEL_Y => (true, 1, 1),
@@ -109,13 +132,7 @@ fn converted_channel_get(
         SENSOR_CHAN_GYRO_XYZ => (false, 0, 2),
         _ => return -ENOTSUP,
     };
-    // lsm6dso_convert(): the conversions in effect now.
-    let (accel_cal, gyro_cal) = LSM6DSOX.copy_cal();
-    let out = if accel {
-        accel_cal.apply(&acc)
-    } else {
-        gyro_cal.apply(&gyro)
-    };
+    let out = SAMPLE.lock(|sample| sample.get()[if accel { 0 } else { 1 }]);
     for (slot, axis) in val.iter_mut().zip(first..=last) {
         let micro = cal_to_micro(out[axis]);
         *slot = SensorValue {
@@ -209,7 +226,7 @@ impl SensorDevice for Lsm6dsoSensor {
     }
 
     /// lsm6dso_sample_fetch(SENSOR_CHAN_ALL): the accelerometer, then the
-    /// gyro, with the chip held.
+    /// gyro, each converted and kept as it is read, with the chip held.
     async fn sample_fetch(&self) -> i32 {
         let mut chip = match LSM6DSOX.acquire().await {
             Ok(chip) => chip,
@@ -218,16 +235,20 @@ impl SensorDevice for Lsm6dsoSensor {
         if let Err(e) = LSM6DSOX.fetch_accel(&mut chip).await {
             return e.neg();
         }
-        rc(LSM6DSOX.fetch_gyro(&mut chip).await)
+        keep_sample(CalKind::Accel, chip.acc());
+        if let Err(e) = LSM6DSOX.fetch_gyro(&mut chip).await {
+            return e.neg();
+        }
+        keep_sample(CalKind::Gyro, chip.gyro());
+        0
     }
 
-    /// lsm6dso_channel_get(), with the chip held.
+    /// lsm6dso_channel_get(): the values of the last sample_fetch(),
+    /// converted then, without the chip: a fetch and the channel_get()
+    /// calls after it read one sample with one conversion, whatever happens
+    /// to the chip in between (a stream that starts, a range change).
     async fn channel_get(&self, chan: u16, val: &mut [SensorValue; 3]) -> i32 {
-        let chip = match LSM6DSOX.acquire().await {
-            Ok(chip) => chip,
-            Err(e) => return e.neg(),
-        };
-        converted_channel_get(chip.acc(), chip.gyro(), chan, val)
+        converted_channel_get(chan, val)
     }
 
     /// The sensor clock: the TIMER's microseconds in ns

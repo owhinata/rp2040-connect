@@ -10,9 +10,10 @@
  * errors are NuttX's EAI_* values.
  *
  * Sockets: the zsock_*() calls are NuttX's socket(), connect(), send(),
- * sendto(), sendmsg(), recv(), poll() and close() (the NINA's sockets
- * through usrsock, common/drivers/nina/port/nuttx/nina_usrsock.c), -1 and
- * errno as in Zephyr, with Zephyr's names of the flags and poll events
+ * sendto(), sendmsg(), recv(), recvfrom(), poll() and close() (the NINA's
+ * sockets through usrsock, common/drivers/nina/port/nuttx/nina_usrsock.c,
+ * which gives a datagram's sender to recvfrom()), -1 and errno as in
+ * Zephyr, with Zephyr's names of the flags and poll events
  * (ZSOCK_MSG_DONTWAIT, ZSOCK_POLL*, the same values here).  The waits are
  * the driver's: a blocking connect or send waits in it as in the Zephyr
  * build, a receive or poll() waits for the events that the NINA's event
@@ -56,6 +57,8 @@ int close(int fd);
 #define zsock_send(sock, buf, len, flags) send(sock, buf, len, flags)
 #define zsock_sendmsg(sock, msg, flags) sendmsg(sock, msg, flags)
 #define zsock_recv(sock, buf, max_len, flags) recv(sock, buf, max_len, flags)
+#define zsock_recvfrom(sock, buf, max_len, flags, src_addr, addrlen) \
+  recvfrom(sock, buf, max_len, flags, src_addr, addrlen)
 
 #define zsock_pollfd pollfd
 #define ZSOCK_POLLIN   POLLIN

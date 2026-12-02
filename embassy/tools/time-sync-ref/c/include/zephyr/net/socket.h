@@ -25,7 +25,8 @@ int zsock_socket(int family, int type, int proto);
 int zsock_close(int sock);
 ssize_t zsock_sendto(int sock, const void *buf, size_t len, int flags,
 		     const struct sockaddr *dest_addr, socklen_t addrlen);
-ssize_t zsock_recv(int sock, void *buf, size_t max_len, int flags);
+ssize_t zsock_recvfrom(int sock, void *buf, size_t max_len, int flags, struct sockaddr *src_addr,
+		       socklen_t *addrlen);
 char *zsock_inet_ntop(int family, const void *src, char *dst, size_t size);
 
 #endif
