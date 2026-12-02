@@ -5,8 +5,8 @@
 Arduino Nano RP2040 Connect 向けに、Raspberry Pi Pico SDK と Contiki-NG のカーネルでファームウェアを
 ビルドする環境です。`freertos/`、`threadx/` と同じく、必要なものを `contiki/` の下に取得します。
 
-いまあるのは、Contiki-NG のプラットフォーム（時計、rtimer、割り込みの停止、アイドル）と、USB のシェル（汎用のコマンドと RAM ログ）です。
-KV、センサーの取得、Wi-Fi と MQTT の送信はまだありません。作りは [`design/contiki-port-ja.md`](../design/contiki-port-ja.md) にあります。
+いまあるのは、Contiki-NG のプラットフォーム（時計、rtimer、割り込みの停止、アイドル）と、USB のシェル（汎用のコマンドと RAM ログ）、
+KV、異常停止の記録です。センサーの取得、Wi-Fi と MQTT の送信はまだありません。作りは [`design/contiki-port-ja.md`](../design/contiki-port-ja.md) にあります。
 
 | 項目 | 内容 |
 |---|---|
@@ -45,8 +45,9 @@ contiki/script/build.sh [--clean] [-j N] [-v] [-DNAME=VALUE ...] [APP]
 contiki/script/host_tests.sh [-v]
 ```
 
-Contiki-NG のカーネルとプラットフォーム（時計、イベントタイマーの起こし方、アイドル、rtimer）と、シェル（USB のセッション、
-コマンド、待つコマンド、Zephyr の API を共有のソースに提供する互換層のうち使う部分）を、Pico SDK の偽物の上でホストの `cc` でビルドして走らせます（数秒）。ボードは要りません。
+Contiki-NG のカーネルとプラットフォーム（時計、イベントタイマーの起こし方、アイドル、rtimer）、KV（ほかの OS のファームウェアが
+残した領域の読み書き）、シェル（USB のセッション、コマンド、待つコマンド、Zephyr の API を共有のソースに提供する互換層のうち
+使う部分、異常停止の記録のこのビルドの部分）を、Pico SDK とフラッシュの偽物の上でホストの `cc` でビルドして走らせます（数秒）。ボードは要りません。
 
 ## 書き込み
 
@@ -76,20 +77,29 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 | `devmem <address> [<width> [<value>]]` | メモリーの読み書き。アドレスと値は 16 進、幅は 8・16・32 ビット（省略時 32）。値を付けると書き込み |
 | `dmesg` | RAM ログ（4 KB。再起動をまたいで残る） |
 | `free` | `malloc()` の使用量とまだ取れる量、スタックの大きさと最大の使用量 |
+| `kv set <key> <value>`、`kv sethex <key> <hex>`、`kv get <key>`、`kv delete <key>` | KV（設定と校正値）の読み書き。`get` は 16 進で表示 |
+| `kv wipe confirm` | KV の領域全体（Wi-Fi の資格情報も）を消す |
+| `fault` | 前回の実行を止めた異常停止の記録 |
 | `reboot` | 再起動 |
 | `bootsel` | BOOTSEL（`RPI-RP2` ドライブ）で再起動 |
 
 - 行の編集、Tab 補完、履歴は、ほかの OS のファームウェアのシェルと同じです（←→、Home・End、Delete、上下の矢印、Tab、
   Ctrl-A・Ctrl-E・Ctrl-K・Ctrl-U・Ctrl-W など）。Ctrl-C は行を捨てます。コマンド（`sleep`）の実行中に打った Ctrl-C は、
   FreeRTOS 版と同じく、コマンドが終わってから効きます。
-- ほかの OS のファームウェアの `ps`、`fault`、`kv`、`imu`、`wifi` などは、まだありません。
+- 異常停止（HardFault、`panic()`、アサート、スタックのあふれ）が起こると、記録を残して自動で再起動します。記録は、次に端末を
+  つないだときの表示、`fault`、`dmesg` で見られます。記録の「In task」は、止まったときに走っていた Contiki-NG のプロセスの名前
+  （プロセスの外なら `main`）です。スタックのあふれは、アイドルに入るたびにスタックの底を確かめて見つけます。
+- KV はフラッシュの末尾 8 KB にあり、形式はほかの OS のファームウェアと同じです。別の OS のファームウェアに書き換えても残り、
+  ほかの OS のファームウェアが書いた値（校正値、`imu.port` など）をそのまま読みます。領域に別のデータがあると `kv` は `-138` で
+  失敗し、`dmesg` に案内が出ます。消すのは `kv wipe confirm` です。
+- ほかの OS のファームウェアの `ps`、`imu`、`wifi` などは、まだありません。
 
 ## ディレクトリー
 
 | 場所 | 内容 |
 |---|---|
 | `app/usb-console/` | アプリ: ビルド（`CMakeLists.txt`）、Contiki-NG のアプリの設定（`project-conf.h`）、USB のコンソールのプロセスとコマンドの表（`src/`） |
-| `lib/compat/` | Zephyr 互換層（`common/compat`）のうち、このビルドが使う部分と、スレッドを持たない OS のためのプリミティブ |
+| `lib/compat/` | Zephyr 互換層（`common/compat`）のうち、このビルドが使う部分と、スレッドを持たない OS のためのプリミティブ、異常停止の記録の Contiki-NG の部分 |
 | `lib/shell/` | シェルのセッション、待つコマンド（protothread）、このビルドの `sleep` と `free` |
 | `platform/` | Pico SDK の上の RP2040 で Contiki-NG を動かす部分: カーネルのビルド（`contiki_ng.cmake`）、設定（`contiki-conf.h`）、起動の段階とアイドル、時計、rtimer、割り込みの停止、watchdog |
 | `contiki-ng.cmake` | Contiki-NG の取得（バージョンとハッシュ） |

@@ -16,15 +16,21 @@
 #include "sys/platform.h"
 
 #include "clock-arch.h"
+#include "fault.h"
+#include "fault_os_stack.h"
 #include "log_ram.h"
 
-/* Before the clock and the kernel's processes: the RAM log kept across the
- * restart (common/compat/include/log_ram.h), first, as the other builds on
- * the Pico SDK check it first in main().
+/* Before the clock and the kernel's processes, as the other builds on the
+ * Pico SDK start main() (common/app/port/pico_sdk/usb_console.c,
+ * usb_console_early_init()): the RAM log kept across the restart
+ * (common/compat/include/log_ram.h), then the record the last run may have
+ * left of a fatal error (common/compat/port/fault.h: fault_boot() keeps it
+ * for "fault", writes it into the RAM log and clears it).
  */
 void platform_init_stage_one(void)
 {
 	log_ram_initialize();
+	fault_boot();
 }
 
 /* After the kernel's processes and before the network: the console, the
@@ -41,15 +47,20 @@ void platform_init_stage_three(void)
 {
 }
 
-/* Called by Contiki-NG's main loop when no process had anything to do.  An
- * interrupt that polls a process after process_run() returned is seen
- * here: the interrupts are disabled before process_nevents() is read and
- * stay disabled until WFI, which wakes on an interrupt that is pending
- * while they are; its handler runs when they are enabled again.
+/* Called by Contiki-NG's main loop when no process had anything to do.
+ * First the check of the stack's bottom (fault_os_stack.h), which ends in
+ * the fatal error exit when the stack has overflowed.  An interrupt that
+ * polls a process after process_run() returned is seen here: the
+ * interrupts are disabled before process_nevents() is read and stay
+ * disabled until WFI, which wakes on an interrupt that is pending while
+ * they are; its handler runs when they are enabled again.
  */
 void platform_idle(void)
 {
-	uint32_t status = save_and_disable_interrupts();
+	uint32_t status;
+
+	fault_os_stack_check();
+	status = save_and_disable_interrupts();
 
 	if (process_nevents() == 0 && clock_arch_wake_set()) {
 		__wfi();

@@ -19,6 +19,7 @@
 #include "pico/bootrom.h"
 #include "pico/time.h"
 
+#include "fault.h"
 #include "rp2040_timer_us.h"
 
 /* Contiki-NG's clock_time(), cut to 32 bits: the TIMER in milliseconds
@@ -45,12 +46,12 @@ static inline void kernel_shell_os_bootsel(uint32_t delay_ms)
 	reset_usb_boot(0, 0);
 }
 
-/* No record of fatal errors is kept ("fault" is not in the table of
- * commands, contiki/app/usb-console/src/commands.c).
+/* The record fault_boot() took at the start (common/compat/port/pico_sdk/
+ * fault.c, from contiki/platform/platform.c).
  */
 static inline const struct fault_record *kernel_shell_os_fault_last(void)
 {
-	return NULL;
+	return fault_last();
 }
 
 #endif /* KERNEL_SHELL_OS_IMPL_H */

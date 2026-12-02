@@ -33,7 +33,10 @@
  *   k_mutex              a nesting count: with one thread no other holder
  *                        can exist, so a lock never waits.  A protothread
  *                        does not hold one across a wait (design/contiki-port.md)
- *   Z_OS_ASSERT()        panic()
+ *   Z_OS_ASSERT()        app_assert_failed() of the fatal error exit
+ *                        (common/compat/port/pico_sdk/fault.c: records the
+ *                        file and line, restarts the board), as the
+ *                        FreeRTOS build's configASSERT()
  */
 
 #ifndef CONTIKI_LIB_COMPAT_ZEPHYR_KERNEL_OS_IMPL_H
@@ -77,10 +80,13 @@ struct k_mutex {
 		.count = 0                                                                         \
 	}
 
+/* common/compat/port/pico_sdk/fault.c */
+void app_assert_failed(const char *file, int line);
+
 #define Z_OS_ASSERT(test)                                                                          \
 	do {                                                                                       \
 		if (!(test)) {                                                                     \
-			panic("assertion failed: %s", #test);                                      \
+			app_assert_failed(__FILE__, __LINE__);                                     \
 		}                                                                                  \
 	} while (0)
 

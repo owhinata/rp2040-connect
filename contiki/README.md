@@ -5,9 +5,9 @@ English | [日本語](README_ja.md)
 The environment that builds the firmware for the Arduino Nano RP2040 Connect with the Raspberry Pi Pico
 SDK and the Contiki-NG kernel. As `freertos/` and `threadx/`, it fetches what it needs under `contiki/`.
 
-For now it has Contiki-NG's platform (the clock, the real-time timer, the interrupt switch, the idle wait)
-and the USB shell with the generic commands and the RAM log. The key-value store, the sensor's
-acquisition, Wi-Fi and the MQTT transport are not there yet. How it is made is in
+For now it has Contiki-NG's platform (the clock, the real-time timer, the interrupt switch, the idle wait),
+the USB shell with the generic commands and the RAM log, the key-value store and the record of fatal
+errors. The sensor's acquisition, Wi-Fi and the MQTT transport are not there yet. How it is made is in
 [`design/contiki-port.md`](../design/contiki-port.md).
 
 | Item | Contents |
@@ -48,9 +48,10 @@ contiki/script/host_tests.sh [-v]
 ```
 
 They build Contiki-NG's kernel and the platform (the clock, the wake-up of the event timers, the idle wait,
-the real-time timer) and the shell (the USB session, the commands, the commands that wait, the part of the
-Zephyr compatibility layer it uses) with the host's `cc`, on
-fakes of the Pico SDK, and run them (a few seconds). No board is needed.
+the real-time timer), the key-value store (reading and writing an area that another OS's firmware left)
+and the shell (the USB session, the commands, the commands that wait, the part of the Zephyr
+compatibility layer it uses, this build's part of the record of fatal errors) with the host's `cc`, on
+fakes of the Pico SDK and the flash, and run them (a few seconds). No board is needed.
 
 ## Flashing
 
@@ -81,20 +82,31 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
 | `devmem <address> [<width> [<value>]]` | Read or write memory. Address and value in hexadecimal, width 8, 16 or 32 bits (default 32). A value writes |
 | `dmesg` | The RAM log (4 KB; kept across restarts) |
 | `free` | Use of `malloc()`, how much more it could take, and the stack's size and the most it has used |
+| `kv set <key> <value>`, `kv sethex <key> <hex>`, `kv get <key>`, `kv delete <key>` | Read and write the key-value store (settings and calibration). `get` prints hexadecimal |
+| `kv wipe confirm` | Erase the whole key-value area (the Wi-Fi credentials too) |
+| `fault` | The record of the fatal error that ended the last run |
 | `reboot` | Restart |
 | `bootsel` | Restart into BOOTSEL (the `RPI-RP2` drive) |
 
 - Line editing, Tab completion and the history work as in the other builds' shell (Left and Right, Home and
   End, Delete, the up and down arrows, Tab, Ctrl-A, Ctrl-E, Ctrl-K, Ctrl-U, Ctrl-W and the like). Ctrl-C
   drops the line; typed while a command runs (`sleep`), it acts after the command, as in the FreeRTOS build.
-- The other builds' `ps`, `fault`, `kv`, `imu`, `wifi` and so on are not there yet.
+- A fatal error (HardFault, `panic()`, an assertion, a stack overflow) leaves a record and restarts the
+  board by itself. The record is shown when a terminal connects next, by `fault` and in `dmesg`. Its "In
+  task" is the Contiki-NG process that was running (`main` outside the processes). A stack overflow is
+  found by a check of the stack's bottom each time the board goes idle.
+- The key-value store is in the last 8 KiB of the flash, in the format of the other builds, so it survives
+  a change of build, and the values the other builds stored (calibration, `imu.port` and so on) are read as
+  they are. If the area holds other data, `kv` fails with `-138` and `dmesg` says what to do;
+  `kv wipe confirm` erases it.
+- The other builds' `ps`, `imu`, `wifi` and so on are not there yet.
 
 ## Directories
 
 | Path | Contents |
 |---|---|
 | `app/usb-console/` | The application: the build (`CMakeLists.txt`), Contiki-NG's application settings (`project-conf.h`), the USB console's process and the table of commands (`src/`) |
-| `lib/compat/` | The part of the Zephyr compatibility layer (`common/compat`) the build uses, with the primitives for an OS without threads |
+| `lib/compat/` | The part of the Zephyr compatibility layer (`common/compat`) the build uses, with the primitives for an OS without threads and the Contiki-NG part of the record of fatal errors |
 | `lib/shell/` | The shell's sessions, the commands that wait (protothreads) and this build's `sleep` and `free` |
 | `platform/` | What runs Contiki-NG on the RP2040 with the Pico SDK: the kernel's build (`contiki_ng.cmake`), the configuration (`contiki-conf.h`), the start's stages and the idle wait, the clock, the real-time timer, the interrupt switch, the watchdog |
 | `contiki-ng.cmake` | Fetches Contiki-NG (version and hash) |

@@ -8,7 +8,10 @@
  * The kernel is started as os/contiki-main.c starts it, and run as its main
  * loop runs it (run(): process_run() until nothing is left, then one
  * platform_idle()).  The RAM log's start (log_ram_initialize(), common/
- * compat/log) is the test's: it counts the calls.
+ * compat/log), the take of the last run's record of a fatal error
+ * (fault_boot(), common/compat/port/fault.h) and the check of the stack's
+ * bottom (fault_os_stack_check(), contiki/lib/compat/fault_os_stack.h) are
+ * the test's: they count the calls.
  */
 
 #include <stdbool.h>
@@ -22,6 +25,8 @@
 
 #include "clock-arch.h"
 #include "fake_pico.h"
+#include "fault.h"
+#include "fault_os_stack.h"
 #include "hardware/sync.h"
 #include "hardware/timer.h"
 #include "log_ram.h"
@@ -30,12 +35,28 @@
 #define LOG_MAX 16
 
 static unsigned int log_ram_starts;
+static unsigned int fault_boots;
+static unsigned int stack_checks;
 
 void log_ram_initialize(void)
 {
 	/* The first thing of the start, before the stdio. */
-	CHECK(fake_stdio_inits == 0);
+	CHECK(fake_stdio_inits == 0 && fault_boots == 0);
 	log_ram_starts++;
+}
+
+void fault_boot(void)
+{
+	/* Right after the RAM log, which it writes the record into. */
+	CHECK(log_ram_starts == 1 && fake_stdio_inits == 0);
+	fault_boots++;
+}
+
+void fault_os_stack_check(void)
+{
+	/* Before the idle wait disables the interrupts. */
+	CHECK(fake_primask == 0);
+	stack_checks++;
 }
 
 struct log_entry {
@@ -66,12 +87,21 @@ static void log_clear(void)
 	nevents = 0;
 }
 
+/* platform_idle(), counted. */
+static unsigned int idle_waits;
+
+static void idle(void)
+{
+	idle_waits++;
+	platform_idle();
+}
+
 /* Contiki-NG's main loop (os/contiki-main.c), once through the idle wait. */
 static void run(void)
 {
 	while (process_run() > 0) {
 	}
-	platform_idle();
+	idle();
 	while (process_run() > 0) {
 	}
 }
@@ -122,7 +152,7 @@ static void test_idle_with_work(void)
 	unsigned int wfi = fake_wfi_count;
 
 	process_poll(&test_process);
-	platform_idle();
+	idle();
 	CHECK(fake_wfi_count == wfi);
 	CHECK(fake_primask == 0);
 	log_clear();
@@ -173,7 +203,7 @@ static void test_etimer_due_before_idle(void)
 	}
 	/* The processes ran past the expiry before the idle wait. */
 	set_ms(20010);
-	platform_idle();
+	idle();
 	CHECK(fake_wfi_count == wfi);
 	CHECK(process_nevents() > 0);
 	while (process_run() > 0) {
@@ -309,13 +339,14 @@ int main(void)
 	CHECK(fake_alarms[CLOCK_ARCH_ETIMER_ALARM].claimed);
 	CHECK(fake_alarms[CLOCK_ARCH_RTIMER_ALARM].claimed);
 	CHECK(fake_stdio_inits == 1);
-	CHECK(log_ram_starts == 1);
+	CHECK(log_ram_starts == 1 && fault_boots == 1);
 
 	test_event = process_alloc_event();
 	process_start(&test_process, NULL);
 	while (process_run() > 0) {
 	}
-	test_ok("start: the stages, the RAM log, the clock's and the rtimer's alarms, stdio");
+	test_ok("start: the stages, the RAM log, the last fault's record, the clock's and the "
+		"rtimer's alarms, stdio");
 
 	test_clock();
 	test_poll_and_events();
@@ -327,5 +358,8 @@ int main(void)
 	test_rtimer();
 	test_critical();
 	CHECK(fake_wfi_with_pending == 0);
+	/* Every idle wait checked the stack first; none before the main loop. */
+	CHECK(stack_checks > 0 && stack_checks == idle_waits);
+	test_ok("idle: the stack's bottom checked at each idle wait");
 	return test_done();
 }

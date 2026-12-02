@@ -4,11 +4,12 @@
  * builds on the Pico SDK list theirs (common/app/port/pico_sdk/commands.c),
  * each from its source: "help" of the shell engine
  * (common/compat/shell_engine/shell_engine.c), the generic commands of
- * common/shell/kernel/kernel_shell.c ("bootsel", "date", "devmem", "id",
- * "reboot", "uptime"), "version" of
+ * common/shell/kernel/kernel_shell.c ("bootsel", "date", "devmem", "fault",
+ * "id", "reboot", "uptime"), "version" of
  * common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c,
  * common/shell/dmesg/dmesg_shell.c, and the build's own "free" and "sleep"
- * (contiki/lib/shell/contiki_kernel_shell.c).
+ * (contiki/lib/shell/contiki_kernel_shell.c), and common/shell/kv/kv_shell.c
+ * ("kv", with "kv wipe").
  */
 
 #include <stddef.h>
@@ -20,8 +21,10 @@ SHELL_ENGINE_CMD_DECLARE(bootsel);
 SHELL_ENGINE_CMD_DECLARE(date);
 SHELL_ENGINE_CMD_DECLARE(devmem);
 SHELL_ENGINE_CMD_DECLARE(dmesg);
+SHELL_ENGINE_CMD_DECLARE(fault);
 SHELL_ENGINE_CMD_DECLARE(help);
 SHELL_ENGINE_CMD_DECLARE(id);
+SHELL_ENGINE_CMD_DECLARE(kv);
 SHELL_ENGINE_CMD_DECLARE(reboot);
 SHELL_ENGINE_CMD_DECLARE(uptime);
 SHELL_ENGINE_CMD_DECLARE(version);
@@ -34,9 +37,11 @@ const struct shell_engine_cmd shell_engine_cmds[] = {
 	SHELL_ENGINE_CMD(date),
 	SHELL_ENGINE_CMD(devmem),
 	SHELL_ENGINE_CMD(dmesg),
+	SHELL_ENGINE_CMD(fault),
 	CONTIKI_SHELL_CMD(free),
 	SHELL_ENGINE_CMD(help),
 	SHELL_ENGINE_CMD(id),
+	SHELL_ENGINE_CMD(kv),
 	SHELL_ENGINE_CMD(reboot),
 	CONTIKI_SHELL_CMD(sleep),
 	SHELL_ENGINE_CMD(uptime),

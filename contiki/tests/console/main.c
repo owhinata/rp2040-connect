@@ -16,10 +16,15 @@
  *   its own, run in the caller) gets every key the terminal sends, and the
  *   two outputs must be equal byte for byte (editing, Tab completion,
  *   history, Ctrl-C, the longest line, the commands' output and errors);
+ * - the record of the fatal error that ended the last run, once, after the
+ *   "\r\n" of the first connection, as the other builds' banner;
  * - the output of each command, with the inputs and the expected text of
  *   the FreeRTOS build's shell test (freertos/tests/shell: "id", "date",
- *   "devmem", "sleep 3x", "reboot", "bootsel") and this build's "version",
- *   "free" and "dmesg" (the first line of the log);
+ *   "devmem", "sleep 3x", "fault", "reboot", "bootsel") and key-value test
+ *   (freertos/tests/kv: "kv wipe"), and this build's "version", "free",
+ *   "dmesg" (the log's first lines: the application's start and the
+ *   store's mount) and "kv" on the fake flash (tests/pico_fake/
+ *   fake_flash.c, where the store is mounted at the start);
  * - the commands that wait ("sleep"): no prompt and no input taken until
  *   the time has passed, then the prompt and the characters typed
  *   meanwhile; a second session (a process of this test on a console that
@@ -27,18 +32,31 @@
  *   way round; a session that cancels its command;
  * - the layer's primitives for one thread (contiki/lib/compat): k_mutex,
  *   k_sem with a timeout and given from an interrupt handler, k_sleep(), no
- *   thread start.
+ *   thread start;
+ * - the fatal error exit's part of this build (contiki/lib/compat/
+ *   fault_os.c): the name of the running process (a process placed in
+ *   memory mapped at the RP2040's RAM, its name at the flash's address),
+ *   "main" outside the processes, nothing before they start or for a
+ *   process or name outside the RAM and the flash; the check of the stack's
+ *   bottom, also from the idle wait.  The exit's common part
+ *   (common/compat/port/pico_sdk/fault.c: fault_boot(), fault_last(),
+ *   fault_begin(), fault_finish()) is the test's: its HardFault handler is
+ *   the board's assembly.
  *
  * Built and run by contiki/script/host_tests.sh, with printf(), puts(),
  * putchar() and newlib's stream functions wrapped as on the board
  * (tests/pico_fake/fake_stdio.c, common/compat/port/pico_sdk/stdio_wrap.c).
  */
 
+#define _GNU_SOURCE
+
 #include <errno.h>
+#include <setjmp.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/mman.h>
 
 #include "contiki.h"
 #include "sys/platform.h"
@@ -47,8 +65,13 @@
 #include <zephyr/sys/clock.h>
 
 #include "cli.h"
+#include "fake_flash.h"
 #include "fake_pico.h"
 #include "fake_usb.h"
+#include "fault.h"
+#include "fault_os_stack.h"
+#include "flash_kv.h"
+#include "hardware/sync.h"
 #include "hardware/timer.h"
 #include "shell_console.h"
 #include "shell_engine.h"
@@ -61,6 +84,16 @@ PROCESS_NAME(console_process);
 #define TERM_PROMPT "term$ "
 #define CAPTURE     8192
 
+/* The record of the last run's fatal error (main()), as "fault" prints it
+ * (the FreeRTOS build's shell test's).
+ */
+#define FAULT_LINES                                                                                \
+	"Fatal error: panic: test\r\n"                                                             \
+	"In task console, 12.640000 s after the start\r\n"                                         \
+	"pc 0x10001234 lr 0x00000000 sp 0x00000000\r\n"
+#define BANNER                                                                                     \
+	"*** The last run ended with a fatal error (\"fault\" shows it again):\r\n" FAULT_LINES
+
 /* kernel_shell_os_impl.h of this directory */
 unsigned int test_reboots;
 unsigned int test_bootsels;
@@ -72,13 +105,63 @@ uint32_t test_restart_delay_ms;
  * (os/sys/stack-check.c: _stack, _stack_origin).
  */
 char test_heap[1000];
-uint8_t test_stack[256];
+_Alignas(8) uint8_t test_stack[256];
 void *_sbrk(int incr);
 
 void *_sbrk(int incr)
 {
 	(void)incr;
 	return test_heap;
+}
+
+/* The fatal error exit's common part (fault.h), the test's --------------------*/
+
+/* The record fault_boot() took, which fault_last() returns. */
+static const struct fault_record *test_fault;
+static unsigned int fault_boots;
+
+/* fault_begin() and fault_finish(): the record of the entry, and the
+ * test's way back from fault_finish() (armed by the test before an entry).
+ */
+static struct fault_record entry;
+static jmp_buf entry_return;
+static bool entry_armed;
+
+void fault_boot(void)
+{
+	fault_boots++;
+}
+
+const struct fault_record *fault_last(void)
+{
+	return test_fault;
+}
+
+struct fault_record *fault_begin(uint32_t reason, uint32_t pc)
+{
+	memset(&entry, 0, sizeof(entry));
+	entry.reason = reason;
+	entry.pc = pc;
+	return &entry;
+}
+
+void fault_finish(struct fault_record *r)
+{
+	CHECK(r == &entry && entry_armed);
+	if (r->task[0] == '\0') {
+		fault_os_thread_name(r->task, sizeof(r->task));
+	}
+	entry_armed = false;
+	longjmp(entry_return, 1);
+}
+
+/* The layer's assertion (Z_OS_ASSERT(), contiki/lib/compat). */
+void app_assert_failed(const char *file, int line);
+
+void app_assert_failed(const char *file, int line)
+{
+	dprintf(2, "assertion failed: %s:%d\n", file, line);
+	CHECK(false);
 }
 
 struct capture {
@@ -265,14 +348,17 @@ static void test_open(void)
 	CHECK(fake_usb_output_len == 0);
 	run_idle();
 	CHECK(time_us_64() - start == 50000);
-	/* What arrived before is read after the prompt. */
-	expect("\r\n" PROMPT "x");
+	/* The last run's fatal error, then what arrived before, after the
+	 * prompt.
+	 */
+	expect("\r\n" BANNER PROMPT "x");
 	fake_usb_type("\x03");
 	drain();
 	expect("^C\r\n" PROMPT);
 	/* The reference starts from here. */
 	ref_type("");
-	test_ok("open: \"\\r\\n\" and the prompt 50 ms after DTR; no output before");
+	test_ok("open: \"\\r\\n\", the last fault's banner and the prompt 50 ms after DTR; no "
+		"output before");
 }
 
 static void test_same_as_serial(void)
@@ -320,6 +406,10 @@ static void test_same_as_serial(void)
 	type("sleep 1 2\r");
 	type("version x\r");
 	type("dmesg\r");
+	type("kv\r");
+	type("kv get absent\r");
+	type("kv get sys.x\r");
+	type("kv set a\r");
 	type("id 'a\r");
 	type("devmem 1 2 3 4 5\r");
 	expect_same("commands");
@@ -351,7 +441,10 @@ static void test_commands(void)
 	      NULL);
 	CHECK(strstr(fake_usb_output, "  version  : Show the versions of the kernel, SDK and "
 				      "compiler\r\n" PROMPT) != NULL);
-	CHECK(strstr(fake_usb_output, "ps ") == NULL && strstr(fake_usb_output, "fault") == NULL);
+	CHECK(strstr(fake_usb_output,
+		     "  fault    : Show the fatal error that ended the last run\r\n") != NULL);
+	CHECK(strstr(fake_usb_output, "  kv       : Application key-value storage\r\n") != NULL);
+	CHECK(strstr(fake_usb_output, "  ps ") == NULL);
 	expect_same("help");
 
 	type("version\r");
@@ -397,10 +490,24 @@ static void test_commands(void)
 	type("free\r");
 	CHECK(strstr(fake_usb_output, "\r\nstack: reserve 256 bytes, all of it used\r\n" PROMPT));
 	fake_usb_output_clear();
+	memset(test_stack, 0xcd, sizeof(test_stack));
 
-	/* The first line of the RAM log, from the start (app_main()). */
+	/* The RAM log from the start: app_main()'s first line, then the
+	 * store's mount on the empty area.
+	 */
 	type("dmesg\r");
-	expect("dmesg\r\n[01:11:34.968000] <inf> usb_console: USB console started\r\n" PROMPT);
+	expect("dmesg\r\n"
+	       "[01:11:34.968000] <inf> usb_console: USB console started\r\n"
+	       "[01:11:34.968000] <inf> fs_nvs: 2 Sectors of 4096 bytes\r\n"
+	       "[01:11:34.968000] <inf> fs_nvs: alloc wra: 0, fe8\r\n"
+	       "[01:11:34.968000] <inf> fs_nvs: data wra: 0, 0\r\n" PROMPT);
+
+	/* The last run's fatal error, then none. */
+	type("fault\r");
+	expect("fault\r\n" FAULT_LINES PROMPT);
+	test_fault = NULL;
+	type("fault\r");
+	expect("fault\r\nNo fatal error before this start\r\n" PROMPT);
 
 	usb_type("reboot now\r");
 	expect("reboot now\r\nRebooting\r\n" PROMPT);
@@ -418,7 +525,7 @@ static void test_commands(void)
 
 	capture_clear(&ref_out);
 	test_ok("commands: help, version, id, uptime, date, devmem, sleep's error, free, dmesg, "
-		"reboot, bootsel, the default console");
+		"fault, reboot, bootsel, the default console");
 }
 
 static void test_sleep(void)
@@ -554,6 +661,52 @@ static void test_reopen(void)
 	test_ok("open again: the prompt with the line typed so far");
 }
 
+/* "kv" on the store the start mounted (the fake flash), with the outputs of
+ * the FreeRTOS build's tests.
+ */
+static void test_kv(void)
+{
+	unsigned long erases;
+
+	usb_type("kv set imu.port 18830\r");
+	expect("kv set imu.port 18830\r\nSaved\r\n" PROMPT);
+	usb_type("kv get imu.port\r");
+	expect("kv get imu.port\r\n3138383330\r\n" PROMPT);
+	usb_type("kv sethex imu.cal.gyro.6667 0102ab\r");
+	expect("kv sethex imu.cal.gyro.6667 0102ab\r\nSaved\r\n" PROMPT);
+	usb_type("kv get imu.cal.gyro.6667\r");
+	expect("kv get imu.cal.gyro.6667\r\n0102ab\r\n" PROMPT);
+	usb_type("kv sethex k 0g\r");
+	expect("kv sethex k 0g\r\nInvalid hexadecimal value\r\n" PROMPT);
+	usb_type("kv sethex k 012\r");
+	expect("kv sethex k 012\r\nExpected 1-128 bytes as hexadecimal pairs\r\n" PROMPT);
+	usb_type("kv set sys.x 1\r");
+	expect("kv set sys.x 1\r\nReserved key\r\n" PROMPT);
+	usb_type("kv set a/b 1\r");
+	expect("kv set a/b 1\r\nKV write failed: -22\r\n" PROMPT);
+	usb_type("kv delete imu.cal.gyro.6667\r");
+	expect("kv delete imu.cal.gyro.6667\r\nDeleted\r\n" PROMPT);
+	usb_type("kv get imu.cal.gyro.6667\r");
+	expect("kv get imu.cal.gyro.6667\r\nKV read failed: -2\r\n" PROMPT);
+	CHECK(memmem(fake_flash_area, FLASH_KV_SIZE, "app_kv/imu.port", 15) != NULL);
+
+	erases = fake_flash->erases;
+	usb_type("kv wipe no\r");
+	expect("kv wipe no\r\nType \"kv wipe confirm\" to erase all keys and Wi-Fi "
+	       "credentials\r\n" PROMPT);
+	CHECK(fake_flash->erases == erases);
+	usb_type("kv wipe confirm\r");
+	expect("kv wipe confirm\r\nErased\r\n" PROMPT);
+	CHECK(fake_flash->erases >= erases + FLASH_KV_SECTORS);
+	CHECK(memmem(fake_flash_area, FLASH_KV_SIZE, "app_kv/", 7) == NULL);
+	usb_type("kv get imu.port\r");
+	expect("kv get imu.port\r\nKV read failed: -2\r\n" PROMPT);
+	CHECK(fake_flash->safe_calls == fake_flash->programs + fake_flash->erases);
+	CHECK(fake_primask == 0);
+	test_ok("kv: set, sethex, get, delete, the reserved keys and wipe on the store mounted at "
+		"the start");
+}
+
 /* The layer's primitives (contiki/lib/compat) --------------------------------*/
 
 static struct k_sem isr_sem;
@@ -602,14 +755,152 @@ static void test_compat(void)
 	test_ok("compat: k_mutex, k_sem (timeout, from an interrupt), k_sleep, no thread start");
 }
 
+/* The fatal error exit's part of this build (contiki/lib/compat/fault_os.c) -*/
+
+/* Memory where the board's RAM and flash are, for a process the exit may
+ * read and its name.
+ */
+#define TEST_RAM   ((void *)(uintptr_t)FAULT_RAM_START)
+#define TEST_FLASH ((void *)(uintptr_t)0x10000000u)
+
+static char probe_name[FAULT_RECORD_TASK_LEN];
+
+static PT_THREAD(probe_thread(struct pt *pt, process_event_t ev, process_data_t data))
+{
+	(void)ev;
+	(void)data;
+	PT_BEGIN(pt);
+	memset(probe_name, 0, sizeof(probe_name));
+	fault_os_thread_name(probe_name, sizeof(probe_name));
+	PT_END(pt);
+}
+
+/* Starts a process at the RAM's address with NAME, which runs the probe
+ * once and ends.
+ */
+static void probe(const char *name)
+{
+	struct process *p = (struct process *)((uint8_t *)TEST_RAM + 0x100);
+
+	memset(p, 0, sizeof(*p));
+	p->name = name;
+	p->thread = probe_thread;
+	process_start(p, NULL);
+	drain();
+	CHECK(!process_is_running(p));
+}
+
+static void map_fixed(void *at)
+{
+	CHECK(mmap(at, 4096, PROT_READ | PROT_WRITE,
+		   MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) == at);
+}
+
+static void test_fault_os(void)
+{
+	char *flash_name = TEST_FLASH;
+	char name[FAULT_RECORD_TASK_LEN];
+	struct process *idle_process;
+	struct process *list = process_list;
+	struct process *current = process_current;
+
+	map_fixed(TEST_RAM);
+	map_fixed(TEST_FLASH);
+
+	/* A process that runs: its name (where the board has it), cut to the
+	 * record's room.
+	 */
+	strcpy(flash_name, "probe");
+	probe(flash_name);
+	CHECK(strcmp(probe_name, "probe") == 0);
+	memset(flash_name, 'n', 40);
+	flash_name[40] = '\0';
+	probe(flash_name);
+	CHECK(strlen(probe_name) == FAULT_RECORD_TASK_LEN - 1 &&
+	      strncmp(probe_name, flash_name, FAULT_RECORD_TASK_LEN - 1) == 0);
+	/* A name outside the flash and the RAM: none. */
+	probe("host");
+	CHECK(probe_name[0] == '\0');
+
+	/* Outside the processes: the main loop.  process_current is the last
+	 * process called (on the board in the RAM), which has returned.
+	 */
+	idle_process = (struct process *)((uint8_t *)TEST_RAM + 0x200);
+	memset(idle_process, 0, sizeof(*idle_process));
+	idle_process->name = flash_name;
+	idle_process->state = 1;
+	process_current = idle_process;
+	memset(name, 0, sizeof(name));
+	fault_os_thread_name(name, sizeof(name));
+	CHECK(strcmp(name, "main") == 0);
+	process_current = (struct process *)((uint8_t *)TEST_RAM + 0x100);
+	memset(name, 0, sizeof(name));
+	fault_os_thread_name(name, sizeof(name));
+	CHECK(strcmp(name, "main") == 0);
+	/* A process outside the RAM, and before any process: none. */
+	memset(name, 0, sizeof(name));
+	process_current = &term_process;
+	fault_os_thread_name(name, sizeof(name));
+	CHECK(name[0] == '\0');
+	process_current = current;
+	process_list = NULL;
+	fault_os_thread_name(name, sizeof(name));
+	CHECK(name[0] == '\0');
+	process_list = list;
+	test_ok("fault_os: the running process's name, \"main\" outside, none outside the memory");
+
+	/* The stack's bottom: the stack check's fill, then a byte of its
+	 * guard overwritten, from the check and from the idle wait.
+	 */
+	process_current = idle_process;
+	memset(test_stack, 0xcd, sizeof(test_stack));
+	fault_os_stack_check();
+	test_stack[FAULT_OS_STACK_GUARD] = 0;
+	fault_os_stack_check();
+	test_stack[FAULT_OS_STACK_GUARD - 1] = 0;
+	entry_armed = true;
+	if (setjmp(entry_return) == 0) {
+		fault_os_stack_check();
+		CHECK(false);
+	}
+	CHECK(entry.reason == FAULT_REASON_STACK_OVERFLOW && strcmp(entry.task, "main") == 0);
+	test_stack[FAULT_OS_STACK_GUARD - 1] = 0xcd;
+	test_stack[0] = 0x00;
+	memset(&entry, 0, sizeof(entry));
+	entry_armed = true;
+	if (setjmp(entry_return) == 0) {
+		platform_idle();
+		CHECK(false);
+	}
+	CHECK(entry.reason == FAULT_REASON_STACK_OVERFLOW);
+	memset(test_stack, 0xcd, sizeof(test_stack));
+	process_current = current;
+	CHECK(fault_boots == 1);
+	test_ok("fault_os: the stack's bottom overwritten ends in the exit, from the idle wait "
+		"too");
+}
+
 int main(void)
 {
+	static struct fault_record record;
+
 	/* Past the wrap of the TIMER's low 32 bits, on a millisecond. */
 	fake_reset(UINT64_C(4294968000));
 
+	/* The flash, erased; the record the last run left (fault_boot()'s). */
+	fake_flash_init();
+	record.reason = FAULT_REASON_PANIC;
+	record.pc = 0x10001234u;
+	record.uptime_us = 12640000u;
+	strcpy(record.task, "console");
+	strcpy(record.text, "test");
+	fault_record_seal(&record);
+	test_fault = &record;
+
 	/* os/contiki-main.c's order (without the stack check's fill, which
-	 * would fill the host's stack).
+	 * would fill the host's stack: the test's stack is filled here).
 	 */
+	memset(test_stack, 0xcd, sizeof(test_stack));
 	platform_init_stage_one();
 	clock_init();
 	rtimer_init();
@@ -632,6 +923,8 @@ int main(void)
 	test_two_sessions();
 	test_cancel();
 	test_reopen();
+	test_kv();
 	test_compat();
+	test_fault_os();
 	return test_done();
 }

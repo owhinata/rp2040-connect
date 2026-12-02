@@ -14,19 +14,28 @@
  * terminal opens the port, the process waits CONSOLE_OPEN_DELAY_MS (a
  * host's tty echoes what it receives until the program that opened it has
  * set it to raw mode, as the other builds' serial session waits for it),
- * then writes "\r\n", the prompt and the line typed so far.  The characters
+ * then writes "\r\n", the record of the fatal error that ended the last
+ * run (the first time only, as the other builds' banner,
+ * common/app/port/pico_sdk/usb_console.c), the prompt and the line typed
+ * so far.  The characters
  * go to the session (shell_session.h), which runs the lines and their
  * commands in this process.  The output goes to stdio_usb, which drops it
  * while no terminal has the port open and waits up to 500 ms for one that
  * has stopped reading (PICO_STDIO_USB_STDOUT_TIMEOUT_US).
  *
- * At the start the process writes the application's first line to the RAM
- * log (common/app/app_main.h: app_main()).
+ * At the start the process finds the key-value area's bounds in the linker
+ * script (common/compat/port/flash_kv_os.h: flash_kv_os_initialize(), no
+ * flash access; until they are found right, the store neither erases nor
+ * programs the flash), then runs the application's start
+ * (common/app/app_main.h: app_main(), which writes its first line to the
+ * RAM log and mounts the key-value store, as the other builds' thread
+ * "main" does).
  */
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "pico/stdio/driver.h"
 #include "pico/stdio_usb.h"
@@ -35,6 +44,8 @@
 
 #include "app_main.h"
 #include "console.h"
+#include "fault.h"
+#include "flash_kv_os.h"
 #include "shell_console.h"
 #include "shell_session.h"
 #include "shell_stdio.h"
@@ -58,6 +69,22 @@ static void usb_out(struct shell_console *con, const char *buf, size_t len)
 {
 	(void)con;
 	stdio_usb.out_chars(buf, (int)len);
+}
+
+/* The record of the fatal error that ended the last run, once, at the first
+ * connection of the terminal after the start ("fault" shows it again, and
+ * the RAM log has it, "dmesg").
+ */
+static void console_banner(void)
+{
+	static bool shown;
+
+	if (shown || fault_last() == NULL) {
+		return;
+	}
+	shown = true;
+	printf("*** The last run ended with a fatal error (\"fault\" shows it again):\n");
+	fault_record_print(fault_last());
 }
 
 static void console_chars_available(void *param)
@@ -90,6 +117,7 @@ PROCESS_THREAD(console_process, ev, data)
 	shell_stdio_init(&stdio_usb);
 	stdio_usb.set_chars_available_callback(console_chars_available, NULL);
 
+	(void)flash_kv_os_initialize();
 	app_main();
 
 	for (;;) {
@@ -107,6 +135,7 @@ PROCESS_THREAD(console_process, ev, data)
 						   CONSOLE_OPEN_DELAY_MS * CLOCK_SECOND / 1000);
 					PROCESS_WAIT_EVENT_UNTIL(etimer_expired(&timer));
 					shell_console_write(&session.console, "\r\n", 2);
+					console_banner();
 					shell_session_prompt(&session);
 				}
 			}

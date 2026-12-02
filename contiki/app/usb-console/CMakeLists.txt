@@ -9,7 +9,8 @@
 # (src/console.c): the shell's session on the USB CDC ACM port
 # (contiki/lib/shell) with the commands of src/commands.c, on the part of
 # the Zephyr compatibility layer that needs no thread (contiki/lib/compat:
-# the shell engine, the consoles, the RAM log).
+# the shell engine, the consoles, the RAM log, the fatal error exit), and
+# the key-value store of the other builds on the Pico SDK.
 
 cmake_minimum_required(VERSION 3.13)
 
@@ -32,6 +33,21 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../platform/contiki_ng.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../lib/compat/compat.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../lib/shell/shell.cmake)
 
+# The key-value store, as the other builds on the Pico SDK have it
+# (common/app/port/pico_sdk/usb-console.cmake): the settings on the last
+# 8 KiB of the flash, which the linker script keeps the image out of
+# (common/compat/port/pico_sdk/kv.cmake: the copies of Zephyr's settings and
+# NVS, the RP2040's flash operations on the Pico SDK, the linker script's
+# parts), the store on them
+# (common/services/kv/port/pico_sdk/kv_store.cmake) and the "kv" command
+# (common/shell/kv/port/pico_sdk/kv_shell.cmake).  The area and its format
+# are the other builds': what they stored stays.  The Wi-Fi credentials,
+# which the other builds keep there too, come with Wi-Fi
+# (common/compat/port/pico_sdk/wifi.cmake).
+include(${COMMON_DIR}/compat/port/pico_sdk/kv.cmake)
+include(${COMMON_DIR}/services/kv/port/pico_sdk/kv_store.cmake)
+include(${COMMON_DIR}/shell/kv/port/pico_sdk/kv_shell.cmake)
+
 set(app_sources
   src/console.c
   src/commands.c
@@ -47,6 +63,9 @@ add_executable(usb-console ${app_sources} ${common_app_sources})
 contiki_ng(usb-console ${CMAKE_CURRENT_LIST_DIR})
 contiki_compat(usb-console)
 contiki_shell(usb-console)
+contiki_common(usb-console pico_sdk_kv)
+contiki_common(usb-console pico_sdk_kv_store)
+contiki_common(usb-console pico_sdk_kv_shell)
 
 target_include_directories(usb-console PRIVATE
   ${COMMON_DIR}/app
@@ -85,16 +104,6 @@ pico_set_linker_script_var(usb-console SCRATCH_Y_LENGTH 0x2000)
 target_compile_definitions(usb-console PRIVATE
   USBD_PRODUCT="Contiki-NG USB Console"
   USBD_DESC_STR_MAX=32
-)
-
-# The image keeps out of the key-value area, the last 8 KiB of the 16 MiB
-# flash that the other builds keep their settings in (Wi-Fi credentials,
-# calibration; common/compat/include/flash_kv.h): the linker script's
-# parts of the builds on the Pico SDK (common/chip/rp2040/port/pico_sdk/ld:
-# the FLASH region ends where the area starts, and the check that the
-# image ends before it).
-pico_add_linker_script_override_path(usb-console ${COMMON_DIR}/chip/rp2040/port/pico_sdk/ld
-  FILES pico_flash_region.ld section_extra_post_end.incl
 )
 
 target_link_libraries(usb-console
