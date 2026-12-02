@@ -32,16 +32,18 @@
 #   subcmd.c), the copies of Zephyr's fnmatch() and getopt, and the Pico
 #   SDK's stdio on the consoles (port/pico_sdk: shell_stdio.c; newlib's
 #   glue, stdio_wrap.c, with its -Wl,--wrap=...).  The sessions are
-#   contiki/lib/shell's.
+#   contiki/lib/shell's;
+# - the idle wait's window, the CPU load and the LED's blink
+#   (port/pico_sdk/idle.c, on the platform's idle_os.h: the platform's
+#   waits call its two halves).
 #
 # Not added, because each starts or is a thread of its own: zephyr_init.c
 # (the system and RTIO work queues), zephyr_work.c, zephyr_rtio_workq.c,
 # shell_engine/shell_serial.c and shell_telnet.c (the sessions' threads),
-# sensor_shell_stream.c, zephyr_net_mgmt.c, zperf_iperf3.c's server; nor the
-# rest of the OS foundation of the builds on the Pico SDK (port/pico_sdk:
-# idle.c, the idle pass with the CPU load and the LED; irq_stack.c, the
-# interrupt stack's use for "ps", which this build does not have: its one
-# stack is Contiki-NG's stack check's, shown by "free").
+# sensor_shell_stream.c, zephyr_net_mgmt.c, zperf_iperf3.c's server; nor
+# port/pico_sdk/irq_stack.c, the interrupt stack's use for "ps", which this
+# build does not have: its one stack is Contiki-NG's stack check's, shown
+# by "free".
 #
 # The shared sources are compiled with the prelude of the shared sources
 # (port/generic/common_prelude.h), as compat.cmake does, and every one with
@@ -85,6 +87,7 @@ function(contiki_compat target)
     ${compat}/shell_engine/shell_argv.c
     ${compat}/port/pico_sdk/shell_stdio.c
     ${compat}/port/pico_sdk/stdio_wrap.c
+    ${compat}/port/pico_sdk/idle.c
   )
   # With the prelude.
   set(compat_prelude_sources
@@ -139,6 +142,7 @@ function(contiki_compat target)
   )
 
   target_link_libraries(${target}
+    hardware_gpio
     hardware_sync
     hardware_timer
     hardware_watchdog

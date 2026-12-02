@@ -7,6 +7,11 @@
 #   timer, the master interrupt switch with Contiki-NG's generic mutexes and
 #   atomic operations), on fakes of the Pico SDK's TIMER, alarms, PRIMASK
 #   and WFI (contiki/tests/pico_fake; contiki/tests/platform).
+# - executor: the levels above the main loop (contiki/platform: the
+#   interrupt executors, the wakers, the level timers, the idle time) and
+#   the queued lock (contiki/lib/fair-mutex), on the same kernel, platform
+#   and fakes with the NVIC's priorities (contiki/tests/executor).
+# - kv: the key-value store as the firmware builds it (contiki/tests/kv).
 # - console: the shell (contiki/tests/console): the process "console" and
 #   the table of commands (contiki/app/usb-console/src), the sessions and
 #   the commands that wait (contiki/lib/shell), the commands of
@@ -20,11 +25,16 @@
 #   on the fake flash), the banner of the last fault, "sleep" in two
 #   sessions and its cancel, the layer's primitives for one thread, and the
 #   fatal error exit's part of this build (the running process's name, the
-#   stack's bottom).
+#   stack's bottom), "i2c" and "i2c_dma" on the simulated chip of the I2C
+#   tests.
+# - i2c_ref, i2c_contiki: I2C0's differential test (contiki/tests/i2c_dw):
+#   the shared core with blocking waits and this build's protothread
+#   driver on the same simulated chip and scenarios; the transcripts must
+#   be the same.
 #
 # Contiki-NG is fetched into contiki/contiki-ng when it is missing, as the
 # firmware's build does (contiki/contiki-ng.cmake, with cmake -P).  The
-# tests are built in a temporary directory.  A few seconds.
+# tests are built in a temporary directory.  About ten seconds.
 #
 #   contiki/script/host_tests.sh        run them
 #   contiki/script/host_tests.sh -v     also show the tests' output
@@ -61,8 +71,9 @@ strict=(-Wall -Wextra -Werror)
 kernel=("$os"/sys/process.c "$os"/sys/etimer.c "$os"/sys/ctimer.c "$os"/sys/rtimer.c
         "$os"/sys/timer.c "$os"/sys/stimer.c "$os"/sys/autostart.c "$os"/sys/mutex.c
         "$os"/sys/atomic.c "$os"/lib/list.c)
-platform=(platform/platform.c platform/clock.c platform/rtimer-arch.c platform/int-master.c
-          platform/watchdog.c tests/pico_fake/fake_pico.c)
+platform=(platform/platform.c platform/executor.c platform/wtimer.c platform/clock.c
+          platform/rtimer-arch.c platform/int-master.c platform/watchdog.c
+          ../common/compat/port/pico_sdk/idle.c tests/pico_fake/fake_pico.c)
 
 # build NAME SOURCE... : one test program from the sources, with the
 # options of the array opts (the compiler's) and ldopts (the linker's).
@@ -87,8 +98,16 @@ build() {
             # With the prelude of the shared sources, as
             # lib/compat/compat.cmake and lib/shell/shell.cmake build them.
             */log/log_ram.c|*/log/log_ring.c|*/zshell.c|*/subcmd.c|*/fnmatch.c|*/getopt*.c|\
-            */dmesg_shell.c) extra=(-include "$prelude") ;;
+            */dmesg_shell.c|*/i2c_dma_shell.c) extra=(-include "$prelude") ;;
             */app/app_main.c) extra=(-include "$prelude" -include stddef.h) ;;
+            # As lib/i2c-dw/i2c_dw.cmake builds the core, with the register
+            # accessors to the simulation (tests/i2c_dw).  The core's MIN() of
+            # an int and a uint32_t is the Pico SDK's on the board, from a
+            # system header (no -Wsign-compare there); here common/compat's.
+            */i2c_dw/contiki_core.c) extra=(-include "$prelude" -include i2c_dw_registers_hooked.h
+                                            -Wno-unused-function -Wno-sign-compare) ;;
+            # The reference (tests/i2c_dw/ref.c): the same MIN().
+            */drivers/i2c_dw/i2c_dw.c) extra=(-Wno-sign-compare) ;;
             # glibc's mallinfo() is deprecated; newlib's, on the board, is not.
             */contiki_kernel_shell.c|*/kernel_shell_pico_sdk.c) extra=(-Wno-deprecated-declarations) ;;
         esac
@@ -114,9 +133,16 @@ total=0
 # The RAM log's start, fault_boot() and the stack check are the test's
 # (tests/platform/main.c); their headers from common/compat and lib/compat.
 opts=(-I../common/compat/include -I../common/compat/port/generic -I../common/compat/port
-      -Ilib/compat)
+      -I../common/compat/internal -Ilib/compat -Ilib/fair-mutex)
 build platform "${kernel[@]}" "${platform[@]}" tests/platform/main.c
 run platform
+
+# The levels above the main loop (tests/executor/main.c): the executors,
+# wakers and timers of the platform and the queued lock, on the same
+# kernel, platform and fakes, with the same headers.
+build executor "${kernel[@]}" "${platform[@]}" lib/fair-mutex/fair_mutex.c \
+    tests/executor/main.c
+run executor
 
 # The key-value store: the files and options of
 # common/compat/port/pico_sdk/kv.cmake and
@@ -147,6 +173,26 @@ build kv tests/pico_fake/fake_pico.c lib/compat/zephyr_kernel_os.c \
     tests/kv/main.c
 run kv
 
+# The I2C core's register accessors in the host tests go to the simulated
+# chip (tests/i2c_dw/sim.c): its register header with the two accesses
+# replaced, as the Embassy build's embassy/tools/i2c-dw-ref/build.rs makes
+# it.
+dw=$common/drivers/i2c_dw
+embc=../embassy/tools/i2c-dw-ref/c
+mkdir -p "$out/hooked"
+python3 - "$dw/internal/i2c_dw_registers.h" "$out/hooked/i2c_dw_registers_hooked.h" <<'PY'
+import sys
+text = open(sys.argv[1]).read()
+read = "return *(volatile uint32_t *)addr;"
+write = "*(volatile uint32_t *)addr = data;"
+assert text.count(read) == 1 and text.count(write) == 1, sys.argv[1]
+text = text.replace(read, "return harness_read32(addr);").replace(
+    write, "harness_write32(data, addr);").replace(
+    "#include <stdint.h>\n", "#include <stdint.h>\n\nuint32_t harness_read32(uintptr_t addr);\n"
+    "void harness_write32(uint32_t data, uintptr_t addr);\n", 1)
+open(sys.argv[2], "w").write(text)
+PY
+
 # The shell: the include directories and definitions of
 # lib/compat/compat.cmake and lib/shell/shell.cmake (the board's
 # per-source directories of kernel_shell.c and kernel_shell_pico_sdk.c for
@@ -158,8 +204,12 @@ run kv
 # malloc()'s bound are the test's (tests/console/main.c), and so is the
 # fatal error exit's common part (fault.c, whose HardFault handler is the
 # board's assembly), which the test stands in for; the key-value store is
-# the kv test's, on the fake flash.
-opts=(-Itests/console -Ilib/shell/include -Ilib/compat -I$compat/port/pico_sdk
+# the kv test's, on the fake flash.  I2C0 is the firmware's
+# (lib/i2c-dw, with "i2c" and "i2c_dma") on the simulated chip of the I2C
+# tests (tests/i2c_dw), whose progress runs in the fakes' WFI.
+opts=(-Itests/console -Ilib/i2c-dw -Ilib/i2c-dw/include -Ilib/fair-mutex -I"$out/hooked"
+      -I$dw -I$dw/include -I$dw/internal -I$dw/port -Itests/i2c_dw
+      -Ilib/shell/include -Ilib/compat -I$compat/port/pico_sdk
       -I$compat/port/generic -I$compat/include -I$compat/port -I$compat/internal
       -I$compat/lib/utils/getopt -I$common/shell/kernel/port -Ilib/shell -I$common/app
       "${kvinc[@]}" -DCONFIG_KV_STORE=1
@@ -187,7 +237,44 @@ build console "${kernel[@]}" "$os"/sys/stack-check.c "${platform[@]}" \
     lib/shell/contiki_kernel_shell.c lib/shell/kernel_shell_pico_sdk_os.c \
     $common/shell/kernel/kernel_shell.c $common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c \
     $common/shell/dmesg/dmesg_shell.c $common/app/app_main.c app/usb-console/src/console.c \
-    app/usb-console/src/commands.c tests/console/fake_usb.c tests/console/main.c
+    app/usb-console/src/commands.c tests/i2c_dw/contiki_core.c $embc/harness.c \
+    tests/i2c_dw/sim.c lib/fair-mutex/fair_mutex.c lib/i2c-dw/shell/i2c_shell.c \
+    $common/shell/i2c_dma/i2c_dma_shell.c tests/console/fake_usb.c tests/console/main.c
 run console
+
+# I2C0 (contiki/tests/i2c_dw): the firmware's driver (lib/i2c-dw: the
+# shared core with this build's boundary and protothreads, on the
+# platform's executors, timers and wakers and the queued lock) against the
+# shared core with blocking waits as the Embassy build's differential
+# tests build it (embassy/tools/i2c-dw-ref/c, as it is), on the same
+# simulated chip (tests/i2c_dw/sim.c, a C port of that tool's sim.rs) with
+# the same scenarios: the two transcripts (every register access and DMA
+# call with its time, the bus, the results, the bytes read, the DMA
+# counters, the quarantine, the log) must be the same.
+opts=(-I$embc/include -I"$out/hooked" -I$dw/include -I$dw/internal -I$dw/port -Itests/i2c_dw)
+ldopts=()
+build i2c_ref $dw/i2c_dw.c $embc/harness.c tests/i2c_dw/sim.c tests/i2c_dw/scenarios.c \
+    tests/i2c_dw/ref.c tests/pico_fake/fake_pico.c
+opts=(-Ilib/i2c-dw -Ilib/i2c-dw/include -Ilib/fair-mutex -I$embc/include -I"$out/hooked"
+      -I$dw -I$dw/include -I$dw/internal -I$dw/port -I$compat/include -I$compat/port/generic
+      -Ilib/compat -Itests/i2c_dw)
+build i2c_contiki tests/i2c_dw/contiki_core.c $embc/harness.c tests/i2c_dw/sim.c \
+    tests/i2c_dw/scenarios.c tests/i2c_dw/contiki.c platform/executor.c platform/wtimer.c \
+    lib/fair-mutex/fair_mutex.c "$os"/sys/process.c tests/pico_fake/fake_pico.c
+run_transcript() {
+    local name=$1 log="$out/$1/log"
+    timeout 600 "$out/$name/test" "$out/$name/transcript" >"$log" 2>&1 || { cat "$log"; exit 1; }
+    (( verbose )) && cat "$log"
+    total=$(( total + $(grep -c '^ok ' "$log") ))
+    printf 'ok  %s (%s)\n' "$name" "$(tail -n 1 "$log")"
+}
+run_transcript i2c_ref
+run_transcript i2c_contiki
+if ! cmp -s "$out/i2c_ref/transcript" "$out/i2c_contiki/transcript"; then
+    printf 'FAIL: the I2C transcripts differ (reference, Contiki-NG):\n' >&2
+    diff "$out/i2c_ref/transcript" "$out/i2c_contiki/transcript" | head -n 40 >&2
+    exit 1
+fi
+printf 'ok  i2c: the same transcript (%s lines)\n' "$(wc -l <"$out/i2c_ref/transcript")"
 
 printf '%d tests passed\n' "$total"

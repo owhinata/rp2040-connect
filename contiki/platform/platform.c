@@ -1,24 +1,35 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* The RP2040 platform of Contiki-NG on the Pico SDK (os/sys/platform.h):
  * the three stages of the start, which Contiki-NG's main()
- * (os/contiki-main.c) calls, and its idle wait.
+ * (os/contiki-main.c) calls, and its idle wait; the wait of the Zephyr
+ * layer's one thread (idle-arch.h).
  *
  * The Pico SDK has set up the clocks, the TIMER and its default alarm pool
- * before main() (its runtime_init).
+ * before main() (its runtime_init), and every interrupt's priority at the
+ * devices' level (PICO_DEFAULT_IRQ_PRIORITY, irq-priorities.h).
  */
 
+#include <stdbool.h>
 #include <stdint.h>
 
+#include "hardware/irq.h"
 #include "hardware/sync.h"
+#include "hardware/timer.h"
 #include "pico/stdio.h"
 
 #include "contiki.h"
 #include "sys/platform.h"
 
 #include "clock-arch.h"
+#include "executor.h"
 #include "fault.h"
 #include "fault_os_stack.h"
+#include "idle-arch.h"
+#include "idle.h"
+#include "idle_os.h"
+#include "irq-priorities.h"
 #include "log_ram.h"
+#include "wtimer.h"
 
 /* Before the clock and the kernel's processes, as the other builds on the
  * Pico SDK start main() (common/app/port/pico_sdk/usb_console.c,
@@ -34,17 +45,25 @@ void platform_init_stage_one(void)
 }
 
 /* After the kernel's processes and before the network: the console, the
- * USB CDC ACM port of the Pico SDK's stdio_usb (UART stdio is not built).
- * No wait for the host: the enumeration runs in stdio_usb's interrupts.
+ * USB CDC ACM port of the Pico SDK's stdio_usb (UART stdio is not built),
+ * with its worker below the executors; then the executors' timers and the
+ * executors (irq-priorities.h).  No wait for the host: the enumeration runs
+ * in stdio_usb's interrupts.
  */
 void platform_init_stage_two(void)
 {
 	stdio_init_all();
+	irq_set_priority(IRQ_STDIO_USB, IRQ_PRIORITY_STDIO_USB);
+	wtimer_init();
+	executor_init();
 }
 
-/* After the network. */
+/* After the network: the LED that the idle wait blinks (idle.h), as the
+ * other builds set it up after their console.
+ */
 void platform_init_stage_three(void)
 {
+	idle_led_init();
 }
 
 /* Called by Contiki-NG's main loop when no process had anything to do.
@@ -53,7 +72,8 @@ void platform_init_stage_three(void)
  * polls a process after process_run() returned is seen here: the
  * interrupts are disabled before process_nevents() is read and stay
  * disabled until WFI, which wakes on an interrupt that is pending while
- * they are; its handler runs when they are enabled again.
+ * they are; its handler runs when they are enabled again, after the idle
+ * window (idle_os.h) has closed.
  */
 void platform_idle(void)
 {
@@ -63,7 +83,35 @@ void platform_idle(void)
 	status = save_and_disable_interrupts();
 
 	if (process_nevents() == 0 && clock_arch_wake_set()) {
+		idle_os_enter();
+		__dsb();
 		__wfi();
+		idle_os_exit();
 	}
 	restore_interrupts(status);
+}
+
+void idle_arch_wait(const volatile bool *flag, uint64_t end_us)
+{
+	struct wtimer timer = {0};
+	uint32_t status = save_and_disable_interrupts();
+
+	if ((flag != NULL && *flag) || time_us_64() >= end_us) {
+		restore_interrupts(status);
+		return;
+	}
+	if (end_us != UINT64_MAX) {
+		/* Its interrupt ends the WFI; it wakes nobody. */
+		static const struct waker nobody;
+
+		wtimer_set_waker(&timer, end_us, &nobody);
+	}
+	if (!wtimer_expired(&timer)) {
+		idle_os_enter();
+		__dsb();
+		__wfi();
+		idle_os_exit();
+	}
+	restore_interrupts(status);
+	wtimer_stop(&timer);
 }

@@ -30,6 +30,15 @@
  *   meanwhile; a second session (a process of this test on a console that
  *   captures) that sleeps does not hold the USB session up, and the other
  *   way round; a session that cancels its command;
+ * - "i2c" and "i2c_dma" on the firmware's I2C0 (contiki/lib/i2c-dw) and
+ *   the simulated chip of the I2C tests (tests/i2c_dw/sim.c: the
+ *   LSM6DSOX's address 0x6a with WHO_AM_I 0x6c), with the inputs and the
+ *   expected text of the FreeRTOS build's I2C test (freertos/tests/i2c_dw:
+ *   "speed", "read_byte", "write_byte", "read" of 0x20 bytes by DMA in
+ *   Zephyr's hexdump, no such device, "scan" with one-byte reads,
+ *   "recover"), the help of a wrong argument count with the device's name,
+ *   the node label, a NACK, the count of "read" limited as the Embassy
+ *   build limits it, "i2c_dma mode" and "stats";
  * - the layer's primitives for one thread (contiki/lib/compat): k_mutex,
  *   k_sem with a timeout and given from an interrupt handler, k_sleep(), no
  *   thread start;
@@ -71,11 +80,14 @@
 #include "fault.h"
 #include "fault_os_stack.h"
 #include "flash_kv.h"
+#include "hardware/irq.h"
 #include "hardware/sync.h"
 #include "hardware/timer.h"
+#include "i2c_dw_contiki_board.h"
 #include "shell_console.h"
 #include "shell_engine.h"
 #include "shell_session.h"
+#include "sim.h"
 #include "test.h"
 
 PROCESS_NAME(console_process);
@@ -707,6 +719,180 @@ static void test_kv(void)
 		"the start");
 }
 
+/* "i2c" and "i2c_dma" ------------------------------------------------------*/
+
+/* The simulated chip's transcript (unused here: the I2C tests compare it). */
+static char i2c_transcript[16 << 20];
+
+/* I2C0's reset and pins (i2c_dw_contiki_board.h): the simulation's. */
+void i2c_dw_contiki_board_prepare(void)
+{
+}
+
+/* The chip's progress while the CPU waits (the fakes' WFI): until it
+ * raises an interrupt, or has nothing to do.
+ */
+static bool i2c_wfi_hook(void)
+{
+	for (;;) {
+		switch (sim_next_tick()) {
+		case SIM_TICK_I2C_IRQ:
+			fake_irq_raise(I2C0_IRQ);
+			return true;
+		case SIM_TICK_DMA_IRQ:
+			fake_irq_raise(DMA_IRQ_1);
+			return true;
+		case SIM_TICK_PROGRESS:
+			sim_step();
+			break;
+		case SIM_TICK_IDLE:
+			return false;
+		}
+	}
+}
+
+/* The USB session's line, run until its prompt is back. */
+static void i2c_type(const char *text)
+{
+	size_t len;
+
+	usb_type(text);
+	for (int i = 0; i < 100000; i++) {
+		len = strlen(fake_usb_output);
+		if (len >= strlen(PROMPT) &&
+		    strcmp(fake_usb_output + len - strlen(PROMPT), PROMPT) == 0) {
+			return;
+		}
+		run_idle();
+	}
+	CHECK(false);
+}
+
+static void test_i2c(void)
+{
+	char want[4096];
+	int n;
+
+	/* The help of a wrong argument count names the ready device. */
+	i2c_type("i2c read_byte i2c@40044000\r");
+	CHECK(strstr(fake_usb_output, "read_byte: wrong parameter count\r\n") != NULL);
+	CHECK(strstr(fake_usb_output, "Usage: read_byte <device> <addr> <reg>\r\n") != NULL);
+	CHECK(strstr(fake_usb_output, "Subcommands:\r\n  i2c@40044000\r\n") != NULL);
+	fake_usb_output_clear();
+
+	/* "i2c speed": the class of the next transfer; "i2c read_byte" is
+	 * WHO_AM_I's read.  Classes the controller does not have: refused.
+	 */
+	i2c_type("i2c speed i2c@40044000 3\r");
+	expect("i2c speed i2c@40044000 3\r\n" PROMPT);
+	i2c_type("i2c read_byte i2c@40044000 6a 0f\r");
+	expect("i2c read_byte i2c@40044000 6a 0f\r\nOutput: 0x6c\r\n" PROMPT);
+	i2c_type("i2c speed i2c@40044000 1\r");
+	expect("i2c speed i2c@40044000 1\r\n" PROMPT);
+	i2c_type("i2c read_byte i2c0 6a 0f\r");
+	expect("i2c read_byte i2c0 6a 0f\r\nOutput: 0x6c\r\n" PROMPT);
+	i2c_type("i2c speed i2c@40044000 4\r");
+	expect("i2c speed i2c@40044000 4\r\nI2C: Failed to configure device: "
+	       "i2c@40044000\r\n" PROMPT);
+	i2c_type("i2c speed i2c0 0\r");
+	expect("i2c speed i2c0 0\r\nI2C: Failed to configure device: i2c0\r\n" PROMPT);
+	i2c_type("i2c speed i2c@40044000 3\r");
+	expect("i2c speed i2c@40044000 3\r\n" PROMPT);
+
+	/* "i2c write_byte": the register and the value in one write. */
+	i2c_type("i2c write_byte i2c@40044000 6a 12 44\r");
+	expect("i2c write_byte i2c@40044000 6a 12 44\r\n" PROMPT);
+	i2c_type("i2c read_byte i2c@40044000 6a 12\r");
+	expect("i2c read_byte i2c@40044000 6a 12\r\nOutput: 0x44\r\n" PROMPT);
+
+	/* "i2c read" of 0x20 bytes (the DMA read) in Zephyr's hexdump. */
+	i2c_type("i2c write i2c@40044000 6a 78 a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 aa ab ac ad ae af\r");
+	CHECK(strstr(fake_usb_output, " af\r\n" PROMPT) != NULL);
+	fake_usb_output_clear();
+	i2c_type("i2c write i2c@40044000 6a 88 b0 b1 b2 b3 b4 b5 b6 b7 b8 b9 ba bb bc bd be bf\r");
+	CHECK(strstr(fake_usb_output, " bf\r\n" PROMPT) != NULL);
+	fake_usb_output_clear();
+	i2c_type("i2c read i2c@40044000 6a 78 20\r");
+	expect("i2c read i2c@40044000 6a 78 20\r\n"
+	       "00000000: a0 a1 a2 a3 a4 a5 a6 a7  a8 a9 aa ab ac ad ae af |........ ........|\r\n"
+	       "00000010: b0 b1 b2 b3 b4 b5 b6 b7  b8 b9 ba bb bc bd be bf |........ "
+	       "........|\r\n" PROMPT);
+	i2c_type("i2c_dma stats\r");
+	expect("i2c_dma stats\r\ndma_transfers=1 dma_bytes=32 dma_errors=0 "
+	       "dma_fallbacks=0\r\n" PROMPT);
+	i2c_type("i2c_dma mode off\r");
+	expect("i2c_dma mode off\r\ni2c_dma=off\r\n" PROMPT);
+	/* The target's register pointer at 0x78 (a write of the register
+	 * only), then a read without the register.
+	 */
+	i2c_type("i2c write i2c@40044000 6a 78\r");
+	expect("i2c write i2c@40044000 6a 78\r\n" PROMPT);
+	i2c_type("i2c direct_read i2c@40044000 6a 2\r");
+	expect("i2c direct_read i2c@40044000 6a 2\r\n"
+	       "00000000: a0 a1                                            |..               "
+	       "|\r\n" PROMPT);
+	i2c_type("i2c_dma mode on\r");
+	expect("i2c_dma mode on\r\ni2c_dma=on\r\n" PROMPT);
+	i2c_type("i2c_dma mode x\r");
+	expect("i2c_dma mode x\r\nExpected on or off\r\n" PROMPT);
+
+	/* A negative count: the buffer's 64 bytes, as the Embassy build. */
+	i2c_type("i2c read i2c@40044000 6a 78 -1\r");
+	CHECK(strncmp(fake_usb_output, "i2c read i2c@40044000 6a 78 -1\r\n00000000: a0 a1", 45) ==
+	      0);
+	CHECK(strstr(fake_usb_output, "\r\n00000030: ") != NULL);
+	CHECK(strstr(fake_usb_output, "\r\n00000040: ") == NULL);
+	fake_usb_output_clear();
+
+	/* No such device; no device at the address. */
+	i2c_type("i2c read_byte i2c9 6a 0f\r");
+	expect("i2c read_byte i2c9 6a 0f\r\nI2C: Device driver i2c9 not found.\r\n" PROMPT);
+	i2c_type("i2c write_byte i2c@40044000 6b 12 44\r");
+	expect("i2c write_byte i2c@40044000 6b 12 44\r\nFailed to write to device: 6b\r\n" PROMPT);
+	i2c_type("i2c read_byte i2c@40044000 0x6b 0f\r");
+	expect("i2c read_byte i2c@40044000 0x6b 0f\r\nFailed to read from device: 0x6b\r\n" PROMPT);
+
+	/* "i2c scan": the core refuses the write of no bytes to the first
+	 * address, so every address is probed with a read of one byte.
+	 */
+	i2c_type("i2c scan i2c@40044000\r");
+	n = snprintf(want, sizeof(want),
+		     "i2c scan i2c@40044000\r\n"
+		     "     0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f\r\n");
+	for (int a = 0; a <= 0x77; a++) {
+		if (a % 16 == 0) {
+			n += snprintf(want + n, sizeof(want) - n, "%02x: ", a);
+		}
+		if (a < 0x04) {
+			n += snprintf(want + n, sizeof(want) - n, "   ");
+		} else if (a == 0x6a) {
+			n += snprintf(want + n, sizeof(want) - n, "%02x ", a);
+		} else {
+			n += snprintf(want + n, sizeof(want) - n, "-- ");
+		}
+		if (a % 16 == 15) {
+			n += snprintf(want + n, sizeof(want) - n, "\r\n");
+		}
+	}
+	snprintf(want + n, sizeof(want) - n,
+		 "                        \r\n"
+		 "Probed with one-byte reads (no zero-length writes)\r\n"
+		 "1 devices found on i2c@40044000\r\n" PROMPT);
+	expect(want);
+	i2c_type("i2c read_byte i2c@40044000 6a 0f\r");
+	expect("i2c read_byte i2c@40044000 6a 0f\r\nOutput: 0x6c\r\n" PROMPT);
+
+	/* "i2c recover": no recover-bus callback, as Zephyr's driver. */
+	i2c_type("i2c recover i2c@40044000\r");
+	snprintf(want, sizeof(want),
+		 "i2c recover i2c@40044000\r\nI2C: Bus recovery failed (err %d)\r\n" PROMPT,
+		 -ENOTSUP);
+	expect(want);
+
+	test_ok("i2c: speed, read_byte, write_byte, write, read by DMA, direct_read, i2c_dma, no "
+		"device, NACK, scan, recover, the node label, the help's device");
+}
+
 /* The layer's primitives (contiki/lib/compat) --------------------------------*/
 
 static struct k_sem isr_sem;
@@ -738,12 +924,14 @@ static void test_compat(void)
 	CHECK(k_sem_take(&sem, K_MSEC(5)) == -EAGAIN);
 	CHECK(time_us_64() - start >= 5000 && time_us_64() - start <= 6000);
 
-	/* Given by an interrupt handler (the TIMER's alarm 2) while waiting. */
+	/* Given by an interrupt handler (the TIMER's alarm 3, the Pico SDK's
+	 * alarm pool's on the board) while waiting.
+	 */
 	CHECK(k_sem_init(&isr_sem, 0, 1) == 0);
-	hardware_alarm_claim(2);
-	hardware_alarm_set_callback(2, give_from_isr);
+	hardware_alarm_claim(3);
+	hardware_alarm_set_callback(3, give_from_isr);
 	start = time_us_64();
-	CHECK(!hardware_alarm_set_target(2, start + 3000));
+	CHECK(!hardware_alarm_set_target(3, start + 3000));
 	CHECK(k_sem_take(&isr_sem, K_FOREVER) == 0);
 	CHECK(time_us_64() - start == 3000);
 
@@ -897,6 +1085,11 @@ int main(void)
 	fault_record_seal(&record);
 	test_fault = &record;
 
+	/* The I2C chip, on its own clock's interrupts (DMA_IRQ_1 in the NVIC). */
+	sim_reset(&SIM_SCRIPT_DEFAULT, i2c_transcript, sizeof(i2c_transcript));
+	sim_set_dma_irq(true);
+	fake_wfi_hook = i2c_wfi_hook;
+
 	/* os/contiki-main.c's order (without the stack check's fill, which
 	 * would fill the host's stack: the test's stack is filled here).
 	 */
@@ -924,6 +1117,7 @@ int main(void)
 	test_cancel();
 	test_reopen();
 	test_kv();
+	test_i2c();
 	test_compat();
 	test_fault_os();
 	return test_done();

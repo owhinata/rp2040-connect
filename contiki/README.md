@@ -5,9 +5,9 @@ English | [日本語](README_ja.md)
 The environment that builds the firmware for the Arduino Nano RP2040 Connect with the Raspberry Pi Pico
 SDK and the Contiki-NG kernel. As `freertos/` and `threadx/`, it fetches what it needs under `contiki/`.
 
-For now it has Contiki-NG's platform (the clock, the real-time timer, the interrupt switch, the idle wait),
-the USB shell with the generic commands and the RAM log, the key-value store and the record of fatal
-errors. The sensor's acquisition, Wi-Fi and the MQTT transport are not there yet. How it is made is in
+For now it has Contiki-NG's platform (the clock, the real-time timer, the interrupt switch, the idle wait,
+two levels above the main loop), the USB shell with the generic commands and the RAM log, the key-value
+store, the record of fatal errors and I2C0 (`i2c`, `i2c_dma`). The sensor's acquisition, Wi-Fi and the MQTT transport are not there yet. How it is made is in
 [`design/contiki-port.md`](../design/contiki-port.md).
 
 | Item | Contents |
@@ -48,10 +48,11 @@ contiki/script/host_tests.sh [-v]
 ```
 
 They build Contiki-NG's kernel and the platform (the clock, the wake-up of the event timers, the idle wait,
-the real-time timer), the key-value store (reading and writing an area that another OS's firmware left)
+the real-time timer, the levels with their timers and lock), the key-value store (reading and writing an area that another OS's firmware left)
 and the shell (the USB session, the commands, the commands that wait, the part of the Zephyr
-compatibility layer it uses, this build's part of the record of fatal errors) with the host's `cc`, on
-fakes of the Pico SDK and the flash, and run them (a few seconds). No board is needed.
+compatibility layer it uses, this build's part of the record of fatal errors) and I2C0 (the same register accesses as the C driver on a
+simulated chip) with the host's `cc`, on
+fakes of the Pico SDK and the flash, and run them (about ten seconds). No board is needed.
 
 ## Flashing
 
@@ -84,13 +85,15 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
 | `free` | Use of `malloc()`, how much more it could take, and the stack's size and the most it has used |
 | `kv set <key> <value>`, `kv sethex <key> <hex>`, `kv get <key>`, `kv delete <key>` | Read and write the key-value store (settings and calibration). `get` prints hexadecimal |
 | `kv wipe confirm` | Erase the whole key-value area (the Wi-Fi credentials too) |
+| `i2c_dma mode [on\|off]`, `i2c_dma stats` | Switch or show the DMA reads of I2C0; show their counters |
+| `i2c read_byte i2c@40044000 6a 0f`, `i2c read`, `i2c write_byte`, `i2c scan`, `i2c speed i2c@40044000 <1-3>` and the rest | Zephyr's `i2c` command. `speed` changes the speed of the sensor's bus (1 = 100 kHz, 2 = 400 kHz, 3 = 1 MHz) |
 | `fault` | The record of the fatal error that ended the last run |
 | `reboot` | Restart |
 | `bootsel` | Restart into BOOTSEL (the `RPI-RP2` drive) |
 
 - Line editing, Tab completion and the history work as in the other builds' shell (Left and Right, Home and
   End, Delete, the up and down arrows, Tab, Ctrl-A, Ctrl-E, Ctrl-K, Ctrl-U, Ctrl-W and the like). Ctrl-C
-  drops the line; typed while a command runs (`sleep`), it acts after the command, as in the FreeRTOS build.
+  drops the line; typed while a command runs (`sleep`, `i2c`), it acts after the command, as in the FreeRTOS build.
 - A fatal error (HardFault, `panic()`, an assertion, a stack overflow) leaves a record and restarts the
   board by itself. The record is shown when a terminal connects next, by `fault` and in `dmesg`. Its "In
   task" is the Contiki-NG process that was running (`main` outside the processes). A stack overflow is
@@ -99,7 +102,7 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
   a change of build, and the values the other builds stored (calibration, `imu.port` and so on) are read as
   they are. If the area holds other data, `kv` fails with `-138` and `dmesg` says what to do;
   `kv wipe confirm` erases it.
-- The other builds' `ps`, `imu`, `wifi` and so on are not there yet.
+- The other builds' `ps`, `sensor`, `imu`, `wifi` and so on are not there yet.
 
 ## Directories
 
@@ -108,7 +111,9 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
 | `app/usb-console/` | The application: the build (`CMakeLists.txt`), Contiki-NG's application settings (`project-conf.h`), the USB console's process and the table of commands (`src/`) |
 | `lib/compat/` | The part of the Zephyr compatibility layer (`common/compat`) the build uses, with the primitives for an OS without threads and the Contiki-NG part of the record of fatal errors |
 | `lib/shell/` | The shell's sessions, the commands that wait (protothreads) and this build's `sleep` and `free` |
-| `platform/` | What runs Contiki-NG on the RP2040 with the Pico SDK: the kernel's build (`contiki_ng.cmake`), the configuration (`contiki-conf.h`), the start's stages and the idle wait, the clock, the real-time timer, the interrupt switch, the watchdog |
+| `lib/fair-mutex/` | The first-come lock across the levels |
+| `lib/i2c-dw/` | I2C0 (a protothread port of the shared core) and the `i2c` command |
+| `platform/` | What runs Contiki-NG on the RP2040 with the Pico SDK: the kernel's build (`contiki_ng.cmake`), the configuration (`contiki-conf.h`), the start's stages and the idle wait, the interrupts' priorities, the levels (interrupt executors) and their timers, the clock, the real-time timer, the interrupt switch, the watchdog |
 | `contiki-ng.cmake` | Fetches Contiki-NG (version and hash) |
 | `tests/` | The host tests and the Pico SDK's fakes |
 | `script/` | `setup.sh`, `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |

@@ -12,7 +12,9 @@
 #
 # Contiki-NG's own main() runs the start and the main loop
 # (os/contiki-main.c); the platform gives it the three stages of the start
-# and the idle wait (platform.c), the clock (clock.c), the real-time timer
+# and the idle wait (platform.c), the two interrupt executors and the
+# wakers (executor.c, irq-priorities.h), their timers on a TIMER alarm
+# (wtimer.c), the clock (clock.c), the real-time timer
 # (rtimer-arch.c), the master interrupt switch (int-master.c) and the
 # watchdog's functions (watchdog.c), with the configuration contiki-conf.h.
 #
@@ -88,6 +90,8 @@ function(contiki_ng target app_dir)
   )
   set(platform_sources
     ${CONTIKI_NG_PLATFORM_DIR}/platform.c
+    ${CONTIKI_NG_PLATFORM_DIR}/executor.c
+    ${CONTIKI_NG_PLATFORM_DIR}/wtimer.c
     ${CONTIKI_NG_PLATFORM_DIR}/clock.c
     ${CONTIKI_NG_PLATFORM_DIR}/rtimer-arch.c
     ${CONTIKI_NG_PLATFORM_DIR}/int-master.c
@@ -153,7 +157,16 @@ function(contiki_ng target app_dir)
     -Wl,--defsym=_stack_origin=__StackTop
   )
 
+  # Every interrupt at the devices' level from the Pico SDK's start; the
+  # platform puts the executors and stdio_usb's worker below
+  # (irq-priorities.h), stdio_usb's worker on a fixed interrupt.
+  target_compile_definitions(${target} PRIVATE
+    PICO_DEFAULT_IRQ_PRIORITY=0x00
+    PICO_STDIO_USB_LOW_PRIORITY_IRQ=31
+  )
+
   target_link_libraries(${target}
+    hardware_irq
     hardware_sync
     hardware_timer
     pico_stdlib

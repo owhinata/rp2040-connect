@@ -53,9 +53,20 @@
 #include "flash_kv.h"
 #include "flash_kv_os.h"
 #include "hardware/sync.h"
+#include "idle-arch.h"
 #include "kv_store.h"
 #include "settings_priv.h"
 #include "test.h"
+
+/* The platform's wait (contiki/platform/platform.c), which the layer's
+ * waits call: the store does not wait; one WFI of the fake.
+ */
+void idle_arch_wait(const volatile bool *flag, uint64_t end_us)
+{
+	(void)flag;
+	(void)end_us;
+	__wfi();
+}
 
 /* settings_init.c */
 extern bool settings_subsys_initialized;

@@ -19,9 +19,9 @@
  *   z_os_isr_lock()      PRIMASK (save_and_disable_interrupts())
  *   wake flag            one flag, set by z_os_wake() and
  *                        z_os_wake_from_isr()
- *   z_os_wait(),         WFE until the flag is set or the time has come
- *   z_os_sleep()         (the Pico SDK's best_effort_wfe_or_timeout(), on its
- *                        default alarm pool): the calling process holds
+ *   z_os_wait(),         WFI until the flag is set or the time has come
+ *   z_os_sleep()         (the platform's idle_arch_wait(), idle time as
+ *                        the main loop's idle wait): the calling process holds
  *                        the main loop, so no other process runs meanwhile;
  *                        the interrupt handlers do.  The shell's commands
  *                        that wait are protothreads instead
@@ -52,6 +52,7 @@
 #include "pico/platform.h"
 #include "pico/time.h"
 
+#include "idle-arch.h"
 #include "rp2040_timer_us.h"
 
 /* Types and constants ------------------------------------------------------*/
@@ -189,10 +190,11 @@ static inline void z_os_thread_local_set(void *value)
 
 /* Waits and wakes ------------------------------------------------------------*/
 
-/* WFE until the wake flag is set or the TIMER reaches END_US (UINT64_MAX:
- * no end).  A wake from an interrupt handler ends the WFE: the handler's
- * entry sets the event register, also when it comes between the check and
- * the WFE.
+/* Waits until the wake flag is set or the TIMER reaches END_US
+ * (UINT64_MAX: no end), with the platform's wait (idle-arch.h: WFI with
+ * the interrupts masked, its time idle).  A wake from an interrupt handler
+ * ends the wait: the handler's interrupt is pending, also when it comes
+ * between the check and the WFI.
  */
 static inline void z_os_contiki_wait_until(uint64_t end_us, bool for_wake)
 {
@@ -200,11 +202,7 @@ static inline void z_os_contiki_wait_until(uint64_t end_us, bool for_wake)
 		if (end_us != UINT64_MAX && rp2040_timer_us() >= end_us) {
 			return;
 		}
-		if (end_us == UINT64_MAX) {
-			__wfe();
-		} else {
-			(void)best_effort_wfe_or_timeout(from_us_since_boot(end_us));
-		}
+		idle_arch_wait(for_wake ? &z_os_contiki_woken : NULL, end_us);
 	}
 }
 
@@ -238,7 +236,6 @@ static inline void z_os_wake_from_isr(z_os_thread_t tid, z_os_woken_t *woken)
 	(void)tid;
 	(void)woken;
 	z_os_contiki_woken = true;
-	__sev();
 }
 
 static inline void z_os_yield_from_isr(z_os_woken_t woken)
@@ -255,7 +252,7 @@ static inline void z_os_sleep(z_os_ticks_t ticks)
 
 static inline void z_os_suspend(void)
 {
-	__wfe();
+	idle_arch_wait(NULL, UINT64_MAX);
 }
 
 static inline void z_os_busy_wait_us(uint32_t us)

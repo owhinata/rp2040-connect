@@ -2,8 +2,9 @@
 /* A fake of the Pico SDK's hardware/sync.h for the host tests: PRIMASK is
  * fake_primask; an interrupt raised while it is set (fake_irq_raise(),
  * fake_pico.c) is held pending and runs when it is cleared, as on the
- * Cortex-M0+.  __wfi() and __wfe() record the wait and let the fake's time
- * run to the next alarm; __sev() is counted.
+ * Cortex-M0+ (hardware/irq.h: the interrupts' priorities).  __wfi() and
+ * __wfe() record the wait and let the fake's time run to the next alarm;
+ * __sev() is counted; __dsb() does nothing.
  */
 
 #ifndef FAKE_HARDWARE_SYNC_H
@@ -56,6 +57,11 @@ static inline void __sev(void)
 }
 
 static inline void __dmb(void)
+{
+	__sync_synchronize();
+}
+
+static inline void __dsb(void)
 {
 	__sync_synchronize();
 }

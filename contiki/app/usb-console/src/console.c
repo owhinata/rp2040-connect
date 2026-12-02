@@ -26,7 +26,11 @@
  * At the start the process finds the key-value area's bounds in the linker
  * script (common/compat/port/flash_kv_os.h: flash_kv_os_initialize(), no
  * flash access; until they are found right, the store neither erases nor
- * programs the flash), then runs the application's start
+ * programs the flash), starts I2C0 (contiki/lib/i2c-dw: the DMA
+ * interrupt's handler, reset, pins, the controller's registers, its
+ * interrupt; no transfer; a failure leaves it not ready, as in the other
+ * builds' start, common/app/port/pico_sdk/usb_console.c), then runs the
+ * application's start
  * (common/app/app_main.h: app_main(), which writes its first line to the
  * RAM log and mounts the key-value store, as the other builds' thread
  * "main" does).
@@ -42,10 +46,12 @@
 
 #include "contiki.h"
 
+#include "app_log.h"
 #include "app_main.h"
 #include "console.h"
 #include "fault.h"
 #include "flash_kv_os.h"
+#include "i2c_dw_contiki.h"
 #include "shell_console.h"
 #include "shell_session.h"
 #include "shell_stdio.h"
@@ -59,6 +65,8 @@
  * leaves to the application.
  */
 void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts);
+
+LOG_MODULE_DECLARE(usb_console, LOG_LEVEL_INF);
 
 PROCESS(console_process, "console");
 AUTOSTART_PROCESSES(&console_process);
@@ -118,6 +126,10 @@ PROCESS_THREAD(console_process, ev, data)
 	stdio_usb.set_chars_available_callback(console_chars_available, NULL);
 
 	(void)flash_kv_os_initialize();
+	n = i2c_dw_i2c0_initialize();
+	if (n != 0) {
+		LOG_ERR("Could not set up I2C0: %d", n);
+	}
 	app_main();
 
 	for (;;) {

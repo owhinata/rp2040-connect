@@ -9,8 +9,9 @@
 # (src/console.c): the shell's session on the USB CDC ACM port
 # (contiki/lib/shell) with the commands of src/commands.c, on the part of
 # the Zephyr compatibility layer that needs no thread (contiki/lib/compat:
-# the shell engine, the consoles, the RAM log, the fatal error exit), and
-# the key-value store of the other builds on the Pico SDK.
+# the shell engine, the consoles, the RAM log, the fatal error exit), the
+# key-value store of the other builds on the Pico SDK, and I2C0 with the
+# commands "i2c" and "i2c_dma" (contiki/lib/i2c-dw).
 
 cmake_minimum_required(VERSION 3.13)
 
@@ -32,6 +33,7 @@ get_filename_component(COMMON_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../common ABSO
 include(${CMAKE_CURRENT_LIST_DIR}/../../platform/contiki_ng.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../lib/compat/compat.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../lib/shell/shell.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../lib/i2c-dw/i2c_dw.cmake)
 
 # The key-value store, as the other builds on the Pico SDK have it
 # (common/app/port/pico_sdk/usb-console.cmake): the settings on the last
@@ -66,6 +68,7 @@ contiki_shell(usb-console)
 contiki_common(usb-console pico_sdk_kv)
 contiki_common(usb-console pico_sdk_kv_store)
 contiki_common(usb-console pico_sdk_kv_shell)
+contiki_i2c_dw(usb-console)
 
 target_include_directories(usb-console PRIVATE
   ${COMMON_DIR}/app
@@ -116,3 +119,8 @@ pico_enable_stdio_uart(usb-console 0)
 
 # usb-console.uf2, .bin, .hex, .dis and .map
 pico_add_extra_outputs(usb-console)
+
+# The code on the I2C path (the executors, the timers, the lock, I2C0 and
+# its DMA) in RAM, checked after the link (ram_code.cmake).
+include(${CMAKE_CURRENT_LIST_DIR}/ram_code.cmake)
+contiki_ram_code(usb-console)

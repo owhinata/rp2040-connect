@@ -9,7 +9,7 @@ Contiki-NG の上でビルドするもの（`contiki/`）の内部を説明し�
 
 Contiki-NG は release/v5.2 のカーネルだけを使います: `os/contiki-main.c` をそのままと、`os/sys` のプロセスとタイマー。ネットワークは
 Contiki-NG の null の部品（nullnet、nullmac、nullrouting）で切ってあります。起動、クロック、USB は Pico SDK 2.3.1 のものです。いまあるのは
-USB のシェル（汎用のコマンドと RAM ログ）、KV、異常停止の記録です。`common/` の共有のソースは Zephyr の API で書いてあり、Pico SDK の上のほかの OS の
+USB のシェル（汎用のコマンドと RAM ログ）、KV、異常停止の記録、メインループの上の 2 つの段（割り込みの executor）と I2C0（`i2c`、`i2c_dma`）です。`common/` の共有のソースは Zephyr の API で書いてあり、Pico SDK の上のほかの OS の
 ファームウェアは、その API を Zephyr の名前で提供する層（「互換層」、`common/compat`）の上でそれを動かします。Contiki-NG には
 スレッドが無いので、このビルドは互換層のうち自分のスレッドを要らない部分だけを使い、シェルのセッションは自分で書きます。
 
@@ -17,11 +17,13 @@ USB のシェル（汎用のコマンドと RAM ログ）、KV、異常停止の
 
 | 場所 | 内容 |
 |---|---|
-| `contiki/app/usb-console/` | ビルド（`CMakeLists.txt`）、Contiki-NG のアプリの設定（`project-conf.h`）、`src/`: プロセス "console"（`console.c`: USB のセッション）、コマンドの表（`commands.c`）、プロンプト（`console.h`） |
-| `contiki/platform/` | Pico SDK の上の RP2040 で Contiki-NG を動かす部分: カーネルのビルド（`contiki_ng.cmake`）、設定（`contiki-conf.h`）、起動の段階とアイドル（`platform.c`）、時計（`clock.c`）、rtimer（`rtimer-arch.c`）、割り込みの停止（`int-master.c`）、watchdog（`watchdog.c`） |
+| `contiki/app/usb-console/` | ビルド（`CMakeLists.txt`）、RAM に置くコードの一覧（`ram_code.cmake`）、Contiki-NG のアプリの設定（`project-conf.h`）、`src/`: プロセス "console"（`console.c`: USB のセッション）、コマンドの表（`commands.c`）、プロンプト（`console.h`） |
+| `contiki/platform/` | Pico SDK の上の RP2040 で Contiki-NG を動かす部分: カーネルのビルド（`contiki_ng.cmake`）、設定（`contiki-conf.h`）、起動の段階とアイドル（`platform.c`、`idle-arch.h`、`idle_os.h`）、割り込みの優先度の表（`irq-priorities.h`）、割り込みの executor と waker（`executor.c`、`executor.h`、`waker.h`）、マイクロ秒のタイマー（`wtimer.c`）、時計（`clock.c`）、rtimer（`rtimer-arch.c`）、割り込みの停止（`int-master.c`）、watchdog（`watchdog.c`） |
 | `contiki/lib/compat/` | このビルドが使う互換層の部分（`compat.cmake`。`common/` の部品を共有の cmake の関数で足す `contiki_common()` を含む）、互換層の汎用のカーネル部分のための、スレッドを持たない OS のプリミティブ（`zephyr_kernel_os_impl.h`、`zephyr_kernel_os.c`、`priorities_os.h`）、異常停止の Contiki-NG の部分（`fault_os.c`、`fault_os_stack.h`） |
 | `contiki/lib/shell/` | シェル（`shell.cmake`）: セッションと待つコマンド（`shell_session.c`、`include/shell_session.h`、`include/shell_pt.h`）、このビルドの `sleep` と `free`（`contiki_kernel_shell.c`）、汎用のコマンドの OS の部分（`kernel_shell_os_impl.h`、`kernel_shell_pico_sdk_os.c`） |
-| `contiki/tests/` | ホストテスト（`platform/`、`kv/`、`console/`）と Pico SDK とフラッシュの偽物（`pico_fake/`） |
+| `contiki/lib/fair-mutex/` | 段をまたぐ FIFO のロック（`fair_mutex.c`、`fair_mutex.h`） |
+| `contiki/lib/i2c-dw/` | I2C0（`i2c_dw.cmake`）: 共有のコアの OS の境界（`i2c_dw_os_impl.h`）、protothread の転送とインスタンス（`i2c_dw_instance.h`、`include/i2c_dw_contiki.h`）、リセットとピン（`i2c_dw_board.c`）、`i2c` コマンド（`shell/i2c_shell.c`） |
+| `contiki/tests/` | ホストテスト（`platform/`、`executor/`、`kv/`、`console/`、`i2c_dw/`）と Pico SDK とフラッシュの偽物（`pico_fake/`） |
 | `contiki/script/` | `setup.sh`、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
 
 `contiki/contiki-ng`（構成のときに `contiki/contiki-ng.cmake` が取得）、`contiki/pico-sdk`、`contiki/toolchain`、`contiki/picotool` は
@@ -31,13 +33,19 @@ Git の管理外です。Contiki-NG のソースは変えずにビルドしま�
 
 - 時計は TIMER のミリ秒（`CLOCK_SECOND` 1000）です。イベントタイマーは TIMER のアラームの 1 つで起こし、rtimer は別のアラームを使います。
 - アイドル（`platform_idle()`）は割り込みを止めたまま WFI します。メインループの確認と WFI の間に割り込みから来た poll を失わないためです。
+  WFI の前後で `common/compat/port/pico_sdk/idle.c` の `idle_os_enter()`・`idle_os_exit()` を呼び、FreeRTOS 版と同じ計算で
+  アイドルの時間を数えます（`cpu_load_get()`、`ps` のための `idle_ps_window()`、アイドルの LED）。段のハンドラーの時間は WFI の外なので、使用中に数えます。
 - 起動（`platform_init_stage_one()`）は、最初に RAM ログ（`log_ram_initialize()`。Pico SDK の初期化しない RAM にあり、再起動をまたいで残る）を
   始め、次に前回の実行を止めた異常停止の記録を取り出します（`fault_boot()`）。Pico SDK の上のほかの OS の `main()` の始めと同じ順です。
   stdio は 2 つめの段階で始めます。
 - スタックは 1 つ（プロセスと割り込みハンドラー）で、scratch RAM の上端の 8 KiB です（`PICO_STACK_SIZE` 0x2000、SCRATCH_Y は 0x20040000 から）。
   Contiki-NG のスタックの検査（`os/sys/stack-check.c`）が起動時に決まった値で埋めます。`_stack` と `_stack_origin` は Pico SDK の `__StackBottom` と
   `__StackTop` です（`contiki_ng.cmake` の `--defsym`）。周期の検査のプロセスは止めてあり（`STACK_CHECK_CONF_PERIODIC_CHECKS 0`）、結果は `free` が読みます。
-  アイドルがスタックの底を確かめます（「異常停止」の節）。
+  アイドルと段のハンドラーの出口がスタックの底を確かめます（「異常停止」の節）。割り込みはすべてこのスタックに重なります: メインループ（シェルの
+  コマンド。KV の書き込みと printf の経路で約 2 KiB）の上に、0xc0（`tud_task()`）、0x80、0x40、0x00 のハンドラーが 1 つずつ入れ子になりえます
+  （GCC の `-fstack-usage` での見積もり: I2C の経路で上の段は約 0.3 KiB、デバイスのハンドラーは約 0.2 KiB、例外フレームは 1 つ 32 バイト）。
+- RAM に置くコード: ほかの OS と同じ仕組み（`common/app/port/pico_sdk/ram_code.cmake`。リンクのあとに検査）を、このビルドの一覧
+  （`contiki/app/usb-console/ram_code.cmake`: 段、段のタイマー、ロック、Pico SDK の割り込みの保留とアラーム、I2C0 と DMA）で使います。
 
 ## スレッド 1 つの上の互換層
 
@@ -50,8 +58,8 @@ Contiki-NG のプロセスは protothread で、メインループが 1 つの�
 | スレッドと優先度 | ハンドル 1 つ（`z_os_contiki_main`、名前 "main"）、優先度 0 |
 | `z_os_thread_start()`、`z_os_thread_exit()` | `-ENOSYS`、`panic()` |
 | `z_os_task_lock()`、`z_os_isr_lock()` | PRIMASK（`save_and_disable_interrupts()`）。前者は入れ子の数を持つ |
-| 起床フラグ、`z_os_wait()`、`z_os_sleep()` | フラグ 1 つ。立つか時刻が来るまで WFE（`best_effort_wfe_or_timeout()`）。その間、割り込みハンドラーは動き、ほかのプロセスは動かない |
-| `z_os_wake_from_isr()` | フラグを立てて `__sev()` |
+| 起床フラグ、`z_os_wait()`、`z_os_sleep()` | フラグ 1 つ。立つか時刻が来るまで、割り込みを止めて確かめてから WFI（`idle_arch_wait()`、`platform.c`。時刻は段のタイマーで起こす）。WFI の時間はアイドルに数える。その間、割り込みハンドラーと段は動き、ほかのプロセスは動かない |
+| `z_os_wake_from_isr()` | フラグを立てる（WFI は割り込みで覚める） |
 | スレッドローカルの記憶域 | ポインター 1 つ。セッションが走る間、そのコンソールを入れる |
 | `k_mutex` | 入れ子の数。ほかの持ち主はありえないので、待たない |
 | 時計 | TIMER（`rp2040_timer_us()`）。tick は 1 ms |
@@ -62,7 +70,7 @@ Contiki-NG のプロセスは protothread で、メインループが 1 つの�
 | 足したもの | 足さないもの（理由） |
 |---|---|
 | `compat/kernel_generic/zephyr_kernel.c`、`zephyr_mutex.c` | `compat/zephyr_init.c`、`zephyr_work.c`、`zephyr_rtio_workq.c`（ワークキューのスレッド） |
-| `compat/port/pico_sdk/zephyr_sys_clock.c`、`zephyr_hwinfo.c`、`shell_stdio.c`、`stdio_wrap.c`、`fault.c`、`compat/log/fault_record.c` | `compat/port/pico_sdk/idle.c`（アイドルの `cpu_active` と LED）、`irq_stack.c`（`ps` の割り込みスタック。このビルドのスタック 1 つは stack-check が見る） |
+| `compat/port/pico_sdk/zephyr_sys_clock.c`、`zephyr_hwinfo.c`、`shell_stdio.c`、`stdio_wrap.c`、`fault.c`、`idle.c`（アイドルの時間と LED）、`compat/log/fault_record.c` | `irq_stack.c`（`ps` の割り込みスタック。このビルドのスタック 1 つは stack-check が見る） |
 | `compat/shell_engine/cli.c`、`getopt_state.c`、`shell_console.c`、`shell_engine.c`、`shell_argv.c` | `compat/shell_engine/shell_serial.c`、`shell_telnet.c`（セッションごとのスレッド。`contiki/lib/shell` で置き換える） |
 | `compat/shell_cmd/zshell.c`、`subcmd.c`、`fnmatch.c`、`getopt.c`、`getopt_long.c` | `compat/sensor_shell_stream.c`、`zephyr_net_mgmt.c`、`zperf` のサーバー（スレッド） |
 | `compat/log/log_ram.c`、`log_ring.c` | |
@@ -71,6 +79,91 @@ Contiki-NG のプロセスは protothread で、メインループが 1 つの�
 | KV: `compat/port/pico_sdk/kv.cmake`（`zephyr_flash_kv.c`、Zephyr の settings・NVS・CRC-8 のコピー、`chip/rp2040/rp2040_flash_kv.c`、`chip/rp2040/port/pico_sdk/rp2040_flash_kv_os.c`、リンカースクリプトの部分）、`services/kv/port/pico_sdk/kv_store.cmake`（`kv_store.c`、`port/generic/kv_store_wipe.c`）、`shell/kv/port/pico_sdk/kv_shell.cmake`（`kv_shell.c`、`compat/lib/utils/hex.c`）の関数で足す | Wi-Fi の資格情報（`compat/wifi_credentials*.c`。ほかのビルドと同じく Wi-Fi といっしょに `compat/port/pico_sdk/wifi.cmake` で足す） |
 
 セッションは `common/compat/internal/cli.h`（行の編集）を `contiki/lib/shell/include/shell_session.h` から読みます。
+
+## 段（メインループの上の割り込みの executor）
+
+ほかの OS のファームウェアと同じ順（取得 > ネットワーク > シェル、デバイスの割り込みはそのすべての上）を、スレッドなしで作ります。
+Embassy 版の `InterruptExecutor` と同じ形です（`embassy/app/usb-console/src/irq.rs`）。取得（上の段）とネットワーク（中の段）は、
+RP2040 の空いている割り込みのハンドラーの中で protothread を走らせ、シェルはメインループのプロセスで走ります。
+
+割り込みと優先度（`contiki/platform/irq-priorities.h`。Cortex-M0+ は 4 段、0x00 が最も高い）:
+
+| 割り込み | 優先度 | 内容 |
+|---|---|---|
+| `TIMER_IRQ_0` | 0x00 | アラーム 0: イベントタイマーの起こし（`clock.c`） |
+| `TIMER_IRQ_1` | 0x00 | アラーム 1: rtimer |
+| `TIMER_IRQ_2` | 0x00 | アラーム 2: 段のタイマー（`wtimer.c`） |
+| `TIMER_IRQ_3` | 0x00 | アラーム 3: Pico SDK のアラームプール |
+| `USBCTRL_IRQ` | 0x00 | TinyUSB のハンドラー（イベントを取って下の stdio_usb の割り込みを保留にするだけ） |
+| `I2C0_IRQ` | 0x00 | I2C0 の転送のバイトを動かす |
+| `DMA_IRQ_1` | 0x00 | I2C0 の DMA 読み出しの終わり |
+| `IO_IRQ_BANK0` | 0x00 | GPIO の端（3b 以降: LSM6DSOX の INT1、NINA の READY と IRQ） |
+| 26（`SPARE_IRQ_0`） | 0x40 | 上の段の executor |
+| 27（`SPARE_IRQ_1`） | 0x80 | 中の段の executor |
+| 31（`SPARE_IRQ_5`） | 0xc0 | stdio_usb の worker（TinyUSB の `tud_task()`。`PICO_STDIO_USB_LOW_PRIORITY_IRQ=31`、`platform_init_stage_two()` が 0xc0 にする） |
+| スレッドモード | その下 | Contiki-NG のメインループとアイドル |
+
+デバイスの割り込みはすべて 0x00 です（`PICO_DEFAULT_IRQ_PRIORITY=0x00`）。RTOS のビルドと同じく 1 段にそろえ、互いに割り込まず、どれもデータを動かして
+起こすだけです。
+
+### executor（`contiki/platform/executor.h`）
+
+- 段ごとに静的なタスクの表（`EXECUTOR_TASKS_MAX` 8）。タスクは protothread 1 つと、表の中の 1 ビットの起床フラグです。
+- 起こす（`executor_task_wake()`）: フラグを立て、その段の割り込みを保留にします。どこからでも呼べます（デバイスのハンドラー、ほかの段、メインループ）。
+- ハンドラー（`executor_run()`）: 割り込みを止めて起床の語を取り出して 0 にし、表の順にフラグの立ったタスクを走らせ、起床が無くなるまで繰り返します。
+  走っている間の起床（自分、前のタスク、上の段から）も次の回で走るので、失われません。TSCH の `tsch-slot-operation.c`（割り込みの中の protothread）と
+  Embassy の `InterruptExecutor` と同じ考えです。
+- 終わったタスク（`PT_ENDED`）は、`executor_task_start()` でもう一度始めるまで走りません。`executor_current()` は走っているいちばん内側のタスク（メインループでは NULL）。
+- ハンドラーの出口でもスタックの底の 32 バイトを確かめます（`fault_os_stack_check()`。アイドルと同じ）。
+
+### waker（`contiki/platform/waker.h`）
+
+待っているものを 1 つの形で表します。`waker_current()` は、段のタスクの中ならそのタスク、プロセスの中ならそのプロセスを返し、
+`waker_wake()` はタスクを起こすか（フラグと保留）、プロセスを poll します（`process_poll()`。割り込みから呼べる）。I2C のセマフォ、
+段のタイマー、ロックは、どれも待つ側の waker を覚えて起こします。そのため、同じ protothread をどの段からでもメインループからでも待てます。
+
+### 段のタイマー（`contiki/platform/wtimer.h`）
+
+TIMER のアラーム 2 の上のマイクロ秒のタイマーです。イベントタイマー（ミリ秒、プロセスへのイベント）と違い、段のタスクも待てます。
+
+- `wtimer_set(t, at_us)`: 今の waker に、時刻 `at_us` に起こします。`wtimer_set_waker()` は waker を指定します。`wtimer_stop()` で外します。
+- 期限順のリスト 1 つとアラーム 1 つ。アラームのハンドラーが期限の来たものに印を付けて起こし、次のアラームを置きます。置く時刻がもう過ぎていれば、
+  その場で繰り返します。設定の時点で期限が来ているものは、起こさずに期限切れにします。
+- 待つ側は `PT_WAIT_UNTIL(pt, done || wtimer_expired(&t))`。
+
+### ロック（`contiki/lib/fair-mutex/fair_mutex.h`）
+
+段をまたいで 1 つのドライバー（I2C0 など）を使うときの、来た順のロックです。持ち主にはなれず（優先度の継承もない）、待つ側が自分の
+`struct fair_mutex_waiter` を列に入れます（侵入型のリスト）。
+
+- `FAIR_MUTEX_LOCK(pt, m, w)`: 空いていれば取り、空いていなければ列の末尾に入って、渡されるまで待ちます。
+- `fair_mutex_unlock(m)`: 列の先頭に渡し（`owner` を立てる）、その waker を起こします。上の段が後から来ても、先に並んだものより前には取りません。
+- `fair_mutex_try_lock(m)`。
+- 待つ数に上限はありません（待つ側が自分の要素を持つ）。割り込みの段のタスクは、列が満ちたときに回って待つことができない（段を回し続けて下を止める）ためです。
+
+呼ぶ側がドライバーの protothread を自分で走らせ（`PT_SPAWN()`）、排他はこのロックで行います。ドライバーのためのスレッドや段は作りません。
+
+## I2C0
+
+`contiki/lib/i2c-dw`。I2C0 は GPIO12/13（プルなし）、既定は Fast-mode Plus（約 1.4 MHz）、読み出しは DMA（`DMA_IRQ_1`）です。
+共有のコア（`common/drivers/i2c_dw/i2c_dw.c`）をそのままビルドし、待つ部分だけを protothread にしたコピーにします。
+
+| `common/` からそのまま使うもの | このビルドで新しく書いたもの |
+|---|---|
+| `drivers/i2c_dw/i2c_dw.c`（コア: タイミングの値、メッセージの組み立て、STOP と RESTART、エラーと abort、回復、0 バイトのメッセージ、DMA のしきい値、速さ。`i2c_dw_os.h` の境界の上で）、`internal/`、`include/` | `i2c_dw_os_impl.h`（境界: セマフォは waker を覚えるカウント、時刻はマイクロ秒。待つプリミティブは使えばビルドが止まる） |
+| `drivers/i2c_dw/port/pico_sdk/i2c_dw_dma_os_rp2040.c`（DMA の境界） | `i2c_dw_instance.h`（I2C0 のインスタンス、コアの待つ関数 `transfer`・DMA 読み出し・DMA の停止の protothread のコピー、転送と設定の入口） |
+| `shell/i2c_dma/i2c_dma_shell.c`（`i2c_dma`。待たない） | `include/i2c_dw_contiki.h`（API）、`i2c_dw_board.c`（リセットとピン） |
+| | `shell/i2c_shell.c`（`common/shell/i2c/i2c_shell.c` の protothread のコピー） |
+
+- 転送: `PT_SPAWN(pt, &xfer->pt, i2c_dw_i2c0_transfer(xfer, msgs, num, addr))`。`struct i2c_dw_xfer`（104 バイト）は呼ぶ側が待ちをまたいで持ちます。
+  入口の確認（NULL、0 個、最後のメッセージに STOP、準備、アドレス、10 ビット、長さがあって buffer が無い）は C と同じ順です。
+  結果は `xfer->ret`。設定は `i2c_dw_i2c0_configure()`。
+- 待ち: 転送の完了は 1,000,000 µs、abort は 1000 µs、DMA 読み出しの期限は 1 s、DMA の停止と abort の見張りは 1 ms ずつ 100 ms まで。
+  Embassy 版と同じく、tick ではなくマイクロ秒の正確な時刻です。
+- 排他は `fair_mutex`（コアの `bus_lock` の代わり）。転送は上の段、中の段、メインループのどこからでも呼べます。
+- C の I2C の振る舞い（レジスターの読み書きの順と値、結果、読んだバイト、DMA の数、隔離）は、ホストテストで C と同じであることを確かめます（「ホストテスト」）。
+- コマンド: `i2c`（scan、read、read_byte、direct_read、write、write_byte、recover、speed）と `i2c_dma`（mode、stats）。構文と出力は FreeRTOS 版と同じです。
+  待つ部分は protothread で、状態はセッションの `SHELL_PT_STATE`（240 バイト。`SHELL_PT_STATE_SIZE` は 256）です。
 
 ## KV
 
@@ -105,8 +198,8 @@ Contiki-NG の部分（`contiki/lib/compat/fault_os.c`）:
   プロセスが始まる前は空（「Before the scheduler started」）です。プロセスとその名前は、RAM とフラッシュの中だけ読みます。
 - スタックのあふれ: スタック 1 つの下には、触れると止まるものがありません（底の下はヒープの上端）。アイドル（`platform_idle()`）が
   最初に、底の 32 バイトがまだ stack-check の塗りのままかを確かめ（`fault_os_stack_check()`）、違えば「stack overflow」で出口に
-  入ります。FreeRTOS がタスクの切り替えのたびにスタックの端を確かめるのと同じ考えです。確かめるのはプロセスの間なので、記録の
-  名前は `main` です。あふれは、それでファームウェアが先に止まらなければ、次のアイドルで見つかります。RP2040 の MPU（Pico SDK の
+  入ります。段のハンドラーも出口で同じことを確かめます。FreeRTOS がタスクの切り替えのたびにスタックの端を確かめるのと同じ考えです。
+  あふれは、それでファームウェアが先に止まらなければ、次のアイドルか段のハンドラーの出口で見つかります。RP2040 の MPU（Pico SDK の
   `PICO_USE_STACK_GUARDS`）は使いません。Cortex-M0+ では、ガードへの書き込みで HardFault に入るときの例外フレームもガードに
   かかってコアがロックアップし、再起動するものがないためです。
 
@@ -166,7 +259,12 @@ static PT_THREAD(sleep_thread(struct pt *pt, const struct shell *sh))
    GCC のラベルのアドレスを使う（`contiki-conf.h` の `LC_CONF_INCLUDE`）。それが使われるよう、`sys/pt.h` より先に `contiki.h` を読む。
 8. **名前**は protothread を `<コマンド>_thread`、状態を `struct <コマンド>_state` にし、ハンドラーの隣に置く。
 9. セッションの外で走ったハンドラー（`shell_pt_state()` が NULL。`shell_engine_execute()` を自分で呼ぶもの）は、残りを自分でするか失敗する。
-   `sleep` はそこで `k_sleep()` で待つ。
+   `sleep` はそこで `k_sleep()` で待つ。`i2c` は失敗する（`-EINVAL`）。
+10. **段の protothread も 1・5・6・7 に従う。** 加えて、段のタスクが待つのは、だれかが起こす条件（I2C のセマフォ、`wtimer`、ロック）だけにする。
+   `PT_YIELD()` で戻ったタスクは、起こされるまで二度と走らない（段は起床のあるタスクだけを走らせる）。段の中では互換層の待ち、`etimer`、
+   `process_post()` を使わない（割り込みから呼べるプロセスの API は `process_poll()` だけ）。
+11. **ドライバーの protothread の状態は呼ぶ側が持つ**（`struct i2c_dw_xfer`）。同じ状態を 2 つの段から同時に使わない。ロックを持ったまま
+   取り消さない（取り消しはドライバーの protothread が終わってから見る）。
 
 ## FreeRTOS 版との違い
 
@@ -177,7 +275,9 @@ static PT_THREAD(sleep_thread(struct pt *pt, const struct shell *sh))
 | プロンプト、USB の製品名 | `freertos:~$ `、"FreeRTOS USB Console" | `contiki:~$ `、"Contiki-NG USB Console" |
 | `version` | `FreeRTOS kernel <version>, …` | `Contiki-NG release/v5.2, …` |
 | `free` | 1 行（malloc） | malloc の行と `stack: reserve 8192 bytes, used at most N`（Embassy 版と同じく、スタックが 1 つ） |
-| `ps` | ある | まだ無い |
+| `ps` | ある | まだ無い（アイドルの時間の計算は入っている） |
+| `i2c read` の負の数 | FreeRTOS 版の C のまま | Embassy 版と同じく buffer の 64 バイトに制限 |
+| セッションの外の `i2c` | ハンドラーの中で待つ | `-EINVAL`（メインループで待つと、WFI の前の起床を失いうる） |
 | `fault` | 「In task」はタスク | 「In task」は Contiki-NG のプロセス（プロセスの間は `main`）。スタックのあふれは次のアイドルで見つかり、名前は `main` |
 | 起動のあとの `dmesg` | settings の `fs_nvs` の行が「USB console started」の前（Wi-Fi の資格情報が先にマウントする） | あと（Wi-Fi の資格情報がまだ無く、`app_main()` がマウントする） |
 | `sleep` | セッションのタスクが `k_sleep()` で待つ | イベントタイマーの上の protothread。待つ長さは同じ（ms から ms + 1） |
@@ -185,12 +285,14 @@ static PT_THREAD(sleep_thread(struct pt *pt, const struct shell *sh))
 
 ## ホストテスト
 
-`contiki/script/host_tests.sh [-v]` が、ホストの `cc` で Pico SDK の偽物（`contiki/tests/pico_fake`: TIMER とアラーム、PRIMASK、WFI と WFE、stdio。
+`contiki/script/host_tests.sh [-v]` が、ホストの `cc` で Pico SDK の偽物（`contiki/tests/pico_fake`: TIMER とアラーム、NVIC（優先度、保留、user IRQ）、PRIMASK、WFI と WFE、stdio。
 KV の領域をファームウェアが読むアドレスに置き、SDK の書き込み・消去・`flash_safe_execute()` を持つ。各操作が、割り込みを止めて、領域の中で、
 揃っているかを確かめる）の上にビルドして走らせます:
 
 | テスト | 範囲 |
 |---|---|
 | `platform` | プラットフォームの上のカーネル: 起動の段階と RAM ログの開始と前回の異常停止の記録、時計、poll とイベント、アイドルとスタックの検査、イベントタイマーの起こし方、ctimer と rtimer、割り込みを止める区間 |
+| `executor` | 段: 起動のあとの優先度、表の順、起床が無くなるまでの繰り返しと失われない起床（走っている間の起床を含む）、終わったタスク、表の上限、上の段が中の段に割り込みデバイスが両方に割り込むこと、waker（タスクとプロセス）、段のタイマー（期限順、マイクロ秒、期限切れ、停止、置き直し）、ロック（3 つの段をまたぐ来た順、解除で次へ渡す、上限なし）、アイドルの時間（WFI はアイドル、段のハンドラーは使用中）、ハンドラーの出口のスタックの検査 |
 | `kv` | ファームウェアと同じにビルドした KV を、スレッド 1 つの上の互換層で: ほかの OS のファームウェアが残した領域（Zephyr の NVS。テストが 1 バイトずつ書く）を、書き込みなしにマウントして読む。新しいキーと変えた値は Zephyr の形式で後ろに足され、ほかは変わらない。削除。ほかの項目（Wi-Fi の資格情報）を残すガベージコレクション。別の形式のデータは使わず、触れず、知らせる。消去 |
-| `console` | ファームウェアと同じにビルドしたシェル: USB のセッションの開始。同じキーに対して、ほかの OS のファームウェアのシリアルのセッションと同じ出力になること（行の編集、Tab 補完、履歴、Ctrl-C、いちばん長い行、コマンドのエラー）。FreeRTOS 版のシェルと KV のテストの入力での各コマンドの出力（`fault`、偽のフラッシュの上で起動時にマウントした KV の `kv`、マウントの行を含む `dmesg`）。前回の異常停止の表示。`sleep`（待つ間はプロンプトを出さず入力を取らない、Ctrl-C とあとに続く行、0 といちばん長い値）。眠っても互いを止めない 2 つのセッション。取り消し。スレッド 1 つの上の互換層のプリミティブ。`fault_os.c`（走っているプロセスの名前、外では `main`、RAM とフラッシュの外のものは読まない。スタックの底が書き換わると出口に入る。アイドルからも） |
+| `console` | ファームウェアと同じにビルドしたシェル: USB のセッションの開始。同じキーに対して、ほかの OS のファームウェアのシリアルのセッションと同じ出力になること（行の編集、Tab 補完、履歴、Ctrl-C、いちばん長い行、コマンドのエラー）。FreeRTOS 版のシェルと KV のテストの入力での各コマンドの出力（`fault`、偽のフラッシュの上で起動時にマウントした KV の `kv`、マウントの行を含む `dmesg`）。前回の異常停止の表示。`sleep`（待つ間はプロンプトを出さず入力を取らない、Ctrl-C とあとに続く行、0 といちばん長い値）。眠っても互いを止めない 2 つのセッション。取り消し。`i2c` と `i2c_dma`（I2C のテストの模擬のチップの上で。FreeRTOS 版の I2C のテストの入力と出力: speed、read_byte、write_byte、DMA の read の hexdump、デバイスなし、1 バイトの読み出しの scan、recover。引数の数の help のデバイス名、ノードのラベル、NACK、read の数の制限、`i2c_dma mode` と `stats`）。スレッド 1 つの上の互換層のプリミティブ。`fault_os.c`（走っているプロセスの名前、外では `main`、RAM とフラッシュの外のものは読まない。スタックの底が書き換わると出口に入る。アイドルからも） |
+| `i2c_ref`、`i2c_contiki` | I2C0 の差分テスト: 同じ模擬のチップ（`contiki/tests/i2c_dw/sim.c`。Embassy 版の `embassy/tools/i2c-dw-ref/src/sim.rs` の C のコピー）の上で、待ちを止めて待つ共有のコア（Embassy 版の差分テストのハーネス `embassy/tools/i2c-dw-ref/c` をそのまま使う）と、このビルドの I2C0（ファームウェアと同じにビルドしたコアと protothread。段、タイマー、waker、ロックの上で、操作を上の段とメインループで交互に走らせる）に、同じシナリオ（Embassy 版の `diff.rs` と同じもの。乱数の 150 個を含む）を流し、記録（すべてのレジスターの読み書きと DMA の呼び出しとその時刻、結果、読んだバイト、DMA の数、隔離、ログ）がバイト単位で一致することを確かめる |

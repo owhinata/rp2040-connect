@@ -48,10 +48,11 @@ struct shell;
 typedef PT_THREAD((*shell_pt_thread_t)(struct pt *pt, const struct shell *sh));
 
 /* The bytes of a session's state for its command's protothread: the
- * largest state of the build's commands (SHELL_PT_STATE() checks each), 32
- * on the RP2040 ("sleep": an event timer and its time).
+ * largest state of the build's commands (SHELL_PT_STATE() checks each), 256
+ * on the RP2040 ("i2c": the driver's transfer state, two messages, the
+ * 64-byte buffer and the address word, contiki/lib/i2c-dw/shell).
  */
-#define SHELL_PT_STATE_SIZE (8 * sizeof(void *))
+#define SHELL_PT_STATE_SIZE (64 * sizeof(void *))
 
 /* From a command's handler: the session runs THREAD after the handler has
  * returned.  0; -EINVAL when the handler runs on no session (SH is not a
