@@ -14,8 +14,9 @@
  *   give.  While connected: the server (the default gateway, or the name of
  *   CONFIG_NINA_NTP_SERVER resolved by the module), a UDP socket, a new
  *   estimate, then one exchange every CONFIG_NINA_NTP_INTERVAL_MS until the
- *   connection's generation changes; an error closes the socket and tries
- *   again after NTP_RETRY_MS, or at the next event.
+ *   connection's generation changes (a reply that comes after that is not
+ *   taken); an error closes the socket and tries again after NTP_RETRY_MS,
+ *   or at the next event.
  * - The exchange: the request with the board time taken twice, as the C
  *   takes it, then the reply read without waiting (MSG_DONTWAIT) every 1 ms
  *   until it matches, for at most NTP_REPLY_WAIT_MS of uptime.  The waits
@@ -381,6 +382,12 @@ static PT_THREAD(sync_thread(struct pt *pt))
 			       task.generation == atomic_get(&wifi_generation)) {
 				atomic_inc(&queries);
 				PT_SPAWN(pt, &task.step, exchange(&task.step));
+				if (!task.ret &&
+				    (!atomic_get(&wifi_connected) ||
+				     task.generation != atomic_get(&wifi_generation))) {
+					/* The reply of a connection that has ended. */
+					break;
+				}
 				if (!task.ret) {
 					record(&task.sample);
 				} else if (task.ret == -ETIMEDOUT) {

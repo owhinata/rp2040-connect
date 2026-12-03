@@ -307,6 +307,9 @@ long side_run(int i, const struct sop *o, uint8_t *out, size_t *out_len)
 		CHECK(buf != NULL);
 		memset(buf, 0xa5, o->len);
 		r = harness_c_sock_recv(o->s, buf, o->len, o->flags, from, a, &port);
+		for (size_t k = 0; o->untouched && r < 0 && k < o->len; k++) {
+			CHECK(buf[k] == 0xa5);
+		}
 		if (r >= 0) {
 			memcpy(out, buf, (size_t)r);
 			*out_len = (size_t)r;

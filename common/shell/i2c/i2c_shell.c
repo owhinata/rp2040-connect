@@ -261,7 +261,13 @@ static int cmd_i2c_read(const struct shell *sh, size_t argc, char **argv)
 	int ret;
 
 	if (argc > 4) {
-		num_bytes = strtol(argv[4], NULL, 16);
+		char *end;
+
+		num_bytes = strtol(argv[4], &end, 16);
+		if (end == argv[4] || *end != '\0' || num_bytes < 1) {
+			shell_error(sh, "Invalid number of bytes: %s", argv[4]);
+			return -EINVAL;
+		}
 		if (num_bytes > MAX_I2C_BYTES) {
 			num_bytes = MAX_I2C_BYTES;
 		}
@@ -287,7 +293,13 @@ static int cmd_i2c_direct_read(const struct shell *sh, size_t argc, char **argv)
 	int ret;
 
 	if (argc > 3) {
-		num_bytes = strtol(argv[3], NULL, 16);
+		char *end;
+
+		num_bytes = strtol(argv[3], &end, 16);
+		if (end == argv[3] || *end != '\0' || num_bytes < 1) {
+			shell_error(sh, "Invalid number of bytes: %s", argv[3]);
+			return -EINVAL;
+		}
 		if (num_bytes > MAX_I2C_BYTES) {
 			num_bytes = MAX_I2C_BYTES;
 		}

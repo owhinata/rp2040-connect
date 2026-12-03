@@ -602,7 +602,6 @@ static PT_THREAD(sleep_thread(struct pt *pt, const struct shell *sh))
 | `sensor stream` の表示 | 処理のスレッド `sensor_shell_tid`（RTIO の完了） | プロセス `sensor_shell`（上の段のタスク `sensor_stream` が渡す）。バッファーは 1 つで、表示が終わるまで次のステップを走らせない |
 | `sensor stream ... off` の直後の `on` | 前のストリームが終わる前に submit し、ドライバーが拒否しうる | 前のストリームが終わるまで待ってから submit する |
 | `nina passthrough confirm` の 100 ms | `k_msleep()` | イベントタイマーの protothread |
-| `i2c read` の負の数 | FreeRTOS 版の C のまま | Embassy 版と同じく buffer の 64 バイトに制限 |
 | セッションの外の `i2c` | ハンドラーの中で待つ | `-EINVAL`（メインループで待つと、WFI の前の起床を失いうる） |
 | `fault` | 「In task」はタスク | 「In task」は Contiki-NG のプロセス（プロセスの間は `main`）。スタックのあふれは次のアイドルで見つかり、名前は `main` |
 | `sleep` | セッションのタスクが `k_sleep()` で待つ | イベントタイマーの上の protothread。待つ長さは同じ（ms から ms + 1） |

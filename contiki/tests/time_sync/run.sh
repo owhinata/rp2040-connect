@@ -14,7 +14,8 @@
 #   lost, late, malformed, from other senders, duplicated, refused; sends
 #   and sockets that fail; the server's clock fast, slow, stepped and in
 #   the era of 2036; the gateway missing or changing; the Wi-Fi connected,
-#   lost and back, also within an exchange; hundreds of queries in a row;
+#   lost and back, also within an exchange and while a reply is on its way;
+#   hundreds of queries in a row;
 #   the clock's wraps of 2^32 us and 2^32 ms within a lost request's wait)
 #   with the same scenarios: every socket call with its time and bytes,
 #   the network's events, and at each call and every 1.3 s the whole state
@@ -142,7 +143,7 @@ build ts_contiki_name "${contiki[@]}"
 
 run_transcript ts_ref
 run_transcript ts_contiki
-compare ts_ref ts_contiki 14
+compare ts_ref ts_contiki 15
 run_transcript ts_ref_name
 run_transcript ts_contiki_name
 compare ts_ref_name ts_contiki_name 2

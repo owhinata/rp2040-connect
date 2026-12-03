@@ -10,7 +10,8 @@
 //! sends (partial, the 3584-byte limit, no room then room, the deadline,
 //! a failure while waiting, MSG_DONTWAIT, O_NONBLOCK), sendmsg's vectors
 //! joined, receives (later data, SO_RCVTIMEO, the peer's close), UDP
-//! (datagrams from other senders, a connected peer, datagrams not taken),
+//! (datagrams from other senders, a connected peer, datagrams not taken,
+//! another sender's datagram leaving a receive's buffer as it was),
 //! a server (bind, listen, accept with the keepalive), poll (closed,
 //! negative and unconnected sockets, timeouts, a failed module poll), the
 //! options, the resolver, another task's close or send during a wait, a
@@ -78,6 +79,7 @@ fn recv(sock: u8, cap: usize, flags: i32) -> Op {
         s: sock,
         cap,
         flags,
+        untouched: false,
     })
 }
 
@@ -376,6 +378,44 @@ fn udp_datagrams() {
         close(0),
     ];
     both(&m, &ops);
+}
+
+/// A connected UDP socket that gets only another sender's datagram while
+/// it waits: EAGAIN at the receive timeout, the caller's buffer as it was.
+#[test]
+fn udp_other_sender() {
+    let m = SockModule {
+        net: vec![(
+            1_100_000,
+            NetEvent::Datagram {
+                sock: 0,
+                from: ([10, 42, 0, 9], 123),
+                bytes: (0..48).map(|i| i as u8 ^ 0x5a).collect(),
+            },
+        )],
+        ..SockModule::default()
+    };
+    let ops = vec![
+        Op::Probe,
+        udp(),
+        s(SockOp::Connect {
+            s: 0,
+            addr: BROKER,
+            port: 123,
+        }),
+        rcvtimeo(0, 1, 0),
+        s(SockOp::Recv {
+            s: 0,
+            cap: 100,
+            flags: 0,
+            untouched: true,
+        }),
+        close(0),
+    ];
+    for r in both(&m, &ops) {
+        let ret: Vec<i64> = r.iter().map(|x| x.0).collect();
+        assert_eq!(&ret[ret.len() - 2..], &[e(Errno::EAGAIN), 0], "{ret:?}");
+    }
 }
 
 #[test]

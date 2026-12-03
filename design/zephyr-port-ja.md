@@ -18,7 +18,7 @@
 |---|---|---|---|
 | LSM6DSO（`lsm6dso`） | FIFO ストリーム、校正値を使う変換、静止時の角速度のバイアス | `common/drivers/lsm6dso/`（Zephyr の `drivers/sensor/st/lsm6dso` の代わり） | [LSM6DSO のドライバー](../common/drivers/lsm6dso/README_ja.md) |
 | sensor シェル（`drivers/sensor/sensor_shell.c`） | 修正と LSM6DSO の FIFO の属性 | Zephyr v4.5.0 に `zephyr/0006-sensor-shell-fifo-attributes.patch`（`attr_set` の値は `0021` も） | [LSM6DSO のドライバー](../common/drivers/lsm6dso/README_ja.md) |
-| DesignWare I²C（`drivers/i2c/i2c_dw.c`） | RP2040 の FIFO の段数、I2C0 の DMA 読み出し | Zephyr v4.5.0 に `zephyr/0003-i2c-dw-rp2040-fifo-and-dma.patch`（`i2c scan` は `0004`） | [DesignWare I2C のコア](../common/drivers/i2c_dw/README_ja.md) |
+| DesignWare I²C（`drivers/i2c/i2c_dw.c`） | RP2040 の FIFO の段数、I2C0 の DMA 読み出し | Zephyr v4.5.0 に `zephyr/0003-i2c-dw-rp2040-fifo-and-dma.patch`（`i2c` コマンドは `0004`・`0024`） | [DesignWare I2C のコア](../common/drivers/i2c_dw/README_ja.md) |
 | NINA-W102（`nina`） | SPI 経由の Wi-Fi とソケット | `common/drivers/nina/` | [NINA-W102 のドライバー](../common/drivers/nina/README_ja.md) |
 | PL022 SPI（`drivers/spi/spi_pl022.c`） | DMA のモードのしきい値（NINA の SPI1 のため） | Zephyr v4.5.0 に `zephyr/0007-spi-pl022-dma-min-len.patch` | 下の「PL022 の SPI の DMA のモード」 |
 
@@ -212,6 +212,7 @@ Zephyr 本体とモジュールの一部の変更は、Zephyr の `west patch` �
 | `zephyr/0021-sensor-shell-value-range.patch` | zephyr | `sensor attr_set` の値（`drivers/sensor/sensor_shell.c` の `parse_sensor_value()`）: 整数部が 32 ビットの `long` の範囲の外（`strtol()` の `ERANGE`）なら、`LONG_MAX`・`LONG_MIN` とせずに無効（`Sensor value '...' invalid`）にする |
 | `zephyr/0022-shell-completion-insert-fit.patch` | zephyr | Tab 補完（`subsys/shell/shell.c`・`shell_ops.[ch]`）: 候補が 1 つでその名前の残りがコマンドのバッファーに入らないときは、残りもそのあとの空白も入れない。シェルのエンジンの行の編集（`common/compat/shell_engine/cli.c`）も同じ |
 | `zephyr/0023-wifi-shell-passphrase-warning-last-type.patch` | zephyr | `wifi connect`（`wifi_shell.c`）と `wifi cred add`（`wifi_credentials_shell.c`）は、オプションを読み終えたときの種類で `Passphrase provided without security configuration` を出すかを決める（`-k 1 -k 0` でも出る）。`common/shell/wifi/wifi_shell.c` も同じ |
+| `zephyr/0024-i2c-shell-read-count-check.patch` | zephyr | `i2c read` と `i2c direct_read`（`drivers/i2c/i2c_shell.c`。0004 のあと）は、バイト数が 1 より小さいときと数でないときに断る（`Invalid number of bytes: <バイト数>`、`-EINVAL`）。負の数の `uint8_t` の長さを 64 バイトのバッファーに読むことはない。`common/shell/i2c/i2c_shell.c` がパッチを当てたファイル |
 
 - **当て方**: `source script/setup.sh` が `west patch apply` で各モジュールの作業ツリーに当てます（commit は作りません。
   `git -C zephyr/zephyr status` には変更として出ます）。当てたものは飛ばすので、何度読み込んでも同じです。当てた集合のコピーを

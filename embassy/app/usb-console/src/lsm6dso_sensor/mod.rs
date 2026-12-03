@@ -183,7 +183,7 @@ impl SensorDevice for Lsm6dsoSensor {
                     .accel_range_set(&mut chip, sensor_ms2_to_g(val))
                     .await),
                 SENSOR_ATTR_SAMPLING_FREQUENCY => {
-                    rc(LSM6DSOX.accel_odr_set(&mut chip, val.val1 as u16).await)
+                    rc(LSM6DSOX.accel_odr_set(&mut chip, val.val1).await)
                 }
                 _ => -ENOTSUP,
             },
@@ -192,7 +192,7 @@ impl SensorDevice for Lsm6dsoSensor {
                     .gyro_range_set(&mut chip, sensor_rad_to_degrees(val))
                     .await),
                 SENSOR_ATTR_SAMPLING_FREQUENCY => {
-                    rc(LSM6DSOX.gyro_odr_set(&mut chip, val.val1 as u16).await)
+                    rc(LSM6DSOX.gyro_odr_set(&mut chip, val.val1).await)
                 }
                 _ => -ENOTSUP,
             },

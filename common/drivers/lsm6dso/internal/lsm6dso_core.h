@@ -132,13 +132,14 @@ static inline void lsm6dso_release(struct lsm6dso *core)
 }
 
 /* The settings, with fifo_lock held (lsm6dso_acquire()): the output
- * data rate in Hz (the first rate at or above freq; 0 is off) and the full
- * scale in g or dps.  A full scale also selects its conversion.  0,
- * -EINVAL for a value the chip does not have, or -EIO.
+ * data rate in Hz (the first rate at or above freq; 0 is off; -EINVAL
+ * outside 0..6667) and the full scale in g or dps.  A full scale also
+ * selects its conversion.  0, -EINVAL for a value the chip does not have,
+ * or -EIO.
  */
-int lsm6dso_accel_odr_set(struct lsm6dso *core, uint16_t freq);
+int lsm6dso_accel_odr_set(struct lsm6dso *core, int32_t freq);
 int lsm6dso_accel_range_set(struct lsm6dso *core, int32_t range);
-int lsm6dso_gyro_odr_set(struct lsm6dso *core, uint16_t freq);
+int lsm6dso_gyro_odr_set(struct lsm6dso *core, int32_t freq);
 int lsm6dso_gyro_range_set(struct lsm6dso *core, int32_t range);
 
 /* The single reads into acc and gyro, with fifo_lock held.

@@ -37,7 +37,7 @@ NINA のドライバーと同じ 3 層です。直下に `i2c_dw.c`、ドライ�
 
 | ファイル | 役割 |
 |---|---|
-| `common/shell/i2c/i2c_shell.c` | `i2c` コマンド。Zephyr の `drivers/i2c/i2c_shell.c` にローカルのパッチ 0004 を当てたものとバイト単位で同じコピー（下の「`i2c` コマンドと `i2c_dma` コマンド」） |
+| `common/shell/i2c/i2c_shell.c` | `i2c` コマンド。Zephyr の `drivers/i2c/i2c_shell.c` にローカルのパッチ 0004 と 0024 を当てたものとバイト単位で同じコピー（下の「`i2c` コマンドと `i2c_dma` コマンド」） |
 | `common/shell/i2c_dma/i2c_dma_shell.c` | `i2c_dma` コマンド。4 つの OS のファームウェアで共有 |
 | `common/compat/include/zephyr/drivers/i2c/i2c_dw_rp2040_dma.h` | 互換層の `<zephyr/drivers/i2c/i2c_dw_rp2040_dma.h>`。`include/i2c_dw_rp2040_dma.h` を読む |
 | `common/tests/i2c_dw.c`、`i2c_dw_sync.py`、`i2c_dw_sync.expected` | ホストテスト（下の「テスト」） |
@@ -182,7 +182,7 @@ Zephyr 版はこのコアを使いません。Zephyr の DesignWare I2C ドラ�
   （コアは何も変えずに `-EINVAL`）。
 - `i2c_dma` コマンドは、共有の `common/shell/i2c_dma/i2c_dma_shell.c` を `common/shell/i2c_dma/port/zephyr/i2c_dma_shell.cmake` でアプリに
   入れたもので、パッチが宣言する 3 つの関数を呼びます。
-  `i2c` コマンドは、パッチ 0004 を当てたツリーの中のもとのファイル `drivers/i2c/i2c_shell.c` をビルドします。
+  `i2c` コマンドは、パッチ 0004 と 0024 を当てたツリーの中のもとのファイル `drivers/i2c/i2c_shell.c` をビルドします。
 - Zephyr を上げるときに 0003 を作り直したら、`zephyr/script/host_tests.sh` を実行し、`i2c_dw_sync` が示す上流の変更を共有のコアに入れるか、
   入れない理由を `i2c_dw.c` の冒頭の一覧に書いてから、`common/tests/i2c_dw_sync.py ... --update` で期待する差分を書き直します
   （下の「テスト」）。
@@ -357,13 +357,16 @@ FreeRTOS 版と ThreadX 版は、コアのグルーコードのうち Pico SDK �
 ## `i2c` コマンドと `i2c_dma` コマンド
 
 **`i2c` コマンド**（`common/shell/i2c/i2c_shell.c`）は、Zephyr の `drivers/i2c/i2c_shell.c` にローカルのパッチ
-`zephyr/0004-i2c-shell-scan-read-probe.patch` を当てたものとバイト単位で同じコピーです（`zephyr_i2c_shell_patched` が照合する）。Zephyr 版はツリーの中の
+`zephyr/0004-i2c-shell-scan-read-probe.patch` と `zephyr/0024-i2c-shell-read-count-check.patch` を当てたものとバイト単位で同じコピーです
+（`zephyr_i2c_shell_patched` が照合する）。Zephyr 版はツリーの中の
 もとのファイルを、NuttX 版は `common/shell/i2c/port/nuttx`、FreeRTOS 版・ThreadX 版は `common/shell/i2c/port/pico_sdk/i2c_shell.cmake` でこのファイルをビルドします。
 デバイスは I2C0 の `i2c@40044000` です。
 
 - `i2c scan` は 0 バイトの書き込みで確かめます。最初の書き込みが `-ENOTSUP` を返すと、そのアドレスと残りを 1 バイトの読み出しで確かめて、表のあとに
   `Probed with one-byte reads (no zero-length writes)` を表示します（パッチ 0004。その書き込みを断るどのコントローラーでも同じ）。ACK を返した
   アドレスを表示し、エラー（NACK）は `--` です。1 つのアドレスは `i2c direct_read i2c@40044000 6a 1` で確かめます。
+- `i2c read` と `i2c direct_read` のバイト数（16 進数。省くと 64、最大 64）は、1 より小さいときと数でないときは断ります:
+  `Invalid number of bytes: <バイト数>` を表示し、何も読みません（パッチ 0024）。
 - `i2c recover` は `-ENOTSUP` です。
 - `i2c speed i2c@40044000 <1〜3>` はバスの速さを変えるので、センサーの転送の速さも変わります。
 - `i2c target` のコマンドはビルドしません（`CONFIG_I2C_TARGET` は Zephyr 版でも無効）。
@@ -388,7 +391,7 @@ i2c_dma stats         DMA 転送数、バイト数、エラー、割り込み方
 | `i2c_dw` | コアの定義（`internal/i2c_dw.h`）: SCL のカウント、速さ、フラグの変換、`IC_DATA_CMD` の語（`common/tests/i2c_dw.c`） |
 | `i2c_dw_public_headers` | コアを使う側のヘッダー（`include/`）が、そのディレクトリーだけでコンパイルできること（コアの `internal/`・`port/` を読まない） |
 | `i2c_dw_sync` | 共有のコアと、パッチ後のドライバー（Zephyr のツリーの HEAD のファイルにパッチ 0003 を当てて作る）の一致（下）。Zephyr のツリーがあるときだけ |
-| `zephyr_i2c_shell_patched` | `common/shell/i2c/i2c_shell.c` が、Zephyr の HEAD の `drivers/i2c/i2c_shell.c` にパッチ 0004 を当てたものとバイト単位で同じこと。Zephyr のツリーがあるときだけ |
+| `zephyr_i2c_shell_patched` | `common/shell/i2c/i2c_shell.c` が、Zephyr の HEAD の `drivers/i2c/i2c_shell.c` にパッチ 0004 と 0024 を当てたものとバイト単位で同じこと。Zephyr のツリーがあるときだけ |
 
 **上流とのずれの検査（`i2c_dw_sync`）**: パッチ後のドライバーとコアは次のようにしてそろえて保ちます。
 

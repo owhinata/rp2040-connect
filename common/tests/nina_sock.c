@@ -27,7 +27,8 @@
  * keeps its address's two low bits, its refusals),
  * UDP send (address checks, the connected peer, the 512-byte limit, a
  * datagram not taken), TCP and UDP receive (poll first, the size
- * parameter, the sender's port byte order, the connected peer's filter,
+ * parameter, the sender's port byte order, the connected peer's filter
+ * (the caller's buffer untouched by a dropped datagram),
  * an empty datagram), and the poll finding that stands for the next
  * receive's first poll.
  *
@@ -1387,7 +1388,7 @@ static void test_recv_udp(void)
 	assert(caps[3] == 7);
 
 	/* Connected: datagrams from others are dropped and the loop polls
-	 * again; the peer's comes through. */
+	 * again, the caller's buffer as it was; the peer's comes through. */
 	reset_script();
 	assert(nina_sock_connect(u, (struct sockaddr *)&peer, sizeof(peer)) == 0);
 	expect1(NINA_CMD_SOCKET_POLL, NINA_POLL_READ);
@@ -1396,7 +1397,11 @@ static void test_recv_udp(void)
 	expect1(NINA_CMD_SOCKET_POLL, NINA_POLL_READ);
 	expect_datagram("10.42.0.1", 0x7c00, data, 4);
 	expect1(NINA_CMD_SOCKET_POLL, 0);
+	memset(buf, 0x55, sizeof(buf));
 	assert(nina_sock_recv(u, buf, 48, MSG_DONTWAIT, NULL) == -EAGAIN);
+	for (size_t i = 0; i < sizeof(buf); i++) {
+		assert(buf[i] == 0x55);
+	}
 	expect1(NINA_CMD_SOCKET_POLL, NINA_POLL_READ);
 	expect_datagram("10.42.0.1", 0x7b00, data + 100, 48);
 	assert(nina_sock_recv(u, buf, 48, 0, &from) == 48);

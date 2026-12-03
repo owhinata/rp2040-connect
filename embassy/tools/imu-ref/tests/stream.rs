@@ -28,8 +28,9 @@ fn recoverable_errors() {
     }
 }
 
-/// kv_number() with kv_text(), imu_stream.c:559-579: strtoul() of the text
-/// up to its NUL, which must start with a digit and end at the NUL.
+/// kv_number() with kv_text(), imu_stream.c:570-597: strtoul() of the text
+/// up to its NUL, which must start with a digit and end at the NUL; None
+/// keeps the caller's default (imu.watermark too).
 #[test]
 fn kv_numbers() {
     assert_eq!(kv_number(b"1883", 1, 65535), Some(1883));
@@ -50,6 +51,10 @@ fn kv_numbers() {
     assert_eq!(kv_number(b"4294967296", 0, u32::MAX), None);
     // Only 11 bytes are read: the 12th digit is not seen.
     assert_eq!(kv_number(b"000000000123", 1, 6667), Some(12));
+    // imu.watermark: 0, above the FIFO's maximum, or above 16 bits.
+    for text in [&b"0"[..], b"257", b"65537"] {
+        assert_eq!(kv_number(text, 1, 256), None);
+    }
 }
 
 /// next_session(), imu_stream.c: 1 only without a stored value; a value

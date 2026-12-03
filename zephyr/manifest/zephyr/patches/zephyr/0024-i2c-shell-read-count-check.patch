@@ -1,0 +1,47 @@
+Subject: [PATCH] drivers: i2c: shell: refuse a read count below 1
+
+Local patch of this workspace (zephyr/manifest/zephyr/patches.yml), not
+meant for upstream.
+
+"i2c read" and "i2c direct_read" limited their byte count from above
+only. A negative count became the uint8_t length of the read, so that
+"i2c read i2c0 6a 0f -1" read 255 bytes into the 64-byte buffer on the
+shell's stack and dumped them. The count is now refused ("Invalid
+number of bytes: <count>", -EINVAL) when it is below 1, is not a
+number, or has other characters after the number; nothing is read. A
+count above the buffer is still limited to it.
+
+diff --git a/drivers/i2c/i2c_shell.c b/drivers/i2c/i2c_shell.c
+index e41ee67feb1..57e1fcbf80a 100644
+--- a/drivers/i2c/i2c_shell.c
++++ b/drivers/i2c/i2c_shell.c
+@@ -261,7 +261,13 @@ static int cmd_i2c_read(const struct shell *sh, size_t argc, char **argv)
+ 	int ret;
+ 
+ 	if (argc > 4) {
+-		num_bytes = strtol(argv[4], NULL, 16);
++		char *end;
++
++		num_bytes = strtol(argv[4], &end, 16);
++		if (end == argv[4] || *end != '\0' || num_bytes < 1) {
++			shell_error(sh, "Invalid number of bytes: %s", argv[4]);
++			return -EINVAL;
++		}
+ 		if (num_bytes > MAX_I2C_BYTES) {
+ 			num_bytes = MAX_I2C_BYTES;
+ 		}
+@@ -287,7 +293,13 @@ static int cmd_i2c_direct_read(const struct shell *sh, size_t argc, char **argv)
+ 	int ret;
+ 
+ 	if (argc > 3) {
+-		num_bytes = strtol(argv[3], NULL, 16);
++		char *end;
++
++		num_bytes = strtol(argv[3], &end, 16);
++		if (end == argv[3] || *end != '\0' || num_bytes < 1) {
++			shell_error(sh, "Invalid number of bytes: %s", argv[3]);
++			return -EINVAL;
++		}
+ 		if (num_bytes > MAX_I2C_BYTES) {
+ 			num_bytes = MAX_I2C_BYTES;
+ 		}

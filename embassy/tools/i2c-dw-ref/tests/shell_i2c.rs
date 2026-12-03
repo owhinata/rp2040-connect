@@ -3,9 +3,9 @@
 //! (app/usb-console/src/shell/i2c/args.rs, compiled here as it is) against
 //! what common/shell/i2c/i2c_shell.c computes: get_bytes_count_for_hex(),
 //! the register address's bytes (sys_put_be32()), the buffer of
-//! i2c_write_from_buffer() and the length of "read"/"direct_read"
-//! (newlib's strtol(), the C's conversions to int, uint8_t and
-//! uint16_t).
+//! i2c_write_from_buffer() and the length of "read"/"direct_read" with
+//! its refusals (newlib's strtol(), the C's conversions to int, uint8_t
+//! and uint16_t).
 
 #[path = "../../../app/usb-console/src/shell/i2c/args.rs"]
 mod args;
@@ -69,21 +69,29 @@ fn write_buffers() {
 
 #[test]
 fn read_lengths() {
-    assert_eq!(num_bytes(None), 64);
-    assert_eq!(num_bytes(Some(b"10")), 16);
-    assert_eq!(num_bytes(Some(b"0x20")), 32);
-    assert_eq!(num_bytes(Some(b"41")), 64);
-    assert_eq!(num_bytes(Some(b"ffffffff")), 64);
-    assert_eq!(num_bytes(Some(b"0")), 0);
-    assert_eq!(num_bytes(Some(b"zz")), 0);
-    // A negative count: the C's uint8_t length, at most the buffer's 64
-    // bytes (the C reads and dumps past its buffer).
-    assert_eq!(num_bytes(Some(b"-1")), 64);
-    assert_eq!(num_bytes(Some(b"-bf")), 64);
-    assert_eq!(num_bytes(Some(b"-c0")), 64);
-    assert_eq!(num_bytes(Some(b"-c1")), 63);
-    assert_eq!(num_bytes(Some(b"-100")), 0);
-    assert_eq!(num_bytes(Some(b"-ff")), 1);
+    assert_eq!(num_bytes(None), Some(64));
+    assert_eq!(num_bytes(Some(b"1")), Some(1));
+    assert_eq!(num_bytes(Some(b"10")), Some(16));
+    assert_eq!(num_bytes(Some(b"0x20")), Some(32));
+    assert_eq!(num_bytes(Some(b"40")), Some(64));
+    // Above the buffer: the buffer's 64 bytes (also strtol()'s LONG_MAX).
+    assert_eq!(num_bytes(Some(b"41")), Some(64));
+    assert_eq!(num_bytes(Some(b"ffffffff")), Some(64));
+    // Below 1, no number, or more after the number: refused ("Invalid
+    // number of bytes"), nothing read.
+    for arg in [
+        &b"0"[..],
+        b"-1",
+        b"-bf",
+        b"-100",
+        b"-80000000",
+        b"zz",
+        b"4z",
+        b"0x",
+        b"",
+    ] {
+        assert_eq!(num_bytes(Some(arg)), None, "{arg:?}");
+    }
     assert_eq!(hex(b"6a"), 0x6a);
     assert_eq!(hex(b"6a") as u16, 0x6a);
     assert_eq!(hex(b"-1") as u16, 0xffff);

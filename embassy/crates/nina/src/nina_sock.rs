@@ -896,11 +896,12 @@ async fn udp_recv<P: NinaRequest>(
             addr: [b[0], b[1], b[2], b[3]],
             port: u16::from_be_bytes([b[5], b[4]]),
         };
-        let copied = (n - 6).min(len);
-        buf[..copied].copy_from_slice(&b[6..6 + copied]);
+        // Another sender's datagram leaves the caller's buffer as it was.
         if s.connected && sender != s.peer {
             continue;
         }
+        let copied = (n - 6).min(len);
+        buf[..copied].copy_from_slice(&b[6..6 + copied]);
         return Ok((copied, sender));
     }
 }

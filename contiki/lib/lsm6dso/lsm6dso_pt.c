@@ -59,9 +59,14 @@ static const uint8_t lsm6dso_lp_filter_map[] = {0,
 						LSM6DSO_LP_ODR_DIV_400,
 						LSM6DSO_LP_ODR_DIV_800};
 
-static int lsm6dso_freq_to_odr_val(uint16_t freq)
+static int lsm6dso_freq_to_odr_val(int32_t freq)
 {
 	size_t i;
+
+	/* no rate below 0 Hz, as none above the last entry */
+	if (freq < 0) {
+		return -EINVAL;
+	}
 
 	for (i = 0; i < ARRAY_SIZE(lsm6dso_odr_map); i++) {
 		if (freq <= lsm6dso_odr_map[i]) {
@@ -113,7 +118,8 @@ static int lsm6dso_gyro_range_to_fs_val(int32_t range)
 	size_t i;
 
 	for (i = 0; i < ARRAY_SIZE(lsm6dso_gyro_fs_map); i++) {
-		if (range == lsm6dso_gyro_fs_map[i]) {
+		/* entries of 0 are reserved settings, not ranges */
+		if (lsm6dso_gyro_fs_map[i] != 0 && range == lsm6dso_gyro_fs_map[i]) {
 			return i;
 		}
 	}
@@ -194,7 +200,7 @@ static void lsm6dso_zero_apply(struct lsm6dso *core)
 /* lsm6dso_acquire() and lsm6dso_accel_odr_set() or lsm6dso_gyro_odr_set():
  * the setting of the sensor API's sensor_attr_set().
  */
-static PT_THREAD(odr_set(struct lsm6dso_op *op, struct lsm6dso_contiki *dev, uint16_t freq,
+static PT_THREAD(odr_set(struct lsm6dso_op *op, struct lsm6dso_contiki *dev, int32_t freq,
 			 bool gyro))
 {
 	struct lsm6dso *core = &dev->core;
@@ -239,13 +245,12 @@ out:
 }
 
 PT_THREAD(lsm6dso_pt_accel_odr_set(struct lsm6dso_op *op, struct lsm6dso_contiki *dev,
-				   uint16_t freq))
+				   int32_t freq))
 {
 	return odr_set(op, dev, freq, false);
 }
 
-PT_THREAD(lsm6dso_pt_gyro_odr_set(struct lsm6dso_op *op, struct lsm6dso_contiki *dev,
-				  uint16_t freq))
+PT_THREAD(lsm6dso_pt_gyro_odr_set(struct lsm6dso_op *op, struct lsm6dso_contiki *dev, int32_t freq))
 {
 	return odr_set(op, dev, freq, true);
 }
@@ -446,8 +451,17 @@ PT_THREAD(lsm6dso_pt_measure_gyro_bias(struct lsm6dso_op *op, struct lsm6dso_con
 		lsm6dso_zero_set_rate(&core->zero, 0);
 		lsm6dso_os_mutex_unlock(&core->zero_lock);
 	}
+	/* Both rates are put back; a failure shows when the reading succeeded
+	 * (its bias stays applied).
+	 */
 	ST(op->err, lsm6dso_xl_data_rate_set(core->ctx, lsm6dso_freq_to_odr_val(op->accel_freq)));
+	if (op->err < 0 && op->ret == 0) {
+		op->ret = -EIO;
+	}
 	ST(op->err, lsm6dso_gy_data_rate_set(core->ctx, lsm6dso_freq_to_odr_val(op->gyro_freq)));
+	if (op->err < 0 && op->ret == 0) {
+		op->ret = -EIO;
+	}
 	fair_mutex_unlock(&dev->lock);
 	PT_END(&op->pt);
 }

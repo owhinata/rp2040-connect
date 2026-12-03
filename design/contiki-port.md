@@ -771,7 +771,6 @@ The commands' syntax and the form of their output are the FreeRTOS build's. What
 | `sensor stream`'s printing | the processing thread `sensor_shell_tid` (RTIO's completions) | the process `sensor_shell` (the upper level's task `sensor_stream` hands over); one buffer, the next step waits for the printing |
 | `on` right after `sensor stream ... off` | submits before the previous stream has ended; the driver may refuse it | waits for the previous stream's end, then submits |
 | The 100 ms of `nina passthrough confirm` | `k_msleep()` | an event timer in a protothread |
-| a negative count of `i2c read` | as the C | limited to the buffer's 64 bytes, as the Embassy build |
 | `i2c` outside a session | waits in the handler | `-EINVAL` (a wait in the main loop could lose a wake that comes before its WFI) |
 | `fault` | "In task" is the task | "In task" is the Contiki-NG process (`main` between processes); a stack overflow is found at the next idle wait, named `main` |
 | `sleep` | the session's task waits in `k_sleep()` | a protothread on an event timer; the same wait (ms to ms + 1) |

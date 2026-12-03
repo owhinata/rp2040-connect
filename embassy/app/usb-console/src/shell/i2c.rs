@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 //! "i2c" (common/shell/i2c/i2c_shell.c: Zephyr v4.5.0's
-//! drivers/i2c/i2c_shell.c with the local patch 0004, as the FreeRTOS
+//! drivers/i2c/i2c_shell.c with the local patches 0004 and 0024, as the FreeRTOS
 //! build compiles it: CONFIG_I2C_SHELL_BUFFER_SIZE 64, no "target"
 //! commands), translated with the same subcommands, argument counts, help
 //! texts, output, error texts and return codes, on the driver of
@@ -11,12 +11,7 @@
 //!
 //! The numbers are parsed as the C's `strtol()` does (newlib, 32-bit
 //! `long`) and converted as the C converts them (to `uint8_t` for a count
-//! or a byte, to `uint16_t` for an address). The C's own out-of-bounds
-//! accesses, a negative count of "read" or "direct_read" (whose `uint8_t`
-//! length can be above the 64-byte buffer, and whose dump runs past it),
-//! are the one place where this differs: the `uint8_t` length is limited
-//! to the buffer's 64 bytes, as the C limits a positive count, and the
-//! dump shows the bytes read.
+//! or a byte, to `uint16_t` for an address).
 //!
 //! The transfers' buffers are locals of the command's own future (the
 //! contract of the driver's transfers: valid until the transfer's future
@@ -49,6 +44,7 @@ pub enum Id {
 }
 
 const ENODEV: i32 = 19;
+const EINVAL: i32 = 22;
 const EIO: i32 = 5;
 
 const ARGV_DEV: usize = 1;
@@ -383,16 +379,32 @@ async fn read_and_dump(sh: &mut Sh, argv: &[&[u8]], reg: Option<&[u8]>, len: usi
     ret
 }
 
+/// The count of "read" or "direct_read" at `at`, or the C's message and
+/// -EINVAL.
+async fn read_count(sh: &mut Sh, argv: &[&[u8]], at: usize) -> Result<usize, i32> {
+    match num_bytes(argv.get(at).copied()) {
+        Some(len) => Ok(len),
+        None => {
+            print_word(sh, b"Invalid number of bytes: ", argv[at], b"").await;
+            Err(-EINVAL)
+        }
+    }
+}
+
 /// i2c read <device> <dev_addr> <reg_addr> [<numbytes>]
 async fn cmd_i2c_read(sh: &mut Sh, argv: &[&[u8]]) -> i32 {
-    let len = num_bytes(argv.get(4).copied());
-    read_and_dump(sh, argv, Some(argv[ARGV_REG]), len).await
+    match read_count(sh, argv, 4).await {
+        Ok(len) => read_and_dump(sh, argv, Some(argv[ARGV_REG]), len).await,
+        Err(rc) => rc,
+    }
 }
 
 /// i2c direct_read <device> <dev_addr> [<numbytes>]
 async fn cmd_i2c_direct_read(sh: &mut Sh, argv: &[&[u8]]) -> i32 {
-    let len = num_bytes(argv.get(3).copied());
-    read_and_dump(sh, argv, None, len).await
+    match read_count(sh, argv, 3).await {
+        Ok(len) => read_and_dump(sh, argv, None, len).await,
+        Err(rc) => rc,
+    }
 }
 
 /// i2c speed <device> <speed>

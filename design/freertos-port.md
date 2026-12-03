@@ -64,7 +64,7 @@ Shared files only the FreeRTOS and ThreadX builds on the Pico SDK compile: `comm
 the NuttX and Zephyr builds too, and `dmesg` (`common/shell/dmesg/dmesg_shell.c`) with the Zephyr build.
 `i2c_dma`'s `common/shell/i2c_dma/i2c_dma_shell.c` and `nina`'s `common/shell/nina/nina_shell.c` (`nina version`,
 `nina passthrough`) are built by the Zephyr build too. `i2c`'s `common/shell/i2c/i2c_shell.c` is a
-byte-for-byte copy of Zephyr's `drivers/i2c/i2c_shell.c` with the local patch 0004 (`zephyr_i2c_shell_patched`
+byte-for-byte copy of Zephyr's `drivers/i2c/i2c_shell.c` with the local patches 0004 and 0024 (`zephyr_i2c_shell_patched`
 of `common/tests/run.sh` compares them), built by the NuttX build too (the Zephyr build builds the file in its tree).
 
 ### What the OS writes

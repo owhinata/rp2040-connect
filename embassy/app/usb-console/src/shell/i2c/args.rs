@@ -87,15 +87,17 @@ pub fn write_buffer(s_reg_addr: &[u8], data: &[&[u8]]) -> WriteBuf {
     }
 }
 
-/// The length of "read" and "direct_read": `strtol(arg, NULL, 16)`, at
-/// most MAX_I2C_BYTES, MAX_I2C_BYTES without the argument, then the C's
-/// `uint8_t` length of the transfer, at most the buffer's MAX_I2C_BYTES
-/// (a negative count's can be above it: see the command's
-/// documentation).
-pub fn num_bytes(arg: Option<&[u8]>) -> usize {
-    let num_bytes = match arg {
-        Some(arg) => hex(arg).min(MAX_I2C_BYTES as i32),
-        None => MAX_I2C_BYTES as i32,
+/// The length of "read" and "direct_read": `strtol(arg, &end, 16)`, at
+/// most MAX_I2C_BYTES, MAX_I2C_BYTES without the argument; None (the C's
+/// "Invalid number of bytes") for a count below 1, no number, or other
+/// characters after the number.
+pub fn num_bytes(arg: Option<&[u8]>) -> Option<usize> {
+    let Some(arg) = arg else {
+        return Some(MAX_I2C_BYTES);
     };
-    (num_bytes as u8 as usize).min(MAX_I2C_BYTES)
+    let parsed = strtol(arg, 16);
+    if parsed.end == 0 || parsed.end != arg.len() || parsed.value < 1 {
+        return None;
+    }
+    Some((parsed.value as usize).min(MAX_I2C_BYTES))
 }

@@ -23,8 +23,8 @@
  *   and converted then, after a range change or while a stream owns the
  *   FIFO.
  * - attr_set(): ODR and full scale, the rounding of m/s^2 to g and of
- *   rad/s to dps, the refused values and channels, -EBUSY while the FIFO
- *   is owned.
+ *   rad/s to dps, the refused values (rates outside 0..6667 Hz, a gyro
+ *   range of 0 dps) and channels, -EBUSY while the FIFO is owned.
  * - the FIFO's register primitives (lsm6dso_fifo_hw_*(), static in
  *   lsm6dso.c): the refused arguments, the setup with each timestamp
  *   decimation, the bypass after any failed transfer of the setup, the
@@ -37,7 +37,8 @@
  * - the calibration's selection: a reload whose lookup lets a range change
  *   in leaves the conversion of the final range.
  * - lsm6dso_cal_zero(): the 104 Hz run, also of sensors set to 6667 Hz,
- *   the 200 ms settling, the rates put back (off, or 6667 Hz).
+ *   the 200 ms settling, the rates put back (off, or 6667 Hz), -EIO when
+ *   putting a rate back fails.
  * - the FIFO stream (the core's lsm6dso_stream.c, the binding's
  *   lsm6dso_rtio_stream.c, lsm6dso_os.c with INT1, lsm6dso_rtio.c and
  *   the decoder, on the compatibility layer's RTIO, work queues and
@@ -691,6 +692,20 @@ static void test_attr(void)
 	assert(sensor_attr_set(imu(), SENSOR_CHAN_ACCEL_XYZ, SENSOR_ATTR_SAMPLING_FREQUENCY, &v) ==
 	       -EINVAL);
 	assert(regs[USER][LSM6DSO_CTRL1_XL] == 0xac);
+	/* Outside 0..6667, also where the low 16 bits are a rate: refused,
+	 * nothing written.
+	 */
+	static const int32_t bad_hz[] = {-1, -65535, -65536, 65536, 65536 + 104, INT32_MAX};
+
+	for (size_t i = 0; i < ARRAY_SIZE(bad_hz); i++) {
+		v.val1 = bad_hz[i];
+		assert(sensor_attr_set(imu(), SENSOR_CHAN_ACCEL_XYZ,
+				       SENSOR_ATTR_SAMPLING_FREQUENCY, &v) == -EINVAL);
+		assert(sensor_attr_set(imu(), SENSOR_CHAN_GYRO_XYZ,
+				       SENSOR_ATTR_SAMPLING_FREQUENCY, &v) == -EINVAL);
+		assert(regs[USER][LSM6DSO_CTRL1_XL] == 0xac && regs[USER][LSM6DSO_CTRL2_G] == 0xac);
+		assert(core()->accel_freq == 6667 && core()->gyro_freq == 6667);
+	}
 	/* The fraction is not looked at (val1 only). */
 	v.val1 = 104;
 	v.val2 = 999999;
@@ -727,6 +742,13 @@ static void test_attr(void)
 	}
 	sensor_degrees_to_rad(300, &v);
 	assert(sensor_attr_set(imu(), SENSOR_CHAN_GYRO_XYZ, SENSOR_ATTR_FULL_SCALE, &v) == -EINVAL);
+	/* 0 dps: no such range (the table's reserved entries are 0). */
+	v.val1 = 0;
+	v.val2 = 0;
+	assert(sensor_attr_set(imu(), SENSOR_CHAN_GYRO_XYZ, SENSOR_ATTR_FULL_SCALE, &v) == -EINVAL);
+	assert((regs[USER][LSM6DSO_CTRL2_G] & 0x0e) == 6 << 1);
+	lsm6dso_cal_status(imu(), &status);
+	assert(status.gyro_gain == 70000);
 	/* Refused attributes and channels. */
 	assert(sensor_attr_set(imu(), SENSOR_CHAN_ACCEL_XYZ, SENSOR_ATTR_OFFSET, &v) == -ENOTSUP);
 	assert(sensor_attr_set(imu(), SENSOR_CHAN_GYRO_XYZ, SENSOR_ATTR_OFFSET, &v) == -ENOTSUP);
@@ -1062,6 +1084,40 @@ static void test_cal_zero(void)
 	nack_at = -1;
 	assert(regs[USER][LSM6DSO_CTRL1_XL] == 0xac && regs[USER][LSM6DSO_CTRL2_G] == 0xac);
 	assert(core()->accel_freq == 6667 && core()->gyro_freq == 6667);
+	/* An I2C error on putting a rate back after a reading that succeeded:
+	 * -EIO, the bias of the reading kept, the other rate put back all the
+	 * same.  The last transfers of a run are the gyro's rate (as many as
+	 * attr_set() of the gyro's rate makes), after the accelerometer's.
+	 */
+	{
+		int start = transfers, used, gyro_used;
+		uint32_t updates;
+
+		assert(lsm6dso_cal_zero(imu()) == 0);
+		used = transfers - start;
+		start = transfers;
+		v.val1 = 6667;
+		assert(sensor_attr_set(imu(), SENSOR_CHAN_GYRO_XYZ, SENSOR_ATTR_SAMPLING_FREQUENCY,
+				       &v) == 0);
+		gyro_used = transfers - start;
+		lsm6dso_cal_status(imu(), &status);
+		updates = status.gyro_bias_updates;
+		nack_at = transfers + used - 1;
+		assert(lsm6dso_cal_zero(imu()) == -EIO);
+		nack_at = -1;
+		assert(regs[USER][LSM6DSO_CTRL1_XL] == 0xac && regs[USER][LSM6DSO_CTRL2_G] == 0x4c);
+		lsm6dso_cal_status(imu(), &status);
+		assert(status.gyro_bias_updates == updates + 1);
+		assert(sensor_attr_set(imu(), SENSOR_CHAN_GYRO_XYZ, SENSOR_ATTR_SAMPLING_FREQUENCY,
+				       &v) == 0);
+		nack_at = transfers + used - gyro_used - 1;
+		assert(lsm6dso_cal_zero(imu()) == -EIO);
+		nack_at = -1;
+		assert(regs[USER][LSM6DSO_CTRL1_XL] == 0x4c && regs[USER][LSM6DSO_CTRL2_G] == 0xac);
+		lsm6dso_cal_status(imu(), &status);
+		assert(status.gyro_bias_updates == updates + 2);
+		assert(core()->accel_freq == 6667 && core()->gyro_freq == 6667);
+	}
 	/* Off again. */
 	v.val1 = 0;
 	assert(sensor_attr_set(imu(), SENSOR_CHAN_ACCEL_XYZ, SENSOR_ATTR_SAMPLING_FREQUENCY, &v) == 0);

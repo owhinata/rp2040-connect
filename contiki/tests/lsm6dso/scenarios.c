@@ -435,7 +435,9 @@ static void test_init(void)
 
 static void settings_script(void)
 {
-	static const uint16_t freqs[] = {6667, 0, 104, 12, 13, 26, 52, 833, 6668, UINT16_MAX};
+	/* Also outside 0..6667 where the low 16 bits are a rate. */
+	static const int32_t freqs[] = {6667, 0,     104,   12,    13, 26,     52,    833,
+					6668, 65535, 65536, 65640, -1, -65535, -65536};
 
 	rec("init %d", side_init(&board_cfg));
 	side_set_cal_lookup();

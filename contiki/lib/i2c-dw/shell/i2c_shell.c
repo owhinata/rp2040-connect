@@ -18,13 +18,9 @@
  * I2C_SHELL_WORD_MAX - 1 characters.
  *
  * As the Embassy build's "i2c" (embassy/app/usb-console/src/shell/i2c.rs):
- * a negative count of "read" or "direct_read" (a uint8_t length above the
- * 64-byte buffer in the C, whose dump then runs past it) is limited to the
- * buffer's 64 bytes, as the C limits a positive count, and the dump shows
- * the bytes read.  "scan" stops at the next address when the session asks
- * its command to stop (shell_pt_cancelled(); no terminal asks now).  On no
- * session (shell_pt.h) the commands that
- * transfer fail (-EINVAL).
+ * "scan" stops at the next address when the session asks its command to
+ * stop (shell_pt_cancelled(); no terminal asks now).  On no session
+ * (shell_pt.h) the commands that transfer fail (-EINVAL).
  */
 
 #include <errno.h>
@@ -390,22 +386,29 @@ static int i2c_read_to_buffer(const struct shell *sh, char *s_dev_name, char *s_
 	return shell_pt_start(sh, transfer_thread);
 }
 
-/* The bytes of "read" and "direct_read": the count's uint8_t, at most
- * the buffer's (see above).
+/* The bytes of "read" and "direct_read": the count, at most the
+ * buffer's; -EINVAL, with the C's message, for a count below 1 or one
+ * that is not a number.
  */
-static uint8_t num_bytes_arg(size_t argc, char **argv, size_t at)
+static int num_bytes_arg(const struct shell *sh, size_t argc, char **argv, size_t at)
 {
 	int num_bytes;
 
 	if (argc > at) {
-		num_bytes = strtol(argv[at], NULL, 16);
+		char *end;
+
+		num_bytes = strtol(argv[at], &end, 16);
+		if (end == argv[at] || *end != '\0' || num_bytes < 1) {
+			shell_error(sh, "Invalid number of bytes: %s", argv[at]);
+			return -EINVAL;
+		}
 		if (num_bytes > MAX_I2C_BYTES) {
 			num_bytes = MAX_I2C_BYTES;
 		}
 	} else {
 		num_bytes = MAX_I2C_BYTES;
 	}
-	return MIN((uint8_t)num_bytes, MAX_I2C_BYTES);
+	return num_bytes;
 }
 
 /* i2c read_byte <device> <dev_addr> <reg_addr> */
@@ -418,15 +421,25 @@ static int cmd_i2c_read_byte(const struct shell *sh, size_t argc, char **argv)
 /* i2c read <device> <dev_addr> <reg_addr> [<numbytes>] */
 static int cmd_i2c_read(const struct shell *sh, size_t argc, char **argv)
 {
+	int num_bytes = num_bytes_arg(sh, argc, argv, 4);
+
+	if (num_bytes < 0) {
+		return num_bytes;
+	}
 	return i2c_read_to_buffer(sh, argv[ARGV_DEV], argv[ARGV_ADDR], argv[ARGV_REG],
-				  num_bytes_arg(argc, argv, 4), true);
+				  (uint8_t)num_bytes, true);
 }
 
 /* i2c direct_read <device> <dev_addr> [<numbytes>] */
 static int cmd_i2c_direct_read(const struct shell *sh, size_t argc, char **argv)
 {
-	return i2c_read_to_buffer(sh, argv[ARGV_DEV], argv[ARGV_ADDR], NULL,
-				  num_bytes_arg(argc, argv, 3), true);
+	int num_bytes = num_bytes_arg(sh, argc, argv, 3);
+
+	if (num_bytes < 0) {
+		return num_bytes;
+	}
+	return i2c_read_to_buffer(sh, argv[ARGV_DEV], argv[ARGV_ADDR], NULL, (uint8_t)num_bytes,
+				  true);
 }
 
 static PT_THREAD(speed_thread(struct pt *pt, const struct shell *sh))

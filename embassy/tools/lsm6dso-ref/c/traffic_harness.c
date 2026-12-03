@@ -180,7 +180,7 @@ void traffic_reload_cal(void)
 }
 
 /* The settings and the single reads, under lsm6dso_acquire(). */
-static int traffic_setting(int (*set)(struct lsm6dso *, uint16_t), uint16_t freq)
+static int traffic_setting(int (*set)(struct lsm6dso *, int32_t), int32_t freq)
 {
 	int ret = lsm6dso_acquire(&core);
 
@@ -202,12 +202,12 @@ static int traffic_range(int (*set)(struct lsm6dso *, int32_t), int32_t range)
 	return ret;
 }
 
-int traffic_accel_odr_set(uint16_t freq)
+int traffic_accel_odr_set(int32_t freq)
 {
 	return traffic_setting(lsm6dso_accel_odr_set, freq);
 }
 
-int traffic_gyro_odr_set(uint16_t freq)
+int traffic_gyro_odr_set(int32_t freq)
 {
 	return traffic_setting(lsm6dso_gyro_odr_set, freq);
 }

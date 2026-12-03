@@ -37,15 +37,17 @@
  *   "speed", "read_byte", "write_byte", "read" of 0x20 bytes by DMA in
  *   Zephyr's hexdump, no such device, "scan" with one-byte reads,
  *   "recover"), the help of a wrong argument count with the device's name,
- *   the node label, a NACK, the count of "read" limited as the Embassy
- *   build limits it, "i2c_dma mode" and "stats";
+ *   the node label, a NACK, the count of "read" and "direct_read" refused
+ *   below 1 or when not a number and limited to 64, "i2c_dma mode" and
+ *   "stats";
  * - the LSM6DSOX's start on that chip (its lines in "dmesg", in the
  *   FreeRTOS build's order) and "imu" on it, with the inputs and the
  *   expected text of the FreeRTOS build's sensor test
  *   (freertos/tests/sensor_shell: "status", "stop", "cal", imu.host that
  *   is not an address, the start's message, "Already running" and "cal
- *   zero" in another session, the counters while running, the stop, a
- *   session's counter that is not 4 bytes): the acquisition reads the
+ *   zero" in another session, the counters while running, the stop, an
+ *   imu.watermark out of range (the default of 128 words), a session's
+ *   counter that is not 4 bytes): the acquisition reads the
  *   chip's FIFO at each poll, "i2c read_byte" goes through meanwhile, and
  *   an overrun starts a new epoch;
  * - the layer's primitives for one thread (contiki/lib/compat): k_mutex,
@@ -972,9 +974,36 @@ static void test_i2c(void)
 	i2c_type("i2c_dma mode x\r");
 	expect("i2c_dma mode x\r\nExpected on or off\r\n" PROMPT);
 
-	/* A negative count: the buffer's 64 bytes, as the Embassy build. */
-	i2c_type("i2c read i2c@40044000 6a 78 -1\r");
-	CHECK(strncmp(fake_usb_output, "i2c read i2c@40044000 6a 78 -1\r\n00000000: a0 a1", 45) ==
+	/* A count below 1, or one that is not a number: refused, nothing
+	 * read; a count above the buffer: the buffer's 64 bytes.
+	 */
+	{
+		static const char *const bad[] = {"-1", "0", "zz", "4z", "0x"};
+
+		for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+			char line[64];
+
+			sim_transcript_clear();
+			snprintf(line, sizeof(line), "i2c read i2c@40044000 6a 78 %s\r", bad[i]);
+			i2c_type(line);
+			snprintf(want, sizeof(want),
+				 "i2c read i2c@40044000 6a 78 %s\r\nInvalid number of bytes: "
+				 "%s\r\n" PROMPT,
+				 bad[i], bad[i]);
+			expect(want);
+			snprintf(line, sizeof(line), "i2c direct_read i2c@40044000 6a %s\r",
+				 bad[i]);
+			i2c_type(line);
+			snprintf(want, sizeof(want),
+				 "i2c direct_read i2c@40044000 6a %s\r\nInvalid number of bytes: "
+				 "%s\r\n" PROMPT,
+				 bad[i], bad[i]);
+			expect(want);
+			CHECK(sim_transcript()[0] == '\0');
+		}
+	}
+	i2c_type("i2c read i2c@40044000 6a 78 41\r");
+	CHECK(strncmp(fake_usb_output, "i2c read i2c@40044000 6a 78 41\r\n00000000: a0 a1", 45) ==
 	      0);
 	CHECK(strstr(fake_usb_output, "\r\n00000030: ") != NULL);
 	CHECK(strstr(fake_usb_output, "\r\n00000040: ") == NULL);
@@ -1174,6 +1203,39 @@ static void test_imu(void)
 	usb_type("imu stop\r");
 	expect("imu stop\r\nNot running\r\n" PROMPT);
 
+	/* imu.watermark out of range (0, above LSM6DSO_FIFO_MAX_WATERMARK, or
+	 * above the 16 bits the driver takes): the default of 128 FIFO words.
+	 * The device name that the transport refuses ends each start after the
+	 * sensor's setup, before any connection.
+	 */
+	{
+		static const char *const bad[] = {"0", "257", "65537"};
+
+		usb_type("kv set imu.device a.b\r");
+		for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+			snprintf(want, sizeof(want), "kv set imu.watermark %s\r", bad[i]);
+			usb_type(want);
+			/* Until the transport of the run before has ended. */
+			for (uint64_t end = time_us_64() + 10000000U;;) {
+				fake_usb_output_clear();
+				i2c_type("imu start\r");
+				if (strstr(fake_usb_output, "Transport not ready (-16)") == NULL) {
+					break;
+				}
+				CHECK(time_us_64() < end);
+				run_idle();
+			}
+			snprintf(want, sizeof(want),
+				 "imu start\r\nTransport not ready (%d)\r\n" PROMPT, -EINVAL);
+			expect(want);
+			CHECK(lsm6dso_stream_get_watermark(&lsm6dso_contiki_lsm6dsox.stream) ==
+			      128);
+		}
+		usb_type("kv set imu.device test-1\r");
+		usb_type("kv set imu.watermark 1\r");
+		fake_usb_output_clear();
+	}
+
 	/* imu.session that is not 4 bytes: refused, the value kept. */
 	usb_type("kv sethex imu.session 000001\r");
 	fake_usb_output_clear();
@@ -1184,8 +1246,8 @@ static void test_imu(void)
 	usb_type("kv delete imu.session\r");
 	fake_usb_output_clear();
 	test_ok("imu: status, stop, cal, start's errors, the start in another session, the "
-		"counters while running, I2C reads meanwhile, an overrun's recovery, the stop, the "
-		"session's check");
+		"counters while running, I2C reads meanwhile, an overrun's recovery, the stop, "
+		"imu.watermark out of range, the session's check");
 }
 
 /* "sensor" ---------------------------------------------------------------------*/
@@ -1343,6 +1405,19 @@ static void test_sensor(void)
 	i2c_type("sensor attr_set lsm6dsox@6a accel_xyz sampling_frequency\r");
 	expect("sensor attr_set lsm6dsox@6a accel_xyz sampling_frequency\r\n"
 	       "Wrong number of args\r\n" PROMPT);
+	/* A gyro range of 0 dps and a rate above 16 bits: refused. */
+	i2c_type("sensor attr_set lsm6dsox@6a gyro_xyz full_scale 0\r");
+	snprintf(want, sizeof(want),
+		 "sensor attr_set lsm6dsox@6a gyro_xyz full_scale 0\r\n"
+		 "Failed to set channel(gyro_xyz) attribute(full_scale): %d\r\n" PROMPT,
+		 -EINVAL);
+	expect(want);
+	i2c_type("sensor attr_set lsm6dsox@6a accel_xyz sampling_frequency 65536\r");
+	snprintf(want, sizeof(want),
+		 "sensor attr_set lsm6dsox@6a accel_xyz sampling_frequency 65536\r\n"
+		 "Failed to set channel(accel_xyz) attribute(sampling_frequency): %d\r\n" PROMPT,
+		 -EINVAL);
+	expect(want);
 	i2c_type("sensor attr_get lsm6dsox@6a all fifo_watermark\r");
 	CHECK(strstr(fake_usb_output, "fifo_watermark") != NULL);
 	CHECK(strstr(fake_usb_output, "32") != NULL);

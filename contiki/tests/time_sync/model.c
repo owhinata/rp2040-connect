@@ -609,6 +609,14 @@ static void plan_wrap(int q, struct model_plan *p)
 	}
 }
 
+/* Every reply 80 ms after its request. */
+static void plan_slow(int q, struct model_plan *p)
+{
+	delays(q, p);
+	p->up_us = 40000;
+	p->down_us = 40000;
+}
+
 static void plan_age(int q, struct model_plan *p)
 {
 	delays(q, p);
@@ -650,6 +658,10 @@ EVENTS(ev_name, {.at_us = 0, .kind = EV_DNS, .arg = 0}, CONNECT(500000),
  * before the wrap of the scenarios that start 3 s before it.
  */
 EVENTS(ev_wrap, CONNECT(900000));
+/* Lost while the first reply is on its way (the request at about 0.5 s,
+ * its reply 80 ms later), back at 2 s.
+ */
+EVENTS(ev_reply_after_loss, CONNECT(500000), DISCONNECT(530000), CONNECT(2000000));
 EVENTS(ev_idle, DISCONNECT(1000000), {.at_us = 2000000, .kind = EV_CONNECT_FAIL},
        DISCONNECT(3000000));
 
@@ -661,6 +673,8 @@ const struct model_scenario model_scenarios[] = {
 	{"jump", false, 75000000, ev_basic, N(ev_basic), plan_ok, srv_jump, 0, 38, 0},
 	{"era2036", false, 20000000, ev_basic, N(ev_basic), plan_ok, srv_2036, 0, 10, 0},
 	{"wifi", false, 46000000, ev_wifi, N(ev_wifi), plan_ok, srv_base, 0, 21, 0},
+	{"reply_after_loss", false, 12000000, ev_reply_after_loss, N(ev_reply_after_loss),
+	 plan_slow, srv_base, 0, 5, 0},
 	{"gateway", false, 32000000, ev_gateway, N(ev_gateway), plan_ok, srv_base, 0, 9, 0},
 	{"failures", false, 50000000, ev_basic, N(ev_basic), plan_failures, srv_base, 0x3, 17, 0},
 	{"age", false, 120000000, ev_basic, N(ev_basic), plan_age, srv_base, 0, 56, 0},

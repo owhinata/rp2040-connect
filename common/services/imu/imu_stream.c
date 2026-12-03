@@ -578,15 +578,22 @@ static bool kv_text(const char *key, char *out, size_t capacity)
 	return true;
 }
 
+/* A stored decimal number in min..max into *value; *value is left as it
+ * is when the key is missing or its value is not such a number. */
 static bool kv_number(const char *key, unsigned long *value, unsigned long min, unsigned long max)
 {
 	char text[12], *end;
+	unsigned long number;
 
 	if (!kv_text(key, text, sizeof(text))) {
 		return false;
 	}
-	*value = strtoul(text, &end, 10);
-	return text[0] >= '0' && text[0] <= '9' && !*end && *value >= min && *value <= max;
+	number = strtoul(text, &end, 10);
+	if (text[0] < '0' || text[0] > '9' || *end || number < min || number > max) {
+		return false;
+	}
+	*value = number;
+	return true;
 }
 
 /* Unique per start across reboots: the chip's ID and a stored counter. The
@@ -668,6 +675,7 @@ int imu_stream_start(struct imu_stream_config *config, enum imu_stream_start_ste
 	if (kv_number(KEY_ODR, &number, 1, 6667)) {
 		odr.val1 = (int32_t)number;
 	}
+	/* The default stays when the stored value is not valid. */
 	(void)kv_number(KEY_WATERMARK, &watermark, 1, LSM6DSO_FIFO_MAX_WATERMARK);
 	rc = sensor_attr_set(dev, SENSOR_CHAN_ACCEL_XYZ, SENSOR_ATTR_SAMPLING_FREQUENCY, &odr);
 	if (!rc) {

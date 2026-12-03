@@ -135,12 +135,12 @@ void side_reload_cal(void)
 	lsm6dso_reload_cal(&DEV->core);
 }
 
-int side_accel_odr_set(uint16_t freq)
+int side_accel_odr_set(int32_t freq)
 {
 	return RUN(lsm6dso_pt_accel_odr_set(&op, DEV, freq));
 }
 
-int side_gyro_odr_set(uint16_t freq)
+int side_gyro_odr_set(int32_t freq)
 {
 	return RUN(lsm6dso_pt_gyro_odr_set(&op, DEV, freq));
 }

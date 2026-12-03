@@ -479,6 +479,9 @@ static PT_THREAD(op_thread(struct pt *pt, struct runner *r))
 						     (struct sockaddr *)&r->addr, &r->addrlen));
 		}
 		r->ret = to_board(c->ret);
+		for (size_t k = 0; o->untouched && r->ret < 0 && k < o->len; k++) {
+			CHECK(r->buf[k] == 0xa5);
+		}
 		if (r->ret >= 0) {
 			memcpy(r->out, r->buf, (size_t)r->ret);
 			r->out_len = (size_t)r->ret;

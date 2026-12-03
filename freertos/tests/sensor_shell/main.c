@@ -48,7 +48,7 @@
  *   stored session counter that is not 4 bytes or cannot be read (refused),
  *   a stop from the other session while a start is in progress (the start
  *   canceled) and during the start's wait for the transport (no FIFO
- *   started).
+ *   started), an imu.watermark out of range (the default of 128 words).
  * - "sensor info": no such subcommand (CONFIG_SENSOR_INFO is not set), the
  *   help of "sensor".
  * - Tab on the sessions (the engine's completion, shell_engine.c): the
@@ -1444,6 +1444,26 @@ static void test_imu_stop_while_starting(void)
 	expect(a, "imu stop\r\nNot running\r\na$ ");
 }
 
+/* An imu.watermark out of range (0, above LSM6DSO_FIFO_MAX_WATERMARK, or
+ * above the 16 bits the driver takes): the default of 128 FIFO words.
+ */
+static void test_imu_watermark_invalid(void)
+{
+	static const char *const bad[] = {"0", "257", "65537"};
+
+	for (size_t i = 0; i < ARRAY_SIZE(bad); i++) {
+		kv_set_text("imu.watermark", bad[i]);
+		run(a, "imu start");
+		expect(a, "imu start\r\nStreaming 6667 Hz to 10.42.0.1, port 18831, as "
+			  "imu/test-1/raw\r\na$ ");
+		CHECK(lsm6dso_fifo_get_watermark(imu()) == 128);
+		run(b, "imu stop");
+		expect(b, "imu stop\r\nb$ ");
+		CHECK(wait_status(b, "state: stopped\r\n", 5000));
+		CHECK(wait_stream_ended());
+	}
+}
+
 /* The "imu" command on the IMU service: start, stop and status through
  * imu_stream.h.  The transport is the null implementation: it never
  * connects, so the start waits CONNECT_WAIT_MS (3 s) before the stream and
@@ -1531,6 +1551,7 @@ static void test_imu(void)
 	CHECK(kv_store_set("imu.session", "\0\0\0\1", 4) == 0);
 	test_imu_stop_while_starting();
 	test_imu_info_epoch();
+	test_imu_watermark_invalid();
 	kv_remove("imu.host");
 	kv_remove("imu.port");
 	kv_remove("imu.device");

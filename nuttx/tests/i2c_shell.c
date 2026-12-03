@@ -19,7 +19,8 @@
  *   i2c_get_config() reports; a class the controller does not have is
  *   refused and changes nothing.
  * - "i2c read_byte" (write NOSTOP + read), "i2c write_byte" (one write),
- *   "i2c read" in Zephyr's hexdump, "i2c direct_read" (one read).
+ *   "i2c read" in Zephyr's hexdump, "i2c direct_read" (one read); a count
+ *   below 1 or not a number refused by both, nothing read.
  * - "i2c scan" (patch 0004): the master refuses the write of no bytes to the
  *   first address, so every address is probed with a read of one byte;
  *   0x60 and 0x6a in the table, "--" elsewhere, the note of the one-byte
@@ -252,6 +253,21 @@ static void test_read_write(void)
 	assert(run("direct_read", "i2c@40044000", "6a", "4") == EXIT_SUCCESS);
 	expect("00000000: a0 a1 a2 a3                                      |....             |\n");
 	expect_bus("1000000:6a:1:4 ");
+
+	/* A count below 1, or one that is not a number: refused, nothing
+	 * read.
+	 */
+	static char *const bad[] = {"-1", "0", "zz", "4z", "", "0x"};
+	char want[64];
+
+	for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+		snprintf(want, sizeof(want), "Invalid number of bytes: %s\n", bad[i]);
+		assert(run("read", "i2c@40044000", "6a", "78", bad[i]) == EXIT_FAILURE);
+		expect(want);
+		assert(run("direct_read", "i2c@40044000", "6a", bad[i]) == EXIT_FAILURE);
+		expect(want);
+		expect_bus("");
+	}
 }
 
 /* The table of a scan that finds 0x60 and 0x6a, then NOTE and the count. */

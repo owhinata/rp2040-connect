@@ -680,15 +680,23 @@ static bool kv_text(const char *key, char *out, size_t capacity)
 	return true;
 }
 
+/* A stored decimal number in min..max into *value; *value is left as it
+ * is when the key is missing or its value is not such a number.
+ */
 static bool kv_number(const char *key, unsigned long *value, unsigned long min, unsigned long max)
 {
 	char text[12], *end;
+	unsigned long number;
 
 	if (!kv_text(key, text, sizeof(text))) {
 		return false;
 	}
-	*value = strtoul(text, &end, 10);
-	return text[0] >= '0' && text[0] <= '9' && !*end && *value >= min && *value <= max;
+	number = strtoul(text, &end, 10);
+	if (text[0] < '0' || text[0] > '9' || *end || number < min || number > max) {
+		return false;
+	}
+	*value = number;
+	return true;
 }
 
 /* Unique per start across reboots: the chip's ID and a stored counter. The
@@ -775,12 +783,13 @@ PT_THREAD(imu_stream_start_pt(struct imu_stream_start *s))
 	if (kv_number(KEY_ODR, &number, 1, 6667)) {
 		s->odr = (int32_t)number;
 	}
+	/* The default stays when the stored value is not valid. */
 	s->watermark = DEFAULT_WATERMARK;
 	(void)kv_number(KEY_WATERMARK, &s->watermark, 1, LSM6DSO_FIFO_MAX_WATERMARK);
-	PT_SPAWN(&s->pt, &s->op.pt, lsm6dso_pt_accel_odr_set(&s->op, IMU, (uint16_t)s->odr));
+	PT_SPAWN(&s->pt, &s->op.pt, lsm6dso_pt_accel_odr_set(&s->op, IMU, s->odr));
 	s->ret = s->op.ret;
 	if (!s->ret) {
-		PT_SPAWN(&s->pt, &s->op.pt, lsm6dso_pt_gyro_odr_set(&s->op, IMU, (uint16_t)s->odr));
+		PT_SPAWN(&s->pt, &s->op.pt, lsm6dso_pt_gyro_odr_set(&s->op, IMU, s->odr));
 		s->ret = s->op.ret;
 	}
 	if (!s->ret) {

@@ -39,7 +39,7 @@ Related files outside the driver:
 
 | File | Role |
 |---|---|
-| `common/shell/i2c/i2c_shell.c` | The `i2c` command: byte for byte Zephyr's `drivers/i2c/i2c_shell.c` with the local patch 0004 ("The `i2c` and `i2c_dma` commands" below) |
+| `common/shell/i2c/i2c_shell.c` | The `i2c` command: byte for byte Zephyr's `drivers/i2c/i2c_shell.c` with the local patches 0004 and 0024 ("The `i2c` and `i2c_dma` commands" below) |
 | `common/shell/i2c_dma/i2c_dma_shell.c` | The `i2c_dma` command, shared by the four builds |
 | `common/compat/include/zephyr/drivers/i2c/i2c_dw_rp2040_dma.h` | The layer's `<zephyr/drivers/i2c/i2c_dw_rp2040_dma.h>`, which includes `include/i2c_dw_rp2040_dma.h` |
 | `common/tests/i2c_dw.c`, `i2c_dw_sync.py`, `i2c_dw_sync.expected` | Host tests ("Tests" below) |
@@ -196,7 +196,7 @@ the patched driver works. Other controllers behave as in Zephyr, but for the two
 - The `i2c_dma` command is the shared `common/shell/i2c_dma/i2c_dma_shell.c`, built into the application by
   `common/shell/i2c_dma/port/zephyr/i2c_dma_shell.cmake`; it calls the three
   functions that the patch declares. The `i2c` command is the original file in the tree, `drivers/i2c/i2c_shell.c` with
-  patch 0004.
+  patches 0004 and 0024.
 - After remaking 0003 for a newer Zephyr, run `zephyr/script/host_tests.sh`: bring the upstream changes that
   `i2c_dw_sync` shows into the shared core, or add the reason not to to the list at the top of `i2c_dw.c`, then rewrite
   the expected differences with `common/tests/i2c_dw_sync.py ... --update` ("Tests" below).
@@ -393,7 +393,8 @@ the Pico SDK directly.
 ## The `i2c` and `i2c_dma` commands
 
 **The `i2c` command** (`common/shell/i2c/i2c_shell.c`) is byte for byte Zephyr's `drivers/i2c/i2c_shell.c` with the local
-patch `zephyr/0004-i2c-shell-scan-read-probe.patch` (`zephyr_i2c_shell_patched` compares them). The Zephyr build builds
+patches `zephyr/0004-i2c-shell-scan-read-probe.patch` and `zephyr/0024-i2c-shell-read-count-check.patch`
+(`zephyr_i2c_shell_patched` compares them). The Zephyr build builds
 the original file in the tree; the NuttX build builds this file in `common/shell/i2c/port/nuttx`, the FreeRTOS and ThreadX builds
 with `common/shell/i2c/port/pico_sdk/i2c_shell.cmake`. Its device is I2C0's `i2c@40044000`.
 
@@ -401,6 +402,8 @@ with `common/shell/i2c/port/pico_sdk/i2c_shell.cmake`. Its device is I2C0's `i2c
   with a read of one byte and prints `Probed with one-byte reads (no zero-length writes)` after the table (patch 0004,
   for any controller that refuses those writes). An address that acks is shown, any error (a NACK) is `--`. Probe one
   address with `i2c direct_read i2c@40044000 6a 1`.
+- The byte count of `i2c read` and `i2c direct_read` (hexadecimal, 64 bytes when it is left out, at most 64) is refused
+  when it is below 1 or is not a number: `Invalid number of bytes: <count>`, nothing is read (patch 0024).
 - `i2c recover` gives `-ENOTSUP`.
 - `i2c speed i2c@40044000 <1-3>` changes the bus's speed, so the sensor's transfers change speed too.
 - The commands of `i2c target` are not built (`CONFIG_I2C_TARGET` is off in the Zephyr build too).
@@ -427,7 +430,7 @@ The shared sources' tests (`common/tests/run.sh`, run by the host tests of the f
 | `i2c_dw` | The core's definitions (`internal/i2c_dw.h`): SCL counts, speeds, the flags' conversion, the `IC_DATA_CMD` words (`common/tests/i2c_dw.c`) |
 | `i2c_dw_public_headers` | The header for the core's users (`include/`) compiles with that directory alone: it reads nothing of the core's `internal/` or `port/` |
 | `i2c_dw_sync` | The shared core against the patched driver (made from the Zephyr tree's files at HEAD and patch 0003), below. Only when the Zephyr tree is there |
-| `zephyr_i2c_shell_patched` | `common/shell/i2c/i2c_shell.c` is byte for byte Zephyr's `drivers/i2c/i2c_shell.c` at HEAD with patch 0004. Only when the Zephyr tree is there |
+| `zephyr_i2c_shell_patched` | `common/shell/i2c/i2c_shell.c` is byte for byte Zephyr's `drivers/i2c/i2c_shell.c` at HEAD with patches 0004 and 0024. Only when the Zephyr tree is there |
 
 **Checking for drift from upstream (`i2c_dw_sync`)**: the patched driver and the core are kept together this way.
 

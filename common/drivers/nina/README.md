@@ -111,8 +111,8 @@ turn them into the OS's socket calls (the Zephyr, FreeRTOS and ThreadX builds: Z
   times). Without bit 3 nothing is sent, as with 3.0.2. Connections the board opens (`connect`) and UDP sockets get no
   keepalive.
 - **UDP** carries up to 512 bytes per datagram. What does not fit the receive buffer is dropped by lwIP, which keeps
-  datagram boundaries. A connected UDP socket has datagrams from other senders discarded by the driver. A receive takes at
-  most 512 bytes.
+  datagram boundaries. A connected UDP socket has datagrams from other senders discarded by the driver, before they
+  reach the caller's buffer. A receive takes at most 512 bytes.
 - `bind` accepts the any address (0.0.0.0) only, IPv4 only. Multicast is not supported.
 - Two socket options (`setsockopt`) are accepted.
   - The receive timeout (`SO_RCVTIMEO`) applies to the driver's own receive wait (in the NuttX build NuttX handles it). It

@@ -58,7 +58,6 @@ use lsm6dso::lsm6dso_stream::{
     LSM6DSO_STREAM_BUFFER_SIZE, Lsm6dsoStream, STREAM_CANCEL_POLL_MS, StreamRun,
 };
 use portable_atomic::{AtomicBool, Ordering};
-use shell::num::strtoul;
 use static_cell::ConstStaticCell;
 
 use super::imu_raw_mqtt::{
@@ -752,19 +751,12 @@ fn until_nul(text: &[u8]) -> &[u8] {
         .map_or(text, |end| &text[..end])
 }
 
-/// kv_number(): a stored decimal number in `min..=max`; and the C's
-/// `*value`, which strtoul() sets whenever the key holds a text, also
-/// when the function then returns false.
-async fn kv_number(key: &str, min: u32, max: u32) -> (Option<u32>, Option<u32>) {
+/// kv_number(): a stored decimal number in `min..=max`; None when the key
+/// is missing or its value is not such a number.
+async fn kv_number(key: &str, min: u32, max: u32) -> Option<u32> {
     let mut text = [0u8; KV_NUMBER_MAX + 1];
-    let Some(n) = kv_text(key, &mut text).await else {
-        return (None, None);
-    };
-    let value = strtoul(until_nul(&text[..n]), 10).value;
-    (
-        imu::imu_stream::kv_number(&text[..n], min, max),
-        Some(value),
-    )
+    let n = kv_text(key, &mut text).await?;
+    imu::imu_stream::kv_number(&text[..n], min, max)
 }
 
 /// next_session(): unique per start across reboots: the chip's ID and a
@@ -831,7 +823,7 @@ async fn start_configured() -> Result<ImuStreamConfig, (ImuStreamStartStep, i32)
         cfg.address = inet_pton4(until_nul(&text[..n]))
             .ok_or((ImuStreamStartStep::Host, Errno::EINVAL.neg()))?;
     }
-    cfg.port = match kv_number(KEY_PORT, 1, 65535).await.0 {
+    cfg.port = match kv_number(KEY_PORT, 1, 65535).await {
         Some(port) => port as u16,
         None => DEFAULT_PORT,
     };
@@ -841,23 +833,22 @@ async fn start_configured() -> Result<ImuStreamConfig, (ImuStreamStartStep, i32)
         None => DEFAULT_DEVICE.as_bytes(),
     };
     cfg.device_id[..device.len()].copy_from_slice(device);
-    let odr = match kv_number(KEY_ODR, 1, 6667).await.0 {
+    let odr = match kv_number(KEY_ODR, 1, 6667).await {
         Some(odr) => odr as i32,
         None => DEFAULT_ODR_HZ,
     };
-    // The C ignores kv_number()'s answer here and uses what strtoul() left.
+    // The default stays when the stored value is not valid.
     let watermark = kv_number(KEY_WATERMARK, 1, LSM6DSO_FIFO_MAX_WATERMARK as u32)
         .await
-        .1
         .unwrap_or(DEFAULT_WATERMARK);
     let sensor = async {
         {
             let mut chip = LSM6DSOX.acquire().await?;
-            LSM6DSOX.accel_odr_set(&mut chip, odr as u16).await?;
+            LSM6DSOX.accel_odr_set(&mut chip, odr).await?;
         }
         {
             let mut chip = LSM6DSOX.acquire().await?;
-            LSM6DSOX.gyro_odr_set(&mut chip, odr as u16).await?;
+            LSM6DSOX.gyro_odr_set(&mut chip, odr).await?;
         }
         LSM6DSOX_STREAM.set_watermark(watermark as u16)
     };

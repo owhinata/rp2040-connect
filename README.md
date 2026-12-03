@@ -194,7 +194,7 @@ runs at 1 MHz from the start), and streams until stopped.
   carry the sensor tick.
 - **No Wi-Fi**: acquisition starts alone, and sending begins once Wi-Fi and MQTT are up.
 
-Settings come from the key-value store. All are optional and fall back to the defaults.
+Settings come from the key-value store. All are optional. A missing `imu.port`, `imu.odr` or `imu.watermark`, or one that is not a number in its range (1–65535, 1–6667, 1–256), uses the default.
 
 | Key | Meaning | Default |
 |---|---|---|

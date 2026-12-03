@@ -63,10 +63,12 @@ pub enum SockOp {
         lens: Vec<usize>,
         flags: i32,
     },
+    /// recv(); `untouched`: a failure must leave the buffer as it was.
     Recv {
         s: u8,
         cap: usize,
         flags: i32,
+        untouched: bool,
     },
     RecvFrom {
         s: u8,
@@ -295,8 +297,15 @@ pub fn run_c(op: usize, o: &SockOp) {
                 );
                 done(op, r, Vec::new());
             }
-            SockOp::Recv { s, cap, flags } | SockOp::RecvFrom { s, cap, flags } => {
+            SockOp::Recv { s, cap, flags, .. } | SockOp::RecvFrom { s, cap, flags } => {
                 let from = matches!(o, SockOp::RecvFrom { .. });
+                let untouched = matches!(
+                    o,
+                    SockOp::Recv {
+                        untouched: true,
+                        ..
+                    }
+                );
                 let mut buf = vec![0xa5u8; *cap];
                 let mut a = [0u8; 4];
                 let mut port = 0u16;
@@ -309,6 +318,7 @@ pub fn run_c(op: usize, o: &SockOp) {
                     a.as_mut_ptr(),
                     &mut port,
                 );
+                assert!(r >= 0 || !untouched || buf.iter().all(|&b| b == 0xa5));
                 let mut out = if r >= 0 {
                     buf[..r as usize].to_vec()
                 } else {
@@ -462,11 +472,19 @@ pub async fn run_rust(socks: &RustSockets<'_>, op: usize, o: &SockOp) {
             let r = socks.sendmsg(sock(s), &v, *flags).await;
             done(op, ret(r.map(|n| n as i64)), Vec::new());
         }
-        SockOp::Recv { s, cap, flags } => {
+        SockOp::Recv {
+            s,
+            cap,
+            flags,
+            untouched,
+        } => {
             let mut buf = vec![0xa5u8; *cap];
             match socks.recv(sock(s), &mut buf, *flags).await {
                 Ok(n) => done(op, n as i64, buf[..n].to_vec()),
-                Err(e) => done(op, e.neg() as i64, Vec::new()),
+                Err(e) => {
+                    assert!(!untouched || buf.iter().all(|&b| b == 0xa5));
+                    done(op, e.neg() as i64, Vec::new())
+                }
             }
         }
         SockOp::RecvFrom { s, cap, flags } => {

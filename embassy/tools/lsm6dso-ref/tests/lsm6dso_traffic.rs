@@ -299,7 +299,11 @@ fn init_from_another_bank() {
 fn settings_script(side: &mut dyn Side, out: &mut Vec<String>) {
     rec(out, "init", side.init(&board_cfg()));
     side.set_cal_lookup();
-    for freq in [6667, 0, 104, 12, 13, 26, 52, 833, 6668, u16::MAX] {
+    // Also outside 0..6667 where the low 16 bits are a rate.
+    let freqs = [
+        6667, 0, 104, 12, 13, 26, 52, 833, 6668, 65535, 65536, 65640, -1, -65535, -65536,
+    ];
+    for freq in freqs {
         rec(out, "accel odr", side.accel_odr_set(freq));
         rec(out, "gyro odr", side.gyro_odr_set(freq));
         rec(out, "rates", side.rates());
@@ -308,7 +312,7 @@ fn settings_script(side: &mut dyn Side, out: &mut Vec<String>) {
         rec(out, "accel range", side.accel_range_set(range));
         rec(out, "cal", side.cal_status());
     }
-    for range in [125, 250, 500, 1000, 2000, 300] {
+    for range in [125, 250, 500, 1000, 2000, 300, 0] {
         rec(out, "gyro range", side.gyro_range_set(range));
         rec(out, "cal", side.cal_status());
     }
@@ -551,8 +555,8 @@ fn measure_script(accel_hz: u16, gyro_hz: u16) -> impl Fn(&mut dyn Side, &mut Ve
     move |side, out| {
         rec(out, "init", side.init(&board_cfg()));
         side.set_cal_lookup();
-        rec(out, "accel odr", side.accel_odr_set(accel_hz));
-        rec(out, "gyro odr", side.gyro_odr_set(gyro_hz));
+        rec(out, "accel odr", side.accel_odr_set(accel_hz.into()));
+        rec(out, "gyro odr", side.gyro_odr_set(gyro_hz.into()));
         rec(out, "measure", side.measure_gyro_bias());
         rec(out, "rates", side.rates());
         rec(out, "cal", side.cal_status());

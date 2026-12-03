@@ -123,6 +123,10 @@ They include I2C transfer and interrupt latency and are not accurate.
 
 ### Attributes
 
+The standard `SENSOR_ATTR_SAMPLING_FREQUENCY` of `accel_xyz` and `gyro_xyz` takes the integer part in Hz and selects
+the first rate at or above it (0 is off); a value outside 0 to 6667 is refused (`-EINVAL`). `SENSOR_ATTR_FULL_SCALE`
+takes 2, 4, 8 or 16 g (in m/s^2; twice these on an LSM6DSO32) and 125, 250, 500, 1000 or 2000 dps (in rad/s); another value is refused.
+
 Private attributes on `SENSOR_CHAN_ALL` (`<zephyr/drivers/sensor/lsm6dso.h>`). Both apply at the next stream start and
 cannot be changed while a stream runs.
 
@@ -172,7 +176,8 @@ The gyro bias is taken again from data recorded at rest (the `lsm6dso_zero_*()` 
 - `lsm6dso_cal_zero()` takes one reading on request. Both sensors run at 104 Hz for it, whatever their rates (at a
   higher rate the wider band is too noisy for the test of rest), for 200 ms of settling and up to three seconds of
   reads, and then go back to their rates (off if they were off), also after an error. The rates of the settings do not
-  change. While a stream owns the FIFO it returns `-EBUSY`.
+  change. While a stream owns the FIFO it returns `-EBUSY`. When putting a rate back fails it returns `-EIO`, also
+  after a reading that updated the bias (the bias stays).
 - The value is kept in RAM and dropped whenever a conversion is selected again (range set, reload). A window more than
   1 dps from the stored bias (5 dps from zero without a calibration) is not used.
 

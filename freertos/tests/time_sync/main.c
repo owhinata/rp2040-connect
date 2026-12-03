@@ -35,7 +35,8 @@
  * - A reply that does not come: -ETIMEDOUT after 250 ms (the layer's
  *   k_uptime_get()), counted in "timeouts", the estimate kept.
  * - A disconnection event: no more requests, the socket closed; a new
- *   connection starts a new estimate (replies from 1 again) at once.
+ *   connection starts a new estimate (replies from 1 again) at once.  A
+ *   reply that comes after a disconnection event is not taken.
  * - The realtime clock is only pushed forward: behind by 1 s, it is
  *   stepped; ahead by 1 s, it is left alone.
  * - "ntp status" and "ntp" through the build's shell: the Zephyr build's
@@ -285,7 +286,11 @@ static struct {
 	int64_t min_poll_gap_us;
 	int64_t first_poll_us; /* of the last request's wait */
 	int64_t last_poll_of_wait_us;
+	/* The next reply comes after a disconnection event (once). */
+	bool disconnect_before_reply;
 } net = {.min_poll_gap_us = INT64_MAX};
+
+static void notify(uint64_t event);
 
 static void lock(void)
 {
@@ -373,6 +378,14 @@ ssize_t zsock_recvfrom(int sock, void *buf, size_t max_len, int flags, struct so
 		unlock();
 		errno = EAGAIN;
 		return -1;
+	}
+	if (net.disconnect_before_reply) {
+		/* The event, handled by "net_mgmt" while this thread sleeps. */
+		net.disconnect_before_reply = false;
+		unlock();
+		notify(NET_EVENT_WIFI_DISCONNECT_RESULT);
+		vTaskDelay(pdMS_TO_TICKS(20));
+		lock();
 	}
 	net.pending = false;
 	/* Server mode 4, version 4, stratum 2, the request's transmit time as
@@ -823,6 +836,29 @@ static void test_disconnect(void)
 	report("ok  disconnect, reconnect, realtime clock forward only\n");
 }
 
+/* A reply that comes after a disconnection event belongs to the connection
+ * that ended: not taken (the new connection's estimate stays empty).
+ */
+static void test_disconnect_during_exchange(void)
+{
+	int sent;
+
+	notify(NET_EVENT_WIFI_DISCONNECT_RESULT);
+	wait_for(get(sockets_open) == 0, 2500);
+	sent = get(sends);
+	lock();
+	net.disconnect_before_reply = true;
+	unlock();
+	notify(NET_EVENT_WIFI_CONNECT_RESULT);
+	wait_for(get(sends) == sent + 1 && get(sockets_open) == 0, 2500);
+	assert(!net.disconnect_before_reply);
+	assert(!time_sync_is_ready());
+	cap_clear();
+	assert(run("ntp status") == 0);
+	expect_item("replies", "0");
+	report("ok  disconnect during an exchange (its reply not taken)\n");
+}
+
 static void runner(void *arg)
 {
 	(void)arg;
@@ -833,6 +869,7 @@ static void runner(void *arg)
 	test_sync();
 	test_timeout();
 	test_disconnect();
+	test_disconnect_during_exchange();
 	if (strstr(log_buf, "<err>") != NULL) {
 		fail("errors in the log");
 	}

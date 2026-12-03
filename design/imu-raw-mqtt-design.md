@@ -689,7 +689,8 @@ point's subnet (`allow 10.42.0.0/24`, `local stratum 10`).
   error from an asymmetric path is bounded by half the round trip, so a short one is the more
   certain.
 - The drift comes from the change between the best exchanges of successive windows of eight.
-- With no reply for 60 s the estimate is invalid. It starts over when Wi-Fi reconnects.
+- With no reply for 60 s the estimate is invalid. It starts over when Wi-Fi reconnects. A
+  reply that arrives after the connection it was sent on has ended is not used.
 
 **A clock that never goes back.** The estimate jumps by a few milliseconds, either way,
 whenever it switches to another exchange. Times put on batches and used inside the board are

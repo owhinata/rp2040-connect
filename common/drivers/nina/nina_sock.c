@@ -749,13 +749,14 @@ static ssize_t udp_recv(struct nina_sock *s, void *buf, size_t len, int flags,
 		/* Same byte order as the port in the accept reply. */
 		((uint8_t *)&sender.sin_port)[0] = udp_buffer[5];
 		((uint8_t *)&sender.sin_port)[1] = udp_buffer[4];
-		copied = MIN(n - 6, len);
-		if (copied) {
-			memcpy(buf, udp_buffer + 6, copied);
-		}
+		/* Another sender's datagram leaves the caller's buffer as it was. */
 		if (s->connected && (sender.sin_addr.s_addr != s->peer.sin_addr.s_addr ||
 				     sender.sin_port != s->peer.sin_port)) {
 			continue;
+		}
+		copied = MIN(n - 6, len);
+		if (copied) {
+			memcpy(buf, udp_buffer + 6, copied);
 		}
 		if (from) {
 			*from = sender;

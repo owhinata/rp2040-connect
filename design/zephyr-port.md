@@ -19,7 +19,7 @@ FreeRTOS and ThreadX builds, for the LSM6DSOX and the NINA-W102.
 |---|---|---|---|
 | LSM6DSO (`lsm6dso`) | FIFO streaming, conversion with a calibration, gyro bias at rest | `common/drivers/lsm6dso/` (in place of Zephyr's `drivers/sensor/st/lsm6dso`) | [The LSM6DSO driver](../common/drivers/lsm6dso/README.md) |
 | Sensor shell (`drivers/sensor/sensor_shell.c`) | Fixes and the LSM6DSO's FIFO attributes | Zephyr v4.5.0 with `zephyr/0006-sensor-shell-fifo-attributes.patch` (and `0021` for the values of `attr_set`) | [The LSM6DSO driver](../common/drivers/lsm6dso/README.md) |
-| DesignWare I2C (`drivers/i2c/i2c_dw.c`) | The RP2040's FIFO depth, I2C0's DMA reads | Zephyr v4.5.0 with `zephyr/0003-i2c-dw-rp2040-fifo-and-dma.patch` (and `0004` for `i2c scan`) | [The DesignWare I2C core](../common/drivers/i2c_dw/README.md) |
+| DesignWare I2C (`drivers/i2c/i2c_dw.c`) | The RP2040's FIFO depth, I2C0's DMA reads | Zephyr v4.5.0 with `zephyr/0003-i2c-dw-rp2040-fifo-and-dma.patch` (and `0004` and `0024` for the `i2c` command) | [The DesignWare I2C core](../common/drivers/i2c_dw/README.md) |
 | NINA-W102 (`nina`) | Wi-Fi and sockets over SPI | `common/drivers/nina/` | [The NINA-W102 driver](../common/drivers/nina/README.md) |
 | PL022 SPI (`drivers/spi/spi_pl022.c`) | The DMA mode's threshold, for the NINA's SPI1 | Zephyr v4.5.0 with `zephyr/0007-spi-pl022-dma-min-len.patch` | "The PL022 SPI's DMA mode" below |
 
@@ -235,6 +235,7 @@ Some changes to Zephyr and its modules are local patches for Zephyr's `west patc
 | `zephyr/0021-sensor-shell-value-range.patch` | zephyr | The value of `sensor attr_set` (`parse_sensor_value()` of `drivers/sensor/sensor_shell.c`): an integer part out of the 32-bit `long`'s range (`strtol()`'s `ERANGE`) is invalid (`Sensor value '...' invalid`) instead of being taken as `LONG_MAX` or `LONG_MIN` |
 | `zephyr/0022-shell-completion-insert-fit.patch` | zephyr | Tab completion (`subsys/shell/shell.c`, `shell_ops.[ch]`): when the rest of the one candidate's name does not fit in the command buffer, neither it nor the space after it is inserted. The shell engine's line editor (`common/compat/shell_engine/cli.c`) does the same |
 | `zephyr/0023-wifi-shell-passphrase-warning-last-type.patch` | zephyr | `wifi connect` (`wifi_shell.c`) and `wifi cred add` (`wifi_credentials_shell.c`) warn `Passphrase provided without security configuration` by the type the options leave, so that `-k 1 -k 0` is warned about. `common/shell/wifi/wifi_shell.c` does the same |
+| `zephyr/0024-i2c-shell-read-count-check.patch` | zephyr | `i2c read` and `i2c direct_read` (`drivers/i2c/i2c_shell.c`, after 0004) refuse a byte count below 1 or that is not a number (`Invalid number of bytes: <count>`, `-EINVAL`), instead of reading the `uint8_t` length of a negative count into the 64-byte buffer. `common/shell/i2c/i2c_shell.c` is the patched file |
 
 - **Applying**: `source script/setup.sh` applies them to the modules' working trees with `west patch apply`
   (no commits; `git -C zephyr/zephyr status` shows them as changes). Patches already applied are skipped,

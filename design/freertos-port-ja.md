@@ -56,7 +56,7 @@ Pico SDK の上の FreeRTOS 版と ThreadX 版だけがビルドする共有フ�
 `common/shell/kernel/port/kernel_shell_pico_sdk_os.h`）、`common/shell/net/ifconfig_shell.c`（`ifconfig`）。RAM ログ `common/compat/log/log_ram.c`（リングは
 `log_ring.c`）は NuttX 版・Zephyr 版とも、`dmesg`（`common/shell/dmesg/dmesg_shell.c`）は Zephyr 版とも共有する。`i2c_dma` の `common/shell/i2c_dma/i2c_dma_shell.c` と `nina` の
 `common/shell/nina/nina_shell.c`（`nina version`・`nina passthrough`）は Zephyr 版もビルドする。`i2c` の
-`common/shell/i2c/i2c_shell.c` は、Zephyr の `drivers/i2c/i2c_shell.c` にローカルのパッチ 0004 を当てたものとバイト単位で同じコピーで
+`common/shell/i2c/i2c_shell.c` は、Zephyr の `drivers/i2c/i2c_shell.c` にローカルのパッチ 0004 と 0024 を当てたものとバイト単位で同じコピーで
 （`common/tests/run.sh` の `zephyr_i2c_shell_patched` が照合する）、NuttX 版もビルドする（Zephyr 版はツリーの中のもとのファイルをビルドする）。
 
 ### OS の側が書くもの

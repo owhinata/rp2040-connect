@@ -321,14 +321,14 @@ impl<O: Lsm6dsoOs, L: CalLookup> Lsm6dso<O, L> {
     }
 
     /// lsm6dso_accel_odr_set(), with fifo_lock held: the first rate at or
-    /// above `freq` (0 is off); -EINVAL above 6667 Hz, -EIO.
-    pub async fn accel_odr_set(&self, chip: &mut ChipState, freq: u16) -> Result<(), Errno> {
+    /// above `freq` (0 is off); -EINVAL outside 0..6667 Hz, -EIO.
+    pub async fn accel_odr_set(&self, chip: &mut ChipState, freq: i32) -> Result<(), Errno> {
         let odr = freq_to_odr_val(freq)?;
         self.accel_set_odr_raw(chip, odr).await
     }
 
     /// lsm6dso_gyro_odr_set(), with fifo_lock held.
-    pub async fn gyro_odr_set(&self, chip: &mut ChipState, freq: u16) -> Result<(), Errno> {
+    pub async fn gyro_odr_set(&self, chip: &mut ChipState, freq: i32) -> Result<(), Errno> {
         let odr = freq_to_odr_val(freq)?;
         self.gyro_set_odr_raw(chip, odr).await
     }
@@ -508,7 +508,8 @@ impl<O: Lsm6dsoOs, L: CalLookup> Lsm6dso<O, L> {
     /// up to ZERO_SECONDS * ZERO_POLL_HZ pairs of single reads, every
     /// ZERO_POLL_US, until the tracker has an estimate. 0, -EBUSY while
     /// the FIFO is owned, -EAGAIN (the sensor did not rest), -ERANGE (too
-    /// far from the stored bias), or the read's -EIO.
+    /// far from the stored bias), or -EIO (a transfer, also one that puts
+    /// a rate back after a reading that updated the bias, which stays).
     pub async fn measure_gyro_bias(&self) -> Result<(), Errno> {
         let mut chip = self.fifo_lock.lock().await;
         if chip.fifo_owned {
@@ -516,7 +517,7 @@ impl<O: Lsm6dsoOs, L: CalLookup> Lsm6dso<O, L> {
         }
         let accel_freq = chip.accel_freq;
         let gyro_freq = chip.gyro_freq;
-        let poll_odr = freq_to_odr_val(ZERO_POLL_HZ)?;
+        let poll_odr = freq_to_odr_val(i32::from(ZERO_POLL_HZ))?;
         let mut ret = eio(lsm6dso_xl_data_rate_set(&self.os, poll_odr).await);
 
         if ret.is_ok() {
@@ -550,9 +551,14 @@ impl<O: Lsm6dsoOs, L: CalLookup> Lsm6dso<O, L> {
             // The next stream sets its own rate and starts a fresh window.
             zero.set_rate(0);
         }
-        let _ = lsm6dso_xl_data_rate_set(&self.os, freq_to_odr_val(accel_freq).unwrap_or(0)).await;
-        let _ = lsm6dso_gy_data_rate_set(&self.os, freq_to_odr_val(gyro_freq).unwrap_or(0)).await;
-        ret
+        // Both rates are put back; a failure shows when the reading
+        // succeeded (its bias stays applied).
+        let xl = freq_to_odr_val(i32::from(accel_freq)).unwrap_or(0);
+        let restored = eio(lsm6dso_xl_data_rate_set(&self.os, xl).await);
+        ret = ret.and(restored);
+        let gy = freq_to_odr_val(i32::from(gyro_freq)).unwrap_or(0);
+        let restored = eio(lsm6dso_gy_data_rate_set(&self.os, gy).await);
+        ret.and(restored)
     }
 
     // The FIFO -----------------------------------------------------------------

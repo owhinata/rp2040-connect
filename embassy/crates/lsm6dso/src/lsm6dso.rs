@@ -48,11 +48,14 @@ pub const LSM6DSO_GYRO_FS_MAP: [u16; 7] = [250, 125, 500, 0, 1000, 0, 2000];
 pub const LSM6DSO_GYRO_FS_SENS: [u16; 7] = [2, 1, 4, 0, 8, 0, 16];
 
 /// lsm6dso_freq_to_odr_val(): the register value of the first rate at or
-/// above `freq`; EINVAL above 6667 Hz.
-pub fn freq_to_odr_val(freq: u16) -> Result<u8, Errno> {
+/// above `freq`; EINVAL below 0 or above 6667 Hz.
+pub fn freq_to_odr_val(freq: i32) -> Result<u8, Errno> {
+    if freq < 0 {
+        return Err(Errno::EINVAL);
+    }
     LSM6DSO_ODR_MAP
         .iter()
-        .position(|&odr| freq <= odr)
+        .position(|&odr| freq <= i32::from(odr))
         .map(|i| i as u8)
         .ok_or(Errno::EINVAL)
 }
@@ -90,12 +93,12 @@ pub fn accel_fs_val_to_gain(fs: u8, double_range: bool) -> Option<u32> {
 }
 
 /// lsm6dso_gyro_range_to_fs_val(): the register value of a full scale in
-/// dps; EINVAL for another value. 0 dps matches the table's hole at 3, as
-/// in the C.
+/// dps; EINVAL for another value, also 0 (the table's entries of 0 are
+/// reserved settings).
 pub fn gyro_range_to_fs_val(range: i32) -> Result<u8, Errno> {
     LSM6DSO_GYRO_FS_MAP
         .iter()
-        .position(|&fs| range == fs as i32)
+        .position(|&fs| fs != 0 && range == fs as i32)
         .map(|i| i as u8)
         .ok_or(Errno::EINVAL)
 }
@@ -189,11 +192,15 @@ pub fn fifo_start_check(
     gyro: bool,
 ) -> Result<(u8, u8), Errno> {
     let xl = if accel {
-        freq_to_odr_val(accel_freq)?
+        freq_to_odr_val(i32::from(accel_freq))?
     } else {
         0
     };
-    let gy = if gyro { freq_to_odr_val(gyro_freq)? } else { 0 };
+    let gy = if gyro {
+        freq_to_odr_val(i32::from(gyro_freq))?
+    } else {
+        0
+    };
 
     if (xl == 0 && accel)
         || (gy == 0 && gyro)
@@ -395,7 +402,7 @@ pub const ZERO_POLL_US: u32 = 1000000 / ZERO_POLL_HZ as u32;
 /// returns true copy the bias into the gyro conversion and stop, else sleep
 /// ZERO_POLL_US; then this result, `set_rate(0)`, and put both sensors
 /// back to the rates of the settings (off for a sensor that is off), also
-/// after an error.
+/// after an error (EIO when that fails and the result was Ok).
 pub fn measure_gyro_bias_result(zero: &Zero, updates: u32, rejected: u32) -> Result<(), Errno> {
     if zero.updates != updates {
         Ok(())

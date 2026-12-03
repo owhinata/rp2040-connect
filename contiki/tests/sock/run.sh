@@ -119,8 +119,8 @@ run_transcript sock_ref
 run_transcript sock_contiki
 # A scenario's line is written when it has run to its end.
 source tests/check_scenarios.sh
-check_scenarios "$out/sock_ref/transcript" 2354
-check_scenarios "$out/sock_contiki/transcript" 2354
+check_scenarios "$out/sock_ref/transcript" 2356
+check_scenarios "$out/sock_contiki/transcript" 2356
 if ! cmp -s "$out/sock_ref/transcript" "$out/sock_contiki/transcript"; then
     printf 'FAIL: the socket transcripts differ (reference, Contiki-NG):\n' >&2
     diff "$out/sock_ref/transcript" "$out/sock_contiki/transcript" | head -n 40 >&2

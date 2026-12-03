@@ -140,13 +140,13 @@ PT_THREAD(lsm6dso_contiki_initialize(struct lsm6dso_start *start));
 bool lsm6dso_contiki_ready(void);
 
 /* The rates of the sensors (sensor_attr_set() of
- * SENSOR_ATTR_SAMPLING_FREQUENCY after lsm6dso_acquire()): -EBUSY while
- * the FIFO is in use.
+ * SENSOR_ATTR_SAMPLING_FREQUENCY after lsm6dso_acquire()): -EINVAL outside
+ * 0..6667 Hz, -EBUSY while the FIFO is in use.
  */
 PT_THREAD(lsm6dso_pt_accel_odr_set(struct lsm6dso_op *op, struct lsm6dso_contiki *dev,
-				   uint16_t freq));
+				   int32_t freq));
 PT_THREAD(lsm6dso_pt_gyro_odr_set(struct lsm6dso_op *op, struct lsm6dso_contiki *dev,
-				  uint16_t freq));
+				  int32_t freq));
 
 /* The full scales of the sensors in g and dps (sensor_attr_set() of
  * SENSOR_ATTR_FULL_SCALE after lsm6dso_acquire(): lsm6dso_accel_range_set(),

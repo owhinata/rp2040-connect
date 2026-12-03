@@ -38,8 +38,8 @@ pub trait Side {
     fn init(&mut self, cfg: &Lsm6dsoInitConfig) -> i32;
     fn set_cal_lookup(&mut self);
     fn reload_cal(&mut self);
-    fn accel_odr_set(&mut self, freq: u16) -> i32;
-    fn gyro_odr_set(&mut self, freq: u16) -> i32;
+    fn accel_odr_set(&mut self, freq: i32) -> i32;
+    fn gyro_odr_set(&mut self, freq: i32) -> i32;
     fn accel_range_set(&mut self, range: i32) -> i32;
     fn gyro_range_set(&mut self, range: i32) -> i32;
     /// A single read of the accelerometer or the gyro, and what it left.
@@ -144,8 +144,8 @@ unsafe extern "C" {
     ) -> c_int;
     fn traffic_set_cal_lookup();
     fn traffic_reload_cal();
-    fn traffic_accel_odr_set(freq: u16) -> c_int;
-    fn traffic_gyro_odr_set(freq: u16) -> c_int;
+    fn traffic_accel_odr_set(freq: i32) -> c_int;
+    fn traffic_gyro_odr_set(freq: i32) -> c_int;
     fn traffic_accel_range_set(range: i32) -> c_int;
     fn traffic_gyro_range_set(range: i32) -> c_int;
     fn traffic_fetch(gyro: bool, xyz: *mut i16) -> c_int;
@@ -354,11 +354,11 @@ impl Side for CSide {
         unsafe { traffic_reload_cal() }
     }
 
-    fn accel_odr_set(&mut self, freq: u16) -> i32 {
+    fn accel_odr_set(&mut self, freq: i32) -> i32 {
         board(unsafe { traffic_accel_odr_set(freq) })
     }
 
-    fn gyro_odr_set(&mut self, freq: u16) -> i32 {
+    fn gyro_odr_set(&mut self, freq: i32) -> i32 {
         board(unsafe { traffic_gyro_odr_set(freq) })
     }
 
@@ -622,7 +622,7 @@ impl Side for RustSide {
         block_on(self.core.reload_cal())
     }
 
-    fn accel_odr_set(&mut self, freq: u16) -> i32 {
+    fn accel_odr_set(&mut self, freq: i32) -> i32 {
         let core = &self.core;
         c_of(block_on(async {
             let mut chip = core.acquire().await?;
@@ -630,7 +630,7 @@ impl Side for RustSide {
         }))
     }
 
-    fn gyro_odr_set(&mut self, freq: u16) -> i32 {
+    fn gyro_odr_set(&mut self, freq: i32) -> i32 {
         let core = &self.core;
         c_of(block_on(async {
             let mut chip = core.acquire().await?;

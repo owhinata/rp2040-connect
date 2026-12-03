@@ -808,6 +808,34 @@ static void udp_datagrams(void)
 	test_ok("sock: udp_datagrams");
 }
 
+/* A connected UDP socket that gets only another sender's datagram while
+ * it waits: -EAGAIN at the receive timeout, the caller's buffer as it was
+ * (untouched: side_run() checks it).
+ */
+static void udp_other_sender(void)
+{
+	static const uint8_t other[4] = {10, 42, 0, 9};
+	uint8_t *d48 = bytes(48, dgram_byte);
+
+	module_default();
+	datagram(1100000, 0, other, 123, d48, 48);
+	begin();
+	probe();
+	udp();
+	*add(S_CONNECT) = o_connect(0, BROKER, 123);
+	rcvtimeo(0, 1, 0);
+	recv_(0, 100, 0);
+	ops[nops - 1].untouched = true;
+	close_(0);
+	want(1, 0);
+	want(2, 0);
+	want(3, 0);
+	want(4, -Z_EAGAIN);
+	want(5, 0);
+	both("udp_other_sender");
+	test_ok("sock: udp_other_sender");
+}
+
 static void server(void)
 {
 	static const uint8_t any[4] = {0}, here[4] = {10, 42, 0, 97}, a1[4] = {10, 42, 0, 1},
@@ -1600,6 +1628,7 @@ void scenarios_run(const char *transcript_path)
 	connect_outcomes();
 	send_without_room();
 	udp_datagrams();
+	udp_other_sender();
 	server();
 	poll_sockets();
 	options();

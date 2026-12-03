@@ -97,7 +97,7 @@ void ref_core_reset(void)
 
 /* The tables. */
 
-int ref_freq_to_odr_val(uint16_t freq)
+int ref_freq_to_odr_val(int32_t freq)
 {
 	return lsm6dso_freq_to_odr_val(freq);
 }
@@ -208,12 +208,12 @@ int ref_gyro_range_set(int32_t range)
 	return lsm6dso_gyro_range_set(&core, range);
 }
 
-int ref_accel_odr_set(uint16_t freq)
+int ref_accel_odr_set(int32_t freq)
 {
 	return lsm6dso_accel_odr_set(&core, freq);
 }
 
-int ref_gyro_odr_set(uint16_t freq)
+int ref_gyro_odr_set(int32_t freq)
 {
 	return lsm6dso_gyro_odr_set(&core, freq);
 }

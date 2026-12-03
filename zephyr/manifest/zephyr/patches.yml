@@ -322,3 +322,16 @@ patches:
       leave, so that "-k 1 -k 0" is warned about.
       common/shell/wifi/wifi_credentials_shell.c is the patched file;
       common/shell/wifi/wifi_shell.c does the same.
+  - path: zephyr/0024-i2c-shell-read-count-check.patch
+    sha256sum: 481ef5cef3da5ad7e70821fb26db451638c5882cdbdd7b81677d73f732a052ee
+    module: zephyr
+    author: rp2040-connect
+    email: noreply@example.invalid
+    date: 2026-12-03
+    upstreamable: false
+    comments: |
+      "i2c read" and "i2c direct_read" (drivers/i2c/i2c_shell.c, after
+      0004) refuse a byte count below 1 or that is not a number ("Invalid
+      number of bytes: <count>", -EINVAL), instead of reading the uint8_t
+      length of a negative count into the 64-byte buffer.
+      common/shell/i2c/i2c_shell.c is the patched file.

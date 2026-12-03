@@ -22,7 +22,8 @@
 //! one command where the largest keeps its address's two low bits, its
 //! refusals), UDP send (the connected peer, the 512-byte
 //! limit, a datagram not taken), TCP and UDP receive (poll first, the size
-//! parameter, the sender's port byte order, the connected peer's filter, an
+//! parameter, the sender's port byte order, the connected peer's filter
+//! (the caller's buffer untouched by a dropped datagram), an
 //! empty datagram), the poll finding that stands for the next receive's
 //! first poll, and nina_sock_poll_revents(). With NINA_CAP_SOCKOPT_LEVEL
 //! the keepalive's four setsockopt commands after an accept (byte by byte),
@@ -1822,7 +1823,7 @@ fn test_recv_udp() {
         assert_eq!(f.cap(3), 7);
 
         // Connected: datagrams from others are dropped and the loop polls
-        // again; the peer's comes through.
+        // again, the caller's buffer as it was; the peer's comes through.
         f.reset_script();
         assert_eq!(b(core.nina_sock_connect(u, &peer)), Ok(true));
         f.expect1(NINA_CMD_SOCKET_POLL, NINA_POLL_READ);
@@ -1831,10 +1832,12 @@ fn test_recv_udp() {
         f.expect1(NINA_CMD_SOCKET_POLL, NINA_POLL_READ);
         f.expect_datagram("10.42.0.1", 0x7c00, &data[..4]);
         f.expect1(NINA_CMD_SOCKET_POLL, 0);
+        buf.fill(0x55);
         assert_eq!(
             b(core.nina_sock_recv(u, &mut buf[..48], MSG_DONTWAIT, false)),
             Err(EAGAIN)
         );
+        assert!(buf.iter().all(|&x| x == 0x55));
         f.expect1(NINA_CMD_SOCKET_POLL, NINA_POLL_READ);
         f.expect_datagram("10.42.0.1", 0x7b00, &data[100..148]);
         let (n, from) = b(core.nina_sock_recv(u, &mut buf[..48], 0, true)).unwrap();

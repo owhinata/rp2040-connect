@@ -48,9 +48,14 @@ static const uint8_t lsm6dso_lp_filter_map[] = {0,
 						LSM6DSO_LP_ODR_DIV_400,
 						LSM6DSO_LP_ODR_DIV_800};
 
-static int lsm6dso_freq_to_odr_val(uint16_t freq)
+static int lsm6dso_freq_to_odr_val(int32_t freq)
 {
 	size_t i;
+
+	/* no rate below 0 Hz, as none above the last entry */
+	if (freq < 0) {
+		return -EINVAL;
+	}
 
 	for (i = 0; i < ARRAY_SIZE(lsm6dso_odr_map); i++) {
 		if (freq <= lsm6dso_odr_map[i]) {
@@ -103,7 +108,8 @@ static int lsm6dso_gyro_range_to_fs_val(int32_t range)
 	size_t i;
 
 	for (i = 0; i < ARRAY_SIZE(lsm6dso_gyro_fs_map); i++) {
-		if (range == lsm6dso_gyro_fs_map[i]) {
+		/* entries of 0 are reserved settings, not ranges */
+		if (lsm6dso_gyro_fs_map[i] != 0 && range == lsm6dso_gyro_fs_map[i]) {
 			return i;
 		}
 	}
@@ -155,7 +161,7 @@ static int lsm6dso_gyro_set_odr_raw(struct lsm6dso *core, uint8_t odr)
 	return 0;
 }
 
-int lsm6dso_accel_odr_set(struct lsm6dso *core, uint16_t freq)
+int lsm6dso_accel_odr_set(struct lsm6dso *core, int32_t freq)
 {
 	int odr;
 
@@ -192,7 +198,7 @@ int lsm6dso_accel_range_set(struct lsm6dso *core, int32_t range)
 	return 0;
 }
 
-int lsm6dso_gyro_odr_set(struct lsm6dso *core, uint16_t freq)
+int lsm6dso_gyro_odr_set(struct lsm6dso *core, int32_t freq)
 {
 	int odr;
 
@@ -455,8 +461,17 @@ int lsm6dso_measure_gyro_bias(struct lsm6dso *core)
 		lsm6dso_zero_set_rate(&core->zero, 0);
 		lsm6dso_os_mutex_unlock(&core->zero_lock);
 	}
-	(void)lsm6dso_xl_data_rate_set(core->ctx, lsm6dso_freq_to_odr_val(accel_freq));
-	(void)lsm6dso_gy_data_rate_set(core->ctx, lsm6dso_freq_to_odr_val(gyro_freq));
+	/* Both rates are put back; a failure shows when the reading succeeded
+	 * (its bias stays applied).
+	 */
+	if (lsm6dso_xl_data_rate_set(core->ctx, lsm6dso_freq_to_odr_val(accel_freq)) < 0 &&
+	    ret == 0) {
+		ret = -EIO;
+	}
+	if (lsm6dso_gy_data_rate_set(core->ctx, lsm6dso_freq_to_odr_val(gyro_freq)) < 0 &&
+	    ret == 0) {
+		ret = -EIO;
+	}
 	lsm6dso_os_mutex_unlock(&core->fifo_lock);
 	return ret;
 }

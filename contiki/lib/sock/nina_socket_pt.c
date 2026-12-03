@@ -865,13 +865,16 @@ static PT_THREAD(udp_recv(struct nina_socket_call *c, int d))
 		/* Same byte order as the port in the accept reply. */
 		((uint8_t *)&sender.sin_port)[0] = udp_buffer[5];
 		((uint8_t *)&sender.sin_port)[1] = udp_buffer[4];
-		copied = MIN((size_t)c->cmd.ret - 6, c->len);
-		if (copied) {
-			memcpy(c->out, udp_buffer + 6, copied);
-		}
+		/* Another sender's datagram leaves the caller's buffer as it
+		 * was.
+		 */
 		if (s->connected && (sender.sin_addr.s_addr != s->peer.sin_addr.s_addr ||
 				     sender.sin_port != s->peer.sin_port)) {
 			continue;
+		}
+		copied = MIN((size_t)c->cmd.ret - 6, c->len);
+		if (copied) {
+			memcpy(c->out, udp_buffer + 6, copied);
 		}
 		c->sender = sender;
 		c->step = (int)copied;

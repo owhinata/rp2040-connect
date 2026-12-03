@@ -334,7 +334,7 @@ unsafe extern "C" {
 
     // c/core_harness.c (lsm6dso.c)
     pub fn ref_core_reset();
-    pub fn ref_freq_to_odr_val(freq: u16) -> i32;
+    pub fn ref_freq_to_odr_val(freq: i32) -> i32;
     pub fn ref_odr_to_freq_val(odr: u16) -> i32;
     pub fn ref_accel_range_to_fs_val(range: i32, double_range: bool) -> i32;
     pub fn ref_accel_fs_val_to_gain(fs: i32, double_range: bool) -> i32;
@@ -353,8 +353,8 @@ unsafe extern "C" {
     pub fn ref_core_set_zero(zero: *const CZero);
     pub fn ref_accel_range_set(range: i32) -> i32;
     pub fn ref_gyro_range_set(range: i32) -> i32;
-    pub fn ref_accel_odr_set(freq: u16) -> i32;
-    pub fn ref_gyro_odr_set(freq: u16) -> i32;
+    pub fn ref_accel_odr_set(freq: i32) -> i32;
+    pub fn ref_gyro_odr_set(freq: i32) -> i32;
     pub fn ref_reload_cal();
     pub fn ref_track_gyro_bias(gyro_freq: u16, words: *const u8, len: usize) -> bool;
     pub fn ref_measure_gyro_bias(

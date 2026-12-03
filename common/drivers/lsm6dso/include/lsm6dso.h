@@ -35,7 +35,9 @@ void lsm6dso_cal_status(const struct device *dev, struct lsm6dso_cal_status *sta
  * them back to their rates (off if they were off).
  * Returns 0 when the bias was updated, -EBUSY while a stream owns the sensor,
  * -EAGAIN if the sensor did not rest, -ERANGE if the reading was too far from
- * the stored calibration to be a bias.
+ * the stored calibration to be a bias, or -EIO when a transfer failed (also
+ * one that puts a rate back after a reading that updated the bias, which
+ * stays).
  */
 int lsm6dso_cal_zero(const struct device *dev);
 

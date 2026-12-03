@@ -33,14 +33,19 @@ fn tables_match_c() {
     // SAFETY: pure functions of the C core's tables, called with indices
     // in range.
     unsafe {
-        for freq in 0..=u16::MAX {
+        // The rates: also negative ones and those above 16 bits.
+        let freqs = (-70_000..=140_000).chain([i32::MIN, i32::MAX, -(1 << 16), 1 << 16]);
+        for freq in freqs {
             assert_eq!(
                 c_ret(&freq_to_odr_val(freq), 0).min(0),
-                board(ref_freq_to_odr_val(freq)).min(0)
+                board(ref_freq_to_odr_val(freq)).min(0),
+                "{freq}"
             );
             if let Ok(odr) = freq_to_odr_val(freq) {
                 assert_eq!(odr as i32, ref_freq_to_odr_val(freq));
             }
+        }
+        for freq in 0..=u16::MAX {
             assert_eq!(odr_to_freq_val(freq) as i32, ref_odr_to_freq_val(freq));
         }
         let mut rng = Rng(40);
@@ -90,9 +95,11 @@ fn tables_match_c() {
     assert_eq!(accel_fs_val_to_gain(3, false), Some(244));
     assert_eq!(gyro_range_to_fs_val(2000), Ok(6));
     assert_eq!(gyro_fs_val_to_gain(6), Some(70000));
-    assert_eq!(gyro_range_to_fs_val(0), Ok(3));
+    assert_eq!(gyro_range_to_fs_val(0), Err(Errno::EINVAL));
     assert_eq!(freq_to_odr_val(6667), Ok(10));
     assert_eq!(freq_to_odr_val(6668), Err(Errno::EINVAL));
+    assert_eq!(freq_to_odr_val(-1), Err(Errno::EINVAL));
+    assert_eq!(freq_to_odr_val(1 << 16), Err(Errno::EINVAL));
     assert_eq!(odr_to_freq_val(11), 6667);
 }
 
@@ -618,7 +625,8 @@ fn settings_and_bias_tracking_match_c() {
                         }
                     }
                     2 => {
-                        let freq = [0u16, 12, 26, 100, 104, 833, 6667, 7000][rng.below(8) as usize];
+                        let freq = [0, 12, 26, 100, 104, 833, 6667, 7000, -1, 1 << 16, -65535]
+                            [rng.below(11) as usize];
                         let (c, rust) = if rng.bool() {
                             (board(ref_accel_odr_set(freq)), &mut model.accel_freq)
                         } else {

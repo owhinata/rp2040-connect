@@ -72,6 +72,8 @@ struct sop {
 	/* S_SEND, S_SENDTO: the length; S_RECV, S_RECVFROM: the buffer's */
 	size_t len;
 	int flags;
+	/* S_RECV, S_RECVFROM: a failure leaves the buffer as it was */
+	bool untouched;
 	size_t lens[4];
 	size_t nlens;
 	/* S_POLL: the sockets (-1: a negative descriptor) and their events */

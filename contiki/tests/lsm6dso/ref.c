@@ -23,8 +23,8 @@ int traffic_init(uint8_t accel_pm, uint8_t accel_odr, uint8_t accel_lp_filter, u
 		 bool accel_range_double, uint8_t gyro_pm, uint8_t gyro_odr, uint8_t gyro_range);
 void traffic_set_cal_lookup(void);
 void traffic_reload_cal(void);
-int traffic_accel_odr_set(uint16_t freq);
-int traffic_gyro_odr_set(uint16_t freq);
+int traffic_accel_odr_set(int32_t freq);
+int traffic_gyro_odr_set(int32_t freq);
 void traffic_rates(uint16_t *accel_freq, uint16_t *gyro_freq);
 int traffic_measure_gyro_bias(void);
 void traffic_get_cal_status(struct lsm6dso_cal_status *status);
@@ -115,12 +115,12 @@ void side_reload_cal(void)
 	traffic_reload_cal();
 }
 
-int side_accel_odr_set(uint16_t freq)
+int side_accel_odr_set(int32_t freq)
 {
 	return traffic_accel_odr_set(freq);
 }
 
-int side_gyro_odr_set(uint16_t freq)
+int side_gyro_odr_set(int32_t freq)
 {
 	return traffic_gyro_odr_set(freq);
 }

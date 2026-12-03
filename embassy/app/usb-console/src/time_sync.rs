@@ -11,7 +11,8 @@
 //!   from a Wi-Fi connection on, a UDP socket on the NINA and one exchange
 //!   every CONFIG_NINA_NTP_INTERVAL_MS (2 s) with the server (the default
 //!   gateway, port 123); a new connection starts the estimate over, a
-//!   disconnection stops; an error closes the socket and tries again after
+//!   disconnection stops (a reply that comes after it is not taken); an
+//!   error closes the socket and tries again after
 //!   NTP_RETRY_MS (5 s). The request semaphore (K_SEM_DEFINE(sync_request,
 //!   0, 1)) is a Signal: the Wi-Fi events give it, the task's waits take
 //!   it.
@@ -327,7 +328,15 @@ pub async fn time_sync_task() -> ! {
                     break;
                 }
                 QUERIES.fetch_add(1, Ordering::Relaxed);
-                ret = match exchange(s, &server).await {
+                let result = exchange(s, &server).await;
+                if result.is_ok()
+                    && (!WIFI_CONNECTED.load(Ordering::Acquire)
+                        || generation != WIFI_GENERATION.load(Ordering::Acquire))
+                {
+                    // The reply of a connection that has ended.
+                    break;
+                }
+                ret = match result {
                     Ok(sample) => {
                         record(&mut sync, &sample);
                         Ok(())
