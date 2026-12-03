@@ -19,7 +19,15 @@
 # common/shell/*/port/generic/ (the parts for an OS without its own),
 # which only the FreeRTOS build compiles,
 # with k_heap (common/compat/zephyr_heap.c, include/zephyr_heap.h) and the
-# host check's OS part of that kernel part (common/tests/kernel_generic_host/), and
+# host check's OS part of that kernel part (common/tests/kernel_generic_host/),
+# the layer's shared parts that every OS but Zephyr compiles: devices,
+# GPIO, init levels, memory blocks, network and Wi-Fi management, RTIO and
+# its work queue, work queues (common/compat/zephyr_*.c of that list), the
+# RAM log (common/compat/log/), the command handling
+# (common/compat/shell_cmd/) and their headers (flash_kv.h, cpu_load.h and
+# the reduced Zephyr headers drivers/flash.h, drivers/sensor.h, net/mqtt.h,
+# rtio/rtio.h, shell/shell.h, sys/atomic.h, sys/mpsc_lockfree.h,
+# sys/util.h of common/compat/include/zephyr), and
 # common/chip/ (the RP2040's code that no OS owns, which all three builds
 # compile; not its NuttX part, port/nuttx/, in NuttX's style), with clang-format and
 # freertos/.clang-format (the Zephyr project's style).  Run
@@ -43,7 +51,7 @@ check=0
 case "${1:-}" in
   "") ;;
   --check) check=1 ;;
-  -h|--help) sed -n '2,36p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,44p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
@@ -71,6 +79,10 @@ mapfile -t files < <(find "${root}/app" "${root}/port" "${root}/tests" \
   "${compat}"/port/{zephyr_kernel_os,shell_serial_os,fault}.h \
   "${root}/../common/shell/kernel/port/kernel_shell_pico_sdk_os.h" \
   "${compat}/zephyr_heap.c" \
+  "${compat}"/zephyr_{device,gpio,init,mem_blocks,net_mgmt,rtio,rtio_workq,wifi_mgmt,work}.c \
+  "${compat}/log" "${compat}/shell_cmd" "${compat}/include/flash_kv.h" \
+  "${compat}"/include/zephyr/{drivers/flash,drivers/sensor,net/mqtt,rtio/rtio,shell/shell}.h \
+  "${compat}"/include/zephyr/sys/{atomic,mpsc_lockfree,util}.h "${compat}/port/cpu_load.h" \
   "${root}/../common/tests/kernel_generic_host" "${root}/../common/chip" -type f \
   \( -name '*.c' -o -name '*.h' \) ! -name FreeRTOSConfig.h ! -path '*/port/nuttx/*' \
   ! -path "${net_offload}/lib/*" ! -path "${net_offload}/subsys/*" \
