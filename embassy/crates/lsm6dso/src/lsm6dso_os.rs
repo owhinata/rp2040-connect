@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! What the driver's device part ([`crate::lsm6dso::Lsm6dso`],
 //! [`crate::lsm6dso_stream::Lsm6dsoStream`]) needs from the platform: the
 //! C's port/lsm6dso_os.h with the bus functions of ST's `stmdev_ctx_t`

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The calibration of the IMU service (imu_cal.h): the stored values of the
  * key-value store for the LSM6DSO driver, and the driver's calibration for
  * the "imu cal" command (common/shell/imu).

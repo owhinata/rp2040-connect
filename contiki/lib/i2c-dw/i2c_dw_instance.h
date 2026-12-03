@@ -1,4 +1,10 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Copyright (c) 2015 Intel Corporation
+ * Copyright (c) 2022 Andrei-Edward Popa
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* The Contiki-NG part of the I2C core (common/drivers/i2c_dw/i2c_dw.c,
  * which includes this file at its end): I2C0 with its DMA reads
  * (i2c_dw_contiki.h), the core's parts that wait as protothreads.

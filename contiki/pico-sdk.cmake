@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # The Raspberry Pi Pico SDK and the Arm GNU Toolchain of the Contiki-NG
 # build, with their versions.  They are not in Git: this file fetches them
 # next to it (contiki/pico-sdk, contiki/toolchain) with pico_sdk_fetch() of

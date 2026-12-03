@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! The JSON of imu/<device_id>/status and imu/<device_id>/info
 //! (design/imu-raw-mqtt-design-ja.md §5), byte for byte as the C writes it.
 //! Batch ticks are in the sensor's own clock; conversion to host time is

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The scenarios of the LSM6DSOX's differential test (scenarios.c: the
  * Embassy build's embassy/tools/lsm6dso-ref/tests/lsm6dso_traffic.rs in C,
  * for what the Contiki-NG driver has) and what a side gives them (ref.c:

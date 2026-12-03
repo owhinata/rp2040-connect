@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Keeps an estimate of the NTP server's time, normally the PC that provides
  * the Wi-Fi network (the default gateway), in the Contiki-NG build:
  * common/services/time_sync/time_sync.c with its thread as a task of the

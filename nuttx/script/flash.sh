@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Write a UF2 image to the Arduino Nano RP2040 Connect through the RP2040
 # USB bootloader (BOOTSEL, the RPI-RP2 drive).  No sudo.  Whichever of the
 # builds is running, its "bootsel" command is sent to enter BOOTSEL.

@@ -1,6 +1,8 @@
 # ##############################################################################
 # common/shell/i2c_dma/port/nuttx/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The "i2c_dma" command of the Zephyr and FreeRTOS builds
 # (common/shell/i2c_dma/i2c_dma_shell.c), on the state of the I2C0 core (a
 # builtin application of the NuttX build, added by nuttx/apps/CMakeLists.txt).

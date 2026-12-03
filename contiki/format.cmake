@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # The C sources the Contiki-NG build formats, in Contiki-NG's coding style:
 # uncrustify (the host's, on PATH) with Contiki-NG's configuration,
 # tools/code-style/uncrustify.cfg of the fetched tree (contiki/contiki-ng,

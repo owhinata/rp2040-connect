@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Contiki-NG side of the NINA differential tests: the firmware's
  * driver (contiki/lib/nina: the protothreads, compiled as the firmware
  * compiles them) on the platform's interrupt executors, level timers and

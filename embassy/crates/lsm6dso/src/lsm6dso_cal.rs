@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! The LSM6DSO's conversion to physical units and the tracking of the gyro
 //! bias at rest that feeds its bias: the arithmetic of the driver's single
 //! reads and of its FIFO decoder, with no OS. The stored calibration's

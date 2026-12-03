@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The fixed-point types of Zephyr's <zephyr/dsp/types.h> that the sensor
  * API uses.  Part of the small Zephyr compatibility layer of the port
  * (common/compat).

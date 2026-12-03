@@ -1,6 +1,8 @@
 # ##############################################################################
 # nuttx/apps/init/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The init task (CONFIG_INIT_ENTRYPOINT="rp2040_init_main"), a library and not
 # a builtin command: nsh on the USB console without the login greeting (with
 # nshlib's internal headers), the Telnet shell, and the application's start

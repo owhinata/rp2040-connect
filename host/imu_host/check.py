@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 """RAW バッチの受信を診断する。
 
 `imu/<device_id>/raw` の IMU1 ペイロードを検査し、件数・連番・サンプル番号の欠落と

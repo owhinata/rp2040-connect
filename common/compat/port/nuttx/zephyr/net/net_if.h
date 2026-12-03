@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The part of Zephyr's <zephyr/net/net_if.h> (Zephyr v4.5.0) that the
  * services (wifi_profile, time_sync, imu: common/services)
  * and the layer's Wi-Fi requests (common/compat/zephyr_wifi_mgmt.c) use,

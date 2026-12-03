@@ -1,4 +1,7 @@
-// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
+//
+// SPDX-License-Identifier: Apache-2.0
+//
 //! A minimal iperf3 for the "zperf" command, translated from
 //! common/compat/zperf_iperf3.c with internal/zperf_iperf3.h and the
 //! layer's <zephyr/net/zperf.h>: the JSON, the TCP client and the TCP

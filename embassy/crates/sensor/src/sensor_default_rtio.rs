@@ -1,4 +1,8 @@
+// Copyright (c) 2023 Google LLC.
+// Copyright (c) 2024 Croxel Inc.
+//
 // SPDX-License-Identifier: Apache-2.0
+//
 //! The sensor API's single read for a driver without one of its own, and
 //! its decoder: sensor_submit_fallback_sync() (the LSM6DSO's copy in
 //! common/drivers/lsm6dso/port/zephyr/lsm6dso_rtio.c, which logs as

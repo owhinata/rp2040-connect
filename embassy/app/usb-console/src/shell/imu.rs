@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! "imu" (common/shell/imu/imu_shell.c): "imu start", "imu stop" and "imu
 //! status" run the IMU acquisition service (src/imu/imu_stream.rs) and show
 //! its counters with the MQTT transport's (src/imu/imu_raw_mqtt.rs); "imu

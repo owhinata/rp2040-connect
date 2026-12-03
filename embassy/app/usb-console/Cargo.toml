@@ -4,7 +4,10 @@ name = "usb-console"
 description = "The firmware: the shell on a USB CDC ACM console, the key-value store, the RAM log, I2C0, the LSM6DSOX, the IMU acquisition, the NINA-W102 with Wi-Fi, sockets and its stored credentials, the time synchronization, the MQTT sender, the Telnet shell, the zperf throughput test, the sensor command, the fatal error's record and ps"
 version = "0.1.0"
 edition.workspace = true
-license.workspace = true
+# The modules from Zephyr's code (the LSM6DSO binding, the i2c, sensor,
+# wifi and zperf commands, the Wi-Fi requests, the iperf3) are
+# Apache-2.0; the rest is MIT. Each file says which.
+license = "MIT AND Apache-2.0"
 rust-version.workspace = true
 publish = false
 

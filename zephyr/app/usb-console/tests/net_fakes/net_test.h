@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Fakes of the Zephyr declarations that common/drivers/nina/port/zephyr/nina_net.c
  * uses (<zephyr/kernel.h>, <zephyr/net/net_if.h>, <zephyr/net/wifi_mgmt.h>),
  * for the host test tests/nina_net.c, which defines the functions.  The

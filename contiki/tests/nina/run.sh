@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # The NINA-W102 driver's host tests (contiki/lib/nina), with the host's
 # cc, as contiki/tests/host_tests.cmake builds the others (its test "nina"
 # runs this script):

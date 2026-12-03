@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # Host tests of the firmware's ESP-IDF-free parts, built with the host's cc
 # against the patched source checkout (firmware/nina-fw/source, patch 0006).
 set -eu

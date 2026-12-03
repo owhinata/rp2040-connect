@@ -1,7 +1,7 @@
 /****************************************************************************
  * common/drivers/i2c_dw/port/nuttx/i2c_dw_controllers_rp2040.h
  *
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: MIT
  *
  ****************************************************************************/
 

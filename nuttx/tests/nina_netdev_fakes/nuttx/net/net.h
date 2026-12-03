@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* NuttX's link-layer types (<nuttx/net/net.h>), for tests/nina_netdev.c. */
 
 #ifndef TEST_NINA_NETDEV_NUTTX_NET_NET_H

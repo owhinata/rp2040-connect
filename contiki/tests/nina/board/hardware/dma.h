@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A fake of the Pico SDK's hardware/dma.h for the NINA board's test: the
  * channels' claims, their last configuration and start, the DMA_IRQ_1
  * enables and flags, the abort register and the error bits.  A channel's

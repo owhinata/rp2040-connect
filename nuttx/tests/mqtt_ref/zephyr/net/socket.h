@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host build of Zephyr's own MQTT library: Zephyr's socket names
  * (<zephyr/net/socket.h>, net_ip.h) on the host's types, and the zsock_*()
  * calls of its TCP transport on the port's socket layer (mqtt_min.h), which

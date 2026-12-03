@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Timers in microseconds of the TIMER that wake a protothread (waker.h) at
  * any level: the tasks of the interrupt executors (executor.h), which
  * Contiki-NG's event timers cannot wake (they post to a process), and the

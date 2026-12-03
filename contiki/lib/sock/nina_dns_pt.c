@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Name resolution with the module's resolver (include/nina_socket_contiki.h):
  * common/drivers/nina/nina_dns.c's nina_dns_getaddrinfo() with its two
  * commands as contiki/lib/nina's nina_cmd_host_by_name_pt() (under the

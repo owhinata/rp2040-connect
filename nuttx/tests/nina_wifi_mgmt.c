@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of the applications' Zephyr Wi-Fi management on NuttX:
  * common/drivers/nina/port/nuttx/nina_wifi_mgmt.c under the compatibility
  * layer's Wi-Fi requests (common/compat/zephyr_wifi_mgmt.c) and interface

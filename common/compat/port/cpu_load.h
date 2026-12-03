@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* CPU load from idle windows, the equivalent of Zephyr's CONFIG_CPU_LOAD
  * with CONFIG_CPU_LOAD_BACKEND_IDLE_HOOK (<zephyr/sys/cpu_load.h>,
  * lib/os/cpu_load/cpu_load_backend_idle.c).  The OS implements

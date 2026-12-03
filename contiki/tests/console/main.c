@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The host test of the Contiki-NG build's shell: the process "console"
  * (contiki/app/usb-console/src: the USB session and the table of commands),
  * the sessions and the commands that wait (contiki/lib/shell), the commands

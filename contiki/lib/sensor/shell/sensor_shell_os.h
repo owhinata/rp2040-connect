@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The options of "sensor" in the Contiki-NG build (sensor_shell.c and
  * sensor_shell_stream.c next to this file), the values of the other
  * builds' common/shell/sensor/port/generic/sensor_shell_os.h (the Zephyr

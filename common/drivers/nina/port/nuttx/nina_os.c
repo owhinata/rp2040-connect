@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The kernel services of the shared NINA core on NuttX (see nina_os.h).
  *
  * Zephyr build (common/drivers/nina/port/zephyr/nina_os.c):

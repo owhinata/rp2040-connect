@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Contiki-NG's watchdog on the RP2040 (os/dev/watchdog.h): not used.  The
  * RP2040's watchdog is not kept running, as in the other builds; it only
  * restarts the board ("reboot", the Pico SDK's watchdog_reboot()).

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A fake of the Pico SDK's hardware/gpio.h for the host tests: the LED
  * that the idle wait blinks (common/compat/port/pico_sdk/idle.c), its
  * output state in fake_gpio_out and its setup in fake_gpio_dir.

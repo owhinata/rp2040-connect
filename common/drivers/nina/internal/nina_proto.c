@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* NINA Arduino firmware SPI protocol: WiFiNINA / Arduino_SpiNINA.
  *
  * Shared by the Zephyr, NuttX and FreeRTOS builds.  The calls into the

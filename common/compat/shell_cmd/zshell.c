@@ -1,4 +1,9 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Copyright (c) 2018 Nordic Semiconductor ASA
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* The Zephyr shell's command execution and help for commands whose sets
  * are written with the Zephyr macros of the compatibility layer's
  * <zephyr/shell/shell.h> (SHELL_CMD_REGISTER(), static and dynamic

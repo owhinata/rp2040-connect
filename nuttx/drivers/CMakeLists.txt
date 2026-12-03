@@ -1,6 +1,8 @@
 # ##############################################################################
 # nuttx/drivers/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # Kernel-side code of the port: the board's platform drivers.  NuttX's CMake
 # build adds a board's ../drivers (here nuttx/boards/drivers, a symlink to this
 # directory made by script/setup.sh) and sources its Kconfig as

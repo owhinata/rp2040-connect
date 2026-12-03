@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Wi-Fi of the Contiki-NG build: the NINA-W102's network interface and
  * the Zephyr Wi-Fi management requests that the other builds on the Pico
  * SDK make with net_mgmt() (common/compat/zephyr_wifi_mgmt.c and the

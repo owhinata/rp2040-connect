@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The scenarios of the MQTT transport's differential tests (net.h): the
  * network, the broker and the driver's actions (times in ms since the
  * scenario's start).  Each ends with the transport stopped and its sender

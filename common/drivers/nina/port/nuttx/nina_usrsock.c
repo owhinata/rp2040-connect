@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* NuttX usrsock on the NINA socket table (CONFIG_NET_USRSOCK_CUSTOM).
  *
  * The Zephyr build registers the NINA as a socket offload

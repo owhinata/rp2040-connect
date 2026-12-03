@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 """Converts the released Tartan IMU model to ONNX for ImuStudio.
 
 Tartan IMU (https://github.com/superxslam/TartanIMU, code Apache-2.0, weights

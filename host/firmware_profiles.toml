@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # ファームウェアごとの差分（imu_host/board.py が読む）。
 #
 # imu_host がボードに送るコマンド（imu start / stop / status、kv sethex / get、

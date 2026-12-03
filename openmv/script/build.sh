@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Build the OpenMV firmware (MicroPython) for the Arduino Nano RP2040 Connect.
 # Run it from anywhere; it sources openmv/script/setup.sh itself.
 #

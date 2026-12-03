@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   printf 'This script must be sourced: source script/setup.sh\n' >&2

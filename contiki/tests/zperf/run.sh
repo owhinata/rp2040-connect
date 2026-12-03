@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # The host tests of "zperf" (contiki/lib/zperf), with the host's cc, as
 # contiki/tests/host_tests.cmake builds the others (its test "zperf" runs
 # this script):

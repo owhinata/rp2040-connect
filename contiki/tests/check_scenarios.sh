@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # Sourced by the run.sh of the differential tests: the transcripts' count of
 # scenarios and their ends.  Both sides stopping at the same place would
 # give the same transcript; these checks fail then.

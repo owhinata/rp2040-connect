@@ -1,6 +1,8 @@
 # ##############################################################################
 # nuttx/drivers/i2c_dw/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The I2C driver of I2C0 and I2C1 (in place of the in-tree rp2040_i2c.c): the
 # core common/drivers/i2c_dw/i2c_dw.c and, in port/nuttx, the DMA reads on
 # NuttX's DMA driver.  The options are ./Kconfig's.

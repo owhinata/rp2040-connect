@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The realtime clock calls of Zephyr's <zephyr/sys/clock.h> (Zephyr
  * v4.5.0) that the time synchronization (time_sync.c of the Zephyr build)
  * uses, with Zephyr's names and results, on NuttX's clock_gettime() and

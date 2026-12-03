@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The IMU service of the Contiki-NG build (contiki/lib/imu): the shared
  * service's API (common/services/imu/include: imu_stream.h, imu_cal.h,
  * imu_raw_mqtt.h) where it does not wait, and protothreads where the other

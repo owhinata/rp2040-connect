@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The NINA-W102 as Zephyr's offloaded Wi-Fi interface: the Zephyr binding
  * of the core's Wi-Fi operations (nina_wifi.h).  NET_DEVICE_DT_OFFLOAD_DEFINE()
  * registers the device of the module's node (compatible "arduino,nina-spi"); its operations

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* boards/arduino-nano-rp2040-connect/src/rp2040_timeconv.h against plain
  * division and against the generic ONESHOT_COUNT conversions of NuttX
  * 13.1.0 (include/nuttx/timers/oneshot.h and clkcnt.h, written out below for

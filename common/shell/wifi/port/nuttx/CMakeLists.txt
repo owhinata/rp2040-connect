@@ -1,6 +1,8 @@
 # ##############################################################################
 # common/shell/wifi/port/nuttx/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The "wifi" command (wifi_credentials_shell.c here, the NuttX build's copy of
 # Zephyr's wifi_credentials_shell.c on subcmd.c), on the stored Wi-Fi
 # credentials (WIFI_CREDENTIALS, common/compat/port/nuttx/apps): a builtin

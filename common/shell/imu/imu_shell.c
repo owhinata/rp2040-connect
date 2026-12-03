@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The "imu" command: "imu start", "imu stop" and "imu status" run the IMU
  * acquisition service (common/services/imu, imu_stream.h) and show its
  * counters with the MQTT transport's (imu_raw_mqtt.h); "imu cal" shows the

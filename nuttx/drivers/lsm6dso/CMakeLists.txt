@@ -1,6 +1,8 @@
 # ##############################################################################
 # nuttx/drivers/lsm6dso/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The LSM6DSOX driver of common/drivers/lsm6dso: its core and the Zephyr
 # binding in port/zephyr, on the compatibility layer (with the prelude), as in
 # the Zephyr build's module; ST's glue (common/drivers/stmemsc) and ST's

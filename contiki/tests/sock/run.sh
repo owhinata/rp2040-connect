@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # The socket layer's host tests (contiki/lib/sock), with the host's cc, as
 # contiki/tests/host_tests.cmake builds the others (its test "sock" runs
 # this script):

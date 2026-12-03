@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! The kernel services the core uses (the C's port/nina_os.h), apart from
 //! the waits for READY, which act on the line and are the bus's
 //! ([`crate::port::nina_bus::NinaBus`]), and the locks, which the core

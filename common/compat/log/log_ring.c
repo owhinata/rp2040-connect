@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* See log_ring.h.  No OS calls: the host tests build this file as is. */
 
 #include "log_ring.h"

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* NuttX 13.1.0's recursive mutex (<nuttx/mutex.h>, libs/libc/misc/
  * lib_mutex.c) as far as zephyr_mutex.c uses it, for its host test.  The
  * holder is a thread ID or NXSEM_NO_MHOLDER, as in the real one's

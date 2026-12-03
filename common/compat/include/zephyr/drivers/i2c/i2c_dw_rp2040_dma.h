@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* <zephyr/drivers/i2c/i2c_dw_rp2040_dma.h> for the builds without Zephyr:
  * the header of the Zephyr build's patched I2C driver, whose declarations
  * the shared I2C0 core has in

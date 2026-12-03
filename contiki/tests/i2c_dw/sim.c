@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The simulated chip of sim.h, the port of embassy/tools/i2c-dw-ref/src/
  * sim.rs with the DMA at the core's DMA boundary, and the functions that
  * the tests' C harness (embassy/tools/i2c-dw-ref/c: harness.c, app_log.h,

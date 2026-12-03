@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* compat/lib/utils/hex.c (the copy of Zephyr's lib/utils/hex.c): hex2bin()
  * and bin2hex() as "kv sethex" and "kv get" (shell/kv/kv_shell.c) use them.
  */

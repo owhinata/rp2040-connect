@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* NuttX's own <nuttx/wireless/wireless.h> (the fetched tree, NuttX
  * 13.1.0), on the fakes of this directory, for tests/nina_netdev.c: the
  * ioctl numbers, structures and flags that wapi uses.

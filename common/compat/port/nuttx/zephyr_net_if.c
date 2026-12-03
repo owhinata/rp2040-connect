@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* <zephyr/net/net_if.h> of the Zephyr compatibility layer on a NuttX
  * network device: the interface's IPv4 address and gateway are the device's
  * d_ipaddr and d_draddr (what ifconfig shows), administratively up is

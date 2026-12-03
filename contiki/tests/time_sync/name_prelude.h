@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The prelude of the shared sources (common/compat/port/generic/
  * common_prelude.h) with a server name in CONFIG_NINA_NTP_SERVER, for the
  * time synchronization's test of the resolver's path (run.sh).

@@ -4,10 +4,7 @@ name = "nina"
 description = "The NINA-W102 driver with the RTOS builds' bus behaviour: the SPI framing, the module's reset, the READY waits, the capability probe, the waits of the socket loops, the Wi-Fi operations in one task and the passthrough mode for esptool (no_std, no allocation)"
 version = "0.1.0"
 edition.workspace = true
-# The core translates common/drivers/nina (Apache-2.0, nina_proto.c and
-# nina_wifi.c from the Zephyr build's driver; nina_wait.c MIT); the
-# RP2040's part is MIT. Each file says which.
-license = "Apache-2.0 AND MIT"
+license.workspace = true
 rust-version.workspace = true
 publish = false
 

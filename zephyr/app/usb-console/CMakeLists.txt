@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 cmake_minimum_required(VERSION 3.28.0)
 # The parts of common/ that the application links: each is a Zephyr module with its own build
 # rules and options (zephyr/module.yml, CMakeLists.txt and Kconfig in its directory): the

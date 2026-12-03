@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Included first (-include) in the command's source in the tests: its
  * strtoul() and strtol() are the board's (newlib's with a 32-bit long,
  * board_strtol.c), as the reference's (embassy/tools/zperf-ref/c/

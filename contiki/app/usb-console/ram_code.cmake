@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # The code of the Contiki-NG build that runs from RAM instead of the flash,
 # placed and checked by the other builds' mechanism on the Pico SDK
 # (common/app/port/pico_sdk/ram_code.cmake: why, how, and the check after

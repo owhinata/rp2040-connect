@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The NINA-W102's Wi-Fi operations (nina_wifi.c): scan, connect,
  * disconnect, the link monitor and the status, on the module's commands
  * (nina_proto_request(), nina_proto.h) and the kernel services of nina_os.h.

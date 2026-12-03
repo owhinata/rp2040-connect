@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The part of NuttX's network device (<nuttx/net/netdev.h>) that
  * nina_netdev.c uses, with NuttX's member names; tests/nina_netdev.c
  * defines the functions.

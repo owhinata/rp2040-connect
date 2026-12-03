@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The FIFO stream's user (common/drivers/lsm6dso/port/lsm6dso_stream_req.h)
  * in the Contiki-NG build: a request is its user's struct
  * lsm6dso_stream_live (include/lsm6dso_contiki.h), which holds the buffer

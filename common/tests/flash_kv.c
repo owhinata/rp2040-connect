@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* compat/include/flash_kv.h: the range checks done before every flash erase
  * and program, the split of writes into pages, and the check of the
  * area's contents before Zephyr's NVS mounts it: Zephyr's ATEs, the NuttX

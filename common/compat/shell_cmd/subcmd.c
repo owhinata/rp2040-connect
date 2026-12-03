@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Subcommand dispatch with the Zephyr shell's output (see subcmd.h). */
 
 #include <ctype.h>

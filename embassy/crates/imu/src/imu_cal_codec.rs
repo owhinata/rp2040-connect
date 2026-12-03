@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! The stored calibration of the IMU: its key-value store key and value.
 //!
 //! Calibration values are kept in the KV store, one entry per sensor and

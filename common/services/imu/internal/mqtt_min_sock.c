@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The socket layer of the minimal MQTT client (mqtt_min.h): the zsock_*()
  * calls that Zephyr's TCP transport (subsys/net/lib/mqtt/
  * mqtt_transport_socket_tcp.c) makes, with the same arguments, from the

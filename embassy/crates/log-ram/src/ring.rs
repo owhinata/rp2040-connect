@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! The retained ring of the RAM log and the pieces that "dmesg" prints, as
 //! common/compat/log/log_ring.c (log_ring_validate(), log_ring_store(),
 //! log_ring_piece()) has them, with the header of

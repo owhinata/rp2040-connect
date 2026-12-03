@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 #ifndef TEST_FAKE_SENSOR_H_
 #define TEST_FAKE_SENSOR_H_
 #include <stdbool.h>

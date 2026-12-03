@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The waits of the NINA socket loops (internal/nina_wait.h of
  * common/drivers/nina), as internal/nina_wait.c has them: its functions
  * that do not wait with their names, nina_wait() as the protothread

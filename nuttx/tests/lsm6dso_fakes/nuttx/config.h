@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Stand-in for NuttX's generated <nuttx/config.h> (the host test
  * lsm6dso_driver): the FIFO stream is on, as in the imu configuration
  * (CONFIG_LSM6DSO_STREAM follows CONFIG_LSM6DSO_LOCAL).

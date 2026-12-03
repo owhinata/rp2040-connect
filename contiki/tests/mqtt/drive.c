@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The scenario driver's calls of the transport that do not wait (drive.h),
  * the same on both sides: the start, a batch, the report, the info and
  * the counters, each with its line in the transcript.

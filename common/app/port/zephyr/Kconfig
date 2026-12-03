@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # The Zephyr part of the application's start (common/app/port/zephyr), the options of its
 # Zephyr module (zephyr/module.yml).  Built by CMakeLists.txt of this directory.
 #

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A fake of the Pico SDK's pico/platform.h for the host tests: the
  * exception number is fake_exception (0 in a thread, the fake's interrupts
  * set it while they run: fake_pico.c), panic() ends the test, and a

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # Contiki-NG, the kernel of the Contiki-NG build.  It is not in Git: this
 # file fetches it into contiki-ng/ next to it and sets
 #

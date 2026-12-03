@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! The DMA reads of I2C0: common/drivers/i2c_dw/internal/
 //! i2c_dw_rp2040_dma_priv.h (the Zephyr build's drivers/i2c/
 //! i2c_dw_rp2040_dma_priv.h of patch 0003) translated with the same

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Keeps an estimate of the NTP server's time, normally the PC that provides
  * the Wi-Fi network (the default gateway). The server is asked every few
  * seconds and the exchanges with the shortest round trip are used; see

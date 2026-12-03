@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The layout of a buffer of the FIFO stream, with no OS.  Private to the
  * driver: only the stream that fills a buffer (lsm6dso_stream.c), the
  * decoder and lsm6dso_fifo_buffer_words() (port/zephyr/lsm6dso_decoder.c)

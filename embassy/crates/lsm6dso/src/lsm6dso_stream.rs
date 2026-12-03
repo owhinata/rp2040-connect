@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! What the LSM6DSO's FIFO stream decides and writes for each batch: the
 //! checks of the FIFO's status, the buffer it asks for, the header of a
 //! batch (periods, gains, conversions, the first samples' times), the error

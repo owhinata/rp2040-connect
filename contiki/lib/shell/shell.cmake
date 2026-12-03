@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # The shell of the Contiki-NG build: the sessions and the commands that
 # wait as protothreads (this directory: shell_session.c, include/
 # shell_session.h and shell_pt.h), and the commands of common/shell that

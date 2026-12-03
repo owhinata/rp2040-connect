@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! "i2c_dma" (common/shell/i2c_dma/i2c_dma_shell.c): "i2c_dma mode
 //! [on|off]" and "i2c_dma stats" on I2C0's DMA reads (crates/i2c-dw), with
 //! the same syntax, help texts and output. "mode" takes 0 or 1 argument,

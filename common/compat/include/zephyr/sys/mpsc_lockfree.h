@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Zephyr's struct mpsc (<zephyr/sys/mpsc_lockfree.h>) as RTIO uses it: a
  * first-in first-out queue of nodes, any context may push, one consumer
  * pops.  Zephyr's is lock-free (atomic exchange); this one masks

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The host tests' checks: a failed one ends the test with its line; each
  * test that passes prints "ok N <name>" and the last line is the count.
  * They write with dprintf(), which no test wraps (the console's test puts

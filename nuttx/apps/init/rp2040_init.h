@@ -1,7 +1,7 @@
 /****************************************************************************
  * nuttx/apps/init/rp2040_init.h
  *
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: MIT
  *
  * Shared between the init task (rp2040_init.c) and the Telnet shell
  * (rp2040_telnet.c).

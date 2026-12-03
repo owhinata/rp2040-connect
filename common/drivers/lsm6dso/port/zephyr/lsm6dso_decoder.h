@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The decoders of the sensor API for the buffers the driver produces: the
  * FIFO stream's (lsm6dso_fifo_packet.h) and, through the combined decoder,
  * the single reads' generic format.

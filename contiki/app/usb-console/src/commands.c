@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The table of the commands of the Contiki-NG build's shell
  * (shell_engine_cmds[], common/compat/include/shell_engine.h), as the other
  * builds on the Pico SDK list theirs (common/app/port/pico_sdk/commands.c),

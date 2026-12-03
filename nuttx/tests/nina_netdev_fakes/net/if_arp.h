@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* NuttX's ARPHRD_ETHER (<net/if_arp.h>), for tests/nina_netdev.c. */
 
 #ifndef TEST_NINA_NETDEV_NET_IF_ARP_H

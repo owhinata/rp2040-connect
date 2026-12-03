@@ -4,8 +4,9 @@ name = "i2c-dw"
 description = "The driver of the RP2040's DesignWare I2C controllers with the RTOS builds' bus behaviour: the interrupt-driven transfer, the DMA reads of I2C0, async (no_std, no allocation)"
 version = "0.1.0"
 edition.workspace = true
-# The core translates common/drivers/i2c_dw (Apache-2.0, from Zephyr's
-# driver); the platform's parts are MIT. Each file says which.
+# The core and Zephyr's I2C API translate common/drivers/i2c_dw and its
+# Zephyr parts (Apache-2.0, from Zephyr's driver); the rest is MIT. Each
+# file says which.
 license = "Apache-2.0 AND MIT"
 rust-version.workspace = true
 publish = false

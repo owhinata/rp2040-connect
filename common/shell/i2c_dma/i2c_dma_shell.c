@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The "i2c_dma" shell command: i2c_dw_dma_mode(), i2c_dw_dma_stats() and the
  * command's registration, on the state of the I2C0 driver
  * (<zephyr/drivers/i2c/i2c_dw_rp2040_dma.h>: in the Zephyr build, the

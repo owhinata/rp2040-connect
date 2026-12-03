@@ -1,4 +1,9 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Copyright (c) 2015 Intel Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* The part of Zephyr's I2C API (<zephyr/drivers/i2c.h>, Zephyr v4.5.0) that
  * the shared sources use (the LSM6DSO driver's register access and FIFO
  * reads, the IMU service's i2c_configure(), the copy of Zephyr's I2C shell

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The restarts of this build's "reboot" and "bootsel"
  * (contiki_kernel_shell.c) on kernel_shell_os_impl.h, in a file of their
  * own: the Pico SDK's hardware/watchdog.h, which that header reads, and

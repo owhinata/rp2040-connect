@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The simulated module's lwIP sockets for the socket layer's differential
  * tests: the Embassy build's embassy/tools/nina-ref/src/sockmod.rs in C, a
  * responder (sim.h) that answers the socket commands (0x70 to 0x7E) and

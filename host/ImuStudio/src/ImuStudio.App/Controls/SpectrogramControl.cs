@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Avalonia;

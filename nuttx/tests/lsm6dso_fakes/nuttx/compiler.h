@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The little of NuttX's <nuttx/compiler.h> that the board's board.h uses
  * (the host test lsm6dso_driver includes the real board.h).
  */

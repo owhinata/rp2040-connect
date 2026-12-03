@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! Estimates server time from the board's monotonic clock using repeated
 //! request/response exchanges (NTP style).
 //!

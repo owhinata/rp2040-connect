@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of the compatibility layer's work items (common/compat/
  * zephyr_work.c) on the fake kernel (tests/zephyr_fakes): the return values
  * and flags of Zephyr's kernel/work.c that the LSM6DSO's FIFO stream

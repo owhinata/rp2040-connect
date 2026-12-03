@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 """計測を開始して RAW を記録し、停止する。"""
 import json
 import math

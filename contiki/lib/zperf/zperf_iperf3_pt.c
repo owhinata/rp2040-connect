@@ -1,4 +1,9 @@
-/* SPDX-License-Identifier: MIT */
+/*
+ * SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* The client and the server of the minimal iperf3 of "zperf" in the
  * Contiki-NG build (zperf_contiki.h): common/compat/zperf_iperf3.c's with
  * the same messages, bytes, order, limits and timeouts, each function

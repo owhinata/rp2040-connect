@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The NINA-W102 as the Contiki-NG build's network interface
  * (wifi_contiki.h): the interface part of the NINA's Zephyr binding
  * (common/drivers/nina/port/zephyr/nina_net.c) and of the layer's start of

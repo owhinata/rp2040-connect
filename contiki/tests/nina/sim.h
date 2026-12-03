@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The simulated NINA-W102 of the NINA differential tests: the Embassy
  * build's embassy/tools/nina-ref/src/sim.rs and module.rs in C (the same
  * module, lines, faults and answers; its socket actions are not here).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! The MQTT transport for RAW batches (QoS 0), info (QoS 1, retained) and
 //! status (QoS 0) (common/services/imu/imu_raw_mqtt.c with
 //! include/imu_raw_mqtt.h), on the minimal MQTT client of crates/imu

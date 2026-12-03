@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The network and NTP server of the time synchronization's differential
  * tests, and the scenarios (model.h).  Deterministic: everything follows
  * from the scenario and the times of the calls.

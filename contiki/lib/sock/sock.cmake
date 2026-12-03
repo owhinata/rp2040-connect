@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # The sockets of the Contiki-NG build (include/nina_socket_contiki.h): the
 # NINA-W102's sockets and resolver as protothreads that any level may run.
 # include() this file from the application's CMakeLists.txt, after

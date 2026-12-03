@@ -503,3 +503,9 @@ the four OS builds are those built on 2026-11-30.
   `.bss`, and the depth of the calls shares one stack (8,192 bytes reserved; 1,568 bytes used at most after streaming, Telnet
   and `zperf`). Its `.data` includes the code placed in RAM; its free RAM is what `malloc()` can still take.
 - The Embassy build places the code of the hot path in RAM by whole crates, which is why it has more code in RAM.
+
+## License
+
+The code written in this repository is under the MIT License (`LICENSE`). Files copied or derived from Zephyr, NuttX and
+other upstream projects keep the upstream license (Apache-2.0 or BSD-3-Clause) and copyright lines. The
+`SPDX-License-Identifier` line of each file says which; the license texts are in `LICENSES/`.

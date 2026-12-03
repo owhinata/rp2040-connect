@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # The time synchronization's host tests (contiki/lib/time-sync), with the
 # host's cc, as contiki/tests/host_tests.cmake builds the others (its test
 # "time_sync" runs this script):

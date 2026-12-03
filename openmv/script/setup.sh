@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Prepare the OpenMV (MicroPython) workspace under openmv/ without sudo. Source it:
 #   source openmv/script/setup.sh
 # Each step runs only when its result is missing, so sourcing it again is safe.

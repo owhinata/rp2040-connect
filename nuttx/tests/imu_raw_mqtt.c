@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of the MQTT transport (common/services/imu/imu_raw_mqtt.c, shared
  * with the Zephyr build) with the port's MQTT client
  * (internal/mqtt_min.c), its socket layer (internal/mqtt_min_sock.c)

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of the "sensor" command (common/shell/sensor/
  * sensor_shell.c, shared with the Zephyr build, the copy of Zephyr's
  * sensor_shell_stream.c and the NuttX part in common/shell/sensor/port/nuttx) on the

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of the NINA core's Zephyr binding,
  * common/drivers/nina/port/zephyr/nina_net.c (included), on fakes of the Zephyr
  * declarations it uses (tests/net_fakes) and of the core's Wi-Fi functions

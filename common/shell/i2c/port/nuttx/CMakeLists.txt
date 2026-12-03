@@ -1,6 +1,8 @@
 # ##############################################################################
 # common/shell/i2c/port/nuttx/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The "i2c" command: the Zephyr build's I2C shell
 # (common/shell/i2c/i2c_shell.c), whose SHELL_CMD_REGISTER() makes main(), on
 # the compatibility layer's i2c0 (a builtin application of the NuttX build,

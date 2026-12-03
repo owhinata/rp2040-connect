@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A fake of the Zephyr compatibility layer's OS part (zephyr_kernel.c)
  * for host tests: one thread, nothing blocks.  Waiting for something that
  * is not there fails the test (a real thread would sleep).  Work queues

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A fake of the Pico SDK's pico.h for the host tests: the platform's
  * functions (pico/platform.h), __uninitialized_ram(), whose variable is an
  * ordinary one here, the board's flash size

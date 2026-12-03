@@ -1,6 +1,8 @@
 # ##############################################################################
 # common/shell/kv/port/nuttx/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The "kv" command: the Zephyr build's command (common/shell/kv/kv_shell.c)
 # and the hex conversions it uses (the copy of Zephyr's lib/utils/hex.c in
 # common/compat), both with the prelude, on the key-value store (KV_STORE, common/services/kv/port/nuttx): a

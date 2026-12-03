@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The LSM6DSOX of the Contiki-NG build (lsm6dso_contiki.h): the device
  * lsm6dsox@6a with the other builds' devicetree values
  * (common/drivers/lsm6dso/port/pico_sdk/lsm6dso_instance.h: 8 g, 2000 dps,

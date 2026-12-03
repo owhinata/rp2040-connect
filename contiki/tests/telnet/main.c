@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Telnet shell with the firmware's shell (telnet_shell in run.sh):
  * lib/telnet on contiki/lib/shell's sessions, the shell engine, the consoles and "sleep"
  * (contiki/lib/shell/contiki_kernel_shell.c) as the firmware compiles

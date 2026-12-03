@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The OS's part of the LSM6DSO's core on Zephyr (lsm6dso_os.h): Zephyr's
  * mutex, spin lock, waits, cycle counter, I2C, delayable work, GPIO, sensor
  * clock and log, with lsm6dso_os.c (the stream's work queue and the INT1

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 """KV（設定と校正値）をボードのシェルから退避し、書き戻す。
 
 Zephyr 版・NuttX 版・FreeRTOS 版・ThreadX 版・Embassy 版・Contiki-NG 版は、フラッシュ末尾 8 KB の KV を同じ形式（Zephyr の

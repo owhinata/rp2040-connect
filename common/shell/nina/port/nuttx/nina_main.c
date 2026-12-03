@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The "nina" command: cmd_nina_version() and the command's registration
  * from zephyr/app/usb-console/src/main.c, with the same syntax and output
  * (common/shell/nina/nina_shell.c today, with the line of the module's

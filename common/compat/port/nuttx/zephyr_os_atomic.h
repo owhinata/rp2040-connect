@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The NuttX part of <zephyr/sys/atomic.h> of the Zephyr compatibility
  * layer (common/compat/include/zephyr/sys/atomic.h, which includes this header
  * before it defines its names).  NuttX's <nuttx/atomic.h> (pulled in by

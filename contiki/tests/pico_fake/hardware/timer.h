@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A fake of the Pico SDK's hardware/timer.h for the host tests: the TIMER
  * is fake_now_us, which the tests set, and the alarms record their targets
  * (fake_pico.c).

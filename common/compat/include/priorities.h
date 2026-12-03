@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Thread priorities and stack sizes of the port, from the Zephyr build
  * (zephyr/app/usb-console and the Zephyr subsystems it enables): each
  * thread's Zephyr priority p as the OS's APP_PRIO_FROM_ZEPHYR(p), and its

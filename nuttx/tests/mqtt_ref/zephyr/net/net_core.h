@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host build of Zephyr's own MQTT library: what mqtt_os.h takes from the
  * kernel beyond the compatibility layer's <zephyr/kernel.h>
  * (k_uptime_get_32(), the byte order helpers).

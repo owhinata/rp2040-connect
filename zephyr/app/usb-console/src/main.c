@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <string.h>
 #include <zephyr/kernel.h>
 #include <zephyr/shell/shell.h>

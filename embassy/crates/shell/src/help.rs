@@ -1,8 +1,11 @@
+// Copyright (c) 2018 Nordic Semiconductor ASA
+//
 // SPDX-License-Identifier: Apache-2.0
+//
 //! The help of the commands as Zephyr's shell prints it
 //! (subsys/shell/shell_help.c), as the RTOS builds reproduce it:
 //! `text_print()` of common/compat/shell_cmd/subcmd.c, the help functions
-//! of common/compat/shell_cmd/zshell.c (both Apache-2.0) and
+//! of common/compat/shell_cmd/zshell.c (Apache-2.0) and
 //! `shell_engine_help()` of common/compat/shell_engine/shell_engine.c,
 //! translated to Rust with the same output. Where Zephyr's shell moves the
 //! cursor to a column with a VT100 sequence, spaces are printed.

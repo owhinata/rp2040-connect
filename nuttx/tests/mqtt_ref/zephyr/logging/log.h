@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host build of Zephyr's own MQTT library (the reference for
  * tests/mqtt_min.c): CONFIG_MQTT_LOG_LEVEL=0, so no logging.
  */

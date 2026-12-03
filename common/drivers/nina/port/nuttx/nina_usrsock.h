@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Between the usrsock requests (nina_usrsock.c) and the thread that turns
  * the module's socket state into usrsock events (nina_poller.c).  Every
  * function is called with the usrsock lock held (nina_sock.h), except

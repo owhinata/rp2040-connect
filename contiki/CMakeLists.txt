@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # The firmware on the Raspberry Pi Pico SDK and Contiki-NG, for the Arduino
 # Nano RP2040 Connect: the top of the build.  CMakePresets.json has a
 # preset per firmware (APP: a directory of app/), built into

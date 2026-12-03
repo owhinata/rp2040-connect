@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Contiki-NG part of the kernel commands of the builds on the Pico SDK
  * (common/shell/kernel/port/kernel_shell_pico_sdk_os.h, which describes
  * each item; common/shell/kernel/port/pico_sdk/kernel_shell_pico_sdk.c

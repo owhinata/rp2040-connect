@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Telnet shell of the Contiki-NG build (common/compat/include/
  * shell_telnet.h: shell_telnet_init()): the other builds' Telnet shell
  * (common/compat/shell_engine/shell_telnet.c, the behaviour of the Zephyr

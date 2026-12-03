@@ -1,4 +1,7 @@
+// Copyright (c) 2018 Nordic Semiconductor ASA
+//
 // SPDX-License-Identifier: Apache-2.0
+//
 //! Running a command line: `shell_engine_execute()` of
 //! common/compat/shell_engine/shell_engine.c and the Zephyr shell's
 //! execution as common/compat/shell_cmd/zshell.c reproduces it (Zephyr's

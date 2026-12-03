@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* tests/pico_fake's hardware/irq.h with what the NINA board's test adds:
  * the shared handlers (one per interrupt here) and DMA_IRQ_NUM().
  */

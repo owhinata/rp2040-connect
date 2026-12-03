@@ -1,6 +1,8 @@
 # ##############################################################################
 # common/shell/dmesg/port/nuttx/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The "dmesg" command: prints the RAM log (a builtin application of the NuttX
 # build, added by nuttx/apps/CMakeLists.txt).
 # ##############################################################################

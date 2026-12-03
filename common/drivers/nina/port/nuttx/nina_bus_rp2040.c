@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The board's side of the NINA-W102 SPI link (<nina_bus.h>): SPI1 and the
  * module's lines, set up as the Zephyr build sets them up.
  *

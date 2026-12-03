@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* "irqstack": the use of the interrupt stack since boot, as one line in the
  * format of the "IRQ 00" line of the Zephyr build's "kernel thread stacks"
  * (shell_stack_dump()/shell_isr_stack_dump() of Zephyr's

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The NuttX part of <zephyr/shell/shell.h> of the Zephyr compatibility
  * layer (common/compat/include/zephyr/shell/shell.h, which includes this file):
  * struct shell, a shell backend of common/compat/port/nuttx/zshell_os_impl.h.  A

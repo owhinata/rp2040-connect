@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The RAM log: LOG_RAM_SIZE bytes (the OS's, app_log_os.h) kept across a
  * reset (the ring of log_ring.h, in
  * RAM that the startup code leaves alone), filled by the LOG_* macros

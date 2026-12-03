@@ -1,4 +1,7 @@
-// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
+//
+// SPDX-License-Identifier: Apache-2.0
+//
 //! The iperf3 of the "zperf" command (crates/zperf, common/compat/
 //! zperf_iperf3.c) on the firmware: its OS ([`NinaZperfOs`]: the NINA-W102's
 //! sockets, embassy-time's clock, the reports printed on the session that

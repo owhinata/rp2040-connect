@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The console's host test's sockets (fake_sock.c): the calls of
  * contiki/lib/sock/include/nina_socket_contiki.h, each done at once, on a
  * network with an MQTT broker and an NTP server at 10.42.0.1.  The

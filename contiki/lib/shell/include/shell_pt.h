@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The shell's commands that wait, on Contiki-NG: the rest of such a
  * command is a protothread that the session runs after the command's
  * handler has returned (shell_session.h).

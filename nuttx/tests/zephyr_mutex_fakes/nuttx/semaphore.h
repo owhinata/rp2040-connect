@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The sem_t of <nuttx/semaphore.h> that <zephyr/kernel.h> names (struct
  * k_sem), for the host test of zephyr_mutex.c. */
 #ifndef TEST_ZMUTEX_NUTTX_SEMAPHORE_H

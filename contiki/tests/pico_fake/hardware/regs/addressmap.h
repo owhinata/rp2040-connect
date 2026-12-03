@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A fake of the Pico SDK's hardware/regs/addressmap.h for the host tests:
  * the I2C controllers' addresses (the simulated I2C0's, tests/i2c_dw).
  */

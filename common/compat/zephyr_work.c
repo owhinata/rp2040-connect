@@ -1,4 +1,9 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Copyright (c) 2020 Nordic Semiconductor ASA
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* Work items and work queues of <zephyr/kernel.h>: the parts of Zephyr's
  * kernel/work.c (Zephyr v4.5.0) that the port uses, with the same flags,
  * decisions and return values.  OS-independent: it uses k_spin_lock() (one

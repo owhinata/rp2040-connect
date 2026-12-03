@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # The Contiki-NG build's host tests, with the host's cc and CTest
 # (common/tests/host_tests.cmake; read by contiki/CMakeLists.txt with the
 # preset host-tests):

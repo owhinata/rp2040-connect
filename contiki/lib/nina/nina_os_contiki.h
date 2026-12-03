@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The kernel services of the Contiki-NG build's NINA core (the protothreads
  * of this directory: nina_proto_pt.c, nina_wait_pt.c, nina_wifi_pt.c,
  * nina_cmd.c): the other builds' port/nina_os.h (common/drivers/nina) with

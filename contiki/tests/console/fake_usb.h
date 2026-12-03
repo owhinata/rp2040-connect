@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The console's host test's control of the fake of stdio_usb (fake_usb.c). */
 
 #ifndef FAKE_USB_H

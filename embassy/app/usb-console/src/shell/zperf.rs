@@ -1,4 +1,7 @@
+// Copyright (c) 2016 Intel Corporation
+//
 // SPDX-License-Identifier: Apache-2.0
+//
 //! "zperf" (common/shell/zperf/zperf_shell.c, the TCP over IPv4 part of
 //! Zephyr v4.5.0's subsys/net/lib/zperf/zperf_shell.c): "zperf tcp upload",
 //! "zperf tcp download", "zperf tcp download stop" and "zperf version",

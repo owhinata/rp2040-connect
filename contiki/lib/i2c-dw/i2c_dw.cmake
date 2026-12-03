@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # I2C0 of the Contiki-NG build with its DMA reads (include/i2c_dw_contiki.h)
 # and the commands "i2c" and "i2c_dma".  include() this file from the
 # application's CMakeLists.txt, then call

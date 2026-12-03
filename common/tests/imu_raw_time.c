@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 #include <assert.h>
 #include <stdint.h>
 #include "imu_raw_time.h"

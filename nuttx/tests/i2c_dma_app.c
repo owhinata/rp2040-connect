@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of the NuttX build's "i2c_dma" command: the command of the
  * Zephyr and FreeRTOS builds, common/shell/i2c_dma/i2c_dma_shell.c
  * (included below, compiled as common/shell/i2c_dma/port/nuttx/CMakeLists.txt builds it, with

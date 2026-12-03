@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # The IMU service of the Contiki-NG build (include/imu_contiki.h) and the
 # command "imu".  include() this file from the application's
 # CMakeLists.txt, then call

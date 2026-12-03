@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The NINA-W102 driver of the Contiki-NG build: the other builds' core
  * (common/drivers/nina) with its waits as protothreads, from any level
  * (contiki/platform/waker.h: the tasks of the two interrupt executors and

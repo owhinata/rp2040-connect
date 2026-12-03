@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The sockets of the Contiki-NG build: the NINA-W102's BSD-style sockets
  * (the module's lwIP, commands 0x70 to 0x7E, contiki/lib/nina's
  * nina_cmd_*_pt()) with the other builds' socket layer around them, as

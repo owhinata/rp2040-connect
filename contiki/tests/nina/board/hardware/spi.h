@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A fake of the Pico SDK's hardware/spi.h for the NINA board's test: SPI1's
  * registers that the board reads and writes, its settings, and the polled
  * transfers (their bytes recorded; the received bytes are fake_spi_rx_byte).

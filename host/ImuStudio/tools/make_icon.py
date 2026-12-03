@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 """Draws the application icon: a tilted cube with its three axes.
 
     python3 tools/make_icon.py src/ImuStudio.App/Assets/icon.png

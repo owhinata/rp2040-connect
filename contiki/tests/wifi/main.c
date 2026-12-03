@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The host test of the Contiki-NG build's Wi-Fi, with the inputs and the
  * expected text of the FreeRTOS build's (freertos/tests/wifi/main.c): the
  * build's Wi-Fi (contiki/lib/wifi: the network events' process, the NINA's

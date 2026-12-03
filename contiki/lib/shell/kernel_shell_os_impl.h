@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Contiki-NG and Pico SDK part of the generic shell commands
  * (common/shell/kernel/kernel_shell.c, which reads this file through
  * common/shell/kernel/port/kernel_shell_os.h, where each item is described).

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The host tests' fake of the board's flash for the key-value area
  * (fake_flash.h).  Each program and erase must come with the fake's
  * interrupts disabled (fake_primask, hardware/sync.h), inside the area and

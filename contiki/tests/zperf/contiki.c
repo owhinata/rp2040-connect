@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Contiki-NG side of the iperf3's differential test: contiki/lib/zperf
  * (zperf_iperf3_pt.c with common/compat/zperf_iperf3.c's JSON, compiled as
  * the firmware compiles them) in Contiki-NG's processes on the platform's

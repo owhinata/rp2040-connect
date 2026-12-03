@@ -1,4 +1,7 @@
+// Copyright (c) 2016 Intel Corporation
+//
 // SPDX-License-Identifier: Apache-2.0
+//
 //! The part of Zephyr's sensor API (<zephyr/drivers/sensor.h>, Zephyr
 //! v4.5.0, as the RTOS builds' compatibility layer has it:
 //! common/compat/include/zephyr/drivers/sensor.h) that the sensor shell

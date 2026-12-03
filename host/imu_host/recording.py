@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 """記録の読み書き。
 
 記録は 1 つのディレクトリで、受信したものを加工せずに持つ。

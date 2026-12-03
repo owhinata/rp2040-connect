@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of the compatibility layer's RTIO (common/compat:
  * <zephyr/rtio/rtio.h>, zephyr_rtio.c, zephyr_mem_blocks.c,
  * zephyr_rtio_workq.c) on the fake kernel (tests/zephyr_fakes), with a

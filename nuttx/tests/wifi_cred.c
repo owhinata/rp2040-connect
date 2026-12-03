@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of the stored Wi-Fi credentials and the "wifi cred" command
  * (common/shell/wifi/port/nuttx): the copies of Zephyr's
  * wifi_credentials.c, its settings backend (common/compat) and

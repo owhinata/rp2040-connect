@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* IMU acquisition service (imu_stream.h): reads the LSM6DSO FIFO stream,
  * numbers and times the samples, and hands RAW batches to the MQTT
  * transport. Started and stopped by imu_stream_start() and

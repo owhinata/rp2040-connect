@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The queued lock of fair_mutex.h.  The state changes with the interrupts
  * disabled (PRIMASK): its users run at three levels.
  */

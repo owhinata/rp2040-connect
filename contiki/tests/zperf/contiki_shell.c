@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Contiki-NG side of the command's differential test: "zperf" of
  * contiki/lib/zperf/shell (compiled as the firmware compiles it, with the
  * board's strtoul() and strtol(), board_strtol.h) on the tests' session

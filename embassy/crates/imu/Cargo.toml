@@ -4,8 +4,9 @@ name = "imu"
 description = "The IMU service's logic: raw batches, payload v2, send queue, sensor tick times, status/info JSON, the minimal MQTT client (no_std, no allocation, no I/O)"
 version = "0.1.0"
 edition.workspace = true
-# The modules translate common/services/imu (Apache-2.0, mqtt_min from
-# Zephyr's MQTT library); each file says which.
+# mqtt_min translates common/services/imu's minimal MQTT client, from
+# Zephyr's MQTT library (Apache-2.0); the rest is MIT. Each file says
+# which.
 license = "Apache-2.0 AND MIT"
 rust-version.workspace = true
 publish = false

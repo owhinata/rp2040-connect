@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of common/drivers/nina/nina_sock.c (the socket table and the
  * socket commands of the Zephyr build's socket offload) with a
  * fake nina_proto_request() that checks each command and its parameters and

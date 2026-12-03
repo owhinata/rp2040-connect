@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of this build's side of the shared NINA core: the SPI link
  * (common/drivers/nina/internal/nina_proto.c, which the test includes) on the board's
  * boundary common/drivers/nina/port/zephyr/nina_bus.c and the kernel's

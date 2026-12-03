@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Included before each file of contiki/lib/sock in the host tests: the
  * host's EOPNOTSUPP is ENOTSUP, the board's are two numbers (95 and 134);
  * the layer's EOPNOTSUPP is 1095 here, which contiki.c maps to the

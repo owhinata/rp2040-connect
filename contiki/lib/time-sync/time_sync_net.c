@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The network's side of the time synchronization (time_sync_net.h) on the
  * Zephyr API of the build's network: the Wi-Fi connect and disconnect
  * results (<zephyr/net/net_mgmt.h>, delivered by the main loop), as

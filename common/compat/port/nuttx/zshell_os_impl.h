@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The NuttX part of the Zephyr shell's command handling
  * (common/compat/shell_cmd/zshell.c, which includes this file first
  * through common/compat/port/zshell_os.h): the shell backends.

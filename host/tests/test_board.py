@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 """board.py のファームウェアの判定とプロンプトの扱いを、ボードなしで確かめる。
 
   cd host && .venv/bin/python -m unittest discover -s tests

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The part of NuttX 13.1.0's <nuttx/i2c/i2c_master.h> that
  * common/compat/port/nuttx/zephyr_i2c.c uses, with the same values (and
  * the I2C_SPEED_* in Hz that <zephyr/drivers/i2c.h> must replace);

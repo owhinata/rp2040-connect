@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The RAM log (common/compat/log/log_ram.c) as the syslog channel (Zephyr: printk
  * goes into the log as raw strings, CONFIG_LOG_PRINTK).  syslog() output
  * is stored as is, with no prefix; with CONFIG_SYSLOG_CRLF each '\n'

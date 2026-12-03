@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 """IMU1 バージョン 2 のペイロード（設計書 §6）を検査して取り出す。"""
 import struct
 from dataclasses import dataclass

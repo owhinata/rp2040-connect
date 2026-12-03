@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! "ntp" (common/shell/ntp/ntp_shell.c): "ntp status" shows the time
 //! synchronization (src/time_sync.rs) from one snapshot of its state
 //! (time_sync_status_get()) and the server options (CONFIG_NINA_NTP_*),

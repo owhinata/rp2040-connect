@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The bus of ST's register functions in the Contiki-NG build
  * (lsm6dso_pt.h): ST's lsm6dso_reg.c calls read_reg and write_reg and
  * expects them to return with the transfer done, which a protothread

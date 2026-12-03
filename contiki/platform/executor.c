@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The interrupt executors (executor.h) and the wakers (waker.h).
  *
  * The flags of an executor's tasks are one word, a bit for each place of

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A fake of the Pico SDK's pico/time.h for the host tests (fake_pico.c). */
 
 #ifndef FAKE_PICO_TIME_H

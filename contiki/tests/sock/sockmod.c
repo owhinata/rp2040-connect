@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The module's lwIP sockets (sockmod.h): embassy/tools/nina-ref/src/
  * sockmod.rs in C, with the same answers.
  */

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The scenarios of the zperf differential tests (scenarios.h): the cases
  * of embassy/tools/zperf-ref/tests/upload.rs, the scripts of
  * tests/server.rs and the words of tests/shell.rs, with the same

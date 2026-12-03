@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The one way a protothread of the Contiki-NG build is woken, whatever
  * level it runs at: a task of an interrupt executor (executor.h) or a
  * Contiki-NG process of the main loop.

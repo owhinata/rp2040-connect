@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Included first (-include) in each file of the Contiki-NG side of the
  * zperf tests: the reference's errno numbers
  * (embassy/tools/zperf-ref/c/newlib_errno.h: those of newlib, the board's C

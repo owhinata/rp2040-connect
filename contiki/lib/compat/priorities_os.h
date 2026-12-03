@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Contiki-NG part of the port's thread priorities and stack sizes
  * (common/compat/include/priorities.h, which includes this header first).
  * Contiki-NG has no threads and the build starts none of the layer's

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! The NINA-W102's BSD-style sockets (commands 0x70 to 0x7F), translated
 //! from common/drivers/nina/nina_sock.c and internal/nina_sock.h (the socket
 //! table and one pass of each wait loop) and from the loops of

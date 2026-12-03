@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Zephyr's RTIO work queue (<zephyr/rtio/work.h>, subsys/rtio/rtio_workq.c):
  * a pool of CONFIG_RTIO_WORKQ_POOL_ITEMS (4) requests run in submission
  * order by CONFIG_RTIO_WORKQ_THREADS_POOL (1) thread "RTIO WQ 0" at

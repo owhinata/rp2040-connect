@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* k_mutex of <zephyr/kernel.h> on NuttX: a recursive mutex (rmutex_t) with
  * priority inheritance.  Part of the small Zephyr compatibility layer of
  * the port (common/compat/port/nuttx).

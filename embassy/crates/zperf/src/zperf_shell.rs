@@ -1,4 +1,7 @@
+// Copyright (c) 2016 Intel Corporation
+//
 // SPDX-License-Identifier: Apache-2.0
+//
 //! The "zperf" command's parsing, help texts and output, translated from
 //! common/shell/zperf/zperf_shell.c (itself the TCP over IPv4 part of
 //! Zephyr v4.5.0's subsys/net/lib/zperf/zperf_shell.c, Apache-2.0):

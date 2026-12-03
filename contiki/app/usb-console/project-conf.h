@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The USB console's settings of Contiki-NG: the application's
  * project-conf.h, read first by the platform's contiki-conf.h
  * (contiki/platform; PROJECT_CONF_PATH, set by CMakeLists.txt as the

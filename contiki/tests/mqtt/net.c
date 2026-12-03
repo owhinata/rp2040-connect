@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The simulated network of the MQTT transport's differential tests
  * (net.h): the link, the sockets and the broker, the transcript and the
  * driver's data.  Built into both sides with each side's headers.

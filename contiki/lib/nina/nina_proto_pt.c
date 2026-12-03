@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The NINA-W102 SPI protocol of the other builds
  * (common/drivers/nina/internal/nina_proto.c) with its waits as
  * protothreads (include/nina_contiki.h): the same framing, checks, limits,

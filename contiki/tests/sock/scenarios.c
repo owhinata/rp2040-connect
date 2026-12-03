@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The scenarios of the socket layer's differential tests (scenarios.h):
  * the Embassy build's embassy/tools/nina-ref/tests/sock.rs in C, with the
  * same modules, operations and actions, and the loss of the Wi-Fi, the

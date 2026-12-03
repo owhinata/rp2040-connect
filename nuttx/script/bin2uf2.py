@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Convert a flat RP2040 flash image (nuttx.bin) to UF2.
 
 The input is the raw image as it goes into flash at --base (0x10000000 by

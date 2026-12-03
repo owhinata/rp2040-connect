@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Contiki-NG side of the I2C differential tests: the firmware's I2C0
  * (contiki/lib/i2c-dw: the shared core with this build's boundary and its
  * protothreads, compiled as the firmware compiles it, the register

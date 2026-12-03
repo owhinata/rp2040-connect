@@ -5,9 +5,9 @@ description = "Zephyr's sensor API as the sensor shell uses it (values, channels
 version = "0.1.0"
 edition.workspace = true
 # The modules translate Zephyr's drivers/sensor/sensor_shell.c,
-# sensor_shell_stream.c, default_rtio_sensor.c and include/zephyr/dsp/
-# print_format.h as the RTOS builds have them (Apache-2.0); each file says
-# which.
+# sensor_shell_stream.c, default_rtio_sensor.c, include/zephyr/drivers/
+# sensor.h and include/zephyr/dsp/print_format.h as the RTOS builds have
+# them (Apache-2.0); each file says which.
 license = "Apache-2.0 AND MIT"
 rust-version.workspace = true
 publish = false

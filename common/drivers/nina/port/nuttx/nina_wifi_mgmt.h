@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The applications' Zephyr Wi-Fi management on NuttX (nina_wifi_mgmt.c),
  * for wlan0's binding (nina_netdev.c).
  */

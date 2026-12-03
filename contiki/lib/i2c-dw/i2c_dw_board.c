@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* I2C0's reset and pins (i2c_dw_contiki_board.h): the calls of
  * common/drivers/i2c_dw/port/pico_sdk/i2c_dw_instance.h
  * (i2c_dw_os_prepare(), i2c_dw_pinctrl()) for I2C0, in the same order.

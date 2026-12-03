@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The simulated LSM6DSO (chip.h): embassy/tools/lsm6dso-ref/src/chip.rs. */
 
 #include "chip.h"

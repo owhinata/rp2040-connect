@@ -1,4 +1,10 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Copyright (c) 2016 Intel Corporation.
+ * Copyright 2024 NXP
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* The Wi-Fi requests and events of <zephyr/net/wifi_mgmt.h>: the handlers
  * of Zephyr's subsys/net/l2/wifi/wifi_mgmt.c (Zephyr v4.5.0) for
  * NET_REQUEST_WIFI_SCAN, _CONNECT, _DISCONNECT and _IFACE_STATUS, with the

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* NuttX's sem_t (<nuttx/semaphore.h>), defined by tests/nina_netdev.c. */
 
 #ifndef TEST_NINA_NETDEV_NUTTX_SEMAPHORE_H

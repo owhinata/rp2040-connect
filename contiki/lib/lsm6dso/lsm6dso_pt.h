@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The inside of the Contiki-NG build's LSM6DSO driver: the bus that
  * replays ST's register functions (lsm6dso_bus.c), the protothread copies
  * of the core's FIFO functions (lsm6dso_pt.c) that the stream's copy

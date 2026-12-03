@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The board's GPIO bank 0 (GPIO0..29) for the Zephyr compatibility layer's
  * gpio0 device (zephyr_gpio.c here), which the LSM6DSOX's INT1 line
  * (GPIO24) and, on NuttX, the NINA's READY line (GPIO10, the waits of

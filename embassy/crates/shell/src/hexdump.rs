@@ -1,4 +1,7 @@
+// Copyright (c) 2018 Nordic Semiconductor ASA
+//
 // SPDX-License-Identifier: Apache-2.0
+//
 //! Zephyr's `shell_hexdump()` and `shell_hexdump_line()`
 //! (subsys/shell/shell_utils.c, as common/compat/shell_cmd/zshell.c has
 //! them): the bytes as lines of 16, each "OFFSET: " with the offset in 8

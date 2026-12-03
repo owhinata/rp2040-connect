@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 """ボードの IP アドレスの特定と、Telnet シェルでのコマンド実行。"""
 import fnmatch
 import glob

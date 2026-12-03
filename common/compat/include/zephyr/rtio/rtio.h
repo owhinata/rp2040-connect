@@ -1,4 +1,11 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2022 Intel Corporation
+ * SPDX-FileCopyrightText: Copyright (c) 2026 Infineon Technologies AG,
+ * SPDX-FileCopyrightText: or an affiliate of Infineon Technologies AG. All rights reserved.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* The part of Zephyr's RTIO (<zephyr/rtio/rtio.h> with sqe.h, cqe.h and
  * iodev.h, Zephyr v4.5.0 as in zephyr/zephyr) that the sensor API, the
  * ported LSM6DSO stream and the IMU service use, with Zephyr's names,

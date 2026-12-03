@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The part of NuttX's <nuttx/compiler.h> that nina_netdev.c uses. */
 
 #ifndef TEST_NINA_NETDEV_NUTTX_COMPILER_H

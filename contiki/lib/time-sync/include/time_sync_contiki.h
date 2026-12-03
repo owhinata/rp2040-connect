@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The time synchronization of the Contiki-NG build: the API of
  * common/services/time_sync/include/time_sync.h (time_sync_init(), the
  * conversions, time_sync_status_get()), implemented by

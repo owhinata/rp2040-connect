@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # The Telnet shell of the Contiki-NG build (telnet.c: shell_telnet_init()
 # of common/compat/include/shell_telnet.h, the other builds' Telnet shell
 # as a task of the middle executor and a process).  include() this file

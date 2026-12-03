@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* I2C0 of the Contiki-NG build (the controller i2c@40044000, node label
  * i2c0: the LSM6DSOX's bus, GPIO12 SDA, GPIO13 SCL, at fast plus): the
  * shared I2C core (common/drivers/i2c_dw/i2c_dw.c, the other builds'

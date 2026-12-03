@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The state of the Contiki-NG primitives of the Zephyr compatibility layer
  * (zephyr_kernel_os_impl.h): the one thread's handle and name, its pointer
  * of its own, its wake flag and the nesting of its lock.  Also

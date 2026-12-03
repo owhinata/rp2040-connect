@@ -1,6 +1,8 @@
 # ##############################################################################
 # common/services/imu/port/nuttx/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The IMU acquisition service of the NuttX build (APP_IMU, added by
 # nuttx/apps/CMakeLists.txt): the Zephyr build's service (common/services/imu:
 # imu_stream.c with the thread imu_stream_tid, the batches, the calibration

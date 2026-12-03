@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The console's host test's part of the generic shell commands
  * (common/shell/kernel/port/kernel_shell_os.h; the board's is
  * contiki/lib/shell/kernel_shell_os_impl.h): the restarts are recorded

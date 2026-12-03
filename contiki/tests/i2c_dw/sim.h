@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A simulated I2C0 and DMA for the differential tests of the Contiki-NG
  * build's I2C driver (contiki/tests/i2c_dw), a C port of the Embassy
  * build's simulation (embassy/tools/i2c-dw-ref/src/sim.rs): the

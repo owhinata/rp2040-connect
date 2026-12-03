@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The simulated NINA-W102 (sim.h): embassy/tools/nina-ref/src/sim.rs and
  * module.rs in C.
  */

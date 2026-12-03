@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! The layout of a buffer of the FIFO stream, with no OS. Private to the
 //! driver: only the stream that fills a buffer ([`crate::lsm6dso_stream`]),
 //! the decoder and [`crate::lsm6dso_decoder::fifo_buffer_words`] may depend

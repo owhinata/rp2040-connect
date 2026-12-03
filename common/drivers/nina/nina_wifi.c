@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The NINA-W102's Wi-Fi operations (nina_wifi.h), on the module's commands
  * and the kernel services of nina_os.h.  The state of the connection and
  * the requests to the Wi-Fi thread are under nina_os_wifi_lock(); the

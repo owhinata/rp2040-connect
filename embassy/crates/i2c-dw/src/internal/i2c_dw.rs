@@ -1,4 +1,7 @@
+// Copyright (c) 2015 Intel Corporation
+//
 // SPDX-License-Identifier: Apache-2.0
+//
 //! The definitions and pure functions of the driver, translated from
 //! common/drivers/i2c_dw/internal/i2c_dw.h (the Zephyr build's i2c_dw.h
 //! with its local patch 0003, and Zephyr's message flags and speed

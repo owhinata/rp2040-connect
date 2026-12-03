@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 """ボード 1 台を直接受け付ける最小限の MQTT 3.1.1 の受け口。
 
 汎用ブローカーではない。CONNECT、PUBLISH（QoS 0/1）、SUBSCRIBE、PINGREQ、

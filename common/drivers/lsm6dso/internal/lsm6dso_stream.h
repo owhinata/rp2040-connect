@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The LSM6DSO's FIFO stream (lsm6dso_stream.c), with no OS: the state
  * machine that serves one request of its user (lsm6dso_stream_req.h) from
  * the core's FIFO (lsm6dso_core.h).  It starts the FIFO at the first run,

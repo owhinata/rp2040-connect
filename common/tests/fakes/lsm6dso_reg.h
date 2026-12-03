@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 #ifndef TEST_FAKE_LSM6DSO_REG_H_
 #define TEST_FAKE_LSM6DSO_REG_H_
 #include <stdint.h>

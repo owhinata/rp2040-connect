@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The interrupts of the Contiki-NG build, their priorities and the two
  * interrupt executors (executor.h), as the Embassy build has them
  * (embassy/app/usb-console/src/irq.rs).

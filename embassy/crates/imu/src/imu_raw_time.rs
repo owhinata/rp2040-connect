@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! Assigns LSM6DSO timestamp ticks to FIFO samples (experimental).
 //!
 //! The sensor writes the words of one sampling instant ("slot") together

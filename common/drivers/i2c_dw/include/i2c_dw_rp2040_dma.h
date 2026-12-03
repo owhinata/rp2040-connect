@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The DMA reads of I2C0: the state that the "i2c_dma" shell command reads
  * and sets (common/shell/i2c_dma/i2c_dma_shell.c).  The core defines these
  * functions with CONFIG_I2C_DW_RP2040_DMA (i2c_dw_rp2040_dma_priv.h).  No OS

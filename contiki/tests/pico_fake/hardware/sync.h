@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A fake of the Pico SDK's hardware/sync.h for the host tests: PRIMASK is
  * fake_primask; an interrupt raised while it is set (fake_irq_raise(),
  * fake_pico.c) is held pending and runs when it is cleared, as on the

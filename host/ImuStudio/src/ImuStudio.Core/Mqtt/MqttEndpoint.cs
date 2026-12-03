@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 using System.Net;
 using System.Net.Sockets;
 using System.Text;

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The scenarios of the I2C differential tests (scenarios.c, the Embassy
  * build's embassy/tools/i2c-dw-ref/tests/diff.rs in C) and what a side
  * gives them (ref.c: the shared core with its blocking waits; contiki.c:

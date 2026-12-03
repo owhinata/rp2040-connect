@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The RP2040 platform of Contiki-NG on the Pico SDK (os/sys/platform.h):
  * the three stages of the start, which Contiki-NG's main()
  * (os/contiki-main.c) calls, and its idle wait; the wait of the Zephyr

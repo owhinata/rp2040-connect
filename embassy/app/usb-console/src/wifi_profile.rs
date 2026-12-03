@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! The Wi-Fi profile (common/services/wifi_profile/wifi_profile.c): the
 //! automatic connection to a stored network at the start and after an
 //! unexpected disconnection, and the migration of the old profile keys to

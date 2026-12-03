@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The host tests' rp2040_timer_us() (common/chip/rp2040/include/
  * rp2040_timer_us.h on the board): the fake's TIMER.
  */

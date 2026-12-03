@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The NINA socket table and the firmware's BSD-style socket commands
  * (0x70..0x7f), shared by the Zephyr, NuttX and FreeRTOS builds: the Zephyr
  * build's former drivers/nina/nina_socket.c (line numbers: nina_sock.h)

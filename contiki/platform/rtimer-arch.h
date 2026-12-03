@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Contiki-NG's real-time timer on the RP2040 (os/sys/rtimer.h reads this
  * file): the TIMER's microseconds, the low 32 bits (Contiki-NG's default
  * RTIMER_CLOCK_SIZE 4; RTIMER_CLOCK_LT() compares them across the wrap of

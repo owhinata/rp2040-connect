@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The shell on the USB CDC ACM port: Contiki-NG's process "console"
  * (console.c), the session of contiki/lib/shell/include/shell_session.h on
  * the Pico SDK's stdio_usb, as the other builds' serial session

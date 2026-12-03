@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Contiki-NG side of the MQTT transport's differential tests: this
  * build's transport (contiki/lib/mqtt: imu_raw_mqtt.c and
  * mqtt_min_contiki.c, with the shared mqtt_min.c, the queue and the JSON,

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 #ifndef COMMON_SERVICES_IMU_INTERNAL_IMU_RAW_BATCH_H
 #define COMMON_SERVICES_IMU_INTERNAL_IMU_RAW_BATCH_H
 

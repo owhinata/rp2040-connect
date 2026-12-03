@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The IMU acquisition service of the Contiki-NG build (imu_contiki.h, with
  * common/services/imu/include/imu_stream.h): the other builds'
  * common/services/imu/imu_stream.c with the same constants, settings,

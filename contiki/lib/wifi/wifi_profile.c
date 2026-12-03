@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The automatic Wi-Fi connection of the Contiki-NG build (the common
  * header common/services/wifi_profile/include/wifi_profile.h):
  * common/services/wifi_profile/wifi_profile.c with its thread

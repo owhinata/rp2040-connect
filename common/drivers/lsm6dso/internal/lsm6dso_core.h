@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The LSM6DSO's core (lsm6dso.c): how the chip is operated, with no OS.
  * Its start and reset, the output data rates and full scales, the single
  * reads of the accelerometer and the gyro and their conversion, the FIFO

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! The buffers of the FIFO stream ([`crate::lsm6dso_fifo_packet`]): the
 //! words in one ([`fifo_buffer_words`], which the IMU service uses), and the
 //! decoder of the sensor API (the sensor shell's): frame counts, Q31

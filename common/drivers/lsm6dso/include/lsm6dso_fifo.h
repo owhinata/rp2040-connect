@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The LSM6DSO's FIFO: the format of its words and their parser
  * (lsm6dso_fifo.c), the bounds of the stream's threshold, and the counters
  * the driver keeps of reading it.  No OS: the driver's core and its users on

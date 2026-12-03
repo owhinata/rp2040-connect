@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! The pure parts of the IMU acquisition service: its settings and their
 //! parsing, the counters of a run ([`ImuStreamStatus`]), the session ID, the plausibility of a reading of the sensor's
 //! tick counter, the conversion of a tick to server time for a batch

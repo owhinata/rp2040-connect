@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The RP2040's part of Contiki-NG's clock (clock.c) that the platform's idle
  * wait uses (platform.c): the wake-up of the event timers.
  *

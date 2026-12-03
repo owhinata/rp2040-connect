@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! The pure parts of the MQTT transport for RAW batches (QoS 0), info and
 //! status: the check of its settings, its topics and client ID, the message
 //! IDs of QoS 1 and when a status must be sent at once.

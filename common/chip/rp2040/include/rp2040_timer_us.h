@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The RP2040's TIMER block (RP2040 datasheet 4.6.5): its registers and the
  * read of its 64-bit counter, rp2040_timer_us(), for every build (Zephyr,
  * NuttX, FreeRTOS, ThreadX).  The registers have no side effect when read

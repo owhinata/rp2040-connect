@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* NuttX port of the sensor shell: what the sensor shell (sensor_shell.c,
  * shared with the Zephyr build in common/shell, and the
  * copies of Zephyr's sensor_shell_stream.c and sensor_shell.h in

@@ -1,6 +1,8 @@
 # ##############################################################################
 # common/services/time_sync/port/nuttx/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The time synchronization of the NuttX build (added by
 # nuttx/apps/CMakeLists.txt): with TIME_SYNC the Zephyr build's
 # common/services/time_sync/time_sync.c with its estimate

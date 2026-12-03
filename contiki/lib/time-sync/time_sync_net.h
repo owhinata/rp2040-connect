@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The boundary between the time synchronization's task (time_sync.c) and
  * the network of the Contiki-NG build.  The network's side
  * (time_sync_net.c, on the Zephyr API of the network events and of the

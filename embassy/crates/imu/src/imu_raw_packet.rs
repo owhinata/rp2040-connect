@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! The RAW payload, version 2 (design/imu-raw-mqtt-design-ja.md §6): a
 //! 96-byte header, a bitmap of the word kinds (bit `i % 8` of byte `i / 8`
 //! is 1 for an accelerometer word) and the int16 x, y, z of each word,

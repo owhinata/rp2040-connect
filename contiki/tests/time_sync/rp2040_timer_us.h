@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* rp2040_timer_us() of the time synchronization's Contiki-NG test, in place
  * of contiki/tests/pico_fake's: the fake's TIMER, through a function of the
  * test (contiki.c), which can wake a task of the upper executor at each

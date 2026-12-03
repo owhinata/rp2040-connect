@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The reference side of the I2C differential tests: the I2C core of the
  * other builds (common/drivers/i2c_dw/i2c_dw.c) as the Embassy build's
  * differential tests build it (embassy/tools/i2c-dw-ref/c: the host's

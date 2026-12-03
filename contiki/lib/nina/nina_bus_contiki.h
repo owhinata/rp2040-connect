@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The board's side of the NINA-W102 link for the Contiki-NG build: the
  * other builds' boundary port/nina_bus.h (common/drivers/nina), as it is,
  * for SPI1 and the four lines, and what the waits of this build add to it:

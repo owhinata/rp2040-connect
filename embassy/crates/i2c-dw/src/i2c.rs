@@ -1,4 +1,7 @@
+// Copyright (c) 2015 Intel Corporation
+//
 // SPDX-License-Identifier: Apache-2.0
+//
 //! Zephyr's I2C API on a controller (zephyr/include/zephyr/drivers/i2c.h,
 //! as common/compat/port/generic/zephyr/drivers/i2c.h has it for the
 //! builds on the Pico SDK): `i2c_transfer()` puts STOP on the last message

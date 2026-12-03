@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The board's side of the NINA-W102 link for the Contiki-NG build
  * (nina_bus_contiki.h) on the Pico SDK: SPI1 and the four lines as the
  * other builds on the Pico SDK have them, the long transfers by DMA while

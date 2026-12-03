@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The FIFO stream of the sensor API: the core's stream (lsm6dso_stream.c)
  * of each device, on the devicetree's INT1 line, serving RTIO's multishot
  * read (lsm6dso_stream_req_impl.h); the stream's settings and stop of the

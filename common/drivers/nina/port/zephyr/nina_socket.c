@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Zephyr socket offload on the NINA firmware's BSD-style socket commands
  * (0x70..0x7f). Each command is a single lwIP socket call made inside the
  * module's SPI command handler, which serves Wi-Fi management and every

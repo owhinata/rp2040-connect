@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Contiki-NG's clock on the RP2040 (os/sys/clock.h; clock-arch.h for the
  * wake-up of the event timers).
  *

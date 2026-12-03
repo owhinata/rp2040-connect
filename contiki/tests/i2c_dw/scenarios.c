@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The scenarios of the I2C differential tests (scenarios.h): the Embassy
  * build's embassy/tools/i2c-dw-ref/tests/diff.rs, with the same
  * operations, faults and expected results.  Each runs in a child process

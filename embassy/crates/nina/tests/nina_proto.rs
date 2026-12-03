@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! Host test of nina::internal::nina_proto, translated from
 //! common/tests/nina_proto.c, with a fake board (NinaBus: SPI, CS, READY,
 //! RESET, IRQ, and the waits for READY) and fake kernel services (NinaOs:

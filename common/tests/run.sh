@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Build and run the host tests of the sources shared by the four builds (common/)
 # and of the OS-independent parts that the builds other than Zephyr's share: the Zephyr
 # compatibility layer (common/compat) with the shell's subcommand dispatch

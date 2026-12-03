@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! Converts sensor ticks to the board clock from readings of both taken
 //! together (about once per second).
 //!

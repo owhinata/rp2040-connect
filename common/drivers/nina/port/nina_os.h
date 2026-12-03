@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The kernel services the shared NINA core uses (nina_proto.c, nina_sock.c,
  * nina_dns.c, nina_wifi.c), in the terms of Zephyr's calls, which the core
  * had before it was shared.  Each build implements them:

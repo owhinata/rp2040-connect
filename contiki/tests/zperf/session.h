@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A shell session for the "zperf" command of contiki/lib/zperf/shell in the
  * tests (session.c): contiki/lib/shell's calls for a command's protothread
  * (shell_pt.h) and the backend's output (z_shell_backend_vfprintf()), with

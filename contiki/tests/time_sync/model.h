@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The network and NTP server of the time synchronization's differential
  * tests (model.c), shared by the reference (ref.c: common/services/
  * time_sync/time_sync.c) and the Contiki-NG side (contiki.c:

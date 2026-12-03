@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The NuttX part of <zephyr/spinlock.h> of the Zephyr compatibility layer
  * (common/compat/include/zephyr/spinlock.h).  NuttX switches at once to a
  * thread that nxsem_post() makes ready, even with interrupts masked, so here the

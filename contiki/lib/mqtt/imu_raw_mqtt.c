@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The MQTT transport of the IMU's RAW batches in the Contiki-NG build
  * (imu_raw_mqtt_contiki.h, with common/services/imu/include/
  * imu_raw_mqtt.h): the other builds' common/services/imu/imu_raw_mqtt.c

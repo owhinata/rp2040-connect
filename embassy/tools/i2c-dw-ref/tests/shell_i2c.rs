@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! The pure parts of the firmware's "i2c" command
 //! (app/usb-console/src/shell/i2c/args.rs, compiled here as it is) against
 //! what common/shell/i2c/i2c_shell.c computes: get_bytes_count_for_hex(),

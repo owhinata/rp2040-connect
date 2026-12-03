@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* common/drivers/i2c_dw/internal/i2c_dw.h: the OS-independent
  * pieces of the I2C driver (i2c_dw.c) against the Zephyr build's
  * driver (Zephyr's i2c_dw.c and i2c_dw.h with the local patch 0003) and

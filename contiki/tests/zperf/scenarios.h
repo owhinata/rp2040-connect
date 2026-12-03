@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The scenarios of the zperf differential tests (scenarios.c), the Embassy
  * build's (embassy/tools/zperf-ref/tests/{upload,server,shell}.rs) in C:
  * the same cases, scripts and words, drawn from the same generator.  Each

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* "nina" of the Contiki-NG build: common/shell/nina/nina_shell.c with the
  * same subcommand, help, output and errors.  "nina version" asks the module
  * for its firmware's version (nina_wifi_fw_version_pt(), which waits) as

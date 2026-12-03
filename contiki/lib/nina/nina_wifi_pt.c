@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The NINA-W102's Wi-Fi operations (include/nina_wifi.h of
  * common/drivers/nina), as nina_wifi.c has them, with their waits as
  * protothreads (include/nina_contiki.h): the same commands, checks, time

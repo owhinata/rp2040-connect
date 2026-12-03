@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The minimal MQTT client's socket layer (common/services/imu/internal/
  * mqtt_min.h) for the Contiki-NG build, and the client's API calls as
  * protothreads that run each call again until it needs no further socket

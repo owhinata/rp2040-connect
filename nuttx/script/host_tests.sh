@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Build and run the host tests for the OS-independent sources under nuttx/.
 # The tests of the sources shared with the Zephyr build and of the compatibility layer's
 # shared part run first (common/tests/run.sh).

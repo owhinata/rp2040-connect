@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Build and run the host tests. They use fake Zephyr headers and need no board.
 # The tests of the sources shared with the NuttX build run first (common/tests/run.sh).
 set -euo pipefail

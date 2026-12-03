@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The scenarios of the Telnet shell's differential test (model.h): the
  * chosen ones (a line, the Telnet commands and a subnegotiation, the line
  * ends, the keys that echo off ignores, the longest line, long output, a

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* "imu" of the Contiki-NG build: common/shell/imu/imu_shell.c with the same
  * subcommands, argument counts, help texts, output and error texts, on the
  * build's IMU service (imu_contiki.h).  "imu stop", "imu status" and

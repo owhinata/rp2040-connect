@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The NINA-W102 as the NuttX network device wlan0, for ifconfig and wapi:
  * the NuttX binding of the core's Wi-Fi operations
  * (common/drivers/nina/include/nina_wifi.h).

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A fake of the Pico SDK's hardware/irq.h for the host tests: the NVIC of
  * the Cortex-M0+ (fake_pico.c).  Each interrupt has a handler, an enable,
  * a pending bit and a priority (0x00 the highest; every one starts at the

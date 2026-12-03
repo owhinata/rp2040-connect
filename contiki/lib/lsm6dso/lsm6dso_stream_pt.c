@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The FIFO stream's step (common/drivers/lsm6dso/lsm6dso_stream.c:
  * lsm6dso_stream_run() and the static functions it calls) as a protothread
  * for the Contiki-NG build (lsm6dso_contiki.h): the same decisions, core

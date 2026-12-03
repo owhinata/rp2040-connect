@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! common/tests/i2c_dw.c's cases on the Rust core's definitions and pure
 //! functions (crate::internal::i2c_dw), against the Zephyr build's driver
 //! written out as the reference (Zephyr's i2c_dw.h:78-129 and

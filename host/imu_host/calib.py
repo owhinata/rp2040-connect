@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 """記録から imu_tk で加速度・角速度の校正値を求める。
 
 imu_tk は https://github.com/owhinata/ubuntu-imu_tk の Docker イメージで実行する。

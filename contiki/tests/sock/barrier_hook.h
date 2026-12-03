@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Included before each file of contiki/lib/sock in the Contiki-NG side of
  * the socket tests (after eopnotsupp.h): the layer's compiler barriers
  * call the test's sock_test_barrier() (contiki.c), which can run another

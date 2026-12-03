@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # The Zephyr part of the RP2040's code that no OS owns (common/chip/rp2040/port/zephyr), the
 # options of its Zephyr module (zephyr/module.yml).  Built by CMakeLists.txt of this directory.
 

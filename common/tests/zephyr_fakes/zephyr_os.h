@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The OS part of the Zephyr compatibility layer (common/compat,
  * <zephyr/spinlock.h> through zephyr_os_spinlock.h and <zephyr/kernel.h>)
  * for host tests: one thread, no interrupts.  A spin lock checks that it

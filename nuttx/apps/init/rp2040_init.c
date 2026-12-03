@@ -1,7 +1,7 @@
 /****************************************************************************
  * nuttx/apps/init/rp2040_init.c
  *
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: MIT
  *
  * The init task of the Nano RP2040 Connect port: nsh on the USB CDC ACM
  * console.  The Telnet shell is in rp2040_telnet.c; init starts it at the

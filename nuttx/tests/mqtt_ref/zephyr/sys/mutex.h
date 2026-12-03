@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host build of Zephyr's own MQTT library: sys_mutex is a k_mutex without
  * user mode (Zephyr's <zephyr/sys/mutex.h>); the client's field is the
  * compatibility layer's struct k_mutex.

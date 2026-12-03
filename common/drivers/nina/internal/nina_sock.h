@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The NINA socket table and the socket commands (nina_sock.c), without a
  * socket layer around them.  The callers: the Zephyr build's socket offload
  * (common/drivers/nina/port/zephyr/nina_socket.c, which the FreeRTOS build

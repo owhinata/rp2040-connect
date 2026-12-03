@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Build the NuttX firmware for the Arduino Nano RP2040 Connect with NuttX's
 # CMake build and convert it to UF2.  Run it from anywhere; it sources
 # nuttx/script/setup.sh itself.

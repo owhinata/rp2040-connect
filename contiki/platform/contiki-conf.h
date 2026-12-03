@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The configuration of Contiki-NG for the RP2040 on the Pico SDK: the
  * platform's contiki-conf.h, which Contiki-NG's contiki.h reads first.  As
  * the upstream platforms' files, it reads the application's project-conf.h

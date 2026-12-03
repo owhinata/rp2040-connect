@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The wireless ioctl numbers of NuttX's <nuttx/fs/ioctl.h>, for NuttX's
  * <nuttx/wireless/wireless.h> in tests/nina_netdev.c.
  */

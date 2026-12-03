@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The reference side of the NINA differential tests: the shared core with
  * its blocking waits as the Embassy build's differential tests build it
  * (embassy/tools/nina-ref/c/harness.c, as it is: common/drivers/nina's

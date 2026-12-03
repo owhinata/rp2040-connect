@@ -1,4 +1,9 @@
+// Copyright (c) 2020 Intel Corporation
+// Copyright (c) 2017 Nordic Semiconductor ASA
+// Copyright (c) 2015 Runtime Inc
+//
 // SPDX-License-Identifier: Apache-2.0
+//
 //! crc8_ccitt() of Zephyr's lib/crc/crc8_sw.c (v4.5.0, the copy in
 //! common/compat/subsys/crc/crc8_sw.c), translated to Rust: the polynomial
 //! 0x07, most significant bit first, no final inversion, a nibble at a

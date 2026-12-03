@@ -1,6 +1,8 @@
 # ##############################################################################
 # common/services/wifi_profile/port/nuttx/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The Wi-Fi profile of the NuttX build (WIFI_PROFILE, added by
 # nuttx/apps/CMakeLists.txt): the Zephyr build's
 # common/services/wifi_profile/wifi_profile.c with its NuttX part

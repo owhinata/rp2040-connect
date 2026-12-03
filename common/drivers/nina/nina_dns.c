@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Name resolution with the module's resolver commands (0x34 starts it with
  * the name, 0x35 reads the address), shared by the Zephyr, NuttX and
  * FreeRTOS builds.  It was the Zephyr build's drivers/nina/nina_dns.c, where

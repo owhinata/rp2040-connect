@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Switch one NetworkManager Wi-Fi adapter between a temporary AP and station mode.
 set -Eeuo pipefail
 

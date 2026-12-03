@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Contiki-NG's real-time timer on the RP2040 (os/sys/rtimer.h,
  * rtimer-arch.h): the TIMER's alarm CLOCK_ARCH_RTIMER_ALARM, whose
  * interrupt runs the task (rtimer_run_next()).  A task scheduled at a time

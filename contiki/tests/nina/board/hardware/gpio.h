@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A fake of the Pico SDK's hardware/gpio.h for the NINA board's test
  * (tests/nina/board.c), in place of tests/pico_fake's: each pin's function,
  * pulls, pad settings, direction, output and input level, and its

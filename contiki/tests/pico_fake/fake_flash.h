@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The host tests' fake of the board's flash for the key-value area
  * (fake_flash.c): the area's 8 KiB, mapped where the firmware reads it (the
  * RP2040's uncached XIP alias, common/chip/rp2040/include/rp2040_flash_kv.h),

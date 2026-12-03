@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The scenarios of the socket layer's differential tests (scenarios.c:
  * the Embassy build's embassy/tools/nina-ref/tests/sock.rs in C, and the
  * Wi-Fi's loss) and what a side gives them (ref.c: the Zephyr and FreeRTOS

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The NuttX part of the logging macros (common/compat/include/app_log.h, which
  * includes this header first): the configuration (CONFIG_LOG_*_LEVEL),
  * <syslog.h>, and the size of the RAM log's ring

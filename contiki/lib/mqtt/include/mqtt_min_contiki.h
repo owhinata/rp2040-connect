@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The minimal MQTT client of the other builds (common/services/imu/
  * internal/mqtt_min.c, Zephyr's MQTT library cut down, unchanged here) as
  * protothreads that any level may run (contiki/platform/waker.h), on the

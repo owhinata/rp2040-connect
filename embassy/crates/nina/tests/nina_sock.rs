@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! Host test of nina::nina_sock, translated from common/tests/nina_sock.c,
 //! on a fake of its boundary: the module's commands (NinaRequest: a script
 //! of the expected commands with their answers; each command's parameters,

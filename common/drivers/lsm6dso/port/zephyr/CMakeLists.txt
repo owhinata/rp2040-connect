@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # The LSM6DSO driver on Zephyr (CONFIG_LSM6DSO_LOCAL, Kconfig of this directory): a Zephyr
 # module (zephyr/module.yml, which the application lists in ZEPHYR_EXTRA_MODULES) built as a
 # library of its own from the core of common/drivers/lsm6dso (lsm6dso.c, lsm6dso_cal.c,

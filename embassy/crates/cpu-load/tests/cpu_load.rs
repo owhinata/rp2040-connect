@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! common/tests/cpu_load.c: the arithmetic against the steps of Zephyr's
 //! cpu_load_get_cpu() (lib/os/cpu_load/cpu_load_backend_idle.c), the same
 //! cases and values.

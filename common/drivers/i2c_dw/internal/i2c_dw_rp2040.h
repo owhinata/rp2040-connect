@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: MIT
  */
 
 /* The RP2040's I2C controllers in the DesignWare driver, as the Zephyr

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* "dmesg": print the RAM log.  cmd_dmesg() of the other builds'
  * common/shell/dmesg/dmesg_shell.c: the log is printed in pieces of up
  * to 96 bytes so that no second copy of it is needed, the position counts

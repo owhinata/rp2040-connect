@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The platform's wait for code of the main loop that waits in place: the
  * Zephyr layer's one thread (contiki/lib/compat: k_sleep(), k_sem_take()
  * and the like, which hold the whole main loop).  Its time is idle as

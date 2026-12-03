@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A shell session on Contiki-NG: the line editor of the other builds
  * (common/compat/internal/cli.h, with Tab completion of the shell engine's
  * commands, common/compat/include/shell_engine.h) on a console

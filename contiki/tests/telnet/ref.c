@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The reference of the Telnet shell's differential test: the other builds'
  * Telnet shell (common/compat/shell_engine/shell_telnet.c, included whole,
  * read only) with its two threads, on the stand-in headers of the Embassy

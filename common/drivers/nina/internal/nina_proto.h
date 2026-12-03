@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The bytes of the NINA-W102 SPI protocol that the driver uses: the
  * framing, the commands it sends and the values of their replies.
  *

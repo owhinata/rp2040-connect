@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # The part of the Zephyr compatibility layer (common/compat) that the
 # Contiki-NG build uses, on the layer's generic kernel part with this
 # directory's primitives for an OS without threads

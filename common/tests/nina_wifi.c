@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of common/drivers/nina/nina_wifi.c (included) on fakes of its
  * boundary: the module's commands (nina_proto_request(), nina_proto_ip_config(), the
  * capabilities), the kernel services of nina_os.h (the Wi-Fi lock and

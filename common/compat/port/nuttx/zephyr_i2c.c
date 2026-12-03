@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Zephyr's I2C calls on a NuttX I2C master (see <zephyr/drivers/i2c.h> of
  * this directory).  Part of the small Zephyr compatibility layer of the
  * port (common/compat/port/nuttx).

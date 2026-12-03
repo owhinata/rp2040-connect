@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # The LSM6DSO driver's Zephyr binding (common/drivers/lsm6dso/port/zephyr), the options of
 # its Zephyr module (zephyr/module.yml), in place of Zephyr's own driver (LSM6DSO, which the
 # application turns off): the devices of the devicetree's st,lsm6dso and st,lsm6dso32

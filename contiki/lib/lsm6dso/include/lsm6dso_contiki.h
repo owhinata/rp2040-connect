@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The LSM6DSOX of the Contiki-NG build (lsm6dsox@6a on I2C0, INT1 on
  * GPIO24): the shared driver's core and FIFO stream
  * (common/drivers/lsm6dso) with the parts that wait as protothreads.

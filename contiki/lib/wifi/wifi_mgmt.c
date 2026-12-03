@@ -1,4 +1,10 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Copyright (c) 2016 Intel Corporation.
+ * Copyright 2024 NXP
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* The Wi-Fi management requests of the Contiki-NG build (wifi_contiki.h):
  * for each request, the checks of the layer's handler
  * (common/compat/zephyr_wifi_mgmt.c, Zephyr's subsys/net/l2/wifi/

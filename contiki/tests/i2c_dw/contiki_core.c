@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The shared I2C core with the Contiki-NG build's boundary
  * (contiki/lib/i2c-dw), compiled as the firmware compiles it (the source
  * as it is, the same headers and options), and the controller's

@@ -1,4 +1,10 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Copyright (c) 2016 Intel Corporation
+ * Copyright (c) 2023 Google LLC
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* The part of Zephyr's sensor API (<zephyr/drivers/sensor.h>, Zephyr
  * v4.5.0) that the ported LSM6DSO driver and its callers use: struct
  * sensor_value, the channels, attributes and triggers (the same numbers as

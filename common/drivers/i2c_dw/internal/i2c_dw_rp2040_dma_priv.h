@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: MIT
  */
 
 /* CONFIG_I2C_DW_RP2040_DMA: the DMA reads of i2c0, the part of i2c_dw.c that

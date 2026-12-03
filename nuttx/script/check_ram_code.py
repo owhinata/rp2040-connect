@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Check the code in RAM and the hot flash code after the link.
 
 nuttx/script/build.sh runs it.

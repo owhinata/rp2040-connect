@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of the calibration (common/services/imu/imu_cal.c, shared with
  * the Zephyr build) and its "imu cal" command (cmd_cal() of
  * common/shell/imu/imu_shell.c, included below) on the ported LSM6DSO

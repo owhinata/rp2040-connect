@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Zephyr's <zephyr/sys/cpu_load.h>: cpu_load_get(bool reset), which the
  * port's board provides with the same meaning (the load since the last
  * reset, idle windows closed at interrupt entry; common/compat/port/cpu_load.h,

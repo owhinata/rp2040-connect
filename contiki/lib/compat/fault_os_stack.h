@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The check of the one stack's bottom (fault_os.c), an entry of the fatal
  * error exit of the builds on the Pico SDK (common/compat/port/fault.h).
  */

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;

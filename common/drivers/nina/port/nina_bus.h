@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The board's side of the NINA-W102 SPI link: the SPI1 bus and the
  * module's four GPIO lines, in the terms of the Zephyr calls (the
  * devicetree's spi1, cs-gpios, ready-gpios, reset-gpios and irq-gpios with

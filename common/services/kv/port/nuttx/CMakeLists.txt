@@ -1,6 +1,8 @@
 # ##############################################################################
 # common/services/kv/port/nuttx/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The key-value store of the NuttX build (KV_STORE, added by
 # nuttx/apps/CMakeLists.txt): the Zephyr build's store
 # (common/services/kv/kv_store.c) with kv_store_wipe()

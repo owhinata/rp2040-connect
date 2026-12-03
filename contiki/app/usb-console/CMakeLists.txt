@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # The USB console on the Raspberry Pi Pico SDK and Contiki-NG, for the
 # Arduino Nano RP2040 Connect: the firmware usb-console of
 # contiki/CMakeLists.txt (the Pico SDK, the toolchain and pico_sdk_init();

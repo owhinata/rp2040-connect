@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The timers of wtimer.h on the TIMER's alarm WTIMER_ALARM.  The list and
  * the alarm are changed with the interrupts disabled (PRIMASK); the
  * alarm's interrupt runs at the devices' level (irq-priorities.h).

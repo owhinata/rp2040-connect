@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The FIFO stream's user on Zephyr (lsm6dso_stream_req.h): RTIO's multishot
  * read of the sensor API's stream, which lsm6dso_rtio_stream.c hands to the
  * stream.  The NuttX and FreeRTOS builds use this file on their Zephyr

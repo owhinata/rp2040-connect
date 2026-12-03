@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 using System.Numerics;
 using FluentAssertions;
 using ImuStudio.Core.Filters;

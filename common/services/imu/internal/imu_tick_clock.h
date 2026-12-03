@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 #ifndef COMMON_SERVICES_IMU_INTERNAL_IMU_TICK_CLOCK_H
 #define COMMON_SERVICES_IMU_INTERNAL_IMU_TICK_CLOCK_H
 

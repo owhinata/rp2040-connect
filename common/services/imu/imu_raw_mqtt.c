@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 #include "imu_raw_mqtt.h"
 #include "imu_raw_queue.h"
 

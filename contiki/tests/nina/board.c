@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The NINA-W102's board side of the Contiki-NG build
  * (contiki/lib/nina/nina_bus_board.c with common/drivers/nina/port/
  * pico_sdk/nina_bus_rp2040.c, as the firmware compiles them) on fakes of

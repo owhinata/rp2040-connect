@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The module's socket commands and the resolver's (include/nina_contiki.h),
  * one protothread each: the parameters, the reply's checks and the
  * results of common/drivers/nina/nina_sock.c (cmd1(), open_locked(),

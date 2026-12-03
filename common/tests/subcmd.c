@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of common/compat/shell_cmd/subcmd.c: the Zephyr shell's output for
  * the "kv" and "nina" command tables (SHELL_CMD_ARG() and SHELL_CMD()), as
  * recorded from the Zephyr build (host/recordings/zephyr-reference-outputs.txt

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Contiki-NG part of the I2C core's boundary
  * (common/drivers/i2c_dw/port/i2c_dw_os.h, which includes this file first in
  * i2c_dw.c).  Contiki-NG has no threads: the core's parts that wait

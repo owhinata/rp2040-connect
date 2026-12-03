@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of the parts of the Zephyr compatibility layer
  * (common/compat and common/compat/port/nuttx) that the IMU service
  * (common/services/imu/imu_stream.c)

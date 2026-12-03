@@ -4,8 +4,9 @@ name = "zperf"
 description = "The \"zperf\" command's iperf3 (TCP upload and the TCP server, their JSON and timeouts) and its argument parsing and output, on an OS boundary of sockets and clocks (no_std, no allocation)"
 version = "0.1.0"
 edition.workspace = true
-# zperf_iperf3 translates common/compat/zperf_iperf3.c (MIT); zperf_shell
-# translates common/shell/zperf/zperf_shell.c (Apache-2.0, from Zephyr).
+# zperf_iperf3 and zperf_shell translate common/compat/zperf_iperf3.c and
+# common/shell/zperf/zperf_shell.c (Apache-2.0, from Zephyr's zperf); the
+# rest is MIT.
 license = "Apache-2.0 AND MIT"
 rust-version.workspace = true
 publish = false

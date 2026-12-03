@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The reference side of the time synchronization's differential tests:
  * common/services/time_sync/time_sync.c itself, included here as the
  * Embassy build's differential tests include it (embassy/tools/

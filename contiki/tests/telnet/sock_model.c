@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The sockets of the Telnet shell's host tests on the Contiki-NG side:
  * nina_socket_contiki.h's protothreads on the model's sockets (model.c).
  * Each call ends at once, as the reference's (tests/telnet/ref.c); the

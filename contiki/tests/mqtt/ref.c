@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The reference side of the MQTT transport's differential tests: the
  * other builds' transport (common/services/imu/imu_raw_mqtt.c with
  * mqtt_min.c and mqtt_min_sock.c, the queue and the JSON, all as they are)

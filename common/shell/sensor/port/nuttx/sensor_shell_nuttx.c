@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* NuttX port of the sensor shell: the wait of "sensor get" for its printed
  * result and the number of a session's terminal (see sensor_shell_nuttx.h).
  *

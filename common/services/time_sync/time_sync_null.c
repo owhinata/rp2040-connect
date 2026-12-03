@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The time synchronization's null implementation, for a build without
  * CONFIG_TIME_SYNC (with it, time_sync.c is built instead).  The IMU service
  * (CONFIG_APP_IMU) needs time_sync.h in every build: its monotonic clock,

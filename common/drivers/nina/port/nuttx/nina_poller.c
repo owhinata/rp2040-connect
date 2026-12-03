@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The thread that turns the NINA sockets' state into usrsock events.
  *
  * The Zephyr build waits in the calling thread: connect() polls the module

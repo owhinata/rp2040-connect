@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Fakes of the Zephyr calls of common/drivers/nina/port/zephyr/nina_bus.c and
  * common/drivers/nina/port/zephyr/nina_os.c for the host test
  * tests/nina_boundary.c, which defines the functions.  The

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 using System.Numerics;
 using ImuStudio.Rendering.Camera;
 using ImuStudio.Rendering.Meshes;

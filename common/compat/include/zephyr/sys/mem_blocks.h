@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Zephyr's fixed-size block allocator (<zephyr/sys/mem_blocks.h>) as RTIO
  * uses it for the buffers of a context's memory pool: a buffer of
  * num_blocks blocks of 2^blk_sz_shift bytes and a bitmap of the allocated

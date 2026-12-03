@@ -1,4 +1,7 @@
+// Copyright (c) 2023 Google LLC
+//
 // SPDX-License-Identifier: Apache-2.0
+//
 //! The sensor API's stream of the LSM6DSOX for "sensor stream": the
 //! multishot request of the sensor shell's RTIO context and its one
 //! streaming handle (common/compat/sensor_shell_stream.c,

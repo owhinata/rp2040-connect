@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The reference side of the zperf differential tests: common/'s iperf3
  * (common/compat/zperf_iperf3.c) and command (common/shell/zperf/
  * zperf_shell.c) as the Embassy build's tests run them

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Contiki-NG side of the time synchronization's differential tests:
  * this build's time synchronization (contiki/lib/time-sync: time_sync.c
  * and its side of the network, time_sync_net.c, compiled as the firmware

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The atomic operations of Zephyr's <zephyr/sys/atomic.h> that the ported
  * code uses, with Zephyr's types and return values.  The Cortex-M0+ has no
  * exclusive loads and stores; Zephyr's ARMv6-M build implements these

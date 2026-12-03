@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* NuttX's kthread_create_with_stack() (<nuttx/kthread.h>), defined by
  * tests/nina_netdev.c.
  */

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! The send queue of RAW batches between the FIFO consumer and the MQTT
 //! transport: a ring of [`IMU_RAW_QUEUE_CAPACITY`] payloads that drops the
 //! newest batch when it is full or disconnected, and counts what it drops.

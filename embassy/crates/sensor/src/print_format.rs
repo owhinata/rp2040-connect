@@ -1,4 +1,7 @@
+// Copyright (c) 2023 Google LLC
+//
 // SPDX-License-Identifier: Apache-2.0
+//
 //! The Q value format of Zephyr's <zephyr/dsp/print_format.h> (Zephyr
 //! v4.5.0, the RTOS builds' copy in common/compat/include): `"%" PRIq(6)`
 //! with `PRIq_arg(q, 6, shift)` of a `q31_t`, as the sensor shell prints

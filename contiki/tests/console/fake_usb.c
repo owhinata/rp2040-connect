@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The fake of the Pico SDK's stdio_usb for the console's host test
  * (fake_usb.h): the terminal's DTR and input, and the output written to it.
  */

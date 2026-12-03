@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of the compatibility layer's k_mutex on NuttX
  * (common/compat/port/nuttx/zephyr_mutex.c), built with __NuttX__ on a
  * model of NuttX 13.1.0's recursive mutex (tests/zephyr_mutex_fakes/nuttx/

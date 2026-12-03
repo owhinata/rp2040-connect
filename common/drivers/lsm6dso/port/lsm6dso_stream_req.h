@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* What the LSM6DSO's FIFO stream (lsm6dso_stream.c) needs from its user:
  * the request it serves, a buffer for each batch, and the place to hand the
  * filled buffer or the error that ends the stream.  The stream includes this

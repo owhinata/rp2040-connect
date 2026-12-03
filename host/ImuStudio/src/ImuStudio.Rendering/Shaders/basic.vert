@@ -1,4 +1,5 @@
 #version 330 core
+// SPDX-License-Identifier: MIT
 
 layout(location = 0) in vec3 aPosition;
 

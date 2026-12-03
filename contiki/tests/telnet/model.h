@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Telnet shell's differential test: the NINA's sockets as the Telnet
  * shell sees them (socket, bind, listen, accept that never waits, close,
  * send and recv with MSG_DONTWAIT, poll), with Telnet clients that connect,

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! Host test of nina::nina_dns, translated from common/tests/nina_dns.c, on
 //! a fake of the module's commands (NinaRequest: a script of the expected
 //! commands with their answers; the name given to 0x34 and the room for

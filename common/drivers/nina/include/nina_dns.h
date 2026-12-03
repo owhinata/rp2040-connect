@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Name resolution through the NINA-W102's own resolver (nina_dns.c).  The
  * Zephyr build registers it as the socket offload's getaddrinfo()
  * (NINA_OS_DNS_OFFLOAD, nina_os.h), so zsock_getaddrinfo() resolves through

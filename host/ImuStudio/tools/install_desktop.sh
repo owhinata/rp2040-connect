@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # Registers ImuStudio with the desktop for this user: an entry in the
 # application menu, and the icon in the dock (GNOME takes the dock icon from
 # the desktop entry whose StartupWMClass matches the window, not from the

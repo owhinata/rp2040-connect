@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* What the LSM6DSO's core (lsm6dso.c, lsm6dso_stream.c) needs from the OS.
  * The core includes this header before anything else; it includes the OS's
  * part, "lsm6dso_os_impl.h", then declares the functions that part must

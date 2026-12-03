@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Contiki-NG side of the socket layer's differential tests: this
  * build's sockets (contiki/lib/sock, compiled as the firmware compiles
  * them) on its NINA driver (contiki/lib/nina), the platform's interrupt

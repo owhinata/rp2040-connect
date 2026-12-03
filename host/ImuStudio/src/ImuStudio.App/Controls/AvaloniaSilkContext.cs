@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 using Avalonia.OpenGL;
 using Silk.NET.Core.Contexts;
 

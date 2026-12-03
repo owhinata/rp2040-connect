@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # Contiki-NG on the RP2040 with the Pico SDK: the kernel's sources, as
 # Contiki-NG's make would build them for this platform, and the platform
 # (this directory).  include() this file from the application's

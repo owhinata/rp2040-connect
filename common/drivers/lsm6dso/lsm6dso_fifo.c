@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The parser of the LSM6DSO's FIFO words (lsm6dso_fifo.h). */
 
 #include <errno.h>

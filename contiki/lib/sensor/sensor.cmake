@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # The sensor API and the "sensor" command of the Contiki-NG build
 # (include/sensor_contiki.h):
 #

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Input;

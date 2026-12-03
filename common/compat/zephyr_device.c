@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The run-once device initialization of <zephyr/device.h> (Zephyr's
  * do_device_init()), and the list of the port's devices with their node
  * labels and classes (device_get_binding(), device_get_by_dt_nodelabel(),

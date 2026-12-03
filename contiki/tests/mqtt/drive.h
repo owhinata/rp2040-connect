@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The scenario driver's calls of the transport that do not wait
  * (drive.c); the waits and the stop are each side's.
  */

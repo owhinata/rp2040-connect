@@ -1,6 +1,8 @@
 # ##############################################################################
 # common/shell/ntp/port/nuttx/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The "ntp" command: the Zephyr build's command (common/shell/ntp/ntp_shell.c),
 # with the prelude, on the time synchronization (TIME_SYNC,
 # common/services/time_sync/port/nuttx): a builtin application of the NuttX

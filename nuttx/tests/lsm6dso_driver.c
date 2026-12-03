@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of the LSM6DSO driver (common/drivers/lsm6dso: the core
  * lsm6dso.c and the Zephyr binding port/zephyr/lsm6dso_sensor.c, shared with
  * the Zephyr build, with the NuttX build's device:

@@ -1,4 +1,11 @@
+// Copyright (c) 2018 Texas Instruments, Incorporated
+// Copyright (c) 2023 Nordic Semiconductor ASA
+// Copyright (c) 2017 Intel Corporation.
+// Copyright 2024 NXP
+// Copyright (c) 2024 Nordic Semiconductor ASA
+//
 // SPDX-License-Identifier: Apache-2.0
+//
 //! Zephyr's Wi-Fi types and limits that the stored credentials use
 //! (<zephyr/net/wifi.h>, <zephyr/net/wifi_mgmt.h>), with Zephyr's values.
 //!

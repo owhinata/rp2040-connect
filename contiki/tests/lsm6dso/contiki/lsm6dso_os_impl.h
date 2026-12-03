@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The LSM6DSOX's boundary (common/drivers/lsm6dso/port/lsm6dso_os.h) for
  * the Contiki-NG side of the differential test (contiki/tests/lsm6dso/
  * contiki.c), in place of contiki/lib/lsm6dso/lsm6dso_os_impl.h: what

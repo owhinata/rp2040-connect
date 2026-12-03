@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Zephyr's sensor clock (<zephyr/drivers/sensor_clock.h>): the time base of
  * the sensor API's timestamps.  The Zephyr build uses the system clock
  * (CONFIG_SENSOR_CLOCK_SYSTEM, drivers/sensor/sensor_clock_sys.c):

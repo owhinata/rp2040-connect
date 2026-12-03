@@ -1,7 +1,7 @@
 /****************************************************************************
  * nuttx/apps/init/rp2040_telnet.c
  *
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: MIT
  *
  * The Telnet shell: nsh on TCP port CONFIG_INIT_TELNET_PORT for one
  * client at a time, the counterpart of the Zephyr build's Telnet shell

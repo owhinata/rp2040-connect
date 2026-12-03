@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! Numbers the FIFO's samples and builds RAW batches (payload v2) in place
 //! as the words arrive; runs in the FIFO consumer.
 //!

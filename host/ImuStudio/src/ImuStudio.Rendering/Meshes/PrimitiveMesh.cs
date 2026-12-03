@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 using Silk.NET.OpenGL;
 
 namespace ImuStudio.Rendering.Meshes;

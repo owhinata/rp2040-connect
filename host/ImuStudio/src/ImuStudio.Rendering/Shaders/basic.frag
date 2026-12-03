@@ -1,4 +1,5 @@
 #version 330 core
+// SPDX-License-Identifier: MIT
 
 uniform vec3 uColor;
 

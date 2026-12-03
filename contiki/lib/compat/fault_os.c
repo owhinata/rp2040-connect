@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Contiki-NG part of the fatal error exit (common/compat/port/fault.h,
  * common/compat/port/pico_sdk/fault.c): the name of the running process,
  * and the check of the one stack's bottom as an entry (fault_os_stack.h).

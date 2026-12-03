@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of common/drivers/nina/nina_dns.c with a fake nina_proto_request()
  * and a fake lock: the hints (defaults, refused flags, families, socket
  * types), the service, numeric addresses without the module, a name with

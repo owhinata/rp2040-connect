@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The MQTT transport's differential tests: the simulated network under
  * both sides (net.c), the scenarios (scenarios.c) and the transcript.
  *

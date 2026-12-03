@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Contiki-NG part of the idle wait (common/compat/port/pico_sdk/
  * idle.c, which describes it): the two halves of the window, which the
  * platform's waits call around their WFI with the interrupts masked

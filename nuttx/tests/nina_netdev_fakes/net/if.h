@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The part of NuttX's <net/if.h> (NuttX 13.1.0) that nina_netdev.c and
  * NuttX's <nuttx/wireless/wireless.h> use, with NuttX's values, for the
  * host test tests/nina_netdev.c.

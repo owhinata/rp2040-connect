@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The host test of the Contiki-NG kernel on the platform (contiki/platform):
  * the clock, the processes' polls and events, the idle wait, the event
  * timers' wake-up by the clock's alarm, the callback timers, the real-time

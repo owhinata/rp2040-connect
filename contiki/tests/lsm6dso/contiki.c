@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Contiki-NG side of the LSM6DSOX's differential test (scenarios.h):
  * the firmware's driver (contiki/lib/lsm6dso: the shared core and stream
  * with this build's protothreads, the bus that replays ST's functions, the

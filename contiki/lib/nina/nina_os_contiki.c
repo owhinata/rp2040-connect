@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The kernel services of the NINA core (nina_os_contiki.h) on the
  * platform's timers and wakers (contiki/platform: wtimer.h, waker.h) and
  * the board's edge interrupts of READY and of the IRQ line

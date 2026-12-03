@@ -1,4 +1,9 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Copyright (c) 2021 Intel Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* The block allocator of <zephyr/sys/mem_blocks.h>: Zephyr's
  * lib/mem_blocks/mem_blocks.c sys_mem_blocks_alloc_contiguous() and
  * sys_mem_blocks_free_contiguous() with the first-fit search and the

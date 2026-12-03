@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! The NINA-W102 as the network interface (common/drivers/nina/port/zephyr/
 //! nina_net.c, which the RTOS builds on the Pico SDK compile on their
 //! compatibility layer, with common/compat/net_offload/zephyr_net_init.c):

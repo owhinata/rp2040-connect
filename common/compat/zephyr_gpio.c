@@ -1,4 +1,14 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Copyright (c) 2019-2020 Nordic Semiconductor ASA
+ * Copyright (c) 2019 Piotr Mienkowski
+ * Copyright (c) 2017 ARM Ltd
+ * Copyright (c) 2015-2016 Intel Corporation.
+ * Copyright (c) 2021, Yonatan Schachter
+ * Copyright (c) 2025, Andrew Featherstone
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* The gpio0 device of <zephyr/drivers/gpio.h>: Zephyr's generic GPIO
  * calls (z_impl_gpio_pin_configure(), z_impl_gpio_pin_interrupt_configure(),
  * gpio_pin_get(), gpio_manage_callback(), gpio_fire_callbacks()) and the

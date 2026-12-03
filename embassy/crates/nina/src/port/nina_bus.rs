@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! The board's side of the NINA-W102 SPI link (the C's port/nina_bus.h)
 //! and the waits for READY on the line's interrupt (the C's
 //! nina_os_ready_*() of port/nina_os.h, which act on the same line): SPI1

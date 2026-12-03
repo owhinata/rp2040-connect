@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* What a host test can do with the fake kernel of zephyr_kernel_host.c. */
 #ifndef TEST_ZEPHYR_KERNEL_HOST_H
 #define TEST_ZEPHYR_KERNEL_HOST_H

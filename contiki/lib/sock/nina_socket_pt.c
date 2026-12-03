@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The sockets of the Contiki-NG build (include/nina_socket_contiki.h): the
  * table and one pass of each loop of common/drivers/nina/nina_sock.c, and
  * the calls with their loops, waits, generations and send turns of the

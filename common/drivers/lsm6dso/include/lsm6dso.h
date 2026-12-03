@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The extended API of the LSM6DSO driver (drivers/sensor/st/lsm6dso) on
  * Zephyr's sensor devices: the FIFO words and their parser
  * (lsm6dso_fifo.h), which also finds the words in a buffer of the FIFO

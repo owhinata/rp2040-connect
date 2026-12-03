@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The MQTT transport's null implementation, for a build without
  * CONFIG_IMU_RAW_MQTT (with it, imu_raw_mqtt.c is built instead).  The IMU
  * service (CONFIG_APP_IMU) hands every batch to imu_raw_mqtt_submit() and

@@ -1,6 +1,8 @@
 # ##############################################################################
 # nuttx/drivers/compat/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The small Zephyr compatibility layer that the LSM6DSOX driver and its callers
 # use: its OS-independent sources in common/compat (with the prelude) and its
 # NuttX part in common/compat/port/nuttx, whose headers come first.

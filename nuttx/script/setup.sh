@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Prepare the NuttX workspace under nuttx/ without sudo. Source it:
 #   source nuttx/script/setup.sh
 # Each step runs only when its result is missing, so sourcing it again is safe.

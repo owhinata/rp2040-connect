@@ -1,4 +1,9 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Copyright (c) 2018 Nordic Semiconductor ASA
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* Zephyr's MQTT client API (<zephyr/net/mqtt.h>, Zephyr v4.5.0) for the
  * port's minimal MQTT client (common/services/imu/internal/mqtt_min.c),
  * with Zephyr's names, types, values and meanings, as the Zephyr build

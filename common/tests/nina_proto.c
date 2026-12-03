@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of common/drivers/nina/internal/nina_proto.c with a fake board
  * (<nina_bus.h>: SPI, CS, READY, RESET, IRQ) and fake kernel services
  * (nina_os.h: lock, sleeps, clock).

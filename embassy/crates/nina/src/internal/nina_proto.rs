@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! The NINA-W102 SPI protocol (WiFiNINA / Arduino_SpiNINA), translated from
 //! common/drivers/nina/internal/nina_proto.c and nina_proto.h with the same
 //! steps, limits and results:

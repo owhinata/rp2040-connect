@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Contiki-NG primitives of the generic kernel part of the Zephyr
  * compatibility layer (common/compat/port/zephyr_kernel_os.h, which states
  * what each must do; read only through it).

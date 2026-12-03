@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The event part of <zephyr/net/net_mgmt.h>: Zephyr's
  * subsys/net/ip/net_mgmt.c with CONFIG_NET_MGMT_EVENT_THREAD,
  * _EVENT_QUEUE, _EVENT_INFO, _EVENT_QUEUE_SIZE=5 and _QUEUE_TIMEOUT=10 (the

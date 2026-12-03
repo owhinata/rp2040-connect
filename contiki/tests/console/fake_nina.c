@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The board's side of the NINA-W102 (contiki/lib/nina/nina_bus_contiki.h)
  * in the shell's test: a board whose SPI1 cannot be set up, so the module
  * never answers (every request fails at once with -ENODEV, as a module

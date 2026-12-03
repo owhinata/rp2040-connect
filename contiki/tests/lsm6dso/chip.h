@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A simulated LSM6DSO for the LSM6DSOX's differential test
  * (contiki/tests/lsm6dso): the Embassy build's
  * embassy/tools/lsm6dso-ref/src/chip.rs in C, which both sides run on, a

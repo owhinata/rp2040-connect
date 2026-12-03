@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The firmware's kernel services of the NINA driver
  * (contiki/lib/nina/nina_os_contiki.c) on the platform's level timers,
  * wakers and executors and the fakes' TIMER and NVIC, with the board's

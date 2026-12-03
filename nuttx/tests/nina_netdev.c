@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of the NINA core's NuttX binding, wlan0:
  * common/drivers/nina/port/nuttx/nina_netdev.c (included), on NuttX's own
  * <nuttx/wireless/wireless.h> (the fetched tree) and fakes of the other

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The RTIO names of the LSM6DSO driver's extended API; the other RTIO types
  * and functions are provided by the stream lifecycle test.
  */

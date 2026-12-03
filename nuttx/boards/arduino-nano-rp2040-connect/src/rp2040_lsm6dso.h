@@ -1,7 +1,7 @@
 /****************************************************************************
  * boards/arduino-nano-rp2040-connect/src/rp2040_lsm6dso.h
  *
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: MIT
  *
  ****************************************************************************/
 

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A fake of the Pico SDK's hardware/resets.h for the NINA board's test:
  * the blocks reset and taken out of reset, in order.
  */

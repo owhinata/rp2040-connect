@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A fake of the Pico SDK's hardware/flash.h for the host tests, as
  * common/chip/rp2040/port/pico_sdk/rp2040_flash_kv_os.c uses it: the page
  * and sector sizes, and the page program and sector erase on the fake's

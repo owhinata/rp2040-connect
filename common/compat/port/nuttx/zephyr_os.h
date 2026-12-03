@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The NuttX part of <zephyr/kernel.h> of the Zephyr compatibility layer
  * (common/compat/include/zephyr/kernel.h, which includes this header first and
  * lists what it must provide): NuttX's headers that come before the

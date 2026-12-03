@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The reference side of the LSM6DSOX's differential test (scenarios.h):
  * the shared core and FIFO stream with their blocking waits, as the
  * Embassy build's bus traffic test builds them

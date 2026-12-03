@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The calibration of the IMU service in the Contiki-NG build (imu_cal.h,
  * imu_contiki.h): common/services/imu/imu_cal.c on the build's LSM6DSOX
  * (lsm6dso_contiki.h) in place of the device lsm6dsox.  The stored values

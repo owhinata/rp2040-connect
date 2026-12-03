@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The OS's part of the LSM6DSO's core (common/drivers/lsm6dso/port/lsm6dso_os.h) on the host's C
  * library alone, for the check that the core needs nothing else (common/tests/run.sh,
  * lsm6dso_core_independent) and the test of the FIFO stream (tests/lsm6dso_stream.c): one thread,

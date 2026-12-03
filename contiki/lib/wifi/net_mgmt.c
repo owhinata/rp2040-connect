@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The network events of <zephyr/net/net_mgmt.h> for the Contiki-NG build:
  * common/compat/zephyr_net_mgmt.c (Zephyr's subsys/net/ip/net_mgmt.c with
  * a queue of CONFIG_NET_MGMT_EVENT_QUEUE_SIZE 5 events and their

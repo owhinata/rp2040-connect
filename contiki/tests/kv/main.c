@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The host test of the Contiki-NG build's key-value store: the files that
  * the firmware adds as the other builds on the Pico SDK do
  * (common/compat/port/pico_sdk/kv.cmake, common/services/kv/port/pico_sdk/

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* hwinfo_get_device_id() (<zephyr/drivers/hwinfo.h>) on the board's chip
  * ID: the Zephyr build's drivers/hwinfo/hwinfo_rpi_pico.c
  * z_impl_hwinfo_get_device_id() (CONFIG_HWINFO_RPI_PICO_CHIP_ID off: the

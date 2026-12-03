@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The OS part of <zephyr/kernel.h> on NuttX: semaphores, k_poll()
  * on semaphores, the start of a thread, the timer of a delayable work
  * item, thread names, sleeps.  The work queue logic, the work queues'

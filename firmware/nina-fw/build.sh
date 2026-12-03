@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 set -eu
 
 dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)

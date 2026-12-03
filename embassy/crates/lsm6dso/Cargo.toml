@@ -4,9 +4,10 @@ name = "lsm6dso"
 description = "The LSM6DSO driver: FIFO words, conversion and gyro bias tracking, register tables, the stream's buffer header and decoder, and the async device with ST's register functions and the FIFO stream's steps (no_std, no allocation)"
 version = "0.1.0"
 edition.workspace = true
-# The modules translate common/drivers/lsm6dso (Apache-2.0); lsm6dso_reg
-# translates constants of ST's lsm6dso_reg.h (BSD-3-Clause). Each file
-# says which.
+# lsm6dso and lsm6dso_core translate Zephyr's LSM6DSO driver as
+# common/drivers/lsm6dso has it (Apache-2.0); lsm6dso_reg translates
+# constants of ST's lsm6dso_reg.h (BSD-3-Clause); the rest is MIT. Each
+# file says which.
 license = "Apache-2.0 AND MIT AND BSD-3-Clause"
 rust-version.workspace = true
 publish = false

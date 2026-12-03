@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The reference side of the socket layer's differential tests: the Zephyr
  * and FreeRTOS builds' socket offload (common/drivers/nina/port/zephyr/
  * nina_socket.c on nina_sock.c, and nina_dns.c) with its blocking waits,

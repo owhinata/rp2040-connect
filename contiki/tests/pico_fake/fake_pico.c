@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The fakes of the Pico SDK's TIMER, alarms, NVIC, interrupt mask, WFI,
  * WFE, sleeps, panic(), unique ID and stdio_init_all() for the host tests
  * (pico_fake/hardware/timer.h, hardware/irq.h, hardware/sync.h,

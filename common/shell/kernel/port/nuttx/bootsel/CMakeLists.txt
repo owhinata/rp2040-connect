@@ -1,6 +1,8 @@
 # ##############################################################################
 # common/shell/kernel/port/nuttx/bootsel/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The "bootsel" command (restart into BOOTSEL), one of the kernel commands
 # that the NuttX build adds to nsh's: a builtin application, added by
 # nuttx/apps/CMakeLists.txt.

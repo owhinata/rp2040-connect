@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The RAM log (log_ram.h) of the four builds and the functions of the
  * LOG_* macros (app_log.h) of the builds other than Zephyr's, on the OS's
  * part declared in log_ram_os.h.  The Zephyr build's LOG_*() are Zephyr's:

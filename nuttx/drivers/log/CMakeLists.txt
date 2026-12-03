@@ -1,6 +1,8 @@
 # ##############################################################################
 # nuttx/drivers/log/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The RAM log (dmesg): its shared part in common/compat/log and its syslog
 # channel in common/compat/port/nuttx.
 # ##############################################################################

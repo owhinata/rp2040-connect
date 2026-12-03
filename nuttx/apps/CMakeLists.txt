@@ -1,6 +1,8 @@
 # ##############################################################################
 # nuttx/apps/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # Applications of the port.  nuttx/nuttx-apps/external is a symlink to this
 # directory (made by script/setup.sh), which nuttx-apps' CMakeLists.txt adds.
 # First the services of common/services whose NuttX build rules are in their

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* <nuttx/irq.h> (and sched_lock() of <sched.h>) for the host test of
  * zephyr_mutex.c: one thread, no interrupts; the test sees the nesting. */
 #ifndef TEST_ZMUTEX_NUTTX_IRQ_H

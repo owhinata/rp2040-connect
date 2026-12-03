@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The sensor API of the Contiki-NG build (contiki/lib/sensor): the
  * devices of the Zephyr compatibility layer's table
  * (common/compat/zephyr_device.c: "i2c@40044000" and "lsm6dsox@6a"), the

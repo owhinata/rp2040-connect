@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The socket commands of the reference side (ref.c): common/drivers/nina/
  * nina_sock.c as it is (with EOPNOTSUPP told from ENOTSUP, as the Embassy
  * build's harness_sock.c compiles it), each operation through the file's

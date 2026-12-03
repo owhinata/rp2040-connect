@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The FIFO stream (lsm6dso_stream.h) on the core's FIFO (lsm6dso.c), the
  * OS's work item and INT1 line (lsm6dso_os.h) and its user's request
  * (lsm6dso_stream_req.h).

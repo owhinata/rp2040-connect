@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Contiki-NG's master interrupt switch on the Cortex-M0+
  * (os/sys/int-master.h): PRIMASK, through the Pico SDK's functions, as
  * Contiki-NG's Cortex-M platforms have it with CMSIS

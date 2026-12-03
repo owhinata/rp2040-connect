@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! A line of the RAM log, as common/compat/log/log_ring.c
 //! (log_ring_timestamp(), log_ring_prefix(), log_ring_ratelimit()) and
 //! app_log_vprintf() of common/compat/log/log_ram.c make it:

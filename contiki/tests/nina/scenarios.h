@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The scenarios of the NINA differential tests (scenarios.c: the Embassy
  * build's embassy/tools/nina-ref/tests/{proto,wait,wifi,faults}.rs in C,
  * and the socket commands and the resolver's) and what a side gives them

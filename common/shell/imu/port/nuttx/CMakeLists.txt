@@ -1,6 +1,8 @@
 # ##############################################################################
 # common/shell/imu/port/nuttx/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The "imu" command: the Zephyr build's command (common/shell/imu/imu_shell.c),
 # with the prelude, on the IMU acquisition service (APP_IMU,
 # common/services/imu/port/nuttx) and the time synchronization

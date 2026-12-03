@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # "zperf" of the Contiki-NG build (include/zperf_contiki.h):
 #
 #   contiki_zperf(<target>)

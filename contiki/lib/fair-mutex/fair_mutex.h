@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A lock for protothreads of every level (contiki/platform/waker.h: the
  * tasks of the two interrupt executors and the processes of Contiki-NG's
  * main loop) whose waiters queue in order, first come, first served, as

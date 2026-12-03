@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* <zephyr/drivers/sensor/lsm6dso.h> on Zephyr: the extended API of the LSM6DSO driver,
  * common/drivers/lsm6dso/include/lsm6dso.h, under the name by which the application and the
  * sensor shell include it (the builds without Zephyr have the same file in common/compat).

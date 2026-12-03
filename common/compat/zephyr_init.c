@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The parts of <zephyr/kernel.h> that start threads and what Zephyr starts
  * at boot, on the OS's start of a thread (z_thread_static_start()): the
  * thread of a work queue (k_work_queue_start(), kernel/work.c

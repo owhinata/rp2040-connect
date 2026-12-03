@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The sockets, clients and transcript of the Telnet shell's differential
  * test (model.h).
  */

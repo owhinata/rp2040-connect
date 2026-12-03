@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The Contiki-NG side of the Telnet shell's differential test: the
  * firmware's lib/telnet (compiled as the firmware compiles it) with its
  * task on the platform's middle executor and its process in the main

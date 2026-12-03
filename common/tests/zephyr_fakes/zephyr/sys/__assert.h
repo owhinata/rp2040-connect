@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Zephyr's __ASSERT() and __ASSERT_NO_MSG() (<zephyr/sys/__assert.h>) for
  * host tests: assert().  The Zephyr build has CONFIG_ASSERT off, so they
  * compile to nothing there; on NuttX they are DEBUGASSERT()

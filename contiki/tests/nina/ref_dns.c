@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The resolver of the reference side (ref.c): common/drivers/nina/
  * nina_dns.c as it is (its results on malloc(), without the Zephyr
  * build's offload), a name's resolution and its result as a category:

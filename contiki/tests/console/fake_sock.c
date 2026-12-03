@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The sockets of the console's host test (fake_sock.h): each call of
  * nina_socket_contiki.h ends in its first run, with the result the NINA's
  * sockets give on a network where 10.42.0.1 is the default gateway, an

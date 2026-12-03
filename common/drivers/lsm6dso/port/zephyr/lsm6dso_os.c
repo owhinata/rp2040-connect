@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The functions and objects of the OS's part on Zephyr (lsm6dso_os_impl.h)
  * that are not inline: the FIFO stream's work queue, and the INT1 line's
  * GPIO interrupt, which wakes the stream through the system work queue.

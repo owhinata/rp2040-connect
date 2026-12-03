@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A fake of the Pico SDK's pico/flash.h for the host tests:
  * flash_safe_execute() (fake_flash.c) runs the function with the fake's
  * interrupts disabled, as the SDK's does with PICO_FLASH_ASSUME_CORE1_SAFE=1

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The port's minimal MQTT client (mqtt_min.c): the build-time settings of
  * the Zephyr build's MQTT library and the thin socket layer under it.  The
  * client's API is Zephyr's, <zephyr/net/mqtt.h> of the compatibility layer

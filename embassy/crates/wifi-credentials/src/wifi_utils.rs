@@ -1,4 +1,9 @@
+// Copyright (c) 2016 Intel Corporation.
+// Copyright 2024 NXP
+// Copyright (c) 2023 Nordic Semiconductor ASA
+//
 // SPDX-License-Identifier: Apache-2.0
+//
 //! The text and parsing helpers of Zephyr's Wi-Fi management that the
 //! "wifi cred" command uses, with Zephyr's code:
 //!
@@ -6,9 +11,7 @@
 //! - `wifi_utils_validate_chan*`: subsys/net/l2/wifi/wifi_utils.c
 //! - [`net_bytes_from_str`] of subsys/net/ip/utils.c
 //!
-//! Translated from common/compat/zephyr_wifi_utils.c (Zephyr v4.5.0;
-//! Copyright (c) 2017 Intel Corporation, Copyright (c) 2023 Nordic
-//! Semiconductor ASA).
+//! Translated from common/compat/zephyr_wifi_utils.c (Zephyr v4.5.0).
 
 use kv::Error;
 

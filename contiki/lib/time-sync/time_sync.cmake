@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # The time synchronization of the Contiki-NG build (include/
 # time_sync_contiki.h, common/services/time_sync/include/time_sync.h): the
 # NTP exchanges as a task of the middle executor.  include() this file from

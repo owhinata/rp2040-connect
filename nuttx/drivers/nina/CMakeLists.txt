@@ -1,6 +1,8 @@
 # ##############################################################################
 # nuttx/drivers/nina/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The NINA-W102 driver: the OS-independent core in common/drivers/nina and its
 # NuttX binding in port/nuttx (usrsock sockets, the wlan0 network device, the
 # Wi-Fi management of the compatibility layer, the SPI bus and the pins).  The

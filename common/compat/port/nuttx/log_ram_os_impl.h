@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The NuttX part of the RAM log (common/compat/port/log_ram_os.h, read only by
  * common/compat/log/log_ram.c):
  *

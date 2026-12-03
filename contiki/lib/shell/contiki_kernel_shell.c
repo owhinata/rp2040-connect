@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The kernel commands that the Contiki-NG build has of its own, with the
  * syntax, help and output of the other builds' (contiki_kernel_shell.h):
  *

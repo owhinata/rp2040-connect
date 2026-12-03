@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 # The NINA-W102 driver of the Contiki-NG build: the shared core's waiting
 # functions as protothreads (include/nina_contiki.h).  include() this file
 # from the application's CMakeLists.txt, then call

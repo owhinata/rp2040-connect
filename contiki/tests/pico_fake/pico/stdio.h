@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A fake of the Pico SDK's pico/stdio.h for the host tests: the drivers'
  * list and stdio_put_string(), as pico_stdio has them (fake_stdio.c).
  */

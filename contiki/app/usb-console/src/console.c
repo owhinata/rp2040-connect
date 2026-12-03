@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The shell on the USB CDC ACM port (console.h): Contiki-NG's process
  * "console", the application's only process (AUTOSTART_PROCESSES).  It
  * behaves as the other builds' serial session

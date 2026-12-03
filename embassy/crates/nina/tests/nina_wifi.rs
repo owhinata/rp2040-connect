@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 //! Host test of nina::nina_wifi, translated from common/tests/nina_wifi.c,
 //! on fakes of its boundary: the module's commands (NinaRequest:
 //! nina_proto_request(), nina_proto_ip_config(), the capabilities), the

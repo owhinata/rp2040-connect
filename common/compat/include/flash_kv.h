@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The key-value area: the last 8 KiB of the 16 MiB flash (flash offsets
  * 0xffe000-0xffffff, XIP 0x10ffe000-0x10ffffff, two 4 KiB erase sectors),
  * the Zephyr build's storage_partition, which holds Zephyr's settings on

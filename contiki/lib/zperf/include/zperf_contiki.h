@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The iperf3 of "zperf" in the Contiki-NG build: the other builds' minimal
  * iperf3 (common/compat/zperf_iperf3.c, <zephyr/net/zperf.h> of the
  * compatibility layer) with its waits as protothreads, on the sockets of

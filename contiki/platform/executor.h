@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The two interrupt executors of the Contiki-NG build: protothreads run
  * inside the handlers of two spare interrupts (irq-priorities.h), above
  * Contiki-NG's main loop, as the Embassy build runs its upper and middle

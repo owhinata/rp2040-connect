@@ -1,6 +1,8 @@
 # ##############################################################################
 # common/compat/port/nuttx/apps/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The Zephyr compatibility layer's part in the applications of the NuttX build
 # (added by nuttx/apps/CMakeLists.txt; its kernel side is nuttx/drivers/compat):
 #

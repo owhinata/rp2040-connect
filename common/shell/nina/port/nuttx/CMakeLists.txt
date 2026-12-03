@@ -1,6 +1,8 @@
 # ##############################################################################
 # common/shell/nina/port/nuttx/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The "nina" command, on the NINA driver's nina_proto_request() and
 # nina_passthrough_request() (kernel side, nuttx/drivers/nina) and subcmd.c
 # (common/compat/port/nuttx/apps): a builtin application of the NuttX build,

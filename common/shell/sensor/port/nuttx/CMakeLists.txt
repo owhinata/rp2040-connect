@@ -1,6 +1,8 @@
 # ##############################################################################
 # common/shell/sensor/port/nuttx/CMakeLists.txt
 #
+# SPDX-License-Identifier: MIT
+#
 # The "sensor" command: the Zephyr build's sensor shell
 # (common/shell/sensor), the copy of Zephyr's sensor_shell_stream.c
 # (common/compat), both with the prelude, and the command's NuttX part (this

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The host test of the Contiki-NG build's levels above the main loop
  * (contiki/platform: the interrupt executors, the wakers, the timers of
  * the TIMER's microseconds, the interrupts' priorities, the idle window

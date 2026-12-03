@@ -1,4 +1,9 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Copyright (c) 2022 Intel Corporation.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* The RTIO executor: Zephyr's subsys/rtio/rtio_executor.c (Zephyr v4.5.0)
  * without chained submissions, transactions and the executor's own
  * operations (see <zephyr/rtio/rtio.h>).  OS-independent.  Part of the

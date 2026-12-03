@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The minimal MQTT client (common/services/imu/internal/mqtt_min.c) on
  * a fake socket: the bytes it sends (CONNECT, PUBLISH QoS 0/1/2, PINGREQ,
  * DISCONNECT, remaining lengths), the CONNACK codes, packets that arrive in pieces, malformed

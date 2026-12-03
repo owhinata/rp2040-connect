@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* A fake of the Pico SDK's pico/unique_id.h for the host tests: the ID is
  * fake_unique_id (fake_pico.c).
  */

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The FIFO stream's state machine (common/drivers/lsm6dso/lsm6dso_stream.c) on the host's part of
  * its boundaries (tests/lsm6dso_os_host: the OS's work item, INT1 line and clock, and a request
  * of its user that this test resolves), with a fake core: the FIFO calls of lsm6dso_core.h,

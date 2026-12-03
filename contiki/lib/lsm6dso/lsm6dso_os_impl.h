@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The OS's part of the LSM6DSO driver's core (common/drivers/lsm6dso/port/
  * lsm6dso_os.h) in the Contiki-NG build.  The shared core (lsm6dso.c) and
  * stream (lsm6dso_stream.c) are compiled as they are on it; of them, this

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The board's part of I2C0's start (i2c_dw_instance.h, i2c_dw_board.c):
  * the block's reset and its pins, as the other builds on the Pico SDK set
  * them (common/drivers/i2c_dw/port/pico_sdk/i2c_dw_instance.h).

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* Host test of the time synchronization (common/services/time_sync/
  * time_sync.c, shared with the Zephyr build) on the Zephyr compatibility
  * layer, with a fake NINA socket, clock, network interface and realtime

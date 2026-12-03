@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MIT */
 /* The address conversions of Zephyr's <zephyr/net/socket.h>,
  * zsock_inet_pton() and zsock_inet_ntop(), as the C library's inet_pton()
  * and inet_ntop() (Zephyr's are the same functions under its own names:
