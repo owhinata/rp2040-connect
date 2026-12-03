@@ -17,7 +17,7 @@ Zephyr 版・NuttX 版と同じく、LSM6DSOX の RAW データを 6667 Hz で�
 ## 必要なもの
 
 - Linux の PC（x86_64）。sudo は要りません。
-- `git`、`python3`（`venv` モジュールを含む。Ubuntu では `python3-venv`）、`cmake`（3.13 以降）、`make`、`gcc`、`g++`（Pico SDK がホスト用の `picotool` をビルドするため）
+- `git`、`python3`（`venv` モジュールを含む。Ubuntu では `python3-venv`）、`cmake`（3.25 以降）、`ninja`、`gcc`、`g++`（Pico SDK がホスト用の `picotool` をビルドするため）
 - ディスクの空き 約 1.5 GB（ツールチェーンが 1.1 GB）
 
 ## 取得するもの
@@ -49,7 +49,7 @@ cmake --build --preset usb-console
 - オプション: `cmake --preset usb-console -DNAME=VALUE`。`--fresh` するまでビルドのディレクトリーに残ります。
 - 最初からビルドし直す: 先に `freertos/build/usb-console` を消します（または `cmake --preset usb-console --fresh` のあと
   `cmake --build --preset usb-console --clean-first`）。
-- `cmake --build --preset usb-console -j N` でジョブの数（既定は 16）、`-v` でコマンドを表示します。
+- `cmake --build --preset usb-console -v` でコマンドを表示します。
 - イメージにはビルドした日付が入ります（Pico SDK の binary info）。日付によらないイメージにするには
   `SOURCE_DATE_EPOCH=<秒> cmake --build --preset usb-console`。
 

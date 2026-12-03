@@ -18,7 +18,7 @@ store, the record of fatal errors, I2C0 (`i2c`, `i2c_dma`), the LSM6DSOX and the
 
 ## Requirements
 
-As for the [FreeRTOS build](../freertos/README.md) (a Linux PC, `git`, `python3`, `cmake`, `make`, `gcc`, ...).
+As for the [FreeRTOS build](../freertos/README.md) (a Linux PC, `git`, `python3`, `cmake`, `ninja`, `gcc`, ...).
 
 ## Setup
 
@@ -41,7 +41,7 @@ path. `cmake --workflow --preset usb-console` runs both steps. The presets are i
 - An option: `cmake --preset usb-console -DNAME=VALUE`. It stays in the build directory until `--fresh`.
 - From nothing: remove `contiki/build/usb-console` first (or `cmake --preset usb-console --fresh`, then
   `cmake --build --preset usb-console --clean-first`).
-- `cmake --build --preset usb-console -j N` sets the jobs (16 by default), `-v` shows the commands.
+- `cmake --build --preset usb-console -v` shows the commands.
 - The image holds the day of the build (the Pico SDK's binary info). For an image that does not depend on it:
   `SOURCE_DATE_EPOCH=<seconds> cmake --build --preset usb-console`.
 - Formatting (the list is `contiki/format.cmake`): `cmake --build --preset usb-console --target format-check`

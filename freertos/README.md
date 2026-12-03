@@ -17,7 +17,7 @@ over MQTT on Wi-Fi. Most of the sources are in `common/`, shared by the four OS 
 ## Requirements
 
 - A Linux PC (x86_64). No sudo is needed.
-- `git`, `python3` (with the `venv` module; `python3-venv` on Ubuntu), `cmake` (3.13 or later), `make`, `gcc`, `g++` (the Pico SDK builds `picotool` for the host)
+- `git`, `python3` (with the `venv` module; `python3-venv` on Ubuntu), `cmake` (3.25 or later), `ninja`, `gcc`, `g++` (the Pico SDK builds `picotool` for the host)
 - About 1.5 GB of free disk space (the toolchain takes 1.1 GB)
 
 ## What is fetched
@@ -49,7 +49,7 @@ The result is `freertos/build/usb-console/usb-console.uf2`; the build ends with 
 - An option: `cmake --preset usb-console -DNAME=VALUE`. It stays in the build directory until `--fresh`.
 - From nothing: remove `freertos/build/usb-console` first (or `cmake --preset usb-console --fresh`, then
   `cmake --build --preset usb-console --clean-first`).
-- `cmake --build --preset usb-console -j N` sets the number of jobs (16 by default), `-v` shows the commands.
+- `cmake --build --preset usb-console -v` shows the commands.
 - The image holds the day of the build (the Pico SDK's binary info). For an image that does not depend on it:
   `SOURCE_DATE_EPOCH=<seconds> cmake --build --preset usb-console`.
 

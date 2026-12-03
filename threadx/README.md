@@ -17,7 +17,7 @@ SDK (the start, the console, the KV, the board part of the drivers) is the FreeR
 
 ## Requirements
 
-The same as the [FreeRTOS build](../freertos/README.md) (a Linux PC, `git`, `python3`, `cmake`, `make`, `gcc`
+The same as the [FreeRTOS build](../freertos/README.md) (a Linux PC, `git`, `python3`, `cmake`, `ninja`, `gcc`
 and so on; about 1.5 GB of disk).
 
 ## What is fetched
@@ -41,7 +41,7 @@ The result is `threadx/build/usb-console/usb-console.uf2`; the build ends with t
 - An option: `cmake --preset usb-console -DNAME=VALUE`. It stays in the build directory until `--fresh`.
 - From nothing: remove `threadx/build/usb-console` first (or `cmake --preset usb-console --fresh`, then
   `cmake --build --preset usb-console --clean-first`).
-- `cmake --build --preset usb-console -j N` sets the number of jobs (16 by default), `-v` shows the commands.
+- `cmake --build --preset usb-console -v` shows the commands.
 - The image holds the day of the build (the Pico SDK's binary info). For an image that does not depend on it:
   `SOURCE_DATE_EPOCH=<seconds> cmake --build --preset usb-console`.
 - `cmake --preset board_kernel` and `cmake --build --preset board_kernel` build the kernel test firmware

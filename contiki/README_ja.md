@@ -16,7 +16,7 @@ KV、異常停止の記録、I2C0（`i2c`、`i2c_dma`）、LSM6DSOX と IMU の�
 
 ## 必要なもの
 
-[FreeRTOS 版](../freertos/README_ja.md)と同じです（Linux の PC、`git`、`python3`、`cmake`、`make`、`gcc` など）。
+[FreeRTOS 版](../freertos/README_ja.md)と同じです（Linux の PC、`git`、`python3`、`cmake`、`ninja`、`gcc` など）。
 
 ## 環境構築
 
@@ -38,7 +38,7 @@ cmake --build --preset usb-console
 - オプション: `cmake --preset usb-console -DNAME=VALUE`。`--fresh` するまでビルドのディレクトリーに残ります。
 - 最初から: 先に `contiki/build/usb-console` を消します（または `cmake --preset usb-console --fresh` のあと
   `cmake --build --preset usb-console --clean-first`）。
-- `cmake --build --preset usb-console -j N` でジョブの数（既定は 16）、`-v` でコマンドを表示します。
+- `cmake --build --preset usb-console -v` でコマンドを表示します。
 - イメージにはビルドした日付が入ります（Pico SDK の binary info）。日付によらないイメージにするには
   `SOURCE_DATE_EPOCH=<秒> cmake --build --preset usb-console`。
 - 整形（対象の一覧は `contiki/format.cmake`）: `cmake --build --preset usb-console --target format-check` が違うファイルを

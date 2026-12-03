@@ -305,7 +305,7 @@ adds the firmware chosen by the cache variable `APP`, the directory `freertos/ap
 ThreadX build), puts its outputs at the top of the build directory (`APP.elf`, `.uf2`, `.bin`, `.hex`, `.dis`,
 `.elf.map`) and ends each build with the image's sizes (`arm-none-eabi-size`) and the UF2's path.
 `freertos/CMakePresets.json` has a preset per firmware (`usb-console`), which sets `APP`, the build directory
-`freertos/build/APP`, `Unix Makefiles`, `MinSizeRel`, `compile_commands.json` and 16 jobs:
+`freertos/build/APP`, Ninja, `MinSizeRel` and `compile_commands.json`:
 
 ```bash
 cd freertos
@@ -360,7 +360,7 @@ The logic is shared by the builds on the Pico SDK, in the RP2040's part of `comm
 (`common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake`: the clone or the download into a temporary place,
 renamed into place under a lock once checked, so that an interrupted fetch is not taken for a complete one);
 the two files above hold only this build's versions and hashes. The host's tools it checks are `git` and a
-host C and C++ compiler (picotool is built for the host); CMake and the Pico SDK check the rest (`make`,
+host C and C++ compiler (picotool is built for the host); CMake and the Pico SDK check the rest (Ninja,
 Python 3).
 
 ### The compatibility layer and the drivers' bindings

@@ -17,7 +17,7 @@ Zephyr 版・NuttX 版・FreeRTOS 版と同じく、LSM6DSOX の RAW データ�
 
 ## 必要なもの
 
-[FreeRTOS 版](../freertos/README_ja.md)と同じです（Linux の PC、`git`、`python3`、`cmake`、`make`、`gcc` など。ディスクの空き 約 1.5 GB）。
+[FreeRTOS 版](../freertos/README_ja.md)と同じです（Linux の PC、`git`、`python3`、`cmake`、`ninja`、`gcc` など。ディスクの空き 約 1.5 GB）。
 
 ## 取得するもの
 
@@ -40,7 +40,7 @@ cmake --build --preset usb-console
 - オプション: `cmake --preset usb-console -DNAME=VALUE`。`--fresh` するまでビルドのディレクトリーに残ります。
 - 最初からビルドし直す: 先に `threadx/build/usb-console` を消します（または `cmake --preset usb-console --fresh` のあと
   `cmake --build --preset usb-console --clean-first`）。
-- `cmake --build --preset usb-console -j N` でジョブの数（既定は 16）、`-v` でコマンドを表示します。
+- `cmake --build --preset usb-console -v` でコマンドを表示します。
 - イメージにはビルドした日付が入ります（Pico SDK の binary info）。日付によらないイメージにするには
   `SOURCE_DATE_EPOCH=<秒> cmake --build --preset usb-console`。
 - `cmake --preset board_kernel`・`cmake --build --preset board_kernel` で、実機の試験用のファームウェア

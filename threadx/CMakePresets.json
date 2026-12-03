@@ -10,7 +10,7 @@
       "name": "pico-sdk",
       "hidden": true,
       "description": "A firmware of app/ or tests/ (APP, the preset's name), built into build/APP",
-      "generator": "Unix Makefiles",
+      "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
       "cacheVariables": {
         "APP": "${presetName}",
@@ -31,19 +31,11 @@
   ],
   "buildPresets": [
     {
-      "name": "pico-sdk",
-      "hidden": true,
-      "description": "16 jobs unless -j N is given",
-      "jobs": 16
-    },
-    {
       "name": "usb-console",
-      "inherits": "pico-sdk",
       "configurePreset": "usb-console"
     },
     {
       "name": "board_kernel",
-      "inherits": "pico-sdk",
       "configurePreset": "board_kernel"
     }
   ],

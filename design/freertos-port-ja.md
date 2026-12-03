@@ -252,8 +252,8 @@ FreeRTOS 版が自分で持つファイルは `freertos/` にあり、FreeRTOS �
 ビルドで共有）の `pico_sdk_app()` を呼びます。これが、キャッシュ変数 `APP` で選ぶファームウェアのディレクトリー `freertos/app/APP`
 （ThreadX 版では `tests/APP` も）を加え、その出力（`APP.elf`、`.uf2`、`.bin`、`.hex`、`.dis`、`.elf.map`）をビルドのディレクトリーの最上位に置き、
 ビルドの最後にイメージの大きさ（`arm-none-eabi-size`）と UF2 のパスを表示します。`freertos/CMakePresets.json` にはファームウェアごとの
-プリセット（`usb-console`）があり、`APP`、ビルドのディレクトリー `freertos/build/APP`、`Unix Makefiles`、`MinSizeRel`、
-`compile_commands.json`、ジョブの数 16 を決めます。
+プリセット（`usb-console`）があり、`APP`、ビルドのディレクトリー `freertos/build/APP`、Ninja、`MinSizeRel`、
+`compile_commands.json` を決めます。
 
 ```bash
 cd freertos
@@ -300,7 +300,7 @@ FreeRTOS のカーネル（`freertos/FreeRTOS-Kernel`）、`clang-format`（`fre
 処理は Pico SDK の上のビルドで共有し、`common/` の RP2040 の部分にあります（`common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake`:
 一時的な場所にクローンかダウンロードをし、確かめてからロックの中で名前を変えて置くので、途中で止まった取得を完了したものと取り違えない）。
 上の 2 つのファイルが持つのは、このビルドのバージョンとハッシュだけです。確かめるホストのツールは `git` と、ホスト向けの C と C++ の
-コンパイラー（picotool をホスト向けにビルドする）です。ほか（`make`、Python 3）は CMake と Pico SDK が確かめます。
+コンパイラー（picotool をホスト向けにビルドする）です。ほか（Ninja、Python 3）は CMake と Pico SDK が確かめます。
 
 ### 互換層とドライバーのグルーコード
 
