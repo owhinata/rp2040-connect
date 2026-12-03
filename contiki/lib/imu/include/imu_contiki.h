@@ -35,16 +35,16 @@ int imu_stream_task_start(void);
  * main loop.
  */
 struct imu_stream_start {
-	struct pt pt;
-	int ret;
-	enum imu_stream_start_step step;
-	struct imu_stream_config config;
+  struct pt pt;
+  int ret;
+  enum imu_stream_start_step step;
+  struct imu_stream_config config;
 
-	/* The rest is the service's. */
-	struct lsm6dso_op op;
-	struct imu_raw_mqtt_stop mqtt_stop;
-	int32_t odr;
-	unsigned long watermark;
+  /* The rest is the service's. */
+  struct lsm6dso_op op;
+  struct imu_raw_mqtt_stop mqtt_stop;
+  int32_t odr;
+  unsigned long watermark;
 };
 
 PT_THREAD(imu_stream_start_pt(struct imu_stream_start *start));

@@ -18,14 +18,15 @@ store, the record of fatal errors, I2C0 (`i2c`, `i2c_dma`), the LSM6DSOX and the
 
 ## Requirements
 
-As for the [FreeRTOS build](../freertos/README.md) (a Linux PC, `git`, `python3`, `cmake`, `ninja`, `gcc`, ...).
+As for the [FreeRTOS build](../freertos/README.md) (a Linux PC, `git`, `python3`, `cmake`, `ninja`, `gcc`, ...),
+and `uncrustify` for the formatting (on `PATH`; for example `sudo apt install uncrustify`).
 
 ## Setup
 
 None. CMake fetches what is missing under `contiki/` when a build is configured: the Pico SDK and the Arm
 GNU Toolchain (`contiki/pico-sdk.cmake`) and Contiki-NG (`contiki/contiki-ng.cmake`); `picotool` is fetched at
-the first build and `clang-format` by the target `format` or `format-check`. Each version is fixed in its file. What is fetched is not
-in Git. No environment variable is needed.
+the first build. Each version is fixed in its file. What is fetched is not in Git. No environment variable is
+needed.
 
 ## Build
 
@@ -44,9 +45,11 @@ path. `cmake --workflow --preset usb-console` runs both steps. The presets are i
 - `cmake --build --preset usb-console -v` shows the commands.
 - The image holds the day of the build (the Pico SDK's binary info). For an image that does not depend on it:
   `SOURCE_DATE_EPOCH=<seconds> cmake --build --preset usb-console`.
-- Formatting (the list is `contiki/format.cmake`): `cmake --build --preset usb-console --target format-check`
+- Formatting (the list is `contiki/format.cmake`), in Contiki-NG's coding style (`uncrustify` with
+  `tools/code-style/uncrustify.cfg` of the fetched Contiki-NG): `cmake --build --preset usb-console --target format-check`
   names the files that differ, `--target format` rewrites them. Without a build directory:
-  `cmake -DFORMAT=check -P contiki/format.cmake` (and without `-DFORMAT=check` to rewrite).
+  `cmake -DFORMAT=check -P contiki/format.cmake` (and without `-DFORMAT=check` to rewrite); Contiki-NG must have
+  been fetched (`cmake -P contiki/contiki-ng.cmake`).
 
 ## Host tests
 
@@ -168,7 +171,7 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
 | `lib/zperf/` | The iperf3's client and server (protothreads) and the `zperf` command |
 | `platform/` | What runs Contiki-NG on the RP2040 with the Pico SDK: the kernel's build (`contiki_ng.cmake`), the configuration (`contiki-conf.h`), the start's stages and the idle wait, the interrupts' priorities, the levels (interrupt executors) and their timers, the clock, the real-time timer, the interrupt switch, the watchdog |
 | `contiki-ng.cmake` | Fetches Contiki-NG (version and hash) and applies the patches of `patches/contiki-ng/` |
-| `pico-sdk.cmake` | Fetches the Pico SDK, the Arm GNU Toolchain and `clang-format` (versions and hashes) |
+| `pico-sdk.cmake` | Fetches the Pico SDK and the Arm GNU Toolchain (versions and hashes) |
 | `patches/contiki-ng/` | The local patches of Contiki-NG (the hooks around a process's call, for `ps`) |
 | `tests/` | The host tests (`host_tests.cmake`) and the Pico SDK's fakes |
 | `CMakeLists.txt`, `CMakePresets.json` | The top of the build (the Pico SDK, then `app/APP`; or the host tests) and its presets |

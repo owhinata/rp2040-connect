@@ -20,56 +20,65 @@ void fake_irq_run_pending(void);
 void fake_wfi(void);
 void fake_wfe(void);
 
-static inline uint32_t save_and_disable_interrupts(void)
+static inline uint32_t
+save_and_disable_interrupts(void)
 {
-	uint32_t status = fake_primask;
+  uint32_t status = fake_primask;
 
-	fake_primask = 1;
-	return status;
+  fake_primask = 1;
+  return status;
 }
-
-static inline void restore_interrupts(uint32_t status)
+/*---------------------------------------------------------------------------*/
+static inline void
+restore_interrupts(uint32_t status)
 {
-	fake_primask = status;
-	if (status == 0) {
-		fake_irq_run_pending();
-	}
+  fake_primask = status;
+  if(status == 0) {
+    fake_irq_run_pending();
+  }
 }
-
-static inline void enable_interrupts(void)
+/*---------------------------------------------------------------------------*/
+static inline void
+enable_interrupts(void)
 {
-	restore_interrupts(0);
+  restore_interrupts(0);
 }
-
-static inline void __wfi(void)
+/*---------------------------------------------------------------------------*/
+static inline void
+__wfi(void)
 {
-	fake_wfi();
+  fake_wfi();
 }
-
-static inline void __wfe(void)
+/*---------------------------------------------------------------------------*/
+static inline void
+__wfe(void)
 {
-	fake_wfe();
+  fake_wfe();
 }
-
-static inline void __sev(void)
+/*---------------------------------------------------------------------------*/
+static inline void
+__sev(void)
 {
-	fake_sev_count++;
+  fake_sev_count++;
 }
-
+/*---------------------------------------------------------------------------*/
 /* pico/platform/compiler.h's, which hardware/sync.h brings. */
-static inline void __compiler_memory_barrier(void)
+static inline void
+__compiler_memory_barrier(void)
 {
-	__asm__ volatile("" : : : "memory");
+  __asm__ volatile ("" : : : "memory");
 }
-
-static inline void __dmb(void)
+/*---------------------------------------------------------------------------*/
+static inline void
+__dmb(void)
 {
-	__sync_synchronize();
+  __sync_synchronize();
 }
-
-static inline void __dsb(void)
+/*---------------------------------------------------------------------------*/
+static inline void
+__dsb(void)
 {
-	__sync_synchronize();
+  __sync_synchronize();
 }
-
+/*---------------------------------------------------------------------------*/
 #endif /* FAKE_HARDWARE_SYNC_H */

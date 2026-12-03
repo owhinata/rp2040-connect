@@ -58,7 +58,7 @@
 /* Types and constants ------------------------------------------------------*/
 
 struct z_os_contiki_thread {
-	char name[32];
+  char name[32];
 };
 
 typedef struct z_os_contiki_thread *z_os_thread_t;
@@ -73,23 +73,20 @@ typedef int z_os_woken_t;
 #define Z_OS_THREAD_RESERVED  0
 
 struct k_mutex {
-	uint32_t count;
+  uint32_t count;
 };
 
-#define Z_MUTEX_INITIALIZER(obj)                                                                   \
-	{                                                                                          \
-		.count = 0                                                                         \
-	}
+#define Z_MUTEX_INITIALIZER(obj) { .count = 0 }
 
 /* common/compat/port/pico_sdk/fault.c */
 void app_assert_failed(const char *file, int line);
 
-#define Z_OS_ASSERT(test)                                                                          \
-	do {                                                                                       \
-		if (!(test)) {                                                                     \
-			app_assert_failed(__FILE__, __LINE__);                                     \
-		}                                                                                  \
-	} while (0)
+#define Z_OS_ASSERT(test) \
+        do { \
+          if(!(test)) { \
+            app_assert_failed(__FILE__, __LINE__); \
+          } \
+        } while(0)
 
 /* zephyr_kernel_os.c */
 extern struct z_os_contiki_thread z_os_contiki_main;
@@ -100,94 +97,106 @@ extern uint32_t z_os_contiki_lock_state;
 
 /* Context and lock ---------------------------------------------------------*/
 
-static inline bool z_os_in_isr(void)
+static inline bool
+z_os_in_isr(void)
 {
-	return __get_current_exception() != 0;
+  return __get_current_exception() != 0;
 }
-
+/*---------------------------------------------------------------------------*/
 /* The main loop runs from main()'s first line: nothing comes before it. */
-static inline bool z_os_pre_kernel(void)
+static inline bool
+z_os_pre_kernel(void)
 {
-	return false;
+  return false;
 }
-
-static inline void z_os_task_lock(void)
+/*---------------------------------------------------------------------------*/
+static inline void
+z_os_task_lock(void)
 {
-	uint32_t state = save_and_disable_interrupts();
+  uint32_t state = save_and_disable_interrupts();
 
-	if (z_os_contiki_lock_count++ == 0) {
-		z_os_contiki_lock_state = state;
-	}
+  if(z_os_contiki_lock_count++ == 0) {
+    z_os_contiki_lock_state = state;
+  }
 }
-
-static inline void z_os_task_unlock(void)
+/*---------------------------------------------------------------------------*/
+static inline void
+z_os_task_unlock(void)
 {
-	if (--z_os_contiki_lock_count == 0) {
-		restore_interrupts(z_os_contiki_lock_state);
-	}
+  if(--z_os_contiki_lock_count == 0) {
+    restore_interrupts(z_os_contiki_lock_state);
+  }
 }
-
-static inline uint32_t z_os_isr_lock(void)
+/*---------------------------------------------------------------------------*/
+static inline uint32_t
+z_os_isr_lock(void)
 {
-	return save_and_disable_interrupts();
+  return save_and_disable_interrupts();
 }
-
-static inline void z_os_isr_unlock(uint32_t state)
+/*---------------------------------------------------------------------------*/
+static inline void
+z_os_isr_unlock(uint32_t state)
 {
-	restore_interrupts(state);
+  restore_interrupts(state);
 }
-
 /* Threads ------------------------------------------------------------------*/
 
-static inline z_os_thread_t z_os_thread_self(void)
+static inline z_os_thread_t
+z_os_thread_self(void)
 {
-	return &z_os_contiki_main;
+  return &z_os_contiki_main;
 }
-
-static inline z_os_prio_t z_os_thread_prio_self(void)
+/*---------------------------------------------------------------------------*/
+static inline z_os_prio_t
+z_os_thread_prio_self(void)
 {
-	return 0;
+  return 0;
 }
-
-static inline int z_os_thread_start(void (*fn)(void *arg), const char *name, void *stack,
-				    size_t stack_size, int prio, void *arg, z_os_thread_t *tid)
+/*---------------------------------------------------------------------------*/
+static inline int
+z_os_thread_start(void (*fn)(void *arg), const char *name, void *stack,
+                  size_t stack_size, int prio, void *arg, z_os_thread_t *tid)
 {
-	(void)fn;
-	(void)name;
-	(void)stack;
-	(void)stack_size;
-	(void)prio;
-	(void)arg;
-	(void)tid;
-	return -ENOSYS;
+  (void)fn;
+  (void)name;
+  (void)stack;
+  (void)stack_size;
+  (void)prio;
+  (void)arg;
+  (void)tid;
+  return -ENOSYS;
 }
-
+/*---------------------------------------------------------------------------*/
 /* Only a thread that z_os_thread_start() made ends. */
-static inline void z_os_thread_exit(void)
+static inline void
+z_os_thread_exit(void)
 {
-	panic("z_os_thread_exit");
+  panic("z_os_thread_exit");
 }
-
-static inline char *z_os_thread_name(z_os_thread_t tid)
+/*---------------------------------------------------------------------------*/
+static inline char *
+z_os_thread_name(z_os_thread_t tid)
 {
-	return tid->name;
+  return tid->name;
 }
-
+/*---------------------------------------------------------------------------*/
 /* No other thread to give the turn to. */
-static inline void z_os_yield(void)
+static inline void
+z_os_yield(void)
 {
 }
-
-static inline void *z_os_thread_local_get(void)
+/*---------------------------------------------------------------------------*/
+static inline void *
+z_os_thread_local_get(void)
 {
-	return z_os_contiki_local;
+  return z_os_contiki_local;
 }
-
-static inline void z_os_thread_local_set(void *value)
+/*---------------------------------------------------------------------------*/
+static inline void
+z_os_thread_local_set(void *value)
 {
-	z_os_contiki_local = value;
+  z_os_contiki_local = value;
 }
-
 /* Waits and wakes ------------------------------------------------------------*/
 
 /* Waits until the wake flag is set or the TIMER reaches END_US
@@ -196,97 +205,109 @@ static inline void z_os_thread_local_set(void *value)
  * ends the wait: the handler's interrupt is pending, also when it comes
  * between the check and the WFI.
  */
-static inline void z_os_contiki_wait_until(uint64_t end_us, bool for_wake)
+static inline void
+z_os_contiki_wait_until(uint64_t end_us, bool for_wake)
 {
-	while (!(for_wake && z_os_contiki_woken)) {
-		if (end_us != UINT64_MAX && rp2040_timer_us() >= end_us) {
-			return;
-		}
-		idle_arch_wait(for_wake ? &z_os_contiki_woken : NULL, end_us);
-	}
+  while(!(for_wake && z_os_contiki_woken)) {
+    if(end_us != UINT64_MAX && rp2040_timer_us() >= end_us) {
+      return;
+    }
+    idle_arch_wait(for_wake ? &z_os_contiki_woken : NULL, end_us);
+  }
 }
-
+/*---------------------------------------------------------------------------*/
 /* The tick + TICKS, the tick being Contiki-NG's clock_time(). */
-static inline uint64_t z_os_contiki_tick_end(z_os_ticks_t ticks)
+static inline uint64_t
+z_os_contiki_tick_end(z_os_ticks_t ticks)
 {
-	return (rp2040_timer_us() / 1000 + ticks) * 1000;
+  return (rp2040_timer_us() / 1000 + ticks) * 1000;
 }
-
-static inline void z_os_wait_prepare(void)
+/*---------------------------------------------------------------------------*/
+static inline void
+z_os_wait_prepare(void)
 {
-	z_os_contiki_woken = false;
+  z_os_contiki_woken = false;
 }
-
-static inline void z_os_wait(z_os_ticks_t ticks)
+/*---------------------------------------------------------------------------*/
+static inline void
+z_os_wait(z_os_ticks_t ticks)
 {
-	z_os_contiki_wait_until(
-		ticks == Z_OS_TICKS_FOREVER ? UINT64_MAX : z_os_contiki_tick_end(ticks), true);
-	z_os_contiki_woken = false;
+  z_os_contiki_wait_until(
+    ticks == Z_OS_TICKS_FOREVER ? UINT64_MAX : z_os_contiki_tick_end(ticks), true);
+  z_os_contiki_woken = false;
 }
-
-static inline void z_os_wake(z_os_thread_t tid)
+/*---------------------------------------------------------------------------*/
+static inline void
+z_os_wake(z_os_thread_t tid)
 {
-	(void)tid;
-	z_os_contiki_woken = true;
+  (void)tid;
+  z_os_contiki_woken = true;
 }
-
+/*---------------------------------------------------------------------------*/
 /* The main loop is not "more urgent" than itself: no switch. */
-static inline void z_os_wake_from_isr(z_os_thread_t tid, z_os_woken_t *woken)
+static inline void
+z_os_wake_from_isr(z_os_thread_t tid, z_os_woken_t *woken)
 {
-	(void)tid;
-	(void)woken;
-	z_os_contiki_woken = true;
+  (void)tid;
+  (void)woken;
+  z_os_contiki_woken = true;
 }
-
-static inline void z_os_yield_from_isr(z_os_woken_t woken)
+/*---------------------------------------------------------------------------*/
+static inline void
+z_os_yield_from_isr(z_os_woken_t woken)
 {
-	(void)woken;
+  (void)woken;
 }
-
 /* Time ---------------------------------------------------------------------*/
 
-static inline void z_os_sleep(z_os_ticks_t ticks)
+static inline void
+z_os_sleep(z_os_ticks_t ticks)
 {
-	z_os_contiki_wait_until(z_os_contiki_tick_end(ticks), false);
+  z_os_contiki_wait_until(z_os_contiki_tick_end(ticks), false);
 }
-
-static inline void z_os_suspend(void)
+/*---------------------------------------------------------------------------*/
+static inline void
+z_os_suspend(void)
 {
-	idle_arch_wait(NULL, UINT64_MAX);
+  idle_arch_wait(NULL, UINT64_MAX);
 }
-
-static inline void z_os_busy_wait_us(uint32_t us)
+/*---------------------------------------------------------------------------*/
+static inline void
+z_os_busy_wait_us(uint32_t us)
 {
-	busy_wait_us_32(us);
+  busy_wait_us_32(us);
 }
-
-static inline uint64_t z_os_clock_us(void)
+/*---------------------------------------------------------------------------*/
+static inline uint64_t
+z_os_clock_us(void)
 {
-	return rp2040_timer_us();
+  return rp2040_timer_us();
 }
-
 /* Mutexes --------------------------------------------------------------------*/
 
-static inline int z_os_mutex_init(struct k_mutex *mutex)
+static inline int
+z_os_mutex_init(struct k_mutex *mutex)
 {
-	mutex->count = 0;
-	return 0;
+  mutex->count = 0;
+  return 0;
 }
-
-static inline bool z_os_mutex_lock(struct k_mutex *mutex, z_os_ticks_t ticks)
+/*---------------------------------------------------------------------------*/
+static inline bool
+z_os_mutex_lock(struct k_mutex *mutex, z_os_ticks_t ticks)
 {
-	(void)ticks;
-	mutex->count++;
-	return true;
+  (void)ticks;
+  mutex->count++;
+  return true;
 }
-
-static inline int z_os_mutex_unlock(struct k_mutex *mutex)
+/*---------------------------------------------------------------------------*/
+static inline int
+z_os_mutex_unlock(struct k_mutex *mutex)
 {
-	if (mutex->count == 0) {
-		return -EINVAL;
-	}
-	mutex->count--;
-	return 0;
+  if(mutex->count == 0) {
+    return -EINVAL;
+  }
+  mutex->count--;
+  return 0;
 }
-
+/*---------------------------------------------------------------------------*/
 #endif /* CONTIKI_LIB_COMPAT_ZEPHYR_KERNEL_OS_IMPL_H */

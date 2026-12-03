@@ -15,26 +15,31 @@
 #include "contiki.h"
 #include "sys/int-master.h"
 
-void int_master_enable(void)
+void
+int_master_enable(void)
 {
-	enable_interrupts();
+  enable_interrupts();
 }
-
-int_master_status_t int_master_read_and_disable(void)
+/*---------------------------------------------------------------------------*/
+int_master_status_t
+int_master_read_and_disable(void)
 {
-	return save_and_disable_interrupts();
+  return save_and_disable_interrupts();
 }
-
-void int_master_status_set(int_master_status_t status)
+/*---------------------------------------------------------------------------*/
+void
+int_master_status_set(int_master_status_t status)
 {
-	restore_interrupts(status);
+  restore_interrupts(status);
 }
-
+/*---------------------------------------------------------------------------*/
 /* PRIMASK, as save_and_disable_interrupts() returns it, then put back. */
-bool int_master_is_enabled(void)
+bool
+int_master_is_enabled(void)
 {
-	uint32_t status = save_and_disable_interrupts();
+  uint32_t status = save_and_disable_interrupts();
 
-	restore_interrupts(status);
-	return status == 0;
+  restore_interrupts(status);
+  return status == 0;
 }
+/*---------------------------------------------------------------------------*/

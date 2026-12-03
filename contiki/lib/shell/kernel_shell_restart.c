@@ -12,11 +12,13 @@
 #include "contiki_kernel_shell.h"
 #include "kernel_shell_os.h"
 
-void contiki_kernel_shell_restart(bool bootsel, uint32_t delay_ms)
+void
+contiki_kernel_shell_restart(bool bootsel, uint32_t delay_ms)
 {
-	if (bootsel) {
-		kernel_shell_os_bootsel(delay_ms);
-	} else {
-		kernel_shell_os_reboot(delay_ms);
-	}
+  if(bootsel) {
+    kernel_shell_os_bootsel(delay_ms);
+  } else {
+    kernel_shell_os_reboot(delay_ms);
+  }
 }
+/*---------------------------------------------------------------------------*/

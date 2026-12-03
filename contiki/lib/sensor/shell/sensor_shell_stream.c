@@ -109,7 +109,7 @@ static volatile bool handed;
 static volatile bool first;
 static struct waker on_waker;
 static struct waker first_waker;
-static const struct waker printer = {.process = &sensor_shell_process};
+static const struct waker printer = { .process = &sensor_shell_process };
 static struct lsm6dso_stream_live live;
 
 /* The task's state. */
@@ -117,283 +117,291 @@ static struct lsm6dso_stream_step step;
 static struct wtimer timer;
 
 /* The end of "on"'s wait. */
-static void first_done(void)
+static void
+first_done(void)
 {
-	if (first) {
-		first = false;
-		waker_wake(&first_waker);
-	}
+  if(first) {
+    first = false;
+    waker_wake(&first_waker);
+  }
 }
-
+/*---------------------------------------------------------------------------*/
 static PT_THREAD(stream_task_thread(struct pt *pt))
 {
-	static bool poll;
+  static bool poll;
 
-	PT_BEGIN(pt);
-	for (;;) {
-		PT_WAIT_UNTIL(pt, start);
-		start = false;
-		poll = false;
-		if (iodev_sensor_shell_trigger.trigger != SENSOR_TRIG_FIFO_WATERMARK ||
-		    iodev_sensor_shell_trigger.opt != SENSOR_STREAM_DATA_INCLUDE) {
-			live.error = -ENOTSUP;
-		} else if (lsm6dso_contiki_stream_submit(STREAM_DEVICE, &live) != 0) {
-			live.error = -EBUSY;
-		} else {
-			live.error = 0;
-			first_done();
-		}
-		live.outcome = LSM6DSO_STREAM_END;
-		while (live.error == 0) {
-			if (poll) {
-				wtimer_set(&timer, time_us_64() + LSM6DSO_STREAM_POLL_MS * 1000U);
-			}
-			PT_WAIT_UNTIL(pt, STREAM_DEVICE->stream.work.pending ||
-						  (poll && wtimer_expired(&timer)));
-			wtimer_stop(&timer);
-			(void)lsm6dso_contiki_stream_take_work(STREAM_DEVICE);
-			PT_SPAWN(pt, &step.pt, lsm6dso_stream_step_run(&step, STREAM_DEVICE));
-			if (live.outcome == LSM6DSO_STREAM_END) {
-				break;
-			}
-			poll = true;
-			if (live.outcome == LSM6DSO_STREAM_BATCH) {
-				handed = true;
-				waker_wake(&printer);
-				PT_WAIT_UNTIL(pt, !handed);
-			}
-		}
-		handed = true;
-		waker_wake(&printer);
-		PT_WAIT_UNTIL(pt, !handed);
-	}
-	PT_END(pt);
+  PT_BEGIN(pt);
+  for(;;) {
+    PT_WAIT_UNTIL(pt, start);
+    start = false;
+    poll = false;
+    if(iodev_sensor_shell_trigger.trigger != SENSOR_TRIG_FIFO_WATERMARK ||
+       iodev_sensor_shell_trigger.opt != SENSOR_STREAM_DATA_INCLUDE) {
+      live.error = -ENOTSUP;
+    } else if(lsm6dso_contiki_stream_submit(STREAM_DEVICE, &live) != 0) {
+      live.error = -EBUSY;
+    } else {
+      live.error = 0;
+      first_done();
+    }
+    live.outcome = LSM6DSO_STREAM_END;
+    while(live.error == 0) {
+      if(poll) {
+        wtimer_set(&timer, time_us_64() + LSM6DSO_STREAM_POLL_MS * 1000U);
+      }
+      PT_WAIT_UNTIL(pt, STREAM_DEVICE->stream.work.pending ||
+                    (poll && wtimer_expired(&timer)));
+      wtimer_stop(&timer);
+      (void)lsm6dso_contiki_stream_take_work(STREAM_DEVICE);
+      PT_SPAWN(pt, &step.pt, lsm6dso_stream_step_run(&step, STREAM_DEVICE));
+      if(live.outcome == LSM6DSO_STREAM_END) {
+        break;
+      }
+      poll = true;
+      if(live.outcome == LSM6DSO_STREAM_BATCH) {
+        handed = true;
+        waker_wake(&printer);
+        PT_WAIT_UNTIL(pt, !handed);
+      }
+    }
+    handed = true;
+    waker_wake(&printer);
+    PT_WAIT_UNTIL(pt, !handed);
+  }
+  PT_END(pt);
 }
-
+/*---------------------------------------------------------------------------*/
 /* Whether the session that started the stream has lost its terminal since
  * (its Telnet client went, or another came): the stream is then canceled,
  * as "off" would, and the outcome dropped.
  */
-static bool sensor_shell_stream_orphaned(void)
+static bool
+sensor_shell_stream_orphaned(void)
 {
-	if (!handle_valid || handle != request ||
-	    sensor_shell_os_terminal(ctx.sh) == stream_terminal) {
-		return false;
-	}
-	live.canceled = true;
-	handle_valid = false;
-	return true;
+  if(!handle_valid || handle != request ||
+     sensor_shell_os_terminal(ctx.sh) == stream_terminal) {
+    return false;
+  }
+  live.canceled = true;
+  handle_valid = false;
+  return true;
 }
-
+/*---------------------------------------------------------------------------*/
 /* The C's processing thread: the outcome the task handed over. */
-static void sensor_shell_stream_print(void)
+static void
+sensor_shell_stream_print(void)
 {
-	bool end = live.outcome == LSM6DSO_STREAM_END;
+  bool end = live.outcome == LSM6DSO_STREAM_END;
 
-	if (!sensor_shell_stream_orphaned()) {
-		if (!end) {
-			sensor_shell_processing_callback(0, live.buf, live.len, &ctx);
-		} else if (live.error != -ECANCELED) {
-			sensor_shell_processing_callback(live.error, NULL, 0, &ctx);
-		}
-	}
-	if (end) {
-		if (handle_valid && handle == request) {
-			handle_valid = false;
-		}
-		free(live.buf);
-		live.buf = NULL;
-		busy = false;
-		if (on_waiting) {
-			waker_wake(&on_waker);
-		}
-	}
-	first_done();
+  if(!sensor_shell_stream_orphaned()) {
+    if(!end) {
+      sensor_shell_processing_callback(0, live.buf, live.len, &ctx);
+    } else if(live.error != -ECANCELED) {
+      sensor_shell_processing_callback(live.error, NULL, 0, &ctx);
+    }
+  }
+  if(end) {
+    if(handle_valid && handle == request) {
+      handle_valid = false;
+    }
+    free(live.buf);
+    live.buf = NULL;
+    busy = false;
+    if(on_waiting) {
+      waker_wake(&on_waker);
+    }
+  }
+  first_done();
 }
-
+/*---------------------------------------------------------------------------*/
 PROCESS_THREAD(sensor_shell_process, ev, data)
 {
-	(void)data;
+  (void)data;
 
-	PROCESS_BEGIN();
-	for (;;) {
-		PROCESS_WAIT_EVENT_UNTIL(ev == PROCESS_EVENT_POLL);
-		if (handed) {
-			sensor_shell_stream_print();
-			handed = false;
-			executor_task_wake(&stream_task);
-		}
-	}
-	PROCESS_END();
+  PROCESS_BEGIN();
+  for(;;) {
+    PROCESS_WAIT_EVENT_UNTIL(ev == PROCESS_EVENT_POLL);
+    if(handed) {
+      sensor_shell_stream_print();
+      handed = false;
+      executor_task_wake(&stream_task);
+    }
+  }
+  PROCESS_END();
 }
-
-int sensor_shell_stream_start(void)
+/*---------------------------------------------------------------------------*/
+int
+sensor_shell_stream_start(void)
 {
-	process_start(&sensor_shell_process, NULL);
-	return executor_task_start(&stream_task);
+  process_start(&sensor_shell_process, NULL);
+  return executor_task_start(&stream_task);
 }
-
-uint32_t sensor_shell_os_terminal(const struct shell *sh)
+/*---------------------------------------------------------------------------*/
+uint32_t
+sensor_shell_os_terminal(const struct shell *sh)
 {
-	return shell_console_terminal(sh->console);
+  return shell_console_terminal(sh->console);
 }
-
+/*---------------------------------------------------------------------------*/
 /* "on" after the handler's checks: the hand-over and the wait for the
  * submit (and the printing of its refusal).
  */
 static PT_THREAD(stream_on_thread(struct pt *pt, const struct shell *sh))
 {
-	PT_BEGIN(pt);
-	if (on_waiting) {
-		/* An "on" of the other session still waits, after an "off":
-		 * this one takes its place (NEXT_CTX is this one's by now).
-		 */
-		waker_wake(&on_waker);
-	}
-	on_waker = waker_current();
-	on_waiting = true;
-	PT_WAIT_UNTIL(pt, !busy || !handle_valid || next_ctx.sh != sh || shell_pt_cancelled(sh));
-	if (next_ctx.sh != sh) {
-		/* "off", then the other session's "on": the wait is its own. */
-		PT_EXIT(pt);
-	}
-	on_waiting = false;
-	if (!handle_valid) {
-		/* "off" or the loss of the terminal came first. */
-		PT_EXIT(pt);
-	}
-	if (busy || shell_pt_cancelled(sh)) {
-		handle_valid = false;
-		PT_EXIT(pt);
-	}
-	live.buf = malloc(LSM6DSO_STREAM_BUFFER_SIZE);
-	if (live.buf == NULL) {
-		handle_valid = false;
-		shell_error(sh, "Failed to start stream");
-		PT_EXIT(pt);
-	}
-	live.size = LSM6DSO_STREAM_BUFFER_SIZE;
-	ctx = next_ctx;
-	stream_terminal = next_terminal;
-	if (++request == 0) {
-		request = 1;
-	}
-	handle = request;
-	busy = true;
-	first_waker = waker_current();
-	first = true;
-	start = true;
-	executor_task_wake(&stream_task);
-	PT_WAIT_UNTIL(pt, !first || shell_pt_cancelled(sh));
-	PT_END(pt);
+  PT_BEGIN(pt);
+  if(on_waiting) {
+    /* An "on" of the other session still waits, after an "off":
+     * this one takes its place (NEXT_CTX is this one's by now).
+     */
+    waker_wake(&on_waker);
+  }
+  on_waker = waker_current();
+  on_waiting = true;
+  PT_WAIT_UNTIL(pt, !busy || !handle_valid || next_ctx.sh != sh || shell_pt_cancelled(sh));
+  if(next_ctx.sh != sh) {
+    /* "off", then the other session's "on": the wait is its own. */
+    PT_EXIT(pt);
+  }
+  on_waiting = false;
+  if(!handle_valid) {
+    /* "off" or the loss of the terminal came first. */
+    PT_EXIT(pt);
+  }
+  if(busy || shell_pt_cancelled(sh)) {
+    handle_valid = false;
+    PT_EXIT(pt);
+  }
+  live.buf = malloc(LSM6DSO_STREAM_BUFFER_SIZE);
+  if(live.buf == NULL) {
+    handle_valid = false;
+    shell_error(sh, "Failed to start stream");
+    PT_EXIT(pt);
+  }
+  live.size = LSM6DSO_STREAM_BUFFER_SIZE;
+  ctx = next_ctx;
+  stream_terminal = next_terminal;
+  if(++request == 0) {
+    request = 1;
+  }
+  handle = request;
+  busy = true;
+  first_waker = waker_current();
+  first = true;
+  start = true;
+  executor_task_wake(&stream_task);
+  PT_WAIT_UNTIL(pt, !first || shell_pt_cancelled(sh));
+  PT_END(pt);
 }
-
-static int sensor_shell_stream(const struct shell *sh, size_t argc, char *argv[])
+/*---------------------------------------------------------------------------*/
+static int
+sensor_shell_stream(const struct shell *sh, size_t argc, char *argv[])
 {
-	const struct device *dev = device_get_binding(argv[1]);
+  const struct device *dev = device_get_binding(argv[1]);
 
-	if (argc != 5 && argc != 3) {
-		shell_error(sh, "Wrong number of arguments (%zu)", argc);
-		return -EINVAL;
-	}
+  if(argc != 5 && argc != 3) {
+    shell_error(sh, "Wrong number of arguments (%zu)", argc);
+    return -EINVAL;
+  }
 
-	if (dev == NULL) {
-		shell_error(sh, "Device unknown (%s)", argv[1]);
-		return -ENODEV;
-	}
+  if(dev == NULL) {
+    shell_error(sh, "Device unknown (%s)", argv[1]);
+    return -ENODEV;
+  }
 
-	if (strcmp("off", argv[2]) == 0) {
-		if (handle_valid) {
-			shell_info(sh, "Disabling existing stream");
-			if (busy && handle == request) {
-				live.canceled = true;
-			}
-		}
-		handle_valid = false;
-		if (on_waiting) {
-			waker_wake(&on_waker);
-		}
-		return 0;
-	}
+  if(strcmp("off", argv[2]) == 0) {
+    if(handle_valid) {
+      shell_info(sh, "Disabling existing stream");
+      if(busy && handle == request) {
+        live.canceled = true;
+      }
+    }
+    handle_valid = false;
+    if(on_waiting) {
+      waker_wake(&on_waker);
+    }
+    return 0;
+  }
 
-	if (strcmp("on", argv[2]) != 0) {
-		shell_error(sh, "Unknown streaming operation (%s)", argv[2]);
-		return -EINVAL;
-	}
+  if(strcmp("on", argv[2]) != 0) {
+    shell_error(sh, "Unknown streaming operation (%s)", argv[2]);
+    return -EINVAL;
+  }
 
-	/* "on" takes a trigger and its operation; three words are "off". */
-	if (argc != 5) {
-		shell_error(sh, "Wrong number of arguments (%zu)", argc);
-		return -EINVAL;
-	}
+  /* "on" takes a trigger and its operation; three words are "off". */
+  if(argc != 5) {
+    shell_error(sh, "Wrong number of arguments (%zu)", argc);
+    return -EINVAL;
+  }
 
-	/* A running stream goes on; its trigger below is not touched. */
-	if (handle_valid) {
-		shell_error(sh, "A stream is already running");
-		return -EBUSY;
-	}
+  /* A running stream goes on; its trigger below is not touched. */
+  if(handle_valid) {
+    shell_error(sh, "A stream is already running");
+    return -EBUSY;
+  }
 
-	if (strcmp("double_tap", argv[3]) == 0) {
-		iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_DOUBLE_TAP;
-	} else if (strcmp("data_ready", argv[3]) == 0) {
-		iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_DATA_READY;
-	} else if (strcmp("delta", argv[3]) == 0) {
-		iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_DELTA;
-	} else if (strcmp("freefall", argv[3]) == 0) {
-		iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_FREEFALL;
-	} else if (strcmp("motion", argv[3]) == 0) {
-		iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_MOTION;
-	} else if (strcmp("near_far", argv[3]) == 0) {
-		iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_NEAR_FAR;
-	} else if (strcmp("stationary", argv[3]) == 0) {
-		iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_STATIONARY;
-	} else if (strcmp("threshold", argv[3]) == 0) {
-		iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_THRESHOLD;
-	} else if (strcmp("fifo_wm", argv[3]) == 0) {
-		iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_FIFO_WATERMARK;
-	} else if (strcmp("fifo_full", argv[3]) == 0) {
-		iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_FIFO_FULL;
-	} else if (strcmp("tap", argv[3]) == 0) {
-		iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_TAP;
-	} else if (strcmp("timer", argv[3]) == 0) {
-		iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_TIMER;
-	} else {
-		shell_error(sh, "Invalid trigger (%s)", argv[3]);
-		return -EINVAL;
-	}
+  if(strcmp("double_tap", argv[3]) == 0) {
+    iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_DOUBLE_TAP;
+  } else if(strcmp("data_ready", argv[3]) == 0) {
+    iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_DATA_READY;
+  } else if(strcmp("delta", argv[3]) == 0) {
+    iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_DELTA;
+  } else if(strcmp("freefall", argv[3]) == 0) {
+    iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_FREEFALL;
+  } else if(strcmp("motion", argv[3]) == 0) {
+    iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_MOTION;
+  } else if(strcmp("near_far", argv[3]) == 0) {
+    iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_NEAR_FAR;
+  } else if(strcmp("stationary", argv[3]) == 0) {
+    iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_STATIONARY;
+  } else if(strcmp("threshold", argv[3]) == 0) {
+    iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_THRESHOLD;
+  } else if(strcmp("fifo_wm", argv[3]) == 0) {
+    iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_FIFO_WATERMARK;
+  } else if(strcmp("fifo_full", argv[3]) == 0) {
+    iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_FIFO_FULL;
+  } else if(strcmp("tap", argv[3]) == 0) {
+    iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_TAP;
+  } else if(strcmp("timer", argv[3]) == 0) {
+    iodev_sensor_shell_trigger.trigger = SENSOR_TRIG_TIMER;
+  } else {
+    shell_error(sh, "Invalid trigger (%s)", argv[3]);
+    return -EINVAL;
+  }
 
-	if (strcmp("incl", argv[4]) == 0) {
-		iodev_sensor_shell_trigger.opt = SENSOR_STREAM_DATA_INCLUDE;
-	} else if (strcmp("drop", argv[4]) == 0) {
-		iodev_sensor_shell_trigger.opt = SENSOR_STREAM_DATA_DROP;
-	} else if (strcmp("nop", argv[4]) == 0) {
-		iodev_sensor_shell_trigger.opt = SENSOR_STREAM_DATA_NOP;
-	} else {
-		shell_error(sh, "Unknown trigger op (%s)", argv[4]);
-		return -EINVAL;
-	}
+  if(strcmp("incl", argv[4]) == 0) {
+    iodev_sensor_shell_trigger.opt = SENSOR_STREAM_DATA_INCLUDE;
+  } else if(strcmp("drop", argv[4]) == 0) {
+    iodev_sensor_shell_trigger.opt = SENSOR_STREAM_DATA_DROP;
+  } else if(strcmp("nop", argv[4]) == 0) {
+    iodev_sensor_shell_trigger.opt = SENSOR_STREAM_DATA_NOP;
+  } else {
+    shell_error(sh, "Unknown trigger op (%s)", argv[4]);
+    return -EINVAL;
+  }
 
-	shell_print(sh, "Enabling stream...");
+  shell_print(sh, "Enabling stream...");
 
-	next_ctx.dev = dev;
-	next_ctx.sh = sh;
-	next_terminal = sensor_shell_os_terminal(sh);
-	handle_valid = true;
-	handle = 0;
+  next_ctx.dev = dev;
+  next_ctx.sh = sh;
+  next_terminal = sensor_shell_os_terminal(sh);
+  handle_valid = true;
+  handle = 0;
 
-	int rc = shell_pt_start(sh, stream_on_thread);
+  int rc = shell_pt_start(sh, stream_on_thread);
 
-	if (rc != 0) {
-		handle_valid = false;
-		shell_error(sh, "Failed to start stream");
-	}
-	return rc;
+  if(rc != 0) {
+    handle_valid = false;
+    shell_error(sh, "Failed to start stream");
+  }
+  return rc;
 }
-
-int cmd_sensor_stream(const struct shell *sh, size_t argc, char *argv[])
+/*---------------------------------------------------------------------------*/
+int
+cmd_sensor_stream(const struct shell *sh, size_t argc, char *argv[])
 {
-	/* One command runs at a time in the main loop: the C's stream_lock
-	 * has nothing to keep apart.
-	 */
-	return sensor_shell_stream(sh, argc, argv);
+  /* One command runs at a time in the main loop: the C's stream_lock
+   * has nothing to keep apart.
+   */
+  return sensor_shell_stream(sh, argc, argv);
 }
+/*---------------------------------------------------------------------------*/

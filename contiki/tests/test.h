@@ -13,23 +13,25 @@
 
 static unsigned int test_count;
 
-#define CHECK(cond)                                                                                \
-	do {                                                                                       \
-		if (!(cond)) {                                                                     \
-			dprintf(2, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                 \
-			exit(1);                                                                   \
-		}                                                                                  \
-	} while (0)
+#define CHECK(cond) \
+        do { \
+          if(!(cond)) { \
+            dprintf(2, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+            exit(1); \
+          } \
+        } while(0)
 
-static inline void test_ok(const char *name)
+static inline void
+test_ok(const char *name)
 {
-	dprintf(1, "ok %u %s\n", ++test_count, name);
+  dprintf(1, "ok %u %s\n", ++test_count, name);
 }
-
-static inline int test_done(void)
+/*---------------------------------------------------------------------------*/
+static inline int
+test_done(void)
 {
-	dprintf(1, "%u tests passed\n", test_count);
-	return 0;
+  dprintf(1, "%u tests passed\n", test_count);
+  return 0;
 }
-
+/*---------------------------------------------------------------------------*/
 #endif /* TEST_H */

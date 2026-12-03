@@ -17,12 +17,13 @@ KV、異常停止の記録、I2C0（`i2c`、`i2c_dma`）、LSM6DSOX と IMU の�
 ## 必要なもの
 
 [FreeRTOS 版](../freertos/README_ja.md)と同じです（Linux の PC、`git`、`python3`、`cmake`、`ninja`、`gcc` など）。
+整形には `uncrustify` が要ります（`PATH` の上のもの。例: `sudo apt install uncrustify`）。
 
 ## 環境構築
 
 要りません。ビルドの構成のときに、足りないものを CMake が `contiki/` の下に取得します: Pico SDK と Arm GNU Toolchain
-（`contiki/pico-sdk.cmake`）、Contiki-NG（`contiki/contiki-ng.cmake`）。`picotool` は最初のビルドで、`clang-format` はターゲット
-`format`・`format-check` が取得します。バージョンはそれぞれのファイルの中で固定しています。取得したものは Git の管理外です。環境変数は要りません。
+（`contiki/pico-sdk.cmake`）、Contiki-NG（`contiki/contiki-ng.cmake`）。`picotool` は最初のビルドで取得します。バージョンはそれぞれの
+ファイルの中で固定しています。取得したものは Git の管理外です。環境変数は要りません。
 
 ## ビルド
 
@@ -41,9 +42,10 @@ cmake --build --preset usb-console
 - `cmake --build --preset usb-console -v` でコマンドを表示します。
 - イメージにはビルドした日付が入ります（Pico SDK の binary info）。日付によらないイメージにするには
   `SOURCE_DATE_EPOCH=<秒> cmake --build --preset usb-console`。
-- 整形（対象の一覧は `contiki/format.cmake`）: `cmake --build --preset usb-console --target format-check` が違うファイルを
+- 整形（対象の一覧は `contiki/format.cmake`）は Contiki-NG のコーディングスタイルです（取得した Contiki-NG の
+  `tools/code-style/uncrustify.cfg` で `uncrustify`）。`cmake --build --preset usb-console --target format-check` が違うファイルを
   表示し、`--target format` が書き直します。ビルドのディレクトリーが無くても `cmake -DFORMAT=check -P contiki/format.cmake`
-  で検査できます（`-DFORMAT=check` を付けなければ書き直し）。
+  で検査できます（`-DFORMAT=check` を付けなければ書き直し）。Contiki-NG を取得してあること（`cmake -P contiki/contiki-ng.cmake`）。
 
 ## ホストテスト
 
@@ -150,7 +152,7 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 | `lib/zperf/` | iperf3 のクライアントとサーバー（protothread）と `zperf` コマンド |
 | `platform/` | Pico SDK の上の RP2040 で Contiki-NG を動かす部分: カーネルのビルド（`contiki_ng.cmake`）、設定（`contiki-conf.h`）、起動の段階とアイドル、割り込みの優先度、段（割り込みの executor）とそのタイマー、時計、rtimer、割り込みの停止、watchdog |
 | `contiki-ng.cmake` | Contiki-NG の取得（バージョンとハッシュ）と、`patches/contiki-ng/` のパッチの適用 |
-| `pico-sdk.cmake` | Pico SDK、Arm GNU Toolchain、`clang-format` の取得（バージョンとハッシュ） |
+| `pico-sdk.cmake` | Pico SDK と Arm GNU Toolchain の取得（バージョンとハッシュ） |
 | `patches/contiki-ng/` | Contiki-NG へのローカルのパッチ（`ps` のためのプロセスの呼び出しのフック） |
 | `tests/` | ホストテスト（`host_tests.cmake`）と、Pico SDK の偽物 |
 | `CMakeLists.txt`、`CMakePresets.json` | ビルドの最上位（Pico SDK、続いて `app/APP`。またはホストテスト）とそのプリセット |

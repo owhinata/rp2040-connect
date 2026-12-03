@@ -37,16 +37,15 @@
 /* The largest information an event carries (Zephyr's
  * NET_EVENT_INFO_MAX_SIZE).
  */
-#define NET_EVENT_INFO_MAX_SIZE                                                                    \
-	(sizeof(struct wifi_scan_result) > sizeof(struct wifi_status)                              \
-		 ? sizeof(struct wifi_scan_result)                                                 \
-		 : sizeof(struct wifi_status))
+#define NET_EVENT_INFO_MAX_SIZE \
+        (sizeof(struct wifi_scan_result) > sizeof(struct wifi_status) ? \
+         sizeof(struct wifi_scan_result) : sizeof(struct wifi_status))
 
 struct mgmt_event_entry {
-	uint64_t event;
-	struct net_if *iface;
-	uint8_t info[NET_EVENT_INFO_MAX_SIZE] __aligned(4);
-	size_t info_length;
+  uint64_t event;
+  struct net_if *iface;
+  uint8_t info[NET_EVENT_INFO_MAX_SIZE] __aligned(4);
+  size_t info_length;
 };
 
 PROCESS(net_mgmt_process, "net_mgmt");
@@ -58,117 +57,125 @@ static unsigned int queue_count;
 
 static struct net_mgmt_event_callback *callbacks;
 
-void net_mgmt_event_notify_with_info(uint64_t mgmt_event, struct net_if *iface, const void *info,
-				     size_t length)
+void
+net_mgmt_event_notify_with_info(uint64_t mgmt_event, struct net_if *iface, const void *info,
+                                size_t length)
 {
-	struct mgmt_event_entry *e;
-	uint32_t status;
+  struct mgmt_event_entry *e;
+  uint32_t status;
 
-	if (info != NULL && length > NET_EVENT_INFO_MAX_SIZE) {
-		return;
-	}
-	status = save_and_disable_interrupts();
-	if (queue_count == NET_MGMT_EVENT_QUEUE_SIZE) {
-		restore_interrupts(status);
-		return;
-	}
-	e = &queue[(queue_head + queue_count) % NET_MGMT_EVENT_QUEUE_SIZE];
-	e->event = mgmt_event;
-	e->iface = iface;
-	e->info_length = 0;
-	if (info != NULL && length > 0) {
-		memcpy(e->info, info, length);
-		e->info_length = length;
-	}
-	queue_count++;
-	restore_interrupts(status);
-	process_poll(&net_mgmt_process);
+  if(info != NULL && length > NET_EVENT_INFO_MAX_SIZE) {
+    return;
+  }
+  status = save_and_disable_interrupts();
+  if(queue_count == NET_MGMT_EVENT_QUEUE_SIZE) {
+    restore_interrupts(status);
+    return;
+  }
+  e = &queue[(queue_head + queue_count) % NET_MGMT_EVENT_QUEUE_SIZE];
+  e->event = mgmt_event;
+  e->iface = iface;
+  e->info_length = 0;
+  if(info != NULL && length > 0) {
+    memcpy(e->info, info, length);
+    e->info_length = length;
+  }
+  queue_count++;
+  restore_interrupts(status);
+  process_poll(&net_mgmt_process);
 }
-
+/*---------------------------------------------------------------------------*/
 /* Under nothing: the list is the processes'. */
-static void mgmt_unlist_callback(struct net_mgmt_event_callback *cb)
+static void
+mgmt_unlist_callback(struct net_mgmt_event_callback *cb)
 {
-	struct net_mgmt_event_callback **p;
+  struct net_mgmt_event_callback **p;
 
-	for (p = &callbacks; *p != NULL; p = &(*p)->next) {
-		if (*p == cb) {
-			*p = cb->next;
-			break;
-		}
-	}
+  for(p = &callbacks; *p != NULL; p = &(*p)->next) {
+    if(*p == cb) {
+      *p = cb->next;
+      break;
+    }
+  }
 }
-
+/*---------------------------------------------------------------------------*/
 /* A callback already in the list is moved to its head, as Zephyr's
  * sys_slist_find_and_remove() before the prepend does.
  */
-void net_mgmt_add_event_callback(struct net_mgmt_event_callback *cb)
+void
+net_mgmt_add_event_callback(struct net_mgmt_event_callback *cb)
 {
-	mgmt_unlist_callback(cb);
-	cb->next = callbacks;
-	callbacks = cb;
+  mgmt_unlist_callback(cb);
+  cb->next = callbacks;
+  callbacks = cb;
 }
-
-void net_mgmt_del_event_callback(struct net_mgmt_event_callback *cb)
+/*---------------------------------------------------------------------------*/
+void
+net_mgmt_del_event_callback(struct net_mgmt_event_callback *cb)
 {
-	mgmt_unlist_callback(cb);
+  mgmt_unlist_callback(cb);
 }
-
-static void mgmt_run_callbacks(const struct mgmt_event_entry *mgmt_event)
+/*---------------------------------------------------------------------------*/
+static void
+mgmt_run_callbacks(const struct mgmt_event_entry *mgmt_event)
 {
-	struct net_mgmt_event_callback *cb;
-	struct net_mgmt_event_callback *next;
+  struct net_mgmt_event_callback *cb;
+  struct net_mgmt_event_callback *next;
 
-	for (cb = callbacks; cb != NULL; cb = next) {
-		next = cb->next;
-		if ((cb->event_mask & mgmt_event->event) == 0) {
-			continue;
-		}
-		if (mgmt_event->info_length > 0) {
-			cb->info = mgmt_event->info;
-			cb->info_length = mgmt_event->info_length;
-		} else {
-			cb->info = NULL;
-			cb->info_length = 0;
-		}
-		cb->handler(cb, mgmt_event->event, mgmt_event->iface);
-	}
+  for(cb = callbacks; cb != NULL; cb = next) {
+    next = cb->next;
+    if((cb->event_mask & mgmt_event->event) == 0) {
+      continue;
+    }
+    if(mgmt_event->info_length > 0) {
+      cb->info = mgmt_event->info;
+      cb->info_length = mgmt_event->info_length;
+    } else {
+      cb->info = NULL;
+      cb->info_length = 0;
+    }
+    cb->handler(cb, mgmt_event->event, mgmt_event->iface);
+  }
 }
-
+/*---------------------------------------------------------------------------*/
 /* The next event copied out of the queue; false when it is empty. */
-static bool mgmt_take(struct mgmt_event_entry *out)
+static bool
+mgmt_take(struct mgmt_event_entry *out)
 {
-	uint32_t status = save_and_disable_interrupts();
+  uint32_t status = save_and_disable_interrupts();
 
-	if (queue_count == 0) {
-		restore_interrupts(status);
-		return false;
-	}
-	*out = queue[queue_head];
-	queue_head = (queue_head + 1) % NET_MGMT_EVENT_QUEUE_SIZE;
-	queue_count--;
-	restore_interrupts(status);
-	return true;
+  if(queue_count == 0) {
+    restore_interrupts(status);
+    return false;
+  }
+  *out = queue[queue_head];
+  queue_head = (queue_head + 1) % NET_MGMT_EVENT_QUEUE_SIZE;
+  queue_count--;
+  restore_interrupts(status);
+  return true;
 }
-
+/*---------------------------------------------------------------------------*/
 PROCESS_THREAD(net_mgmt_process, ev, data)
 {
-	static struct mgmt_event_entry mgmt_event;
+  static struct mgmt_event_entry mgmt_event;
 
-	(void)data;
-	PROCESS_BEGIN();
-	for (;;) {
-		PROCESS_WAIT_EVENT_UNTIL(ev == PROCESS_EVENT_POLL);
-		while (mgmt_take(&mgmt_event)) {
-			mgmt_run_callbacks(&mgmt_event);
-		}
-	}
-	PROCESS_END();
+  (void)data;
+  PROCESS_BEGIN();
+  for(;;) {
+    PROCESS_WAIT_EVENT_UNTIL(ev == PROCESS_EVENT_POLL);
+    while(mgmt_take(&mgmt_event)) {
+      mgmt_run_callbacks(&mgmt_event);
+    }
+  }
+  PROCESS_END();
 }
-
-int net_mgmt_event_init(void)
+/*---------------------------------------------------------------------------*/
+int
+net_mgmt_event_init(void)
 {
-	if (!process_is_running(&net_mgmt_process)) {
-		process_start(&net_mgmt_process, NULL);
-	}
-	return 0;
+  if(!process_is_running(&net_mgmt_process)) {
+    process_start(&net_mgmt_process, NULL);
+  }
+  return 0;
 }
+/*---------------------------------------------------------------------------*/

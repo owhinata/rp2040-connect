@@ -51,11 +51,11 @@
 
 /* A call of the client: the caller's, valid until the protothread ends. */
 struct zperf_upload_call {
-	struct pt pt;
-	/* Set by the caller before each run: end the test. */
-	bool cancel;
-	/* The result: 0 (and *RESULT), or a negative errno. */
-	int ret;
+  struct pt pt;
+  /* Set by the caller before each run: end the test. */
+  bool cancel;
+  /* The result: 0 (and *RESULT), or a negative errno. */
+  int ret;
 };
 
 /* zperf_tcp_upload(): a whole iperf3 test against an iperf3 server
@@ -64,19 +64,19 @@ struct zperf_upload_call {
  * own loop that sets the cancel first).
  */
 PT_THREAD(zperf_tcp_upload_pt(struct zperf_upload_call *c, const struct zperf_upload_params *param,
-			      struct zperf_results *result));
+                              struct zperf_results *result));
 
 /* A call of the server's start or stop: the caller's, valid until the
  * protothread ends.
  */
 struct zperf_server_call {
-	struct pt pt;
-	struct fair_mutex_waiter waiter;
-	/* Set by the caller before each run: stop waiting (the stop). */
-	bool cancel;
-	/* The stop's: the stops answered when it asked. */
-	uint32_t stops;
-	int ret;
+  struct pt pt;
+  struct fair_mutex_waiter waiter;
+  /* Set by the caller before each run: stop waiting (the stop). */
+  bool cancel;
+  /* The stop's: the stops answered when it asked. */
+  uint32_t stops;
+  int ret;
 };
 
 /* zperf_tcp_download(): starts the server (TCP) on PARAM's port; CALLBACK
@@ -86,8 +86,8 @@ struct zperf_server_call {
  * be opened.
  */
 PT_THREAD(zperf_tcp_download_pt(struct zperf_server_call *c,
-				const struct zperf_download_params *param, zperf_callback callback,
-				void *user_data));
+                                const struct zperf_download_params *param, zperf_callback callback,
+                                void *user_data));
 
 /* zperf_tcp_download_stop(): stops it, ending a test in progress, and
  * waits until the server has (within SERVER_POLL_MS and its turn in

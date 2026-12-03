@@ -10,11 +10,12 @@
 
 extern unsigned int fake_exception;
 
-static inline unsigned int __get_current_exception(void)
+static inline unsigned int
+__get_current_exception(void)
 {
-	return fake_exception;
+  return fake_exception;
 }
-
+/*---------------------------------------------------------------------------*/
 #define __not_in_flash_func(name) name
 
 void panic(const char *fmt, ...) __attribute__((noreturn, format(printf, 1, 2)));

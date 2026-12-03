@@ -53,42 +53,42 @@
 #define CHIP_LOOKUPS_MAX    4
 
 struct chip_lookup {
-	enum lsm6dso_cal_kind kind;
-	uint32_t gain;
-	struct lsm6dso_cal cal;
+  enum lsm6dso_cal_kind kind;
+  uint32_t gain;
+  struct lsm6dso_cal cal;
 };
 
 struct chip {
-	uint8_t regs[3][256];
-	uint8_t bank;
-	uint8_t fifo[CHIP_FIFO_MAX][7];
-	size_t fifo_head, fifo_len;
-	/* FIFO_STATUS's count in place of the queue's length, when >= 0. */
-	int fifo_reported;
-	bool overrun, overrun_latched;
-	uint32_t timestamps[CHIP_TIMESTAMPS_MAX];
-	size_t timestamps_head, timestamps_len;
-	uint32_t timestamp;
-	int16_t accel_out[3], gyro_out[3];
-	int16_t gyro_motion;
-	uint32_t gyro_reads;
-	/* The number of the next bus transfer; the one that fails (-1: none). */
-	long transfers;
-	long fail_at;
-	int fail_errno;
-	uint32_t cycle, cycle_step;
-	uint64_t clock_ns, clock_step_ns;
-	int clock_error;
-	int64_t clock_us;
-	struct {
-		bool ready;
-		int enable_error, level, disable_error;
-	} int1;
-	struct chip_lookup lookup[CHIP_LOOKUPS_MAX];
-	size_t lookups;
-	/* The number of log entries, and the last one's kind. */
-	unsigned long logged;
-	char last;
+  uint8_t regs[3][256];
+  uint8_t bank;
+  uint8_t fifo[CHIP_FIFO_MAX][7];
+  size_t fifo_head, fifo_len;
+  /* FIFO_STATUS's count in place of the queue's length, when >= 0. */
+  int fifo_reported;
+  bool overrun, overrun_latched;
+  uint32_t timestamps[CHIP_TIMESTAMPS_MAX];
+  size_t timestamps_head, timestamps_len;
+  uint32_t timestamp;
+  int16_t accel_out[3], gyro_out[3];
+  int16_t gyro_motion;
+  uint32_t gyro_reads;
+  /* The number of the next bus transfer; the one that fails (-1: none). */
+  long transfers;
+  long fail_at;
+  int fail_errno;
+  uint32_t cycle, cycle_step;
+  uint64_t clock_ns, clock_step_ns;
+  int clock_error;
+  int64_t clock_us;
+  struct {
+    bool ready;
+    int enable_error, level, disable_error;
+  } int1;
+  struct chip_lookup lookup[CHIP_LOOKUPS_MAX];
+  size_t lookups;
+  /* The number of log entries, and the last one's kind. */
+  unsigned long logged;
+  char last;
 };
 
 extern struct chip chip;

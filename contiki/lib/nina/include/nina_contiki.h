@@ -63,32 +63,32 @@
 
 /* One command and its reply (nina_proto.c): the caller's state. */
 struct nina_request {
-	struct pt pt;
-	/* The waits and transfers within it. */
-	struct pt sub;
-	struct fair_mutex_waiter waiter;
-	struct nina_os_wait wait;
-	/* The arguments. */
-	const struct nina_proto_param *params;
-	uint8_t *out;
-	size_t cap;
-	uint8_t cmd;
-	uint8_t nparams;
-	bool wide_params;
-	bool wide_response;
-	/* Kept across the waits. */
-	const uint8_t *data;
-	uint8_t *rx;
-	size_t i, j, sent, len, total, left, chunk;
-	int64_t deadline;
-	uint32_t timeout_ms;
-	int value;
-	uint8_t desired;
-	uint8_t response_count;
-	uint8_t c;
-	/* The results: 0 or a negative errno, and the reply's length. */
-	int ret;
-	size_t out_len;
+  struct pt pt;
+  /* The waits and transfers within it. */
+  struct pt sub;
+  struct fair_mutex_waiter waiter;
+  struct nina_os_wait wait;
+  /* The arguments. */
+  const struct nina_proto_param *params;
+  uint8_t *out;
+  size_t cap;
+  uint8_t cmd;
+  uint8_t nparams;
+  bool wide_params;
+  bool wide_response;
+  /* Kept across the waits. */
+  const uint8_t *data;
+  uint8_t *rx;
+  size_t i, j, sent, len, total, left, chunk;
+  int64_t deadline;
+  uint32_t timeout_ms;
+  int value;
+  uint8_t desired;
+  uint8_t response_count;
+  uint8_t c;
+  /* The results: 0 or a negative errno, and the reply's length. */
+  int ret;
+  size_t out_len;
 };
 
 /* nina_proto_request(): the command CMD with NPARAMS parameters (at most
@@ -96,9 +96,11 @@ struct nina_request {
  * 16-bit lengths with WIDE_RESPONSE).  R->ret: 0 with R->out_len, or a
  * negative errno.  The first request resets the module (760 ms).
  */
+/* *INDENT-OFF* */
 PT_THREAD(nina_proto_request_pt(struct nina_request *r, uint8_t cmd,
-				const struct nina_proto_param *params, size_t nparams,
-				bool wide_params, bool wide_response, uint8_t *out, size_t cap));
+                                const struct nina_proto_param *params, size_t nparams,
+                                bool wide_params, bool wide_response, uint8_t *out, size_t cap));
+/* *INDENT-ON* */
 
 /* nina_proto_ip_config(): the address, netmask and gateway (12 bytes)
  * into DATA.  R->ret.
@@ -110,43 +112,45 @@ PT_THREAD(nina_proto_ip_config_pt(struct nina_request *r, uint8_t data[12]));
  * answer) and starts the socket events' waits when it has them; *CAPS:
  * the bits in use.
  */
+/* *INDENT-OFF* */
 PT_THREAD(nina_proto_probe_capabilities_pt(struct pt *pt, struct nina_request *r, uint32_t *caps));
+/* *INDENT-ON* */
 
 /* The waits of the socket loops (nina_wait.h) ------------------------------ */
 
 /* nina_wait(): the caller's state of the wait. */
 struct nina_wait_call {
-	struct pt pt;
-	struct nina_os_wait wait;
-	int64_t end;
-	uint32_t ms;
+  struct pt pt;
+  struct nina_os_wait wait;
+  int64_t end;
+  uint32_t ms;
 };
 
 /* nina_wait(W, POLL_MS, DEADLINE) as a protothread on C's state. */
 PT_THREAD(nina_wait_pt(struct nina_wait_call *c, struct nina_wait *w, uint32_t poll_ms,
-		       int64_t deadline));
+                       int64_t deadline));
 
 /* The Wi-Fi operations (nina_wifi.h) --------------------------------------- */
 
 /* A call of nina_wifi_*_pt(): the caller's state. */
 struct nina_wifi_call {
-	struct pt pt;
-	struct pt sub;
-	struct nina_request req;
-	struct fair_mutex_waiter waiter;
-	struct nina_proto_param args[2];
-	uint8_t value[NINA_WIFI_MAC_LEN];
-	uint8_t answer;
-	bool flag;
-	/* The result: 0 or a negative errno. */
-	int ret;
+  struct pt pt;
+  struct pt sub;
+  struct nina_request req;
+  struct fair_mutex_waiter waiter;
+  struct nina_proto_param args[2];
+  uint8_t value[NINA_WIFI_MAC_LEN];
+  uint8_t answer;
+  bool flag;
+  /* The result: 0 or a negative errno. */
+  int ret;
 };
 
 /* nina_wifi_init(OPS, MAC): the ops kept, the MAC address read, the
  * capabilities asked.  C->ret.
  */
 PT_THREAD(nina_wifi_init_pt(struct nina_wifi_call *c, const struct nina_wifi_ops *ops,
-			    uint8_t mac[NINA_WIFI_MAC_LEN]));
+                            uint8_t mac[NINA_WIFI_MAC_LEN]));
 
 /* nina_wifi_scan(CB, ARG): the scan requested from the Wi-Fi task.  C->ret. */
 PT_THREAD(nina_wifi_scan_pt(struct nina_wifi_call *c, nina_wifi_scan_cb_t cb, void *arg));
@@ -155,7 +159,7 @@ PT_THREAD(nina_wifi_scan_pt(struct nina_wifi_call *c, nina_wifi_scan_cb_t cb, vo
  * attempt left to the Wi-Fi task.  C->ret.
  */
 PT_THREAD(nina_wifi_connect_pt(struct nina_wifi_call *c,
-			       const struct nina_wifi_connect_params *params));
+                               const struct nina_wifi_connect_params *params));
 
 /* nina_wifi_disconnect().  C->ret. */
 PT_THREAD(nina_wifi_disconnect_pt(struct nina_wifi_call *c));
@@ -165,7 +169,7 @@ PT_THREAD(nina_wifi_status_pt(struct nina_wifi_call *c, struct nina_wifi_status 
 
 /* nina_wifi_fw_version(VERSION).  C->ret. */
 PT_THREAD(nina_wifi_fw_version_pt(struct nina_wifi_call *c,
-				  char version[NINA_WIFI_FW_VERSION_SIZE]));
+                                  char version[NINA_WIFI_FW_VERSION_SIZE]));
 
 /* The Wi-Fi task (nina_wifi_thread()): never ends.  Its state is static
  * (one task): one protothread runs it, on PT.
@@ -182,17 +186,17 @@ PT_THREAD(nina_wifi_once_pt(struct pt *pt));
  * order, as struct sockaddr_in has them.
  */
 struct nina_cmd {
-	struct pt pt;
-	struct pt sub;
-	struct nina_request req;
-	struct fair_mutex_waiter waiter;
-	struct nina_proto_param p[4];
-	uint8_t arg[13];
-	uint8_t reply[8];
-	uint8_t i;
-	int value;
-	/* The result: what each command says, or a negative errno. */
-	int ret;
+  struct pt pt;
+  struct pt sub;
+  struct nina_request req;
+  struct fair_mutex_waiter waiter;
+  struct nina_proto_param p[4];
+  uint8_t arg[13];
+  uint8_t reply[8];
+  uint8_t i;
+  int value;
+  /* The result: what each command says, or a negative errno. */
+  int ret;
 };
 
 /* 0x70 (open_locked()): a TCP or UDP socket.  ret: its number, or -ENFILE
@@ -212,7 +216,7 @@ PT_THREAD(nina_cmd_nonblocking_pt(struct nina_cmd *c, uint8_t id));
  * NINA_IPPROTO_TCP; nina_proto.h) set to an int.  ret: 0, or -EIO.
  */
 PT_THREAD(nina_cmd_setsockopt_pt(struct nina_cmd *c, uint8_t id, uint32_t level, uint32_t name,
-				 uint32_t value));
+                                 uint32_t value));
 
 /* set_keepalive(): the four options of an accepted connection's keepalive
  * (nina_sock.h), the first failure ending it.  ret: 0 or the error.
@@ -244,7 +248,7 @@ PT_THREAD(nina_cmd_accept_pt(struct nina_cmd *c, uint8_t id, uint8_t addr[4], ui
  * tells its end), or -EPROTO.
  */
 PT_THREAD(nina_cmd_connect_pt(struct nina_cmd *c, uint8_t id, const uint8_t addr[4],
-			      const uint8_t port[2]));
+                              const uint8_t port[2]));
 
 /* 0x7C (poll_state()).  ret: the state byte (NINA_POLL_READ, _WRITE,
  * _ERROR of nina_sock.h), or -EIO when the module failed the poll.
@@ -266,7 +270,7 @@ PT_THREAD(nina_cmd_send_pt(struct nina_cmd *c, uint8_t id, const void *buf, size
  * ret: LEN, -EAGAIN when the module did not take it all, or -EPROTO.
  */
 PT_THREAD(nina_cmd_sendto_pt(struct nina_cmd *c, uint8_t id, const uint8_t addr[4],
-			     const uint8_t port[2], const void *buf, size_t len));
+                             const uint8_t port[2], const void *buf, size_t len));
 
 /* 0x78: at most LEN bytes (1 to NINA_MAX_IO) into BUF.  ret: the bytes
  * received (0: the peer closed, or the connection failed).
@@ -279,7 +283,9 @@ PT_THREAD(nina_cmd_recv_pt(struct nina_cmd *c, uint8_t id, void *buf, size_t len
  * answer) and data (BUF holds 6 + SIZE bytes).  ret: the bytes of BUF, or -EPROTO when
  * fewer than 6.
  */
+/* *INDENT-OFF* */
 PT_THREAD(nina_cmd_recvfrom_pt(struct nina_cmd *c, uint8_t id, uint16_t size, uint8_t *buf));
+/* *INDENT-ON* */
 
 /* 0x34 with the NAME of LEN bytes, then 0x35, under the resolver's lock
  * (nina_dns.c).  ret: 0 with the address in IP, -EINVAL for more than 253
@@ -287,6 +293,6 @@ PT_THREAD(nina_cmd_recvfrom_pt(struct nina_cmd *c, uint8_t id, uint16_t size, ui
  * is not 4 bytes (nina_dns.c's EAI_FAIL), or a command's error.
  */
 PT_THREAD(nina_cmd_host_by_name_pt(struct nina_cmd *c, const char *name, size_t len,
-				   uint8_t ip[4]));
+                                   uint8_t ip[4]));
 
 #endif /* NINA_CONTIKI_H_ */

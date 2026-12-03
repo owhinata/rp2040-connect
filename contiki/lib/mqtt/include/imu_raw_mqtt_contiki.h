@@ -37,9 +37,9 @@ int imu_raw_mqtt_task_start(void);
  * process.
  */
 struct imu_raw_mqtt_stop {
-	struct pt pt;
-	struct wtimer timer;
-	int64_t deadline;
+  struct pt pt;
+  struct wtimer timer;
+  int64_t deadline;
 };
 
 PT_THREAD(imu_raw_mqtt_stop_pt(struct imu_raw_mqtt_stop *stop));

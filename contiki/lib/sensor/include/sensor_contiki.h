@@ -30,11 +30,11 @@
  * result once it has ended.
  */
 struct sensor_contiki_call {
-	struct pt pt;
-	int ret;
+  struct pt pt;
+  int ret;
 
-	/* The rest is the driver's. */
-	struct lsm6dso_op op;
+  /* The rest is the driver's. */
+  struct lsm6dso_op op;
 };
 
 /* The devices' readiness, from the drivers' (I2C0's, the LSM6DSOX's):
@@ -52,8 +52,8 @@ int sensor_shell_stream_start(void);
  * FIFO is in use, -ENOTSUP, -EINVAL, -EIO).  VAL is read across the waits.
  */
 PT_THREAD(sensor_contiki_attr_set(struct sensor_contiki_call *call, const struct device *dev,
-				  enum sensor_channel chan, enum sensor_attribute attr,
-				  const struct sensor_value *val));
+                                  enum sensor_channel chan, enum sensor_attribute attr,
+                                  const struct sensor_value *val));
 
 /* A single read of the COUNT channels of CHANNELS (read across the waits):
  * the sensor API's fallback for a driver without its own single reads, as
@@ -64,18 +64,18 @@ PT_THREAD(sensor_contiki_attr_set(struct sensor_contiki_call *call, const struct
  * read's completion would carry (READ->buf NULL).
  */
 struct sensor_contiki_read {
-	struct pt pt;
-	int ret;
-	uint8_t *buf;
-	uint32_t len;
+  struct pt pt;
+  int ret;
+  uint8_t *buf;
+  uint32_t len;
 
-	/* The rest is the read's. */
-	uint64_t timestamp_ns;
-	struct sensor_contiki_call call;
+  /* The rest is the read's. */
+  uint64_t timestamp_ns;
+  struct sensor_contiki_call call;
 };
 
 PT_THREAD(sensor_contiki_read(struct sensor_contiki_read *read, const struct device *dev,
-			      const struct sensor_chan_spec *channels, size_t count));
+                              const struct sensor_chan_spec *channels, size_t count));
 
 /* sensor_contiki_read()'s fetch (sensor_sample_fetch(DEV)): CALL->ret 0,
  * -EBUSY while the FIFO is in use, -EIO.

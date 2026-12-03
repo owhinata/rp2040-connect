@@ -31,58 +31,66 @@
 static clock_time_t alarm_at;
 static volatile bool alarm_set;
 
-static void clock_alarm(uint alarm_num)
+static void
+clock_alarm(uint alarm_num)
 {
-	(void)alarm_num;
-	alarm_set = false;
-	etimer_request_poll();
+  (void)alarm_num;
+  alarm_set = false;
+  etimer_request_poll();
 }
-
-void clock_init(void)
+/*---------------------------------------------------------------------------*/
+void
+clock_init(void)
 {
-	hardware_alarm_claim(CLOCK_ARCH_ETIMER_ALARM);
-	hardware_alarm_set_callback(CLOCK_ARCH_ETIMER_ALARM, clock_alarm);
+  hardware_alarm_claim(CLOCK_ARCH_ETIMER_ALARM);
+  hardware_alarm_set_callback(CLOCK_ARCH_ETIMER_ALARM, clock_alarm);
 }
-
-clock_time_t clock_time(void)
+/*---------------------------------------------------------------------------*/
+clock_time_t
+clock_time(void)
 {
-	return (clock_time_t)(time_us_64() / US_PER_TICK);
+  return (clock_time_t)(time_us_64() / US_PER_TICK);
 }
-
-unsigned long clock_seconds(void)
+/*---------------------------------------------------------------------------*/
+unsigned long
+clock_seconds(void)
 {
-	return (unsigned long)(time_us_64() / 1000000);
+  return (unsigned long)(time_us_64() / 1000000);
 }
-
-void clock_wait(clock_time_t t)
+/*---------------------------------------------------------------------------*/
+void
+clock_wait(clock_time_t t)
 {
-	busy_wait_us((uint64_t)t * US_PER_TICK);
+  busy_wait_us((uint64_t)t * US_PER_TICK);
 }
-
-void clock_delay_usec(uint16_t dt)
+/*---------------------------------------------------------------------------*/
+void
+clock_delay_usec(uint16_t dt)
 {
-	busy_wait_us_32(dt);
+  busy_wait_us_32(dt);
 }
-
-bool clock_arch_wake_set(void)
+/*---------------------------------------------------------------------------*/
+bool
+clock_arch_wake_set(void)
 {
-	clock_time_t next;
+  clock_time_t next;
 
-	if (!etimer_pending()) {
-		return true;
-	}
-	next = etimer_next_expiration_time();
-	if (alarm_set && alarm_at == next) {
-		return true;
-	}
-	/* true: the time has come; the alarm is not set. */
-	if (hardware_alarm_set_target(CLOCK_ARCH_ETIMER_ALARM,
-				      from_us_since_boot((uint64_t)next * US_PER_TICK))) {
-		alarm_set = false;
-		etimer_request_poll();
-		return false;
-	}
-	alarm_at = next;
-	alarm_set = true;
-	return true;
+  if(!etimer_pending()) {
+    return true;
+  }
+  next = etimer_next_expiration_time();
+  if(alarm_set && alarm_at == next) {
+    return true;
+  }
+  /* true: the time has come; the alarm is not set. */
+  if(hardware_alarm_set_target(CLOCK_ARCH_ETIMER_ALARM,
+                               from_us_since_boot((uint64_t)next * US_PER_TICK))) {
+    alarm_set = false;
+    etimer_request_poll();
+    return false;
+  }
+  alarm_at = next;
+  alarm_set = true;
+  return true;
 }
+/*---------------------------------------------------------------------------*/

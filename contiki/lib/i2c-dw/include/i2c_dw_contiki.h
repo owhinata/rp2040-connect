@@ -43,26 +43,26 @@
 
 /* One transfer or configuration in progress: the protothreads' state. */
 struct i2c_dw_xfer {
-	struct pt pt;
-	/* The result: 0 or a negative errno, once the protothread has ended. */
-	int ret;
+  struct pt pt;
+  /* The result: 0 or a negative errno, once the protothread has ended. */
+  int ret;
 
-	/* The rest is the driver's. */
-	struct pt dma_pt;
-	struct pt stop_pt;
-	struct fair_mutex_waiter waiter;
-	struct wtimer timer;
-	struct i2c_msg *msgs;
-	struct i2c_msg *cur_msg;
-	int count;
-	int msg_left;
-	int64_t deadline_ms;
-	int dma_ret;
-	int dma_tx;
-	int dma_rx;
-	uint8_t mflags;
-	bool taken;
-	bool stop_ok;
+  /* The rest is the driver's. */
+  struct pt dma_pt;
+  struct pt stop_pt;
+  struct fair_mutex_waiter waiter;
+  struct wtimer timer;
+  struct i2c_msg *msgs;
+  struct i2c_msg *cur_msg;
+  int count;
+  int msg_left;
+  int64_t deadline_ms;
+  int dma_ret;
+  int dma_tx;
+  int dma_rx;
+  uint8_t mflags;
+  bool taken;
+  bool stop_ok;
 };
 
 /* Resets I2C0, sets up its pins, its interrupt and the DMA reads' channel
@@ -79,7 +79,7 @@ bool i2c_dw_i2c0_ready(void);
  * message.  XFER->ret is the result.
  */
 PT_THREAD(i2c_dw_i2c0_transfer(struct i2c_dw_xfer *xfer, struct i2c_msg *msgs, uint8_t num_msgs,
-			       uint16_t addr));
+                               uint16_t addr));
 
 /* i2c_configure(i2c0, dev_config).  XFER->ret is the result. */
 PT_THREAD(i2c_dw_i2c0_configure(struct i2c_dw_xfer *xfer, uint32_t dev_config));

@@ -38,12 +38,20 @@ NINA-W102 のドライバーと Wi-Fi（`nina`、`wifi`、`ifconfig`、保存し
 | `contiki/lib/zperf/` | `zperf`（`zperf.cmake`）: iperf3 のクライアントとサーバーの protothread（`zperf_iperf3_pt.c`）、API（`include/zperf_contiki.h`）、`zperf`（`shell/zperf_shell.c`） |
 | `contiki/patches/contiki-ng/` | Contiki-NG へのローカルのパッチ（「Contiki-NG へのパッチ」の節） |
 | `contiki/tests/` | ホストテスト（CTest のテストの定義 `host_tests.cmake`、`platform/`、`executor/`、`kv/`、`console/`、`wifi/`、`i2c_dw/`、`lsm6dso/`、`nina/`、`sock/`、`time_sync/`、`mqtt/`、`telnet/`、`zperf/`）と Pico SDK とフラッシュの偽物（`pico_fake/`） |
-| `contiki/format.cmake` | ターゲット `format`・`format-check` が対象にするソース（`app/`・`lib/`・`platform/`・`tests/`。Contiki-NG と Pico SDK のものは対象外） |
+| `contiki/format.cmake` | ターゲット `format`・`format-check` が対象にするソース（`app/`・`lib/`・`platform/`・`tests/`。Contiki-NG と Pico SDK のものは対象外）。Contiki-NG のコーディングスタイル（下） |
 
 `contiki/contiki-ng`（構成のときに `contiki/contiki-ng.cmake` が取得し、`contiki/patches/contiki-ng/` のパッチを当てる）、`contiki/pico-sdk` と
 `contiki/toolchain`（`contiki/CMakeLists.txt` が `project()` より前に読み込む `contiki/pico-sdk.cmake` が構成のときに取得し、`PICO_SDK_PATH` と `PICO_TOOLCHAIN_PATH` も決める）、
-`contiki/.venv`（`clang-format`。`contiki/format.cmake` が整形と検査のときに同じファイルで作る）、`contiki/picotool` は Git の管理外です。取得の処理は FreeRTOS 版・
-ThreadX 版と共有し（`common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake`）、バージョンはこのビルドのものです。
+`contiki/picotool` は Git の管理外です。取得の処理は FreeRTOS 版・ThreadX 版と共有し（`common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake`）、
+バージョンはこのビルドのものです。
+
+`contiki/` の下の C のソース（`app/`・`lib/`・`platform/`・`tests/`。`common/` の待つ関数の protothread のコピーも）はすべて Contiki-NG の
+コーディングスタイル（Contiki-NG の `doc/project/Code-style.md`）に従います。`contiki/format.cmake` が、取得したツリーの
+`tools/code-style/uncrustify.cfg` でホストの `uncrustify` を実行します（Contiki-NG の `uncrustify-fix-style.sh`・`uncrustify-check-style.sh`
+と同じ形。ファイルを集めるのは共有の `common/app/port/pico_sdk/pico_sdk_format.cmake`。FreeRTOS 版と ThreadX 版は clang-format と Zephyr
+プロジェクトのスタイル）。その文書のとおり、関数のあとには区切りの行（`/*---…---*/`）を置きます。ただし節の見出し（`/* 名前 ---…*/`）が
+続くところには置きません。uncrustify は `PT_THREAD()` の括弧の中で、知らない型へのポインター（`uint8_t *buf`、`socklen_t *addrlen`）を
+掛け算と取るので、その宣言は `/* *INDENT-OFF* */` と `/* *INDENT-ON* */` の間に置きます。
 
 ## Contiki-NG へのパッチ
 

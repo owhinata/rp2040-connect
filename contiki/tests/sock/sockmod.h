@@ -25,26 +25,26 @@
 #include "sim.h"
 
 enum net_kind {
-	NET_DATA,       /* TCP data arrives */
-	NET_DATAGRAM,   /* a datagram from (addr, port) */
-	NET_PEER_CLOSE, /* the peer closes the connection */
-	NET_FAIL,       /* the connection fails: SO_ERROR, the error bit */
-	NET_INCOMING,   /* a connection to the listening socket from (addr, port) */
-	NET_ROOM,       /* the connection's send room becomes len */
+  NET_DATA,       /* TCP data arrives */
+  NET_DATAGRAM,   /* a datagram from (addr, port) */
+  NET_PEER_CLOSE, /* the peer closes the connection */
+  NET_FAIL,       /* the connection fails: SO_ERROR, the error bit */
+  NET_INCOMING,   /* a connection to the listening socket from (addr, port) */
+  NET_ROOM,       /* the connection's send room becomes len */
 };
 
 /* What happens on the network at at_us (from the scenario's start) for the
  * module's socket sock.
  */
 struct net_event {
-	uint64_t at_us;
-	enum net_kind kind;
-	uint8_t sock;
-	const uint8_t *bytes;
-	size_t len;
-	uint8_t addr[4];
-	uint16_t port;
-	int so_error;
+  uint64_t at_us;
+  enum net_kind kind;
+  uint8_t sock;
+  const uint8_t *bytes;
+  size_t len;
+  uint8_t addr[4];
+  uint16_t port;
+  int so_error;
 };
 
 /* A connect command's outcome: after delay_us, connected (so_error 0 and
@@ -52,9 +52,9 @@ struct net_event {
  * error bit (error_flag) or its write bit.
  */
 struct connect_plan {
-	uint64_t delay_us;
-	int so_error;
-	bool error_flag;
+  uint64_t delay_us;
+  int so_error;
+  bool error_flag;
 };
 
 #define SOCKMOD_NET_MAX       64
@@ -64,35 +64,35 @@ struct connect_plan {
 #define SOCKMOD_OVERRIDES_MAX 400
 
 struct sockmod {
-	/* The other commands' answers (the capabilities, ...). */
-	struct sim_module base;
-	/* lwIP's sockets (CONFIG_LWIP_MAX_SOCKETS). */
-	uint8_t max_sockets;
-	/* A new connection's send room. */
-	size_t room;
-	/* The connect commands' outcomes in order (the last repeats). */
-	struct connect_plan connects[SOCKMOD_CONNECTS_MAX];
-	size_t n_connects;
-	struct net_event net[SOCKMOD_NET_MAX];
-	size_t n_net;
-	/* Whether each datagram sent is taken (the last repeats). */
-	bool sendto_takes[SOCKMOD_TAKES_MAX];
-	size_t n_sendto_takes;
-	/* The names the resolver knows. */
-	struct {
-		const char *name;
-		uint8_t ip[4];
-	} hosts[SOCKMOD_HOSTS_MAX];
-	size_t n_hosts;
-	/* Replies by (command, its count from 0): the state is not changed. */
-	struct {
-		uint8_t cmd;
-		size_t n;
-		struct sim_reply reply;
-	} overrides[SOCKMOD_OVERRIDES_MAX];
-	size_t n_overrides;
-	/* From each command to READY. */
-	uint64_t busy_us;
+  /* The other commands' answers (the capabilities, ...). */
+  struct sim_module base;
+  /* lwIP's sockets (CONFIG_LWIP_MAX_SOCKETS). */
+  uint8_t max_sockets;
+  /* A new connection's send room. */
+  size_t room;
+  /* The connect commands' outcomes in order (the last repeats). */
+  struct connect_plan connects[SOCKMOD_CONNECTS_MAX];
+  size_t n_connects;
+  struct net_event net[SOCKMOD_NET_MAX];
+  size_t n_net;
+  /* Whether each datagram sent is taken (the last repeats). */
+  bool sendto_takes[SOCKMOD_TAKES_MAX];
+  size_t n_sendto_takes;
+  /* The names the resolver knows. */
+  struct {
+    const char *name;
+    uint8_t ip[4];
+  } hosts[SOCKMOD_HOSTS_MAX];
+  size_t n_hosts;
+  /* Replies by (command, its count from 0): the state is not changed. */
+  struct {
+    uint8_t cmd;
+    size_t n;
+    struct sim_reply reply;
+  } overrides[SOCKMOD_OVERRIDES_MAX];
+  size_t n_overrides;
+  /* From each command to READY. */
+  uint64_t busy_us;
 };
 
 /* sockmod.rs's SockModule::default(). */

@@ -39,22 +39,19 @@
 #include "waker.h"
 
 struct fair_mutex_waiter {
-	struct fair_mutex_waiter *next;
-	struct waker waker;
-	/* Set when the lock is handed to it. */
-	volatile bool owner;
+  struct fair_mutex_waiter *next;
+  struct waker waker;
+  /* Set when the lock is handed to it. */
+  volatile bool owner;
 };
 
 struct fair_mutex {
-	volatile bool locked;
-	struct fair_mutex_waiter *head;
-	struct fair_mutex_waiter *tail;
+  volatile bool locked;
+  struct fair_mutex_waiter *head;
+  struct fair_mutex_waiter *tail;
 };
 
-#define FAIR_MUTEX_INIT                                                                            \
-	{                                                                                          \
-		0                                                                                  \
-	}
+#define FAIR_MUTEX_INIT { 0 }
 
 /* The lock if it is free and nobody waits for it: true. */
 bool fair_mutex_try_lock(struct fair_mutex *m);
@@ -67,12 +64,12 @@ bool fair_mutex_try_lock(struct fair_mutex *m);
 bool fair_mutex_lock(struct fair_mutex *m, struct fair_mutex_waiter *w);
 
 /* Waits in the protothread PT until it holds M, with the waiter W. */
-#define FAIR_MUTEX_LOCK(pt, m, w)                                                                  \
-	do {                                                                                       \
-		if (!fair_mutex_lock((m), (w))) {                                                  \
-			PT_WAIT_UNTIL((pt), (w)->owner);                                           \
-		}                                                                                  \
-	} while (0)
+#define FAIR_MUTEX_LOCK(pt, m, w) \
+        do { \
+          if(!fair_mutex_lock((m), (w))) { \
+            PT_WAIT_UNTIL((pt), (w)->owner); \
+          } \
+        } while(0)
 
 /* Hands M to the first waiter and wakes it, or frees it.  By its holder. */
 void fair_mutex_unlock(struct fair_mutex *m);

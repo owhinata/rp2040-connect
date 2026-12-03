@@ -11,11 +11,11 @@
 #define PICO_ERROR_NO_DATA (-3)
 
 typedef struct stdio_driver {
-	void (*out_chars)(const char *buf, int len);
-	int (*in_chars)(char *buf, int len);
-	void (*set_chars_available_callback)(void (*fn)(void *), void *param);
-	/* In the fake's list of enabled drivers (fake_stdio.c). */
-	bool enabled;
+  void (*out_chars)(const char *buf, int len);
+  int (*in_chars)(char *buf, int len);
+  void (*set_chars_available_callback)(void (*fn)(void *), void *param);
+  /* In the fake's list of enabled drivers (fake_stdio.c). */
+  bool enabled;
 } stdio_driver_t;
 
 #endif /* FAKE_PICO_STDIO_DRIVER_H */

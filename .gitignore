@@ -79,7 +79,7 @@
 /embassy/crates/*/target/
 
 # The Pico SDK + Contiki-NG workspace, with the locks and temporary clones
-# of its fetches: the Pico SDK, the toolchain and clang-format fetched by
+# of its fetches: the Pico SDK and the toolchain fetched by
 # contiki/pico-sdk.cmake, Contiki-NG by contiki/contiki-ng.cmake.
 /contiki/contiki-ng/
 /contiki/contiki-ng.tmp/
@@ -88,7 +88,6 @@
 /contiki/pico-sdk.tmp/
 /contiki/pico-sdk.lock
 /contiki/toolchain/
-/contiki/.venv/
 # picotool's source, fetched by the Pico SDK at the first build.
 /contiki/picotool/
 # The build directories of contiki/CMakePresets.json (build/APP, build/host-tests).

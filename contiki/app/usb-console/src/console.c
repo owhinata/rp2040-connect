@@ -117,120 +117,125 @@ AUTOSTART_PROCESSES(&console_process);
 static struct shell_session session;
 static struct lsm6dso_start sensor_start;
 
-static void usb_out(struct shell_console *con, const char *buf, size_t len)
+static void
+usb_out(struct shell_console *con, const char *buf, size_t len)
 {
-	(void)con;
-	stdio_usb.out_chars(buf, (int)len);
+  (void)con;
+  stdio_usb.out_chars(buf, (int)len);
 }
-
+/*---------------------------------------------------------------------------*/
 /* The record of the fatal error that ended the last run, once, at the first
  * connection of the terminal after the start ("fault" shows it again, and
  * the RAM log has it, "dmesg").
  */
-static void console_banner(void)
+static void
+console_banner(void)
 {
-	static bool shown;
+  static bool shown;
 
-	if (shown || fault_last() == NULL) {
-		return;
-	}
-	shown = true;
-	printf("*** The last run ended with a fatal error (\"fault\" shows it again):\n");
-	fault_record_print(fault_last());
+  if(shown || fault_last() == NULL) {
+    return;
+  }
+  shown = true;
+  printf("*** The last run ended with a fatal error (\"fault\" shows it again):\n");
+  fault_record_print(fault_last());
 }
-
-static void console_chars_available(void *param)
+/*---------------------------------------------------------------------------*/
+static void
+console_chars_available(void *param)
 {
-	(void)param;
-	process_poll(&console_process);
+  (void)param;
+  process_poll(&console_process);
 }
-
+/*---------------------------------------------------------------------------*/
 /* In the passthrough mode the kernel has not started (the process is not
  * running): the poll does nothing.
  */
-void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts)
+void
+tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts)
 {
-	nina_passthrough_os_line_state_cb(itf, dtr, rts);
-	process_poll(&console_process);
+  nina_passthrough_os_line_state_cb(itf, dtr, rts);
+  process_poll(&console_process);
 }
-
+/*---------------------------------------------------------------------------*/
 PROCESS_THREAD(console_process, ev, data)
 {
-	static struct etimer timer;
-	static bool connected;
-	static bool again;
-	static int n;
+  static struct etimer timer;
+  static bool connected;
+  static bool again;
+  static int n;
 
-	(void)data;
+  (void)data;
 
-	PROCESS_BEGIN();
+  PROCESS_BEGIN();
 
-	shell_session_init(&session, "usb", CONSOLE_PROMPT, usb_out, NULL);
-	shell_console_set_default(&session.console);
-	shell_stdio_init(&stdio_usb);
-	stdio_usb.set_chars_available_callback(console_chars_available, NULL);
+  shell_session_init(&session, "usb", CONSOLE_PROMPT, usb_out, NULL);
+  shell_console_set_default(&session.console);
+  shell_stdio_init(&stdio_usb);
+  stdio_usb.set_chars_available_callback(console_chars_available, NULL);
 
-	(void)flash_kv_os_initialize();
-	n = i2c_dw_i2c0_initialize();
-	if (n != 0) {
-		LOG_ERR("Could not set up I2C0: %d", n);
-	}
-	PROCESS_PT_SPAWN(&sensor_start.pt, lsm6dso_contiki_initialize(&sensor_start));
-	sensor_contiki_init();
-	n = nina_net_initialize();
-	if (n) {
-		LOG_ERR("Could not set up the NINA's network interface: %d", n);
-	}
-	(void)wifi_credentials_init();
-	(void)wifi_shell_init();
-	if (shell_telnet_init(CONSOLE_PROMPT) != 0) {
-		LOG_ERR("Could not start the Telnet shell");
-	}
-	if (imu_stream_task_start() != 0) {
-		LOG_ERR("Could not start the IMU acquisition");
-	}
-	if (imu_raw_mqtt_task_start() != 0) {
-		LOG_ERR("Could not start the IMU's MQTT transport");
-	}
-	if (sensor_shell_stream_start() != 0) {
-		LOG_ERR("Could not start the sensor stream's task");
-	}
-	zperf_server_process_start();
-	app_main();
-	if (time_sync_task_start() != 0) {
-		LOG_ERR("Could not start the time synchronization");
-	}
+  (void)flash_kv_os_initialize();
+  n = i2c_dw_i2c0_initialize();
+  if(n != 0) {
+    LOG_ERR("Could not set up I2C0: %d", n);
+  }
+  PROCESS_PT_SPAWN(&sensor_start.pt, lsm6dso_contiki_initialize(&sensor_start));
+  sensor_contiki_init();
+  n = nina_net_initialize();
+  if(n) {
+    LOG_ERR("Could not set up the NINA's network interface: %d", n);
+  }
+  (void)wifi_credentials_init();
+  (void)wifi_shell_init();
+  if(shell_telnet_init(CONSOLE_PROMPT) != 0) {
+    LOG_ERR("Could not start the Telnet shell");
+  }
+  if(imu_stream_task_start() != 0) {
+    LOG_ERR("Could not start the IMU acquisition");
+  }
+  if(imu_raw_mqtt_task_start() != 0) {
+    LOG_ERR("Could not start the IMU's MQTT transport");
+  }
+  if(sensor_shell_stream_start() != 0) {
+    LOG_ERR("Could not start the sensor stream's task");
+  }
+  zperf_server_process_start();
+  app_main();
+  if(time_sync_task_start() != 0) {
+    LOG_ERR("Could not start the time synchronization");
+  }
 
-	for (;;) {
-		/* Before the first wait too: a terminal that opened the port
-		 * during the start above has had its poll taken there.  Again
-		 * after any input and after the open delay, for the same reason:
-		 * a terminal that opened or closed the port while a command ran
-		 * or during the delay.
-		 */
-		do {
-			again = false;
-			if (stdio_usb_connected() != connected) {
-				connected = !connected;
-				if (connected) {
-					etimer_set(&timer,
-						   CONSOLE_OPEN_DELAY_MS * CLOCK_SECOND / 1000);
-					PROCESS_WAIT_EVENT_UNTIL(etimer_expired(&timer));
-					again = true;
-					shell_console_write(&session.console, "\r\n", 2);
-					console_banner();
-					shell_session_prompt(&session);
-				}
-			}
-			while ((n = stdio_usb.in_chars(shell_session_buf(&session),
-						       SHELL_SESSION_READ_SIZE)) > 0) {
-				shell_session_received(&session, (size_t)n);
-				PROCESS_PT_SPAWN(&session.pt, shell_session_input(&session));
-				again = true;
-			}
-		} while (again);
-		PROCESS_WAIT_EVENT_UNTIL(ev == PROCESS_EVENT_POLL);
-	}
+  for(;;) {
+    /* Before the first wait too: a terminal that opened the port
+     * during the start above has had its poll taken there.  Again
+     * after any input and after the open delay, for the same reason:
+     * a terminal that opened or closed the port while a command ran
+     * or during the delay.
+     */
+    do {
+      again = false;
+      if(stdio_usb_connected() != connected) {
+        connected = !connected;
+        if(connected) {
+          etimer_set(&timer,
+                     CONSOLE_OPEN_DELAY_MS * CLOCK_SECOND / 1000);
+          PROCESS_WAIT_EVENT_UNTIL(etimer_expired(&timer));
+          again = true;
+          shell_console_write(&session.console, "\r\n", 2);
+          console_banner();
+          shell_session_prompt(&session);
+        }
+      }
+      while((n = stdio_usb.in_chars(shell_session_buf(&session),
+                                    SHELL_SESSION_READ_SIZE)) > 0) {
+        shell_session_received(&session, (size_t)n);
+        PROCESS_PT_SPAWN(&session.pt, shell_session_input(&session));
+        again = true;
+      }
+    } while(again);
+    PROCESS_WAIT_EVENT_UNTIL(ev == PROCESS_EVENT_POLL);
+  }
 
-	PROCESS_END();
+  PROCESS_END();
 }
+/*---------------------------------------------------------------------------*/

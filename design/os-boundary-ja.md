@@ -122,9 +122,10 @@ Pico SDK の上の新しい OS が作るのは、`common/compat/port/<OS>/`、`c
   カーネルとそのポートをソースとして加え、`fault_os.c`・`run_time.c` も加える `threadx/port/threadx_kernel.cmake`）。コマンドのビルド
   （`common/shell/kernel/port/pico_sdk/kernel_shell.cmake`）が `common/shell/kernel/port/<OS>/kernel_shell_pico_sdk_os.c` を加える。互換層のビルド（`common/compat/port/pico_sdk/compat.cmake`）は
   `common/compat/port/<OS>/` の `.c` をすべて加える（T は `zephyr_kernel_os.c`、F には無い）。構成のときに取得するもののバージョンとハッシュ（`<OS>/pico-sdk.cmake`: Pico SDK、
-  ツールチェーン、clang-format。`project()` より前に読み込む。`<OS>/<カーネル>.cmake`: カーネルのツリー。どちらも共有の
+  ツールチェーン、clang-format で整形するビルドでは clang-format。`project()` より前に読み込む。`<OS>/<カーネル>.cmake`: カーネルのツリー。どちらも共有の
   `common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake` を呼ぶ）。整形するソースの一覧（`<OS>/format.cmake`。共有の
-  `common/app/port/pico_sdk/pico_sdk_format.cmake` の上で、これがターゲット `format`・`format-check` を加える）、ホストテストの定義
+  `common/app/port/pico_sdk/pico_sdk_format.cmake` の上で、これがターゲット `format`・`format-check` を加える。`<OS>/.clang-format` で clang-format か、
+  Contiki-NG 版の Contiki-NG のスタイルのように、ファイルが指定する設定で uncrustify）、ホストテストの定義
   （`<OS>/tests/host_tests.cmake`。共有の `common/tests/host_tests.cmake` の上で。プリセット `host-tests` では最上位のファイルがファームウェアの代わりに読み込む）、書き込みのスクリプト `script/flash_uf2.sh` の `--target` と USB の製品名。
 - ホストテスト: 互換層のカーネルのホストテストの OS の部分（`zephyr_kernel_test_os_impl.h` とプラットフォームの部分）、ドライバーの待ちの
   テストの OS の部分（F のテストの本体 `freertos/tests/{i2c_dw,nina}/main.c` を、カーネルごとの部分 `*_test_os.[ch]` と一緒にコンパイルする。

@@ -65,43 +65,43 @@
  * ends.  The fields but pt and ret are the layer's.
  */
 struct mqtt_min_call {
-	struct pt pt;
-	struct pt run_pt;
-	/* The socket call. */
-	struct nina_socket_call sock;
-	/* The API call. */
-	uint8_t api;
-	struct mqtt_client *client;
-	const struct mqtt_publish_param *param;
-	struct mqtt_client saved;
-	/* The results of the socket calls so far, and the next to give: the
-	 * records, then the refusal of the call past them and the close that
-	 * follows it.
-	 */
-	uint8_t kinds[MQTT_MIN_CONTIKI_RECORDS + 2];
-	int results[MQTT_MIN_CONTIKI_RECORDS + 2];
-	uint8_t count;
-	uint8_t next;
-	/* The socket call noted by the run, with its arguments. */
-	uint8_t pending;
-	int s;
-	int family;
-	int type;
-	int proto;
-	struct sockaddr_in addr;
-	socklen_t addrlen;
-	const void *buf;
-	void *rbuf;
-	size_t len;
-	int flags;
-	struct iovec iov[2];
-	struct msghdr msg;
-	/* The run's events, and the client's callback. */
-	struct mqtt_evt events[MQTT_MIN_CONTIKI_EVENTS];
-	uint8_t event_count;
-	mqtt_evt_cb_t cb;
-	/* mqtt_*()'s result. */
-	int ret;
+  struct pt pt;
+  struct pt run_pt;
+  /* The socket call. */
+  struct nina_socket_call sock;
+  /* The API call. */
+  uint8_t api;
+  struct mqtt_client *client;
+  const struct mqtt_publish_param *param;
+  struct mqtt_client saved;
+  /* The results of the socket calls so far, and the next to give: the
+   * records, then the refusal of the call past them and the close that
+   * follows it.
+   */
+  uint8_t kinds[MQTT_MIN_CONTIKI_RECORDS + 2];
+  int results[MQTT_MIN_CONTIKI_RECORDS + 2];
+  uint8_t count;
+  uint8_t next;
+  /* The socket call noted by the run, with its arguments. */
+  uint8_t pending;
+  int s;
+  int family;
+  int type;
+  int proto;
+  struct sockaddr_in addr;
+  socklen_t addrlen;
+  const void *buf;
+  void *rbuf;
+  size_t len;
+  int flags;
+  struct iovec iov[2];
+  struct msghdr msg;
+  /* The run's events, and the client's callback. */
+  struct mqtt_evt events[MQTT_MIN_CONTIKI_EVENTS];
+  uint8_t event_count;
+  mqtt_evt_cb_t cb;
+  /* mqtt_*()'s result. */
+  int ret;
 };
 
 /* mqtt_connect(): the socket, the TCP connection and the CONNECT. */
@@ -109,7 +109,7 @@ PT_THREAD(mqtt_min_connect_pt(struct mqtt_min_call *c, struct mqtt_client *clien
 
 /* mqtt_publish(). */
 PT_THREAD(mqtt_min_publish_pt(struct mqtt_min_call *c, struct mqtt_client *client,
-			      const struct mqtt_publish_param *param));
+                              const struct mqtt_publish_param *param));
 
 /* mqtt_input(): reads what is there (MSG_DONTWAIT), at most one packet. */
 PT_THREAD(mqtt_min_input_pt(struct mqtt_min_call *c, struct mqtt_client *client));

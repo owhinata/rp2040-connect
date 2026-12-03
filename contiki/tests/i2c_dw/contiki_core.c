@@ -10,7 +10,9 @@
 
 #include "scenarios.h"
 
-bool side_quarantined(void)
+bool
+side_quarantined(void)
 {
-	return i2c_0_runtime.rp2040_dma_quarantined;
+  return i2c_0_runtime.rp2040_dma_quarantined;
 }
+/*---------------------------------------------------------------------------*/

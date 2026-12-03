@@ -21,15 +21,15 @@
 
 /* struct lsm6dso_init_config's values. */
 struct side_init {
-	uint8_t accel_pm, accel_odr, accel_lp_filter, accel_range;
-	bool accel_range_double;
-	uint8_t gyro_pm, gyro_odr, gyro_range;
+  uint8_t accel_pm, accel_odr, accel_lp_filter, accel_range;
+  bool accel_range_double;
+  uint8_t gyro_pm, gyro_odr, gyro_range;
 };
 
 /* struct lsm6dso_fifo_status's. */
 struct side_fifo_status {
-	uint16_t words;
-	bool watermark, full, overrun, overrun_latched;
+  uint16_t words;
+  bool watermark, full, overrun, overrun_latched;
 };
 
 /* A fresh core and stream (before the init). */

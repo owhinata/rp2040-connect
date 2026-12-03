@@ -29,9 +29,6 @@ extern const struct shell_static_entry contiki_shell_root_bootsel;
 void contiki_kernel_shell_restart(bool bootsel, uint32_t delay_ms);
 
 /* A root of this file in shell_engine_cmds[]. */
-#define CONTIKI_SHELL_CMD(syntax)                                                                  \
-	{                                                                                          \
-		.root = &contiki_shell_root_##syntax,                                              \
-	}
+#define CONTIKI_SHELL_CMD(syntax) { .root = &contiki_shell_root_##syntax }
 
 #endif /* CONTIKI_LIB_SHELL_INCLUDE_CONTIKI_KERNEL_SHELL_H */

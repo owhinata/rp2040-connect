@@ -17,24 +17,27 @@
 extern uint32_t fake_gpio_out;
 extern uint32_t fake_gpio_dir;
 
-static inline void gpio_init(unsigned int gpio)
+static inline void
+gpio_init(unsigned int gpio)
 {
-	fake_gpio_out &= ~(1u << gpio);
-	fake_gpio_dir &= ~(1u << gpio);
+  fake_gpio_out &= ~(1u << gpio);
+  fake_gpio_dir &= ~(1u << gpio);
 }
-
-static inline void gpio_set_dir(unsigned int gpio, bool out)
+/*---------------------------------------------------------------------------*/
+static inline void
+gpio_set_dir(unsigned int gpio, bool out)
 {
-	if (out) {
-		fake_gpio_dir |= 1u << gpio;
-	} else {
-		fake_gpio_dir &= ~(1u << gpio);
-	}
+  if(out) {
+    fake_gpio_dir |= 1u << gpio;
+  } else {
+    fake_gpio_dir &= ~(1u << gpio);
+  }
 }
-
-static inline void gpio_xor_mask(uint32_t mask)
+/*---------------------------------------------------------------------------*/
+static inline void
+gpio_xor_mask(uint32_t mask)
 {
-	fake_gpio_out ^= mask;
+  fake_gpio_out ^= mask;
 }
-
+/*---------------------------------------------------------------------------*/
 #endif /* FAKE_HARDWARE_GPIO_H */

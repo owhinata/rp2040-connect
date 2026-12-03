@@ -10,17 +10,19 @@
 
 extern unsigned int fake_resets, fake_unresets, fake_reset_block;
 
-static inline void reset_block_num(unsigned int block)
+static inline void
+reset_block_num(unsigned int block)
 {
-	fake_resets++;
-	fake_reset_block = block;
+  fake_resets++;
+  fake_reset_block = block;
 }
-
-static inline void unreset_block_num_wait_blocking(unsigned int block)
+/*---------------------------------------------------------------------------*/
+static inline void
+unreset_block_num_wait_blocking(unsigned int block)
 {
-	if (block == fake_reset_block) {
-		fake_unresets++;
-	}
+  if(block == fake_reset_block) {
+    fake_unresets++;
+  }
 }
-
+/*---------------------------------------------------------------------------*/
 #endif /* FAKE_BOARD_HARDWARE_RESETS_H */

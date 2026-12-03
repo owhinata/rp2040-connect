@@ -22,23 +22,23 @@ extern int64_t fake_sock_ntp_offset_us;
 
 /* What the network saw. */
 struct fake_sock_seen {
-	unsigned int tcp_connects, refused, closes;
-	unsigned int udp_sockets, udp_closes;
-	/* The packets the broker decoded. */
-	unsigned int mqtt_connects, raw, status, info, other;
-	/* The raw batches' payload bytes. */
-	size_t raw_bytes;
-	/* The CONNECT's client ID, the info's flags (QoS, retain). */
-	char client_id[32];
-	uint8_t info_flags;
-	/* The last status's JSON. */
-	char status_json[768];
-	/* The NTP requests, their destination port and the address's last
-	 * byte.
-	 */
-	unsigned int ntp_requests;
-	uint16_t ntp_port;
-	uint8_t ntp_host;
+  unsigned int tcp_connects, refused, closes;
+  unsigned int udp_sockets, udp_closes;
+  /* The packets the broker decoded. */
+  unsigned int mqtt_connects, raw, status, info, other;
+  /* The raw batches' payload bytes. */
+  size_t raw_bytes;
+  /* The CONNECT's client ID, the info's flags (QoS, retain). */
+  char client_id[32];
+  uint8_t info_flags;
+  /* The last status's JSON. */
+  char status_json[768];
+  /* The NTP requests, their destination port and the address's last
+   * byte.
+   */
+  unsigned int ntp_requests;
+  uint16_t ntp_port;
+  uint8_t ntp_host;
 };
 
 extern struct fake_sock_seen fake_sock_seen;

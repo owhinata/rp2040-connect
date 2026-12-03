@@ -19,77 +19,84 @@
 
 static stdio_driver_t *drivers[DRIVERS_MAX];
 
-void stdio_set_driver_enabled(stdio_driver_t *driver, bool enabled)
+void
+stdio_set_driver_enabled(stdio_driver_t *driver, bool enabled)
 {
-	for (int i = 0; i < DRIVERS_MAX; i++) {
-		if (drivers[i] == driver) {
-			drivers[i] = NULL;
-		}
-	}
-	driver->enabled = enabled;
-	for (int i = 0; enabled && i < DRIVERS_MAX; i++) {
-		if (drivers[i] == NULL) {
-			drivers[i] = driver;
-			break;
-		}
-	}
+  for(int i = 0; i < DRIVERS_MAX; i++) {
+    if(drivers[i] == driver) {
+      drivers[i] = NULL;
+    }
+  }
+  driver->enabled = enabled;
+  for(int i = 0; enabled && i < DRIVERS_MAX; i++) {
+    if(drivers[i] == NULL) {
+      drivers[i] = driver;
+      break;
+    }
+  }
 }
-
-int stdio_put_string(const char *s, int len, bool newline, bool cr_translation)
+/*---------------------------------------------------------------------------*/
+int
+stdio_put_string(const char *s, int len, bool newline, bool cr_translation)
 {
-	(void)cr_translation;
-	if (len < 0) {
-		len = (int)strlen(s);
-	}
-	for (int i = 0; i < DRIVERS_MAX; i++) {
-		if (drivers[i] != NULL && drivers[i]->out_chars != NULL) {
-			if (len > 0) {
-				drivers[i]->out_chars(s, len);
-			}
-			if (newline) {
-				drivers[i]->out_chars("\n", 1);
-			}
-		}
-	}
-	return len;
+  (void)cr_translation;
+  if(len < 0) {
+    len = (int)strlen(s);
+  }
+  for(int i = 0; i < DRIVERS_MAX; i++) {
+    if(drivers[i] != NULL && drivers[i]->out_chars != NULL) {
+      if(len > 0) {
+        drivers[i]->out_chars(s, len);
+      }
+      if(newline) {
+        drivers[i]->out_chars("\n", 1);
+      }
+    }
+  }
+  return len;
 }
-
+/*---------------------------------------------------------------------------*/
 int __wrap_vprintf(const char *fmt, va_list args);
 int __wrap_printf(const char *fmt, ...);
 int __wrap_puts(const char *s);
 int __wrap_putchar(int c);
 
-int __wrap_vprintf(const char *fmt, va_list args)
+int
+__wrap_vprintf(const char *fmt, va_list args)
 {
-	char buf[512];
-	int n = vsnprintf(buf, sizeof(buf), fmt, args);
+  char buf[512];
+  int n = vsnprintf(buf, sizeof(buf), fmt, args);
 
-	if (n > 0) {
-		stdio_put_string(buf, n < (int)sizeof(buf) ? n : (int)sizeof(buf) - 1, false, true);
-	}
-	return n;
+  if(n > 0) {
+    stdio_put_string(buf, n < (int)sizeof(buf) ? n : (int)sizeof(buf) - 1, false, true);
+  }
+  return n;
 }
-
-int __wrap_printf(const char *fmt, ...)
+/*---------------------------------------------------------------------------*/
+int
+__wrap_printf(const char *fmt, ...)
 {
-	va_list args;
-	int n;
+  va_list args;
+  int n;
 
-	va_start(args, fmt);
-	n = __wrap_vprintf(fmt, args);
-	va_end(args);
-	return n;
+  va_start(args, fmt);
+  n = __wrap_vprintf(fmt, args);
+  va_end(args);
+  return n;
 }
-
-int __wrap_puts(const char *s)
+/*---------------------------------------------------------------------------*/
+int
+__wrap_puts(const char *s)
 {
-	return stdio_put_string(s, -1, true, true);
+  return stdio_put_string(s, -1, true, true);
 }
-
-int __wrap_putchar(int c)
+/*---------------------------------------------------------------------------*/
+int
+__wrap_putchar(int c)
 {
-	char ch = (char)c;
+  char ch = (char)c;
 
-	stdio_put_string(&ch, 1, false, true);
-	return (unsigned char)ch;
+  stdio_put_string(&ch, 1, false, true);
+  return (unsigned char)ch;
 }
+/*---------------------------------------------------------------------------*/

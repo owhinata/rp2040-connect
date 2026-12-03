@@ -14,11 +14,11 @@
 #include <stdint.h>
 
 struct fake_flash {
-	/* Page programs and sector erases so far. */
-	unsigned long programs;
-	unsigned long erases;
-	/* Calls of flash_safe_execute(). */
-	unsigned long safe_calls;
+  /* Page programs and sector erases so far. */
+  unsigned long programs;
+  unsigned long erases;
+  /* Calls of flash_safe_execute(). */
+  unsigned long safe_calls;
 };
 
 /* The area (FLASH_KV_SIZE bytes) and the counts; NULL before

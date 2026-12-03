@@ -46,40 +46,43 @@
  * TinyUSB started there and not by stdio_usb); no process, executor or
  * device of the normal firmware is started.
  */
-void platform_init_stage_one(void)
+void
+platform_init_stage_one(void)
 {
-	bool passthrough;
+  bool passthrough;
 
-	log_ram_initialize();
-	passthrough = nina_passthrough_check();
-	fault_boot();
-	if (passthrough) {
-		nina_passthrough_run();
-	}
+  log_ram_initialize();
+  passthrough = nina_passthrough_check();
+  fault_boot();
+  if(passthrough) {
+    nina_passthrough_run();
+  }
 }
-
+/*---------------------------------------------------------------------------*/
 /* After the kernel's processes and before the network: the console, the
  * USB CDC ACM port of the Pico SDK's stdio_usb (UART stdio is not built),
  * with its worker below the executors; then the executors' timers and the
  * executors (irq-priorities.h).  No wait for the host: the enumeration runs
  * in stdio_usb's interrupts.
  */
-void platform_init_stage_two(void)
+void
+platform_init_stage_two(void)
 {
-	stdio_init_all();
-	irq_set_priority(IRQ_STDIO_USB, IRQ_PRIORITY_STDIO_USB);
-	wtimer_init();
-	executor_init();
+  stdio_init_all();
+  irq_set_priority(IRQ_STDIO_USB, IRQ_PRIORITY_STDIO_USB);
+  wtimer_init();
+  executor_init();
 }
-
+/*---------------------------------------------------------------------------*/
 /* After the network: the LED that the idle wait blinks (idle.h), as the
  * other builds set it up after their console.
  */
-void platform_init_stage_three(void)
+void
+platform_init_stage_three(void)
 {
-	idle_led_init();
+  idle_led_init();
 }
-
+/*---------------------------------------------------------------------------*/
 /* Called by Contiki-NG's main loop when no process had anything to do.
  * First the check of the stack's bottom (fault_os_stack.h), which ends in
  * the fatal error exit when the stack has overflowed.  An interrupt that
@@ -89,43 +92,46 @@ void platform_init_stage_three(void)
  * they are; its handler runs when they are enabled again, after the idle
  * window (idle_os.h) has closed.
  */
-void platform_idle(void)
+void
+platform_idle(void)
 {
-	uint32_t status;
+  uint32_t status;
 
-	fault_os_stack_check();
-	status = save_and_disable_interrupts();
+  fault_os_stack_check();
+  status = save_and_disable_interrupts();
 
-	if (process_nevents() == 0 && clock_arch_wake_set()) {
-		idle_os_enter();
-		__dsb();
-		__wfi();
-		idle_os_exit();
-	}
-	restore_interrupts(status);
+  if(process_nevents() == 0 && clock_arch_wake_set()) {
+    idle_os_enter();
+    __dsb();
+    __wfi();
+    idle_os_exit();
+  }
+  restore_interrupts(status);
 }
-
-void idle_arch_wait(const volatile bool *flag, uint64_t end_us)
+/*---------------------------------------------------------------------------*/
+void
+idle_arch_wait(const volatile bool *flag, uint64_t end_us)
 {
-	struct wtimer timer = {0};
-	uint32_t status = save_and_disable_interrupts();
+  struct wtimer timer = { 0 };
+  uint32_t status = save_and_disable_interrupts();
 
-	if ((flag != NULL && *flag) || time_us_64() >= end_us) {
-		restore_interrupts(status);
-		return;
-	}
-	if (end_us != UINT64_MAX) {
-		/* Its interrupt ends the WFI; it wakes nobody. */
-		static const struct waker nobody;
+  if((flag != NULL && *flag) || time_us_64() >= end_us) {
+    restore_interrupts(status);
+    return;
+  }
+  if(end_us != UINT64_MAX) {
+    /* Its interrupt ends the WFI; it wakes nobody. */
+    static const struct waker nobody;
 
-		wtimer_set_waker(&timer, end_us, &nobody);
-	}
-	if (!wtimer_expired(&timer)) {
-		idle_os_enter();
-		__dsb();
-		__wfi();
-		idle_os_exit();
-	}
-	restore_interrupts(status);
-	wtimer_stop(&timer);
+    wtimer_set_waker(&timer, end_us, &nobody);
+  }
+  if(!wtimer_expired(&timer)) {
+    idle_os_enter();
+    __dsb();
+    __wfi();
+    idle_os_exit();
+  }
+  restore_interrupts(status);
+  wtimer_stop(&timer);
 }
+/*---------------------------------------------------------------------------*/

@@ -65,8 +65,8 @@
 #define I2C_DW_CLOCK_SPEED (SYS_CLK_HZ / 1000000)
 
 typedef struct {
-	volatile uint32_t count;
-	struct waker waker;
+  volatile uint32_t count;
+  struct waker waker;
 } i2c_dw_os_sem_t;
 
 typedef uint64_t i2c_dw_os_timepoint_t;
@@ -76,107 +76,119 @@ typedef struct i2c_msg i2c_dw_os_msg_t;
 
 #define I2C_DW_OS_MSG_BUF(m) ((m)->buf)
 #define I2C_DW_OS_MSG_LEN(m) ((m)->len)
-#define I2C_DW_OS_MSG_FLAGS(msgs, cur, i, left)                                                    \
-	((void)(msgs), (void)(i), (void)(left), (uint8_t)(cur)->flags)
+#define I2C_DW_OS_MSG_FLAGS(msgs, cur, i, left) \
+        ((void)(msgs), (void)(i), (void)(left), (uint8_t)(cur)->flags)
 
 #define I2C_DW_OS_DEV_HEAD
 
 /* The waits that this build does not have (see above). */
 void i2c_dw_os_contiki_no_wait(void)
-	__attribute__((error("the I2C core waits in the protothreads of i2c_dw_instance.h")));
+__attribute__((error("the I2C core waits in the protothreads of i2c_dw_instance.h")));
 
-static inline uint32_t i2c_dw_os_irq_lock(void)
+static inline uint32_t
+i2c_dw_os_irq_lock(void)
 {
-	return save_and_disable_interrupts();
+  return save_and_disable_interrupts();
 }
-
-static inline void i2c_dw_os_irq_unlock(uint32_t state)
+/*---------------------------------------------------------------------------*/
+static inline void
+i2c_dw_os_irq_unlock(uint32_t state)
 {
-	restore_interrupts(state);
+  restore_interrupts(state);
 }
-
-static inline void i2c_dw_os_sem_give(i2c_dw_os_sem_t *sem)
+/*---------------------------------------------------------------------------*/
+static inline void
+i2c_dw_os_sem_give(i2c_dw_os_sem_t *sem)
 {
-	uint32_t state = save_and_disable_interrupts();
-	struct waker waker = sem->waker;
+  uint32_t state = save_and_disable_interrupts();
+  struct waker waker = sem->waker;
 
-	if (sem->count != UINT32_MAX) {
-		sem->count++;
-	}
-	restore_interrupts(state);
-	waker_wake(&waker);
+  if(sem->count != UINT32_MAX) {
+    sem->count++;
+  }
+  restore_interrupts(state);
+  waker_wake(&waker);
 }
-
+/*---------------------------------------------------------------------------*/
 /* The waker of the protothread that runs now is the one a give wakes. */
-static inline void i2c_dw_os_sem_arm(i2c_dw_os_sem_t *sem)
+static inline void
+i2c_dw_os_sem_arm(i2c_dw_os_sem_t *sem)
 {
-	uint32_t state = save_and_disable_interrupts();
+  uint32_t state = save_and_disable_interrupts();
 
-	sem->waker = waker_current();
-	restore_interrupts(state);
+  sem->waker = waker_current();
+  restore_interrupts(state);
 }
-
+/*---------------------------------------------------------------------------*/
 /* Takes the count if there is one. */
-static inline bool i2c_dw_os_sem_try(i2c_dw_os_sem_t *sem)
+static inline bool
+i2c_dw_os_sem_try(i2c_dw_os_sem_t *sem)
 {
-	uint32_t state = save_and_disable_interrupts();
-	bool taken = sem->count > 0;
+  uint32_t state = save_and_disable_interrupts();
+  bool taken = sem->count > 0;
 
-	if (taken) {
-		sem->count--;
-	}
-	restore_interrupts(state);
-	return taken;
+  if(taken) {
+    sem->count--;
+  }
+  restore_interrupts(state);
+  return taken;
 }
-
-static inline void i2c_dw_os_sem_reset(i2c_dw_os_sem_t *sem)
+/*---------------------------------------------------------------------------*/
+static inline void
+i2c_dw_os_sem_reset(i2c_dw_os_sem_t *sem)
 {
-	uint32_t state = save_and_disable_interrupts();
+  uint32_t state = save_and_disable_interrupts();
 
-	sem->count = 0;
-	restore_interrupts(state);
+  sem->count = 0;
+  restore_interrupts(state);
 }
-
-static inline int i2c_dw_os_sem_take_ms(i2c_dw_os_sem_t *sem, uint32_t ms)
+/*---------------------------------------------------------------------------*/
+static inline int
+i2c_dw_os_sem_take_ms(i2c_dw_os_sem_t *sem, uint32_t ms)
 {
-	(void)sem;
-	(void)ms;
-	i2c_dw_os_contiki_no_wait();
-	return -ENOSYS;
+  (void)sem;
+  (void)ms;
+  i2c_dw_os_contiki_no_wait();
+  return -ENOSYS;
 }
-
-static inline i2c_dw_os_timepoint_t i2c_dw_os_timepoint_calc(uint32_t ms)
+/*---------------------------------------------------------------------------*/
+static inline i2c_dw_os_timepoint_t
+i2c_dw_os_timepoint_calc(uint32_t ms)
 {
-	return time_us_64() + (uint64_t)ms * 1000u;
+  return time_us_64() + (uint64_t)ms * 1000u;
 }
-
-static inline int i2c_dw_os_sem_take_until(i2c_dw_os_sem_t *sem, i2c_dw_os_timepoint_t end)
+/*---------------------------------------------------------------------------*/
+static inline int
+i2c_dw_os_sem_take_until(i2c_dw_os_sem_t *sem, i2c_dw_os_timepoint_t end)
 {
-	(void)sem;
-	(void)end;
-	i2c_dw_os_contiki_no_wait();
-	return -ENOSYS;
+  (void)sem;
+  (void)end;
+  i2c_dw_os_contiki_no_wait();
+  return -ENOSYS;
 }
-
-static inline int i2c_dw_os_bus_lock(i2c_dw_os_sem_t *sem)
+/*---------------------------------------------------------------------------*/
+static inline int
+i2c_dw_os_bus_lock(i2c_dw_os_sem_t *sem)
 {
-	(void)sem;
-	i2c_dw_os_contiki_no_wait();
-	return -ENOSYS;
+  (void)sem;
+  i2c_dw_os_contiki_no_wait();
+  return -ENOSYS;
 }
-
-static inline void i2c_dw_os_bus_unlock(i2c_dw_os_sem_t *sem)
+/*---------------------------------------------------------------------------*/
+static inline void
+i2c_dw_os_bus_unlock(i2c_dw_os_sem_t *sem)
 {
-	(void)sem;
-	i2c_dw_os_contiki_no_wait();
+  (void)sem;
+  i2c_dw_os_contiki_no_wait();
 }
-
-static inline void i2c_dw_os_msleep(uint32_t ms)
+/*---------------------------------------------------------------------------*/
+static inline void
+i2c_dw_os_msleep(uint32_t ms)
 {
-	(void)ms;
-	i2c_dw_os_contiki_no_wait();
+  (void)ms;
+  i2c_dw_os_contiki_no_wait();
 }
-
+/*---------------------------------------------------------------------------*/
 #define i2c_dw_os_uptime_ms() ((int64_t)(time_us_64() / 1000u))
 
 #endif /* I2C_DW_OS_IMPL_H_ */

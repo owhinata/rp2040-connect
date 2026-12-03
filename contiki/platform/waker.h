@@ -30,8 +30,8 @@
 
 /* Whom to wake: a task, or else a process, or nobody (both NULL). */
 struct waker {
-	struct executor_task *task;
-	struct process *process;
+  struct executor_task *task;
+  struct process *process;
 };
 
 /* The waker of the protothread that runs now: the executor's task, or in

@@ -57,47 +57,51 @@
  */
 extern uint32_t __StackBottom[];
 
-static bool readable(uintptr_t address, size_t size)
+static bool
+readable(uintptr_t address, size_t size)
 {
-	return fault_record_in_range(address, size, FAULT_RAM_START, FAULT_RAM_END) ||
-	       fault_record_in_range(address, size, FAULT_OS_FLASH_START, FAULT_OS_FLASH_END);
+  return fault_record_in_range(address, size, FAULT_RAM_START, FAULT_RAM_END) ||
+         fault_record_in_range(address, size, FAULT_OS_FLASH_START, FAULT_OS_FLASH_END);
 }
-
-void fault_os_thread_name(char *name, size_t size)
+/*---------------------------------------------------------------------------*/
+void
+fault_os_thread_name(char *name, size_t size)
 {
-	const struct process *p = process_current;
-	const char *text;
+  const struct process *p = process_current;
+  const char *text;
 
-	if (process_list == NULL) {
-		return;
-	}
-	if (p != NULL &&
-	    !fault_record_in_range((uintptr_t)p, sizeof(*p), FAULT_RAM_START, FAULT_RAM_END)) {
-		return;
-	}
-	if (p == NULL || p->state != FAULT_OS_PROCESS_CALLED) {
-		strncpy(name, "main", size - 1);
-		return;
-	}
-	text = p->name;
-	for (size_t i = 0; i < size - 1; i++) {
-		if (!readable((uintptr_t)&text[i], 1) || text[i] == '\0') {
-			break;
-		}
-		name[i] = text[i];
-	}
+  if(process_list == NULL) {
+    return;
+  }
+  if(p != NULL &&
+     !fault_record_in_range((uintptr_t)p, sizeof(*p), FAULT_RAM_START, FAULT_RAM_END)) {
+    return;
+  }
+  if(p == NULL || p->state != FAULT_OS_PROCESS_CALLED) {
+    strncpy(name, "main", size - 1);
+    return;
+  }
+  text = p->name;
+  for(size_t i = 0; i < size - 1; i++) {
+    if(!readable((uintptr_t)&text[i], 1) || text[i] == '\0') {
+      break;
+    }
+    name[i] = text[i];
+  }
 }
-
-void fault_os_stack_check(void)
+/*---------------------------------------------------------------------------*/
+void
+fault_os_stack_check(void)
 {
-	const volatile uint32_t *guard = __StackBottom;
-	struct fault_record *r;
+  const volatile uint32_t *guard = __StackBottom;
+  struct fault_record *r;
 
-	for (size_t i = 0; i < FAULT_OS_STACK_GUARD / sizeof(*guard); i++) {
-		if (guard[i] != FAULT_OS_STACK_FILL) {
-			r = fault_begin(FAULT_REASON_STACK_OVERFLOW,
-					(uint32_t)(uintptr_t)__builtin_return_address(0));
-			fault_finish(r);
-		}
-	}
+  for(size_t i = 0; i < FAULT_OS_STACK_GUARD / sizeof(*guard); i++) {
+    if(guard[i] != FAULT_OS_STACK_FILL) {
+      r = fault_begin(FAULT_REASON_STACK_OVERFLOW,
+                      (uint32_t)(uintptr_t)__builtin_return_address(0));
+      fault_finish(r);
+    }
+  }
 }
+/*---------------------------------------------------------------------------*/

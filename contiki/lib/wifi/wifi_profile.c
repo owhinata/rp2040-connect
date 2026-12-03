@@ -65,9 +65,9 @@ LOG_MODULE_REGISTER(wifi_profile, LOG_LEVEL_INF);
 #define RECONNECT_CHECK_MS 1000
 
 struct old_wifi_profile {
-	uint8_t version, ssid_len, password_len, security;
-	uint8_t ssid[32];
-	uint8_t password[63];
+  uint8_t version, ssid_len, password_len, security;
+  uint8_t ssid[32];
+  uint8_t password[63];
 };
 
 PROCESS(wifi_reconnect_process, "wifi_reconnect");
@@ -78,174 +78,185 @@ static volatile bool reconnect_requested;
 static struct net_mgmt_event_callback wifi_events;
 static struct wifi_mgmt_stored reconnect_stored;
 
-static bool old_profile_valid(const struct old_wifi_profile *p)
+static bool
+old_profile_valid(const struct old_wifi_profile *p)
 {
-	return p->version == PROFILE_VERSION && p->ssid_len > 0 && p->ssid_len <= sizeof(p->ssid) &&
-	       ((p->security == WIFI_SECURITY_TYPE_NONE && p->password_len == 0) ||
-		(p->security == WIFI_SECURITY_TYPE_PSK && p->password_len >= 8 &&
-		 p->password_len <= sizeof(p->password)));
+  return p->version == PROFILE_VERSION && p->ssid_len > 0 && p->ssid_len <= sizeof(p->ssid) &&
+         ((p->security == WIFI_SECURITY_TYPE_NONE && p->password_len == 0) ||
+          (p->security == WIFI_SECURITY_TYPE_PSK && p->password_len >= 8 &&
+           p->password_len <= sizeof(p->password)));
 }
-
-static int migrate_profile(void)
+/*---------------------------------------------------------------------------*/
+static int
+migrate_profile(void)
 {
-	struct old_wifi_profile old = {0};
-	struct wifi_credentials_personal existing = {0};
-	ssize_t len;
-	int ret = 0;
+  struct old_wifi_profile old = { 0 };
+  struct wifi_credentials_personal existing = { 0 };
+  ssize_t len;
+  int ret = 0;
 
-	len = kv_store_get(OLD_KV_KEY, &old, sizeof(old));
-	if (len == -ENOENT) {
-		len = settings_load_one(LEGACY_KEY, &old, sizeof(old));
-		if (len == 0) {
-			goto out;
-		}
-	}
-	if (len != sizeof(old) || !old_profile_valid(&old)) {
-		ret = len < 0 ? (int)len : -EINVAL;
-		goto out;
-	}
+  len = kv_store_get(OLD_KV_KEY, &old, sizeof(old));
+  if(len == -ENOENT) {
+    len = settings_load_one(LEGACY_KEY, &old, sizeof(old));
+    if(len == 0) {
+      goto out;
+    }
+  }
+  if(len != sizeof(old) || !old_profile_valid(&old)) {
+    ret = len < 0 ? (int)len : -EINVAL;
+    goto out;
+  }
 
-	ret = wifi_credentials_get_by_ssid_personal_struct((const char *)old.ssid, old.ssid_len,
-							   &existing);
-	if (ret == -ENOENT) {
-		ret = wifi_credentials_set_personal(
-			(const char *)old.ssid, old.ssid_len, old.security, NULL, 0,
-			(const char *)old.password, old.password_len, 0, 0, 0);
-	}
-	if (ret) {
-		goto out;
-	}
-	/* Never erase an old copy until standard credentials exist. */
-	ret = settings_delete(LEGACY_KEY);
-	if (!ret) {
-		ret = kv_store_delete(OLD_KV_KEY);
-	}
-	if (!ret) {
-		LOG_INF("Wi-Fi profile migrated to Zephyr credentials");
-	}
+  ret = wifi_credentials_get_by_ssid_personal_struct((const char *)old.ssid, old.ssid_len,
+                                                     &existing);
+  if(ret == -ENOENT) {
+    ret = wifi_credentials_set_personal(
+      (const char *)old.ssid, old.ssid_len, old.security, NULL, 0,
+      (const char *)old.password, old.password_len, 0, 0, 0);
+  }
+  if(ret) {
+    goto out;
+  }
+  /* Never erase an old copy until standard credentials exist. */
+  ret = settings_delete(LEGACY_KEY);
+  if(!ret) {
+    ret = kv_store_delete(OLD_KV_KEY);
+  }
+  if(!ret) {
+    LOG_INF("Wi-Fi profile migrated to Zephyr credentials");
+  }
 out:
-	memset(&old, 0, sizeof(old));
-	memset(&existing, 0, sizeof(existing));
-	return ret;
+  memset(&old, 0, sizeof(old));
+  memset(&existing, 0, sizeof(existing));
+  return ret;
 }
-
+/*---------------------------------------------------------------------------*/
 /* In a process (the credentials' SSID cache). */
-static void wifi_profile_connected(void)
+static void
+wifi_profile_connected(void)
 {
-	auto_enabled = !wifi_credentials_is_empty();
+  auto_enabled = !wifi_credentials_is_empty();
 }
-
-static void wifi_event(struct net_mgmt_event_callback *cb, uint64_t event, struct net_if *iface)
+/*---------------------------------------------------------------------------*/
+static void
+wifi_event(struct net_mgmt_event_callback *cb, uint64_t event, struct net_if *iface)
 {
-	const struct wifi_status *status = cb->info;
+  const struct wifi_status *status = cb->info;
 
-	(void)event;
-	(void)iface;
-	if (status && !status->status) {
-		wifi_profile_connected();
-	}
+  (void)event;
+  (void)iface;
+  if(status && !status->status) {
+    wifi_profile_connected();
+  }
 }
-
-void wifi_profile_pause_reconnect(void)
+/*---------------------------------------------------------------------------*/
+void
+wifi_profile_pause_reconnect(void)
 {
-	auto_enabled = false;
+  auto_enabled = false;
 }
-
-bool wifi_profile_connection_allowed(void)
+/*---------------------------------------------------------------------------*/
+bool
+wifi_profile_connection_allowed(void)
 {
-	if (executor_current() != NULL || PROCESS_CURRENT() != &wifi_reconnect_process) {
-		return true;
-	}
-	return auto_enabled;
+  if(executor_current() != NULL || PROCESS_CURRENT() != &wifi_reconnect_process) {
+    return true;
+  }
+  return auto_enabled;
 }
-
-void wifi_profile_request_reconnect(void)
+/*---------------------------------------------------------------------------*/
+void
+wifi_profile_request_reconnect(void)
 {
-	if (auto_enabled) {
-		reconnect_requested = true;
-		process_poll(&wifi_reconnect_process);
-	}
+  if(auto_enabled) {
+    reconnect_requested = true;
+    process_poll(&wifi_reconnect_process);
+  }
 }
-
+/*---------------------------------------------------------------------------*/
 /* The C's k_sem_take() of the request: taken and cleared at once, so that
  * a request of the middle executor between the two is not lost.
  */
-static bool reconnect_take(void)
+static bool
+reconnect_take(void)
 {
-	uint32_t status = save_and_disable_interrupts();
-	bool requested = reconnect_requested;
+  uint32_t status = save_and_disable_interrupts();
+  bool requested = reconnect_requested;
 
-	reconnect_requested = false;
-	restore_interrupts(status);
-	return requested;
+  reconnect_requested = false;
+  restore_interrupts(status);
+  return requested;
 }
-
+/*---------------------------------------------------------------------------*/
 /* The interface has no address and the automatic connection is enabled. */
-static bool reconnect_wanted(struct net_if *iface)
+static bool
+reconnect_wanted(struct net_if *iface)
 {
-	return auto_enabled && !net_if_ipv4_get_global_addr(iface, NET_ADDR_PREFERRED);
+  return auto_enabled && !net_if_ipv4_get_global_addr(iface, NET_ADDR_PREFERRED);
 }
-
+/*---------------------------------------------------------------------------*/
 PROCESS_THREAD(wifi_reconnect_process, ev, data)
 {
-	static struct etimer timer;
-	static struct net_if *iface;
-	static int i;
+  static struct etimer timer;
+  static struct net_if *iface;
+  static int i;
 
-	(void)data;
-	PROCESS_BEGIN();
-	for (;;) {
-		PROCESS_WAIT_EVENT_UNTIL(reconnect_take());
-		etimer_set(&timer, RECONNECT_DELAY_S * CLOCK_SECOND);
-		PROCESS_WAIT_EVENT_UNTIL(ev == PROCESS_EVENT_TIMER && etimer_expired(&timer));
-		iface = net_if_get_wifi_sta();
-		if (!iface) {
-			continue;
-		}
+  (void)data;
+  PROCESS_BEGIN();
+  for(;;) {
+    PROCESS_WAIT_EVENT_UNTIL(reconnect_take());
+    etimer_set(&timer, RECONNECT_DELAY_S * CLOCK_SECOND);
+    PROCESS_WAIT_EVENT_UNTIL(ev == PROCESS_EVENT_TIMER && etimer_expired(&timer));
+    iface = net_if_get_wifi_sta();
+    if(!iface) {
+      continue;
+    }
 
-		while (reconnect_wanted(iface) && !wifi_credentials_is_empty()) {
-			PROCESS_PT_SPAWN(&reconnect_stored.pt,
-					 wifi_mgmt_connect_stored_pt(&reconnect_stored, iface));
-			if (reconnect_stored.ret && reconnect_stored.ret != -EBUSY &&
-			    reconnect_stored.ret != -EALREADY) {
-				LOG_WRN("Stored Wi-Fi request failed: %d", reconnect_stored.ret);
-			}
+    while(reconnect_wanted(iface) && !wifi_credentials_is_empty()) {
+      PROCESS_PT_SPAWN(&reconnect_stored.pt,
+                       wifi_mgmt_connect_stored_pt(&reconnect_stored, iface));
+      if(reconnect_stored.ret && reconnect_stored.ret != -EBUSY &&
+         reconnect_stored.ret != -EALREADY) {
+        LOG_WRN("Stored Wi-Fi request failed: %d", reconnect_stored.ret);
+      }
 
-			for (i = 0; i < RECONNECT_CHECKS; i++) {
-				etimer_set(&timer, RECONNECT_CHECK_MS * CLOCK_SECOND / 1000);
-				PROCESS_WAIT_EVENT_UNTIL(ev == PROCESS_EVENT_TIMER &&
-							 etimer_expired(&timer));
-				if (!reconnect_wanted(iface)) {
-					break;
-				}
-			}
-		}
-	}
-	PROCESS_END();
+      for(i = 0; i < RECONNECT_CHECKS; i++) {
+        etimer_set(&timer, RECONNECT_CHECK_MS * CLOCK_SECOND / 1000);
+        PROCESS_WAIT_EVENT_UNTIL(ev == PROCESS_EVENT_TIMER &&
+                                 etimer_expired(&timer));
+        if(!reconnect_wanted(iface)) {
+          break;
+        }
+      }
+    }
+  }
+  PROCESS_END();
 }
-
+/*---------------------------------------------------------------------------*/
 /* The NINA driver asks these about its connections. */
 static const struct nina_wifi_reconnect_ops reconnect_ops = {
-	.connection_allowed = wifi_profile_connection_allowed,
-	.pause = wifi_profile_pause_reconnect,
-	.request = wifi_profile_request_reconnect,
+  .connection_allowed = wifi_profile_connection_allowed,
+  .pause = wifi_profile_pause_reconnect,
+  .request = wifi_profile_request_reconnect,
 };
 
-int wifi_profile_init(void)
+int
+wifi_profile_init(void)
 {
-	int ret = migrate_profile();
+  int ret = migrate_profile();
 
-	if (!process_is_running(&wifi_reconnect_process)) {
-		process_start(&wifi_reconnect_process, NULL);
-	}
-	nina_wifi_set_reconnect_ops(&reconnect_ops);
+  if(!process_is_running(&wifi_reconnect_process)) {
+    process_start(&wifi_reconnect_process, NULL);
+  }
+  nina_wifi_set_reconnect_ops(&reconnect_ops);
 
-	if (ret) {
-		LOG_WRN("Wi-Fi profile migration deferred: %d", ret);
-	}
-	net_mgmt_init_event_callback(&wifi_events, wifi_event, NET_EVENT_WIFI_CONNECT_RESULT);
-	net_mgmt_add_event_callback(&wifi_events);
-	wifi_profile_connected();
-	wifi_profile_request_reconnect();
-	return ret;
+  if(ret) {
+    LOG_WRN("Wi-Fi profile migration deferred: %d", ret);
+  }
+  net_mgmt_init_event_callback(&wifi_events, wifi_event, NET_EVENT_WIFI_CONNECT_RESULT);
+  net_mgmt_add_event_callback(&wifi_events);
+  wifi_profile_connected();
+  wifi_profile_request_reconnect();
+  return ret;
 }
+/*---------------------------------------------------------------------------*/

@@ -29,53 +29,53 @@
  * Option's None, the counts there from 1).
  */
 struct sim_script {
-	uint16_t target;
-	uint32_t nack_data;
-	uint32_t steps_per_irq;
-	uint32_t stuck_after;
-	bool scl_stuck_irq;
-	bool abort_fails;
-	int dma_stuck_channel;     /* -1: none */
-	int dma_bus_error_channel; /* -1: none */
-	uint32_t dma_bus_error_at;
-	bool dma_late_completion;
-	bool dma_irq_first;
-	uint32_t dma_burst;
-	uint64_t step_us;
-	uint32_t arb_lost_at;
-	/* From this time (0: never) the bus is released: a stuck bus moves
-	 * again and a failed abort finishes.  The scenarios start at 1 s
-	 * (sim.rs counts it from the scenario's start).
-	 */
-	uint64_t release_at_us;
-	/* Once the bus has stuck under a transfer, the controller makes no
-	 * more bus steps, also after the release, until its block reset
-	 * (harness_i2c_reset()); its abort still finishes as above.
-	 */
-	bool wedge;
-	/* From the same moment, the target holds SDA low until it has seen
-	 * this many clocks on SCL (0: never held; SIM_SDA_HOLD_NEVER: never
-	 * released).
-	 */
-	uint32_t sda_hold;
+  uint16_t target;
+  uint32_t nack_data;
+  uint32_t steps_per_irq;
+  uint32_t stuck_after;
+  bool scl_stuck_irq;
+  bool abort_fails;
+  int dma_stuck_channel;     /* -1: none */
+  int dma_bus_error_channel; /* -1: none */
+  uint32_t dma_bus_error_at;
+  bool dma_late_completion;
+  bool dma_irq_first;
+  uint32_t dma_burst;
+  uint64_t step_us;
+  uint32_t arb_lost_at;
+  /* From this time (0: never) the bus is released: a stuck bus moves
+   * again and a failed abort finishes.  The scenarios start at 1 s
+   * (sim.rs counts it from the scenario's start).
+   */
+  uint64_t release_at_us;
+  /* Once the bus has stuck under a transfer, the controller makes no
+   * more bus steps, also after the release, until its block reset
+   * (harness_i2c_reset()); its abort still finishes as above.
+   */
+  bool wedge;
+  /* From the same moment, the target holds SDA low until it has seen
+   * this many clocks on SCL (0: never held; SIM_SDA_HOLD_NEVER: never
+   * released).
+   */
+  uint32_t sda_hold;
 };
 
 #define SIM_SDA_HOLD_NEVER 255u
 
 /* sim.rs's Script::default(). */
-#define SIM_SCRIPT_DEFAULT                                                                         \
-	((struct sim_script){.target = 0x6a,                                                       \
-			     .dma_stuck_channel = -1,                                              \
-			     .dma_bus_error_channel = -1,                                          \
-			     .dma_burst = 4,                                                       \
-			     .step_us = 7})
+#define SIM_SCRIPT_DEFAULT \
+        ((struct sim_script){ .target = 0x6a, \
+                              .dma_stuck_channel = -1, \
+                              .dma_bus_error_channel = -1, \
+                              .dma_burst = 4, \
+                              .step_us = 7 })
 
 /* What the next tick does. */
 enum sim_tick {
-	SIM_TICK_I2C_IRQ,
-	SIM_TICK_DMA_IRQ,
-	SIM_TICK_PROGRESS,
-	SIM_TICK_IDLE,
+  SIM_TICK_I2C_IRQ,
+  SIM_TICK_DMA_IRQ,
+  SIM_TICK_PROGRESS,
+  SIM_TICK_IDLE,
 };
 
 /* A fresh chip for SCRIPT, the transcript going to OUT (the time from the

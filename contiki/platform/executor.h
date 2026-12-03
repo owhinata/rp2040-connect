@@ -44,9 +44,9 @@
  * the middle one (the network services).
  */
 enum executor_level {
-	EXECUTOR_UPPER,
-	EXECUTOR_MIDDLE,
-	EXECUTOR_LEVELS,
+  EXECUTOR_UPPER,
+  EXECUTOR_MIDDLE,
+  EXECUTOR_LEVELS,
 };
 
 /* The tasks one executor can have. */
@@ -57,24 +57,24 @@ typedef PT_THREAD((*executor_thread_t)(struct pt *pt));
 
 /* A task: static, made with EXECUTOR_TASK(). */
 struct executor_task {
-	executor_thread_t thread;
-	const char *name;
-	uint8_t level;
-	/* Its place in the executor's table, from its first start. */
-	uint8_t slot;
-	bool listed;
-	/* Started and not ended. */
-	volatile bool running;
-	struct pt pt;
-	/* The microseconds it has run since the last executor_ps_list(). */
-	uint64_t run_us;
+  executor_thread_t thread;
+  const char *name;
+  uint8_t level;
+  /* Its place in the executor's table, from its first start. */
+  uint8_t slot;
+  bool listed;
+  /* Started and not ended. */
+  volatile bool running;
+  struct pt pt;
+  /* The microseconds it has run since the last executor_ps_list(). */
+  uint64_t run_us;
 };
 
 /* struct executor_task VAR: the task NAME running THREAD on the executor
  * LEVEL (EXECUTOR_UPPER, EXECUTOR_MIDDLE).
  */
-#define EXECUTOR_TASK(var, name_, level_, thread_)                                                 \
-	struct executor_task var = {.thread = (thread_), .name = (name_), .level = (level_)}
+#define EXECUTOR_TASK(var, name_, level_, thread_) \
+        struct executor_task var = { .thread = (thread_), .name = (name_), .level = (level_) }
 
 /* The executors' interrupts at their levels (irq-priorities.h), enabled.
  * Once, at the start, before any task is started.
@@ -147,14 +147,14 @@ void executor_unlock(bool key);
 
 /* One row of "ps". */
 struct executor_ps_row {
-	const char *name;
-	uint8_t prio;
-	/* X running (the context of the caller), R ready (woken, or polled),
-	 * B blocked; '-' for "IDLE" and "(other)".
-	 */
-	char state;
-	/* The microseconds run since the previous list. */
-	uint64_t run_us;
+  const char *name;
+  uint8_t prio;
+  /* X running (the context of the caller), R ready (woken, or polled),
+   * B blocked; '-' for "IDLE" and "(other)".
+   */
+  char state;
+  /* The microseconds run since the previous list. */
+  uint64_t run_us;
 };
 
 /* The upper executor's tasks that have not ended, the middle one's, the

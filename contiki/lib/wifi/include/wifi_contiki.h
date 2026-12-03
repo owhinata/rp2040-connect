@@ -54,47 +54,47 @@ int nina_net_initialize(void);
 
 /* A request's state (the caller's, as nina_contiki.h has it). */
 struct wifi_mgmt_call {
-	struct pt pt;
-	struct nina_wifi_call nina;
-	union {
-		struct nina_wifi_connect_params connect;
-		struct nina_wifi_status status;
-	} u;
-	/* The result: 0 or a negative errno, as net_mgmt() returns it. */
-	int ret;
+  struct pt pt;
+  struct nina_wifi_call nina;
+  union {
+    struct nina_wifi_connect_params connect;
+    struct nina_wifi_status status;
+  } u;
+  /* The result: 0 or a negative errno, as net_mgmt() returns it. */
+  int ret;
 };
 
 /* NET_REQUEST_WIFI_SCAN with PARAMS (NULL: the defaults).  The results
  * come as NET_EVENT_WIFI_SCAN_RESULT, the end as NET_EVENT_WIFI_SCAN_DONE.
  */
 PT_THREAD(wifi_mgmt_scan_pt(struct wifi_mgmt_call *c, struct net_if *iface,
-			    const struct wifi_scan_params *params));
+                            const struct wifi_scan_params *params));
 
 /* NET_REQUEST_WIFI_CONNECT: PARAMS and its SSID and passphrase stay valid
  * until the protothread ends.  The result comes as
  * NET_EVENT_WIFI_CONNECT_RESULT.
  */
 PT_THREAD(wifi_mgmt_connect_pt(struct wifi_mgmt_call *c, struct net_if *iface,
-			       const struct wifi_connect_req_params *params));
+                               const struct wifi_connect_req_params *params));
 
 /* NET_REQUEST_WIFI_DISCONNECT. */
 PT_THREAD(wifi_mgmt_disconnect_pt(struct wifi_mgmt_call *c, struct net_if *iface));
 
 /* NET_REQUEST_WIFI_IFACE_STATUS into STATUS. */
 PT_THREAD(wifi_mgmt_iface_status_pt(struct wifi_mgmt_call *c, struct net_if *iface,
-				    struct wifi_iface_status *status));
+                                    struct wifi_iface_status *status));
 
 /* NET_REQUEST_WIFI_CONNECT_STORED's state.  It holds a stored network's
  * passphrase during its connection request, and none after.
  */
 struct wifi_mgmt_stored {
-	struct pt pt;
-	struct wifi_mgmt_call call;
-	struct wifi_connect_req_params params;
-	uint8_t params_ssid[WIFI_SSID_MAX_LEN + 1];
-	uint8_t params_psk[WIFI_PSK_MAX_LEN + 1];
-	size_t index;
-	int ret;
+  struct pt pt;
+  struct wifi_mgmt_call call;
+  struct wifi_connect_req_params params;
+  uint8_t params_ssid[WIFI_SSID_MAX_LEN + 1];
+  uint8_t params_psk[WIFI_PSK_MAX_LEN + 1];
+  size_t index;
+  int ret;
 };
 
 /* NET_REQUEST_WIFI_CONNECT_STORED: each stored network in turn becomes a

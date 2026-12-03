@@ -53,13 +53,13 @@
 
 /* One wait in progress (the fields are the implementation's). */
 struct nina_os_wait {
-	struct wtimer timer;
-	/* The event waits in progress (nina_os_event_wait_start()). */
-	struct nina_os_wait *next;
-	struct waker waker;
-	uint32_t seq;
-	uint8_t kind;
-	bool listed;
+  struct wtimer timer;
+  /* The event waits in progress (nina_os_event_wait_start()). */
+  struct nina_os_wait *next;
+  struct waker waker;
+  uint32_t seq;
+  uint8_t kind;
+  bool listed;
 };
 
 /* k_uptime_get(): the TIMER in milliseconds, rounded down. */
@@ -116,11 +116,11 @@ void nina_os_wait_end(struct nina_os_wait *w);
 /* Waits in the protothread PT with W: START is one of the _start() calls
  * above on W.
  */
-#define NINA_OS_WAIT(pt, w, start)                                                                 \
-	do {                                                                                       \
-		start;                                                                             \
-		PT_WAIT_UNTIL((pt), nina_os_wait_done(w));                                         \
-		nina_os_wait_end(w);                                                               \
-	} while (0)
+#define NINA_OS_WAIT(pt, w, start) \
+        do { \
+          start; \
+          PT_WAIT_UNTIL((pt), nina_os_wait_done(w)); \
+          nina_os_wait_end(w); \
+        } while(0)
 
 #endif /* NINA_OS_CONTIKI_H_ */

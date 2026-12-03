@@ -39,58 +39,58 @@
 #define Z_EISCONN      127
 
 enum sop_kind {
-	S_PROBE, /* nina_proto_probe_capabilities() */
-	S_SOCKET,
-	S_CLOSE,
-	S_BIND,
-	S_LISTEN,
-	S_ACCEPT,
-	S_CONNECT,
-	S_SEND,    /* send() of DATA[0..len) */
-	S_SENDTO,  /* sendto() of DATA[0..len), to addr:port if has_to */
-	S_SENDMSG, /* sendmsg() of vectors of DATA, 16 bytes apart */
-	S_RECV,    /* recv() of at most len bytes */
-	S_RECVFROM,
-	S_POLL,
-	S_SETSOCKOPT,
-	S_NONBLOCK, /* O_NONBLOCK on or off */
-	S_DNS,      /* getaddrinfo() */
+  S_PROBE, /* nina_proto_probe_capabilities() */
+  S_SOCKET,
+  S_CLOSE,
+  S_BIND,
+  S_LISTEN,
+  S_ACCEPT,
+  S_CONNECT,
+  S_SEND,    /* send() of DATA[0..len) */
+  S_SENDTO,  /* sendto() of DATA[0..len), to addr:port if has_to */
+  S_SENDMSG, /* sendmsg() of vectors of DATA, 16 bytes apart */
+  S_RECV,    /* recv() of at most len bytes */
+  S_RECVFROM,
+  S_POLL,
+  S_SETSOCKOPT,
+  S_NONBLOCK, /* O_NONBLOCK on or off */
+  S_DNS,      /* getaddrinfo() */
 };
 
 #define SOP_FDS 5
 
 struct sop {
-	enum sop_kind kind;
-	int s;
-	/* S_SOCKET */
-	int family, type, proto;
-	/* S_BIND, S_CONNECT, S_SENDTO (has_to) */
-	uint8_t addr[4];
-	uint16_t port;
-	bool has_to;
-	int backlog;
-	/* S_SEND, S_SENDTO: the length; S_RECV, S_RECVFROM: the buffer's */
-	size_t len;
-	int flags;
-	/* S_RECV, S_RECVFROM: a failure leaves the buffer as it was */
-	bool untouched;
-	size_t lens[4];
-	size_t nlens;
-	/* S_POLL: the sockets (-1: a negative descriptor) and their events */
-	int pfd[SOP_FDS];
-	short pev[SOP_FDS];
-	int nfds;
-	int timeout;
-	/* S_SETSOCKOPT */
-	int level, name;
-	uint8_t value[16];
-	size_t vlen;
-	bool on;
-	/* S_DNS: hints are flags, family (the board's), socktype, protocol */
-	const char *host;
-	const char *service;
-	bool has_hints;
-	int hints[4];
+  enum sop_kind kind;
+  int s;
+  /* S_SOCKET */
+  int family, type, proto;
+  /* S_BIND, S_CONNECT, S_SENDTO (has_to) */
+  uint8_t addr[4];
+  uint16_t port;
+  bool has_to;
+  int backlog;
+  /* S_SEND, S_SENDTO: the length; S_RECV, S_RECVFROM: the buffer's */
+  size_t len;
+  int flags;
+  /* S_RECV, S_RECVFROM: a failure leaves the buffer as it was */
+  bool untouched;
+  size_t lens[4];
+  size_t nlens;
+  /* S_POLL: the sockets (-1: a negative descriptor) and their events */
+  int pfd[SOP_FDS];
+  short pev[SOP_FDS];
+  int nfds;
+  int timeout;
+  /* S_SETSOCKOPT */
+  int level, name;
+  uint8_t value[16];
+  size_t vlen;
+  bool on;
+  /* S_DNS: hints are flags, family (the board's), socktype, protocol */
+  const char *host;
+  const char *service;
+  bool has_hints;
+  int hints[4];
 };
 
 /* The data the sends take their bytes from: DATA[i] = i * 7 + 1. */

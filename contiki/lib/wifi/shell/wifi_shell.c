@@ -61,233 +61,239 @@ LOG_MODULE_REGISTER(net_wifi_shell, LOG_LEVEL_INF);
 
 /* <zephyr/net/wifi_mgmt.h> */
 enum wifi_conn_status {
-	WIFI_STATUS_CONN_SUCCESS = 0,
-	WIFI_STATUS_CONN_FAIL,
-	WIFI_STATUS_CONN_WRONG_PASSWORD,
-	WIFI_STATUS_CONN_TIMEOUT,
-	WIFI_STATUS_CONN_AP_NOT_FOUND,
-	WIFI_STATUS_CONN_AUTH_REJECT,
-	WIFI_STATUS_CONN_ASSOC_REJECT,
+  WIFI_STATUS_CONN_SUCCESS = 0,
+  WIFI_STATUS_CONN_FAIL,
+  WIFI_STATUS_CONN_WRONG_PASSWORD,
+  WIFI_STATUS_CONN_TIMEOUT,
+  WIFI_STATUS_CONN_AP_NOT_FOUND,
+  WIFI_STATUS_CONN_AUTH_REJECT,
+  WIFI_STATUS_CONN_ASSOC_REJECT,
 };
 
 enum wifi_disconn_reason {
-	WIFI_REASON_DISCONN_SUCCESS = 0,
-	WIFI_REASON_DISCONN_UNSPECIFIED,
-	WIFI_REASON_DISCONN_USER_REQUEST,
-	WIFI_REASON_DISCONN_AP_LEAVING,
-	WIFI_REASON_DISCONN_INACTIVITY,
+  WIFI_REASON_DISCONN_SUCCESS = 0,
+  WIFI_REASON_DISCONN_UNSPECIFIED,
+  WIFI_REASON_DISCONN_USER_REQUEST,
+  WIFI_REASON_DISCONN_AP_LEAVING,
+  WIFI_REASON_DISCONN_INACTIVITY,
 };
 
 /* subsys/net/l2/wifi/wifi_mgmt.c ------------------------------------------*/
 
-static const char *wifi_mfp_txt(enum wifi_mfp_options mfp)
+static const char *
+wifi_mfp_txt(enum wifi_mfp_options mfp)
 {
-	switch (mfp) {
-	case WIFI_MFP_DISABLE:
-		return "Disable";
-	case WIFI_MFP_OPTIONAL:
-		return "Optional";
-	case WIFI_MFP_REQUIRED:
-		return "Required";
-	case WIFI_MFP_UNKNOWN:
-	default:
-		return "UNKNOWN";
-	}
+  switch(mfp) {
+  case WIFI_MFP_DISABLE:
+    return "Disable";
+  case WIFI_MFP_OPTIONAL:
+    return "Optional";
+  case WIFI_MFP_REQUIRED:
+    return "Required";
+  case WIFI_MFP_UNKNOWN:
+  default:
+    return "UNKNOWN";
+  }
 }
-
-static const char *wifi_state_txt(enum wifi_iface_state state)
+/*---------------------------------------------------------------------------*/
+static const char *
+wifi_state_txt(enum wifi_iface_state state)
 {
-	switch (state) {
-	case WIFI_STATE_DISCONNECTED:
-		return "DISCONNECTED";
-	case WIFI_STATE_INACTIVE:
-		return "INACTIVE";
-	case WIFI_STATE_INTERFACE_DISABLED:
-		return "INTERFACE_DISABLED";
-	case WIFI_STATE_SCANNING:
-		return "SCANNING";
-	case WIFI_STATE_AUTHENTICATING:
-		return "AUTHENTICATING";
-	case WIFI_STATE_ASSOCIATING:
-		return "ASSOCIATING";
-	case WIFI_STATE_ASSOCIATED:
-		return "ASSOCIATED";
-	case WIFI_STATE_4WAY_HANDSHAKE:
-		return "4WAY_HANDSHAKE";
-	case WIFI_STATE_GROUP_HANDSHAKE:
-		return "GROUP_HANDSHAKE";
-	case WIFI_STATE_COMPLETED:
-		return "COMPLETED";
-	case WIFI_STATE_UNKNOWN:
-	default:
-		return "UNKNOWN";
-	}
+  switch(state) {
+  case WIFI_STATE_DISCONNECTED:
+    return "DISCONNECTED";
+  case WIFI_STATE_INACTIVE:
+    return "INACTIVE";
+  case WIFI_STATE_INTERFACE_DISABLED:
+    return "INTERFACE_DISABLED";
+  case WIFI_STATE_SCANNING:
+    return "SCANNING";
+  case WIFI_STATE_AUTHENTICATING:
+    return "AUTHENTICATING";
+  case WIFI_STATE_ASSOCIATING:
+    return "ASSOCIATING";
+  case WIFI_STATE_ASSOCIATED:
+    return "ASSOCIATED";
+  case WIFI_STATE_4WAY_HANDSHAKE:
+    return "4WAY_HANDSHAKE";
+  case WIFI_STATE_GROUP_HANDSHAKE:
+    return "GROUP_HANDSHAKE";
+  case WIFI_STATE_COMPLETED:
+    return "COMPLETED";
+  case WIFI_STATE_UNKNOWN:
+  default:
+    return "UNKNOWN";
+  }
 }
-
-static const char *wifi_mode_txt(enum wifi_iface_mode mode)
+/*---------------------------------------------------------------------------*/
+static const char *
+wifi_mode_txt(enum wifi_iface_mode mode)
 {
-	switch (mode) {
-	case WIFI_MODE_INFRA:
-		return "STATION";
-	case WIFI_MODE_IBSS:
-		return "ADHOC";
-	case WIFI_MODE_AP:
-		return "ACCESS POINT";
-	case WIFI_MODE_P2P_GO:
-		return "P2P GROUP OWNER";
-	case WIFI_MODE_P2P_GROUP_FORMATION:
-		return "P2P GROUP FORMATION";
-	case WIFI_MODE_MESH:
-		return "MESH";
-	case WIFI_MODE_UNKNOWN:
-	default:
-		return "UNKNOWN";
-	}
+  switch(mode) {
+  case WIFI_MODE_INFRA:
+    return "STATION";
+  case WIFI_MODE_IBSS:
+    return "ADHOC";
+  case WIFI_MODE_AP:
+    return "ACCESS POINT";
+  case WIFI_MODE_P2P_GO:
+    return "P2P GROUP OWNER";
+  case WIFI_MODE_P2P_GROUP_FORMATION:
+    return "P2P GROUP FORMATION";
+  case WIFI_MODE_MESH:
+    return "MESH";
+  case WIFI_MODE_UNKNOWN:
+  default:
+    return "UNKNOWN";
+  }
 }
-
-static const char *wifi_link_mode_txt(enum wifi_link_mode link_mode)
+/*---------------------------------------------------------------------------*/
+static const char *
+wifi_link_mode_txt(enum wifi_link_mode link_mode)
 {
-	switch (link_mode) {
-	case WIFI_0:
-		return "WIFI 0 (802.11)";
-	case WIFI_1:
-		return "WIFI 1 (802.11b)";
-	case WIFI_2:
-		return "WIFI 2 (802.11a)";
-	case WIFI_3:
-		return "WIFI 3 (802.11g)";
-	case WIFI_4:
-		return "WIFI 4 (802.11n/HT)";
-	case WIFI_5:
-		return "WIFI 5 (802.11ac/VHT)";
-	case WIFI_6:
-		return "WIFI 6 (802.11ax/HE)";
-	case WIFI_6E:
-		return "WIFI 6E (802.11ax 6GHz/HE)";
-	case WIFI_7:
-		return "WIFI 7 (802.11be/EHT)";
-	case WIFI_LINK_MODE_UNKNOWN:
-	default:
-		return "UNKNOWN";
-	}
+  switch(link_mode) {
+  case WIFI_0:
+    return "WIFI 0 (802.11)";
+  case WIFI_1:
+    return "WIFI 1 (802.11b)";
+  case WIFI_2:
+    return "WIFI 2 (802.11a)";
+  case WIFI_3:
+    return "WIFI 3 (802.11g)";
+  case WIFI_4:
+    return "WIFI 4 (802.11n/HT)";
+  case WIFI_5:
+    return "WIFI 5 (802.11ac/VHT)";
+  case WIFI_6:
+    return "WIFI 6 (802.11ax/HE)";
+  case WIFI_6E:
+    return "WIFI 6E (802.11ax 6GHz/HE)";
+  case WIFI_7:
+    return "WIFI 7 (802.11be/EHT)";
+  case WIFI_LINK_MODE_UNKNOWN:
+  default:
+    return "UNKNOWN";
+  }
 }
-
-static const char *wifi_conn_status_txt(enum wifi_conn_status status)
+/*---------------------------------------------------------------------------*/
+static const char *
+wifi_conn_status_txt(enum wifi_conn_status status)
 {
-	switch (status) {
-	case WIFI_STATUS_CONN_SUCCESS:
-		return "Connection successful";
-	case WIFI_STATUS_CONN_FAIL:
-		return "Connection failed";
-	case WIFI_STATUS_CONN_WRONG_PASSWORD:
-		return "Wrong password";
-	case WIFI_STATUS_CONN_TIMEOUT:
-		return "Connection timeout";
-	case WIFI_STATUS_CONN_AP_NOT_FOUND:
-		return "AP not found";
-	case WIFI_STATUS_CONN_AUTH_REJECT:
-		return "Authentication rejected";
-	case WIFI_STATUS_CONN_ASSOC_REJECT:
-		return "Association rejected";
-	default:
-		return "UNKNOWN";
-	}
+  switch(status) {
+  case WIFI_STATUS_CONN_SUCCESS:
+    return "Connection successful";
+  case WIFI_STATUS_CONN_FAIL:
+    return "Connection failed";
+  case WIFI_STATUS_CONN_WRONG_PASSWORD:
+    return "Wrong password";
+  case WIFI_STATUS_CONN_TIMEOUT:
+    return "Connection timeout";
+  case WIFI_STATUS_CONN_AP_NOT_FOUND:
+    return "AP not found";
+  case WIFI_STATUS_CONN_AUTH_REJECT:
+    return "Authentication rejected";
+  case WIFI_STATUS_CONN_ASSOC_REJECT:
+    return "Association rejected";
+  default:
+    return "UNKNOWN";
+  }
 }
-
-static const char *wifi_disconn_reason_txt(enum wifi_disconn_reason reason)
+/*---------------------------------------------------------------------------*/
+static const char *
+wifi_disconn_reason_txt(enum wifi_disconn_reason reason)
 {
-	switch (reason) {
-	case WIFI_REASON_DISCONN_SUCCESS:
-		return "Success";
-	case WIFI_REASON_DISCONN_UNSPECIFIED:
-		return "Unspecified";
-	case WIFI_REASON_DISCONN_USER_REQUEST:
-		return "User request";
-	case WIFI_REASON_DISCONN_AP_LEAVING:
-		return "AP leaving";
-	case WIFI_REASON_DISCONN_INACTIVITY:
-		return "Inactivity";
-	default:
-		return "UNKNOWN";
-	}
+  switch(reason) {
+  case WIFI_REASON_DISCONN_SUCCESS:
+    return "Success";
+  case WIFI_REASON_DISCONN_UNSPECIFIED:
+    return "Unspecified";
+  case WIFI_REASON_DISCONN_USER_REQUEST:
+    return "User request";
+  case WIFI_REASON_DISCONN_AP_LEAVING:
+    return "AP leaving";
+  case WIFI_REASON_DISCONN_INACTIVITY:
+    return "Inactivity";
+  default:
+    return "UNKNOWN";
+  }
 }
-
 /* subsys/net/ip/utils.c ----------------------------------------------------*/
 
-static char *net_byte_to_hex(char *ptr, uint8_t byte, char base, bool pad)
+static char *
+net_byte_to_hex(char *ptr, uint8_t byte, char base, bool pad)
 {
-	uint8_t high = (byte >> 4) & 0x0f;
-	uint8_t low = byte & 0x0f;
+  uint8_t high = (byte >> 4) & 0x0f;
+  uint8_t low = byte & 0x0f;
 
-	if (pad || (high > 0)) {
-		*ptr++ = (high < 10) ? (char)(high + '0') : (char)(high - 10 + base);
-	}
+  if(pad || (high > 0)) {
+    *ptr++ = (high < 10) ? (char)(high + '0') : (char)(high - 10 + base);
+  }
 
-	*ptr++ = (low < 10) ? (char)(low + '0') : (char)(low - 10 + base);
+  *ptr++ = (low < 10) ? (char)(low + '0') : (char)(low - 10 + base);
 
-	*ptr = '\0';
+  *ptr = '\0';
 
-	return ptr;
+  return ptr;
 }
-
-static char *net_sprint_ll_addr_buf(const uint8_t *ll, uint8_t ll_len, char *buf, int buflen)
+/*---------------------------------------------------------------------------*/
+static char *
+net_sprint_ll_addr_buf(const uint8_t *ll, uint8_t ll_len, char *buf, int buflen)
 {
-	uint8_t i, len, blen;
-	char *ptr = buf;
+  uint8_t i, len, blen;
+  char *ptr = buf;
 
-	if (ll == NULL) {
-		return "<unknown>";
-	}
+  if(ll == NULL) {
+    return "<unknown>";
+  }
 
-	switch (ll_len) {
-	case 8:
-		len = 8U;
-		break;
-	case 6:
-		len = 6U;
-		break;
-	case 2:
-		len = 2U;
-		break;
-	default:
-		len = 6U;
-		break;
-	}
+  switch(ll_len) {
+  case 8:
+    len = 8U;
+    break;
+  case 6:
+    len = 6U;
+    break;
+  case 2:
+    len = 2U;
+    break;
+  default:
+    len = 6U;
+    break;
+  }
 
-	for (i = 0U, blen = buflen; i < len && blen > 0; i++) {
-		ptr = net_byte_to_hex(ptr, (char)ll[i], 'A', true);
-		*ptr++ = ':';
-		blen -= 3U;
-	}
+  for(i = 0U, blen = buflen; i < len && blen > 0; i++) {
+    ptr = net_byte_to_hex(ptr, (char)ll[i], 'A', true);
+    *ptr++ = ':';
+    blen -= 3U;
+  }
 
-	if (!(ptr - buf)) {
-		return NULL;
-	}
+  if(!(ptr - buf)) {
+    return NULL;
+  }
 
-	*(ptr - 1) = '\0';
-	return buf;
+  *(ptr - 1) = '\0';
+  return buf;
 }
-
 /* subsys/shell/shell_utils.c -----------------------------------------------*/
 
-static long shell_strtol(const char *str, int base, int *err)
+static long
+shell_strtol(const char *str, int base, int *err)
 {
-	long val;
-	char *endptr;
+  long val;
+  char *endptr;
 
-	errno = 0;
-	val = strtol(str, &endptr, base);
-	if (errno == ERANGE) {
-		*err = -ERANGE;
-		return 0;
-	} else if (errno || endptr == str || *endptr) {
-		*err = -EINVAL;
-		return 0;
-	}
+  errno = 0;
+  val = strtol(str, &endptr, base);
+  if(errno == ERANGE) {
+    *err = -ERANGE;
+    return 0;
+  } else if(errno || endptr == str || *endptr) {
+    *err = -EINVAL;
+    return 0;
+  }
 
-	return val;
+  return val;
 }
-
 /* subsys/net/l2/wifi/wifi_shell.c ------------------------------------------*/
 
 #define WIFI_SHELL_MGMT_EVENTS (NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT)
@@ -295,17 +301,17 @@ static long shell_strtol(const char *str, int base, int *err)
 #define WIFI_SHELL_SCAN_EVENTS (NET_EVENT_WIFI_SCAN_RESULT | NET_EVENT_WIFI_SCAN_DONE)
 
 static struct {
-	const struct shell *sh;
-	uint32_t scan_result;
+  const struct shell *sh;
+  uint32_t scan_result;
 
-	union {
-		struct {
-			uint8_t connecting: 1;
-			uint8_t disconnecting: 1;
-			uint8_t _unused: 6;
-		};
-		uint8_t all;
-	};
+  union {
+    struct {
+      uint8_t connecting : 1;
+      uint8_t disconnecting : 1;
+      uint8_t _unused : 6;
+    };
+    uint8_t all;
+  };
 } context;
 
 static struct net_mgmt_event_callback wifi_shell_mgmt_cb;
@@ -314,18 +320,19 @@ static struct net_mgmt_event_callback wifi_shell_scan_cb;
 /* The station, the one interface (Zephyr: the one -i names, else the
  * station).
  */
-static struct net_if *get_iface(void)
+static struct net_if *
+get_iface(void)
 {
-	struct net_if *iface = net_if_get_wifi_sta();
+  struct net_if *iface = net_if_get_wifi_sta();
 
-	if (iface == NULL) {
-		LOG_ERR("No default interface found for type: %s", "STA");
-		return NULL;
-	}
+  if(iface == NULL) {
+    LOG_ERR("No default interface found for type: %s", "STA");
+    return NULL;
+  }
 
-	return iface;
+  return iface;
 }
-
+/*---------------------------------------------------------------------------*/
 /* An SSID as text: printable ASCII as it is, '\\' and every other byte as
  * \xNN, so that the SSID of a network in range cannot put control
  * characters on the terminal.  At most WIFI_SSID_MAX_LEN bytes of SSID;
@@ -333,263 +340,273 @@ static struct net_if *get_iface(void)
  */
 #define WIFI_SSID_TXT_MAX (WIFI_SSID_MAX_LEN * 4 + 1)
 
-static const char *wifi_ssid_txt(const uint8_t *ssid, size_t len, char *buf)
+static const char *
+wifi_ssid_txt(const uint8_t *ssid, size_t len, char *buf)
 {
-	static const char hex[] = "0123456789abcdef";
-	size_t n = 0;
+  static const char hex[] = "0123456789abcdef";
+  size_t n = 0;
 
-	len = MIN(len, WIFI_SSID_MAX_LEN);
-	for (size_t i = 0; i < len; i++) {
-		uint8_t c = ssid[i];
+  len = MIN(len, WIFI_SSID_MAX_LEN);
+  for(size_t i = 0; i < len; i++) {
+    uint8_t c = ssid[i];
 
-		if (c >= 0x20 && c <= 0x7e && c != '\\') {
-			buf[n++] = (char)c;
-		} else {
-			buf[n++] = '\\';
-			buf[n++] = 'x';
-			buf[n++] = hex[c >> 4];
-			buf[n++] = hex[c & 0xf];
-		}
-	}
-	buf[n] = '\0';
+    if(c >= 0x20 && c <= 0x7e && c != '\\') {
+      buf[n++] = (char)c;
+    } else {
+      buf[n++] = '\\';
+      buf[n++] = 'x';
+      buf[n++] = hex[c >> 4];
+      buf[n++] = hex[c & 0xf];
+    }
+  }
+  buf[n] = '\0';
 
-	return buf;
+  return buf;
 }
-
-static void handle_wifi_scan_result(struct net_mgmt_event_callback *cb)
+/*---------------------------------------------------------------------------*/
+static void
+handle_wifi_scan_result(struct net_mgmt_event_callback *cb)
 {
-	const struct wifi_scan_result *entry = (const struct wifi_scan_result *)cb->info;
-	uint8_t mac_string_buf[sizeof("xx:xx:xx:xx:xx:xx")];
-	const struct shell *sh = context.sh;
-	char ssid_print[WIFI_SSID_TXT_MAX];
+  const struct wifi_scan_result *entry = (const struct wifi_scan_result *)cb->info;
+  uint8_t mac_string_buf[sizeof("xx:xx:xx:xx:xx:xx")];
+  const struct shell *sh = context.sh;
+  char ssid_print[WIFI_SSID_TXT_MAX];
 
-	context.scan_result++;
+  context.scan_result++;
 
-	if (context.scan_result == 1U) {
-		PR("\n%-4s | %-32s %-5s | %-13s | %-4s | %-20s | %-17s | %-8s\n", "Num", "SSID",
-		   "(len)", "Chan (Band)", "RSSI", "Security", "BSSID", "MFP");
-	}
+  if(context.scan_result == 1U) {
+    PR("\n%-4s | %-32s %-5s | %-13s | %-4s | %-20s | %-17s | %-8s\n", "Num", "SSID",
+       "(len)", "Chan (Band)", "RSSI", "Security", "BSSID", "MFP");
+  }
 
-	wifi_ssid_txt(entry->ssid, entry->ssid_length, ssid_print);
+  wifi_ssid_txt(entry->ssid, entry->ssid_length, ssid_print);
 
-	PR("%-4d | %-32s %-5u | %-4u (%-6s) | %-4d | %-20s | %-17s | %-8s\n",
-	   (int)context.scan_result, ssid_print, entry->ssid_length, entry->channel,
-	   wifi_band_txt(entry->band), entry->rssi,
-	   (entry->security == WIFI_SECURITY_TYPE_EAP ? "WPA2 Enterprise"
-						      : wifi_security_txt(entry->security)),
-	   ((entry->mac_length)
-		    ? net_sprint_ll_addr_buf(entry->mac, WIFI_MAC_ADDR_LEN, (char *)mac_string_buf,
-					     sizeof(mac_string_buf))
-		    : ""),
-	   wifi_mfp_txt(entry->mfp));
+  PR("%-4d | %-32s %-5u | %-4u (%-6s) | %-4d | %-20s | %-17s | %-8s\n",
+     (int)context.scan_result, ssid_print, entry->ssid_length, entry->channel,
+     wifi_band_txt(entry->band), entry->rssi,
+     (entry->security == WIFI_SECURITY_TYPE_EAP ? "WPA2 Enterprise"
+                  : wifi_security_txt(entry->security)),
+     ((entry->mac_length)
+        ? net_sprint_ll_addr_buf(entry->mac, WIFI_MAC_ADDR_LEN, (char *)mac_string_buf,
+                                 sizeof(mac_string_buf))
+        : ""),
+     wifi_mfp_txt(entry->mfp));
 }
-
-static void handle_wifi_scan_done(struct net_mgmt_event_callback *cb)
+/*---------------------------------------------------------------------------*/
+static void
+handle_wifi_scan_done(struct net_mgmt_event_callback *cb)
 {
-	const struct wifi_status *status = (const struct wifi_status *)cb->info;
-	const struct shell *sh = context.sh;
+  const struct wifi_status *status = (const struct wifi_status *)cb->info;
+  const struct shell *sh = context.sh;
 
-	if (status->status) {
-		PR_WARNING("Scan request failed (%d)\n", status->status);
-	} else {
-		PR("Scan request done\n");
-	}
+  if(status->status) {
+    PR_WARNING("Scan request failed (%d)\n", status->status);
+  } else {
+    PR("Scan request done\n");
+  }
 
-	net_mgmt_del_event_callback(&wifi_shell_scan_cb);
+  net_mgmt_del_event_callback(&wifi_shell_scan_cb);
 
-	context.scan_result = 0U;
+  context.scan_result = 0U;
 }
-
-static void print_ieee80211_codes(const struct shell *sh, struct net_mgmt_event_callback *cb)
+/*---------------------------------------------------------------------------*/
+static void
+print_ieee80211_codes(const struct shell *sh, struct net_mgmt_event_callback *cb)
 {
-	const struct wifi_status *status = cb->info;
+  const struct wifi_status *status = cb->info;
 
-	/* Not every producer of these events fills in the codes */
-	if (cb->info_length < sizeof(struct wifi_status)) {
-		return;
-	}
+  /* Not every producer of these events fills in the codes */
+  if(cb->info_length < sizeof(struct wifi_status)) {
+    return;
+  }
 
-	if (status->status_code != 0) {
-		PR("IEEE 802.11 status code %u\n", status->status_code);
-	}
+  if(status->status_code != 0) {
+    PR("IEEE 802.11 status code %u\n", status->status_code);
+  }
 
-	if (status->reason_code != 0) {
-		PR("IEEE 802.11 reason code %u\n", status->reason_code);
-	}
+  if(status->reason_code != 0) {
+    PR("IEEE 802.11 reason code %u\n", status->reason_code);
+  }
 }
-
-static void handle_wifi_connect_result(struct net_mgmt_event_callback *cb)
+/*---------------------------------------------------------------------------*/
+static void
+handle_wifi_connect_result(struct net_mgmt_event_callback *cb)
 {
-	const struct wifi_status *status = (const struct wifi_status *)cb->info;
-	const struct shell *sh = context.sh;
-	int st = status->status;
+  const struct wifi_status *status = (const struct wifi_status *)cb->info;
+  const struct shell *sh = context.sh;
+  int st = status->status;
 
-	if (st) {
-		if (st < 0) {
-			/* Errno values are negative, try to map to
-			 * wifi status values.
-			 */
-			if (st == -ETIMEDOUT) {
-				st = WIFI_STATUS_CONN_TIMEOUT;
-			}
-		}
+  if(st) {
+    if(st < 0) {
+      /* Errno values are negative, try to map to
+       * wifi status values.
+       */
+      if(st == -ETIMEDOUT) {
+        st = WIFI_STATUS_CONN_TIMEOUT;
+      }
+    }
 
-		PR_WARNING("Connection request failed (%s/%d)\n", wifi_conn_status_txt(st), st);
-		print_ieee80211_codes(sh, cb);
-	} else {
-		PR("Connected\n");
-	}
+    PR_WARNING("Connection request failed (%s/%d)\n", wifi_conn_status_txt(st), st);
+    print_ieee80211_codes(sh, cb);
+  } else {
+    PR("Connected\n");
+  }
 
-	context.connecting = false;
+  context.connecting = false;
 }
-
-static void handle_wifi_disconnect_result(struct net_mgmt_event_callback *cb)
+/*---------------------------------------------------------------------------*/
+static void
+handle_wifi_disconnect_result(struct net_mgmt_event_callback *cb)
 {
-	const struct wifi_status *status = (const struct wifi_status *)cb->info;
-	const struct shell *sh = context.sh;
-	int st = status->status;
+  const struct wifi_status *status = (const struct wifi_status *)cb->info;
+  const struct shell *sh = context.sh;
+  int st = status->status;
 
-	if (context.disconnecting) {
-		if (st == WIFI_REASON_DISCONN_SUCCESS || st == WIFI_REASON_DISCONN_USER_REQUEST) {
-			PR("Disconnection request done\n");
-		} else {
-			PR_WARNING("Disconnection request failed (%s/%d)\n",
-				   wifi_disconn_reason_txt(st), st);
-		}
-		context.disconnecting = false;
-	} else {
-		if (st && st != WIFI_REASON_DISCONN_UNSPECIFIED) {
-			PR("Disconnected (%s/%d)\n", wifi_disconn_reason_txt(st), st);
-		} else {
-			PR("Disconnected\n");
-		}
-	}
+  if(context.disconnecting) {
+    if(st == WIFI_REASON_DISCONN_SUCCESS || st == WIFI_REASON_DISCONN_USER_REQUEST) {
+      PR("Disconnection request done\n");
+    } else {
+      PR_WARNING("Disconnection request failed (%s/%d)\n",
+                 wifi_disconn_reason_txt(st), st);
+    }
+    context.disconnecting = false;
+  } else {
+    if(st && st != WIFI_REASON_DISCONN_UNSPECIFIED) {
+      PR("Disconnected (%s/%d)\n", wifi_disconn_reason_txt(st), st);
+    } else {
+      PR("Disconnected\n");
+    }
+  }
 
-	print_ieee80211_codes(sh, cb);
+  print_ieee80211_codes(sh, cb);
 }
-
+/*---------------------------------------------------------------------------*/
 /* Zephyr prints the events with context.sh, which is NULL before the first
  * command (printk() then; the port has no such output): nothing is printed
  * until a wifi command has run on a session.
  */
-static void wifi_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event,
-				    struct net_if *iface)
+static void
+wifi_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event,
+                        struct net_if *iface)
 {
-	ARG_UNUSED(iface);
+  ARG_UNUSED(iface);
 
-	if (context.sh == NULL) {
-		return;
-	}
+  if(context.sh == NULL) {
+    return;
+  }
 
-	switch (mgmt_event) {
-	case NET_EVENT_WIFI_CONNECT_RESULT:
-		handle_wifi_connect_result(cb);
-		break;
-	case NET_EVENT_WIFI_DISCONNECT_RESULT:
-		handle_wifi_disconnect_result(cb);
-		break;
-	default:
-		break;
-	}
+  switch(mgmt_event) {
+  case NET_EVENT_WIFI_CONNECT_RESULT:
+    handle_wifi_connect_result(cb);
+    break;
+  case NET_EVENT_WIFI_DISCONNECT_RESULT:
+    handle_wifi_disconnect_result(cb);
+    break;
+  default:
+    break;
+  }
 }
-
-static void wifi_mgmt_scan_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event,
-					 struct net_if *iface)
+/*---------------------------------------------------------------------------*/
+static void
+wifi_mgmt_scan_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event,
+                             struct net_if *iface)
 {
-	ARG_UNUSED(iface);
+  ARG_UNUSED(iface);
 
-	if (context.sh == NULL) {
-		return;
-	}
+  if(context.sh == NULL) {
+    return;
+  }
 
-	switch (mgmt_event) {
-	case NET_EVENT_WIFI_SCAN_RESULT:
-		handle_wifi_scan_result(cb);
-		break;
-	case NET_EVENT_WIFI_SCAN_DONE:
-		handle_wifi_scan_done(cb);
-		break;
-	default:
-		break;
-	}
+  switch(mgmt_event) {
+  case NET_EVENT_WIFI_SCAN_RESULT:
+    handle_wifi_scan_result(cb);
+    break;
+  case NET_EVENT_WIFI_SCAN_DONE:
+    handle_wifi_scan_done(cb);
+    break;
+  default:
+    break;
+  }
 }
-
-static int __wifi_args_to_params(const struct shell *sh, size_t argc, char *argv[],
-				 struct wifi_connect_req_params *params)
+/*---------------------------------------------------------------------------*/
+static int
+__wifi_args_to_params(const struct shell *sh, size_t argc, char *argv[],
+                      struct wifi_connect_req_params *params)
 {
-	int opt;
-	int opt_index = 0;
-	struct sys_getopt_state *state;
-	static const struct sys_getopt_option long_options[] = {
-		{"ssid", sys_getopt_required_argument, 0, 's'},
-		{"passphrase", sys_getopt_required_argument, 0, 'p'},
-		{"key-mgmt", sys_getopt_required_argument, 0, 'k'},
-		{"help", sys_getopt_no_argument, 0, 'h'},
-		{0, 0, 0, 0}};
-	int ret = 0;
-	long val;
+  int opt;
+  int opt_index = 0;
+  struct sys_getopt_state *state;
+  static const struct sys_getopt_option long_options[] = {
+    { "ssid", sys_getopt_required_argument, 0, 's' },
+    { "passphrase", sys_getopt_required_argument, 0, 'p' },
+    { "key-mgmt", sys_getopt_required_argument, 0, 'k' },
+    { "help", sys_getopt_no_argument, 0, 'h' },
+    { 0, 0, 0, 0 }
+  };
+  int ret = 0;
+  long val;
 
-	/* Defaults */
-	params->band = WIFI_FREQ_BAND_UNKNOWN;
-	params->channel = WIFI_CHANNEL_ANY;
-	params->security = WIFI_SECURITY_TYPE_NONE;
-	params->mfp = WIFI_MFP_OPTIONAL;
+  /* Defaults */
+  params->band = WIFI_FREQ_BAND_UNKNOWN;
+  params->channel = WIFI_CHANNEL_ANY;
+  params->security = WIFI_SECURITY_TYPE_NONE;
+  params->mfp = WIFI_MFP_OPTIONAL;
 
-	while ((opt = sys_getopt_long(argc, argv, "s:p:k:h", long_options, &opt_index)) != -1) {
-		state = sys_getopt_state_get();
-		switch (opt) {
-		case 's':
-			params->ssid = (const uint8_t *)state->optarg;
-			params->ssid_length = strlen(state->optarg);
-			if (strlen(state->optarg) > WIFI_SSID_MAX_LEN) {
-				PR_WARNING("SSID too long (max %d characters)\n",
-					   WIFI_SSID_MAX_LEN);
-				return -EINVAL;
-			}
-			break;
-		case 'k':
-			/* The types the driver joins with: 0 and 1. */
-			val = shell_strtol(state->optarg, 10, &ret);
-			if (ret ||
-			    (val != WIFI_SECURITY_TYPE_NONE && val != WIFI_SECURITY_TYPE_PSK)) {
-				PR_ERROR("Invalid key management type: %s\n", state->optarg);
-				return -EINVAL;
-			}
-			params->security = val;
-			break;
-		case 'p':
-			params->psk = (const uint8_t *)state->optarg;
-			params->psk_length = strlen(state->optarg);
-			break;
-		case 'h':
-			/* The caller prints the help. */
-			return -ENOEXEC;
-		default:
-			/* optopt is 0 for an unknown long option. */
-			if (state->optopt != 0) {
-				PR_ERROR("Invalid option %c\n", state->optopt);
-			} else {
-				/* The name, not a value after '='. */
-				const char *word = argv[state->optind - 1];
+  while((opt = sys_getopt_long(argc, argv, "s:p:k:h", long_options, &opt_index)) != -1) {
+    state = sys_getopt_state_get();
+    switch(opt) {
+    case 's':
+      params->ssid = (const uint8_t *)state->optarg;
+      params->ssid_length = strlen(state->optarg);
+      if(strlen(state->optarg) > WIFI_SSID_MAX_LEN) {
+        PR_WARNING("SSID too long (max %d characters)\n",
+                   WIFI_SSID_MAX_LEN);
+        return -EINVAL;
+      }
+      break;
+    case 'k':
+      /* The types the driver joins with: 0 and 1. */
+      val = shell_strtol(state->optarg, 10, &ret);
+      if(ret ||
+         (val != WIFI_SECURITY_TYPE_NONE && val != WIFI_SECURITY_TYPE_PSK)) {
+        PR_ERROR("Invalid key management type: %s\n", state->optarg);
+        return -EINVAL;
+      }
+      params->security = val;
+      break;
+    case 'p':
+      params->psk = (const uint8_t *)state->optarg;
+      params->psk_length = strlen(state->optarg);
+      break;
+    case 'h':
+      /* The caller prints the help. */
+      return -ENOEXEC;
+    default:
+      /* optopt is 0 for an unknown long option. */
+      if(state->optopt != 0) {
+        PR_ERROR("Invalid option %c\n", state->optopt);
+      } else {
+        /* The name, not a value after '='. */
+        const char *word = argv[state->optind - 1];
 
-				PR_ERROR("Invalid option %.*s\n", (int)strcspn(word, "="), word);
-			}
-			return -EINVAL;
-		}
-	}
+        PR_ERROR("Invalid option %.*s\n", (int)strcspn(word, "="), word);
+      }
+      return -EINVAL;
+    }
+  }
 
-	if (params->psk && params->security == WIFI_SECURITY_TYPE_NONE) {
-		PR_WARNING("Passphrase provided without security configuration\n");
-	}
+  if(params->psk && params->security == WIFI_SECURITY_TYPE_NONE) {
+    PR_WARNING("Passphrase provided without security configuration\n");
+  }
 
-	if (!params->ssid) {
-		PR_ERROR("SSID not provided\n");
-		return -EINVAL;
-	}
+  if(!params->ssid) {
+    PR_ERROR("SSID not provided\n");
+    return -EINVAL;
+  }
 
-	return 0;
+  return 0;
 }
-
+/*---------------------------------------------------------------------------*/
 /* The requests' state, one for all sessions (wifi_shell_lock). */
 static struct fair_mutex wifi_shell_lock = FAIR_MUTEX_INIT;
 static struct wifi_mgmt_call wifi_shell_call;
@@ -598,245 +615,250 @@ static const struct wifi_scan_params wifi_shell_scan_params;
 
 /* A command's state in the session. */
 struct wifi_shell_state {
-	struct fair_mutex_waiter waiter;
-	struct net_if *iface;
-	struct wifi_connect_req_params params;
-	/* "connect": the words of -s and -p. */
-	uint8_t ssid[WIFI_SSID_MAX_LEN + 1];
-	uint8_t psk[WIFI_PSK_MAX_LEN + 1];
+  struct fair_mutex_waiter waiter;
+  struct net_if *iface;
+  struct wifi_connect_req_params params;
+  /* "connect": the words of -s and -p. */
+  uint8_t ssid[WIFI_SSID_MAX_LEN + 1];
+  uint8_t psk[WIFI_PSK_MAX_LEN + 1];
 };
 
 /* Copies the words that PARAMS points to into ST (a passphrase longer
  * than the buffer is refused by the request's checks before it is read).
  */
-static void wifi_shell_keep_words(struct wifi_shell_state *st)
+static void
+wifi_shell_keep_words(struct wifi_shell_state *st)
 {
-	if (st->params.ssid != NULL) {
-		memcpy(st->ssid, st->params.ssid, st->params.ssid_length);
-		st->ssid[st->params.ssid_length] = '\0';
-		st->params.ssid = st->ssid;
-	}
-	if (st->params.psk != NULL) {
-		size_t len = strnlen((const char *)st->params.psk, sizeof(st->psk) - 1);
+  if(st->params.ssid != NULL) {
+    memcpy(st->ssid, st->params.ssid, st->params.ssid_length);
+    st->ssid[st->params.ssid_length] = '\0';
+    st->params.ssid = st->ssid;
+  }
+  if(st->params.psk != NULL) {
+    size_t len = strnlen((const char *)st->params.psk, sizeof(st->psk) - 1);
 
-		memcpy(st->psk, st->params.psk, len);
-		st->psk[len] = '\0';
-		st->params.psk = st->psk;
-	}
+    memcpy(st->psk, st->params.psk, len);
+    st->psk[len] = '\0';
+    st->params.psk = st->psk;
+  }
 }
-
+/*---------------------------------------------------------------------------*/
 /* The request in PT under wifi_shell_lock: REQUEST is a protothread call
  * on wifi_shell_call; its result in wifi_shell_call.ret.
  */
-#define WIFI_SHELL_REQUEST(pt, st, request)                                                        \
-	do {                                                                                       \
-		FAIR_MUTEX_LOCK((pt), &wifi_shell_lock, &(st)->waiter);                            \
-		PT_SPAWN((pt), &wifi_shell_call.pt, (request));                                    \
-		fair_mutex_unlock(&wifi_shell_lock);                                               \
-	} while (0)
+#define WIFI_SHELL_REQUEST(pt, st, request) \
+        do { \
+          FAIR_MUTEX_LOCK((pt), &wifi_shell_lock, &(st)->waiter); \
+          PT_SPAWN((pt), &wifi_shell_call.pt, (request)); \
+          fair_mutex_unlock(&wifi_shell_lock); \
+        } while(0)
 
 static PT_THREAD(connect_thread(struct pt *pt, const struct shell *sh))
 {
-	struct wifi_shell_state *st = SHELL_PT_STATE(sh, struct wifi_shell_state);
-	int ret;
+  struct wifi_shell_state *st = SHELL_PT_STATE(sh, struct wifi_shell_state);
+  int ret;
 
-	PT_BEGIN(pt);
-	WIFI_SHELL_REQUEST(pt, st, wifi_mgmt_connect_pt(&wifi_shell_call, st->iface, &st->params));
-	ret = wifi_shell_call.ret;
-	memset(st->psk, 0, sizeof(st->psk));
-	if (ret) {
-		LOG_ERR("Connection request failed with error: %d", ret);
-		context.connecting = false;
-		PT_EXIT(pt);
-	}
+  PT_BEGIN(pt);
+  WIFI_SHELL_REQUEST(pt, st, wifi_mgmt_connect_pt(&wifi_shell_call, st->iface, &st->params));
+  ret = wifi_shell_call.ret;
+  memset(st->psk, 0, sizeof(st->psk));
+  if(ret) {
+    LOG_ERR("Connection request failed with error: %d", ret);
+    context.connecting = false;
+    PT_EXIT(pt);
+  }
 
-	PR("Connection requested\n");
-	PT_END(pt);
+  PR("Connection requested\n");
+  PT_END(pt);
 }
-
-static int cmd_wifi_connect(const struct shell *sh, size_t argc, char *argv[])
+/*---------------------------------------------------------------------------*/
+static int
+cmd_wifi_connect(const struct shell *sh, size_t argc, char *argv[])
 {
-	struct wifi_shell_state *st;
+  struct wifi_shell_state *st;
 
-	if (shell_pt_state(sh) == NULL) {
-		return -EINVAL;
-	}
-	st = SHELL_PT_STATE(sh, struct wifi_shell_state);
-	memset(st, 0, sizeof(*st));
-	st->iface = get_iface();
+  if(shell_pt_state(sh) == NULL) {
+    return -EINVAL;
+  }
+  st = SHELL_PT_STATE(sh, struct wifi_shell_state);
+  memset(st, 0, sizeof(*st));
+  st->iface = get_iface();
 
-	context.sh = sh;
-	if (__wifi_args_to_params(sh, argc, argv, &st->params)) {
-		shell_help(sh);
-		return -ENOEXEC;
-	}
-	wifi_shell_keep_words(st);
+  context.sh = sh;
+  if(__wifi_args_to_params(sh, argc, argv, &st->params)) {
+    shell_help(sh);
+    return -ENOEXEC;
+  }
+  wifi_shell_keep_words(st);
 
-	context.connecting = true;
-	return shell_pt_start(sh, connect_thread);
+  context.connecting = true;
+  return shell_pt_start(sh, connect_thread);
 }
-
+/*---------------------------------------------------------------------------*/
 static PT_THREAD(disconnect_thread(struct pt *pt, const struct shell *sh))
 {
-	struct wifi_shell_state *st = SHELL_PT_STATE(sh, struct wifi_shell_state);
-	int status;
+  struct wifi_shell_state *st = SHELL_PT_STATE(sh, struct wifi_shell_state);
+  int status;
 
-	PT_BEGIN(pt);
-	WIFI_SHELL_REQUEST(pt, st, wifi_mgmt_disconnect_pt(&wifi_shell_call, st->iface));
-	status = wifi_shell_call.ret;
+  PT_BEGIN(pt);
+  WIFI_SHELL_REQUEST(pt, st, wifi_mgmt_disconnect_pt(&wifi_shell_call, st->iface));
+  status = wifi_shell_call.ret;
 
-	if (status) {
-		context.disconnecting = false;
+  if(status) {
+    context.disconnecting = false;
 
-		if (status == -EALREADY) {
-			PR_INFO("Already disconnected\n");
-		} else {
-			PR_WARNING("Disconnect request failed: %d\n", status);
-		}
-	} else {
-		PR("Disconnect requested\n");
-	}
-	PT_END(pt);
+    if(status == -EALREADY) {
+      PR_INFO("Already disconnected\n");
+    } else {
+      PR_WARNING("Disconnect request failed: %d\n", status);
+    }
+  } else {
+    PR("Disconnect requested\n");
+  }
+  PT_END(pt);
 }
-
-static int cmd_wifi_disconnect(const struct shell *sh, size_t argc, char *argv[])
+/*---------------------------------------------------------------------------*/
+static int
+cmd_wifi_disconnect(const struct shell *sh, size_t argc, char *argv[])
 {
-	struct wifi_shell_state *st;
+  struct wifi_shell_state *st;
 
-	ARG_UNUSED(argc);
-	ARG_UNUSED(argv);
+  ARG_UNUSED(argc);
+  ARG_UNUSED(argv);
 
-	if (shell_pt_state(sh) == NULL) {
-		return -EINVAL;
-	}
-	st = SHELL_PT_STATE(sh, struct wifi_shell_state);
-	st->iface = get_iface();
+  if(shell_pt_state(sh) == NULL) {
+    return -EINVAL;
+  }
+  st = SHELL_PT_STATE(sh, struct wifi_shell_state);
+  st->iface = get_iface();
 
-	context.disconnecting = true;
-	context.sh = sh;
+  context.disconnecting = true;
+  context.sh = sh;
 
-	return shell_pt_start(sh, disconnect_thread);
+  return shell_pt_start(sh, disconnect_thread);
 }
-
+/*---------------------------------------------------------------------------*/
 static PT_THREAD(scan_thread(struct pt *pt, const struct shell *sh))
 {
-	struct wifi_shell_state *st = SHELL_PT_STATE(sh, struct wifi_shell_state);
+  struct wifi_shell_state *st = SHELL_PT_STATE(sh, struct wifi_shell_state);
 
-	PT_BEGIN(pt);
-	WIFI_SHELL_REQUEST(pt, st,
-			   wifi_mgmt_scan_pt(&wifi_shell_call, st->iface, &wifi_shell_scan_params));
-	if (wifi_shell_call.ret) {
-		PR_WARNING("Scan request failed\n");
-		PT_EXIT(pt);
-	}
+  PT_BEGIN(pt);
+  WIFI_SHELL_REQUEST(pt, st,
+                     wifi_mgmt_scan_pt(&wifi_shell_call, st->iface, &wifi_shell_scan_params));
+  if(wifi_shell_call.ret) {
+    PR_WARNING("Scan request failed\n");
+    PT_EXIT(pt);
+  }
 
-	PR("Scan requested\n");
-	PT_END(pt);
+  PR("Scan requested\n");
+  PT_END(pt);
 }
-
-static int cmd_wifi_scan(const struct shell *sh, size_t argc, char *argv[])
+/*---------------------------------------------------------------------------*/
+static int
+cmd_wifi_scan(const struct shell *sh, size_t argc, char *argv[])
 {
-	struct wifi_shell_state *st;
+  struct wifi_shell_state *st;
 
-	ARG_UNUSED(argc);
-	ARG_UNUSED(argv);
+  ARG_UNUSED(argc);
+  ARG_UNUSED(argv);
 
-	if (shell_pt_state(sh) == NULL) {
-		return -EINVAL;
-	}
-	st = SHELL_PT_STATE(sh, struct wifi_shell_state);
-	st->iface = get_iface();
+  if(shell_pt_state(sh) == NULL) {
+    return -EINVAL;
+  }
+  st = SHELL_PT_STATE(sh, struct wifi_shell_state);
+  st->iface = get_iface();
 
-	context.sh = sh;
+  context.sh = sh;
 
-	net_mgmt_add_event_callback(&wifi_shell_scan_cb);
+  net_mgmt_add_event_callback(&wifi_shell_scan_cb);
 
-	return shell_pt_start(sh, scan_thread);
+  return shell_pt_start(sh, scan_thread);
 }
-
+/*---------------------------------------------------------------------------*/
 static PT_THREAD(status_thread(struct pt *pt, const struct shell *sh))
 {
-	struct wifi_shell_state *st = SHELL_PT_STATE(sh, struct wifi_shell_state);
-	struct wifi_iface_status *status = &wifi_shell_status;
+  struct wifi_shell_state *st = SHELL_PT_STATE(sh, struct wifi_shell_state);
+  struct wifi_iface_status *status = &wifi_shell_status;
 
-	PT_BEGIN(pt);
-	FAIR_MUTEX_LOCK(pt, &wifi_shell_lock, &st->waiter);
-	memset(status, 0, sizeof(*status));
-	PT_SPAWN(pt, &wifi_shell_call.pt,
-		 wifi_mgmt_iface_status_pt(&wifi_shell_call, st->iface, status));
-	if (wifi_shell_call.ret) {
-		fair_mutex_unlock(&wifi_shell_lock);
-		PR_WARNING("Status request failed\n");
-		PT_EXIT(pt);
-	}
+  PT_BEGIN(pt);
+  FAIR_MUTEX_LOCK(pt, &wifi_shell_lock, &st->waiter);
+  memset(status, 0, sizeof(*status));
+  PT_SPAWN(pt, &wifi_shell_call.pt,
+           wifi_mgmt_iface_status_pt(&wifi_shell_call, st->iface, status));
+  if(wifi_shell_call.ret) {
+    fair_mutex_unlock(&wifi_shell_lock);
+    PR_WARNING("Status request failed\n");
+    PT_EXIT(pt);
+  }
 
-	PR("Status: successful\n");
-	PR("==================\n");
-	PR("State: %s\n", wifi_state_txt(status->state));
+  PR("Status: successful\n");
+  PR("==================\n");
+  PR("State: %s\n", wifi_state_txt(status->state));
 
-	if (status->state >= WIFI_STATE_ASSOCIATED) {
-		uint8_t mac_string_buf[sizeof("xx:xx:xx:xx:xx:xx")];
-		char ssid_print[WIFI_SSID_TXT_MAX];
+  if(status->state >= WIFI_STATE_ASSOCIATED) {
+    uint8_t mac_string_buf[sizeof("xx:xx:xx:xx:xx:xx")];
+    char ssid_print[WIFI_SSID_TXT_MAX];
 
-		PR("Interface Mode: %s\n", wifi_mode_txt(status->iface_mode));
-		PR("Link Mode: %s\n", wifi_link_mode_txt(status->link_mode));
-		PR("SSID: %s\n",
-		   wifi_ssid_txt((const uint8_t *)status->ssid, status->ssid_len, ssid_print));
-		PR("BSSID: %s\n",
-		   net_sprint_ll_addr_buf((const uint8_t *)status->bssid, WIFI_MAC_ADDR_LEN,
-					  (char *)mac_string_buf, sizeof(mac_string_buf)));
-		PR("Band: %s\n", wifi_band_txt(status->band));
-		PR("Channel: %d\n", (int)status->channel);
-		/* Zephyr's "%s %s%s" with the WPA3 enterprise and WEP key types,
-		 * both "none" here: empty strings.
-		 */
-		PR("Security: %s %s%s\n", "", wifi_security_txt(status->security), "");
-		PR("MFP: %s\n", wifi_mfp_txt(status->mfp));
-		if (status->iface_mode == WIFI_MODE_INFRA) {
-			PR("RSSI: %d\n", status->rssi);
-		}
-		PR("Beacon Interval: %d\n", status->beacon_interval);
-		PR("DTIM: %d\n", status->dtim_period);
-		PR("TWT: %s\n", status->twt_capable ? "Supported" : "Not supported");
-		PR("Current PHY TX rate (Mbps) : %.1f\n", (double)status->current_phy_tx_rate);
-	}
-	fair_mutex_unlock(&wifi_shell_lock);
-	PT_END(pt);
+    PR("Interface Mode: %s\n", wifi_mode_txt(status->iface_mode));
+    PR("Link Mode: %s\n", wifi_link_mode_txt(status->link_mode));
+    PR("SSID: %s\n",
+       wifi_ssid_txt((const uint8_t *)status->ssid, status->ssid_len, ssid_print));
+    PR("BSSID: %s\n",
+       net_sprint_ll_addr_buf((const uint8_t *)status->bssid, WIFI_MAC_ADDR_LEN,
+                              (char *)mac_string_buf, sizeof(mac_string_buf)));
+    PR("Band: %s\n", wifi_band_txt(status->band));
+    PR("Channel: %d\n", (int)status->channel);
+    /* Zephyr's "%s %s%s" with the WPA3 enterprise and WEP key types,
+     * both "none" here: empty strings.
+     */
+    PR("Security: %s %s%s\n", "", wifi_security_txt(status->security), "");
+    PR("MFP: %s\n", wifi_mfp_txt(status->mfp));
+    if(status->iface_mode == WIFI_MODE_INFRA) {
+      PR("RSSI: %d\n", status->rssi);
+    }
+    PR("Beacon Interval: %d\n", status->beacon_interval);
+    PR("DTIM: %d\n", status->dtim_period);
+    PR("TWT: %s\n", status->twt_capable ? "Supported" : "Not supported");
+    PR("Current PHY TX rate (Mbps) : %.1f\n", (double)status->current_phy_tx_rate);
+  }
+  fair_mutex_unlock(&wifi_shell_lock);
+  PT_END(pt);
 }
-
-static int cmd_wifi_status(const struct shell *sh, size_t argc, char *argv[])
+/*---------------------------------------------------------------------------*/
+static int
+cmd_wifi_status(const struct shell *sh, size_t argc, char *argv[])
 {
-	struct wifi_shell_state *st;
+  struct wifi_shell_state *st;
 
-	ARG_UNUSED(argc);
-	ARG_UNUSED(argv);
+  ARG_UNUSED(argc);
+  ARG_UNUSED(argv);
 
-	if (shell_pt_state(sh) == NULL) {
-		return -EINVAL;
-	}
-	st = SHELL_PT_STATE(sh, struct wifi_shell_state);
-	st->iface = get_iface();
+  if(shell_pt_state(sh) == NULL) {
+    return -EINVAL;
+  }
+  st = SHELL_PT_STATE(sh, struct wifi_shell_state);
+  st->iface = get_iface();
 
-	context.sh = sh;
+  context.sh = sh;
 
-	return shell_pt_start(sh, status_thread);
+  return shell_pt_start(sh, status_thread);
 }
-
+/*---------------------------------------------------------------------------*/
 SHELL_SUBCMD_ADD((wifi), connect, NULL,
-		 SHELL_HELP("Connect to a Wi-Fi AP",
-			    "<-s --ssid \"<SSID>\">: SSID to connect\n"
-			    "[-p, --passphrase]: Passphrase (valid only for secure SSIDs)\n"
-			    "[-k, --key-mgmt]: Key Management type (valid only for secure SSIDs)\n"
-			    "0:None, 1:WPA2-PSK"),
-		 cmd_wifi_connect, 2, 5);
+                 SHELL_HELP("Connect to a Wi-Fi AP",
+                            "<-s --ssid \"<SSID>\">: SSID to connect\n"
+                            "[-p, --passphrase]: Passphrase (valid only for secure SSIDs)\n"
+                            "[-k, --key-mgmt]: Key Management type (valid only for secure SSIDs)\n"
+                            "0:None, 1:WPA2-PSK"),
+                 cmd_wifi_connect, 2, 5);
 
 SHELL_SUBCMD_ADD((wifi), disconnect, NULL, SHELL_HELP("Disconnect from the Wi-Fi AP", NULL),
-		 cmd_wifi_disconnect, 1, 0);
+                 cmd_wifi_disconnect, 1, 0);
 
 SHELL_SUBCMD_ADD((wifi), scan, NULL, SHELL_HELP("Scan for Wi-Fi APs", NULL), cmd_wifi_scan, 1, 0);
 
 SHELL_SUBCMD_ADD((wifi), status, NULL, SHELL_HELP("Status of the Wi-Fi interface", NULL),
-		 cmd_wifi_status, 1, 0);
+                 cmd_wifi_status, 1, 0);
 
 /* SHELL_SUBCMD_SET_CREATE(wifi_commands, (wifi)): the subcommands, sorted
  * by name as Zephyr's linker section sorts them.  "cred" is the copy of
@@ -848,22 +870,23 @@ extern const struct shell_static_entry z_shell_subcmd_wifi_cred;
 #endif
 
 static const struct shell_static_entry *const wifi_subcmds[] = {
-	&z_shell_subcmd_wifi_connect,
+  &z_shell_subcmd_wifi_connect,
 #ifdef CONFIG_WIFI_CREDENTIALS
-	&z_shell_subcmd_wifi_cred,
+  &z_shell_subcmd_wifi_cred,
 #endif
-	&z_shell_subcmd_wifi_disconnect, &z_shell_subcmd_wifi_scan, &z_shell_subcmd_wifi_status,
+  &z_shell_subcmd_wifi_disconnect, &z_shell_subcmd_wifi_scan, &z_shell_subcmd_wifi_status,
 };
 
-static void wifi_commands_get(size_t idx, struct shell_static_entry *entry)
+static void
+wifi_commands_get(size_t idx, struct shell_static_entry *entry)
 {
-	if (idx < ARRAY_SIZE(wifi_subcmds)) {
-		*entry = *wifi_subcmds[idx];
-	} else {
-		entry->syntax = NULL;
-	}
+  if(idx < ARRAY_SIZE(wifi_subcmds)) {
+    *entry = *wifi_subcmds[idx];
+  } else {
+    entry->syntax = NULL;
+  }
 }
-
+/*---------------------------------------------------------------------------*/
 SHELL_DYNAMIC_CMD_CREATE(wifi_commands, wifi_commands_get);
 
 SHELL_CMD_REGISTER(wifi, &wifi_commands, "Wi-Fi commands", NULL);
@@ -871,19 +894,21 @@ SHELL_CMD_REGISTER(wifi, &wifi_commands, "Wi-Fi commands", NULL);
 /* wifi_shell_init(), Zephyr's SYS_INIT(APPLICATION): the OS calls it at
  * boot, after the network's initialization and before the shell runs.
  */
-int wifi_shell_init(void)
+int
+wifi_shell_init(void)
 {
-	context.sh = NULL;
-	context.all = 0U;
-	context.scan_result = 0U;
+  context.sh = NULL;
+  context.all = 0U;
+  context.scan_result = 0U;
 
-	net_mgmt_init_event_callback(&wifi_shell_mgmt_cb, wifi_mgmt_event_handler,
-				     WIFI_SHELL_MGMT_EVENTS);
+  net_mgmt_init_event_callback(&wifi_shell_mgmt_cb, wifi_mgmt_event_handler,
+                               WIFI_SHELL_MGMT_EVENTS);
 
-	net_mgmt_add_event_callback(&wifi_shell_mgmt_cb);
+  net_mgmt_add_event_callback(&wifi_shell_mgmt_cb);
 
-	net_mgmt_init_event_callback(&wifi_shell_scan_cb, wifi_mgmt_scan_event_handler,
-				     WIFI_SHELL_SCAN_EVENTS);
+  net_mgmt_init_event_callback(&wifi_shell_scan_cb, wifi_mgmt_scan_event_handler,
+                               WIFI_SHELL_SCAN_EVENTS);
 
-	return 0;
+  return 0;
 }
+/*---------------------------------------------------------------------------*/

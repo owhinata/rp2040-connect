@@ -51,8 +51,8 @@
 #define LSM6DSO_STREAM_POLL_MS 20
 
 /* The largest buffer a step asks for: the packet's header and a full FIFO. */
-#define LSM6DSO_STREAM_BUFFER_SIZE                                                                 \
-	(sizeof(struct lsm6dso_fifo_packet) + LSM6DSO_FIFO_MAX_WORDS * LSM6DSO_FIFO_WORD_SIZE)
+#define LSM6DSO_STREAM_BUFFER_SIZE \
+        (sizeof(struct lsm6dso_fifo_packet) + LSM6DSO_FIFO_MAX_WORDS * LSM6DSO_FIFO_WORD_SIZE)
 
 /* The transfers of one ST register function that the bus keeps, and the
  * data of one (a write's, as the other builds' bus: 15 bytes after the
@@ -62,37 +62,37 @@
 #define LSM6DSO_BUS_DATA 15
 
 struct lsm6dso_bus_entry {
-	uint8_t reg;
-	uint8_t len;
-	bool write;
-	int16_t ret;
-	uint8_t data[LSM6DSO_BUS_DATA];
+  uint8_t reg;
+  uint8_t len;
+  bool write;
+  int16_t ret;
+  uint8_t data[LSM6DSO_BUS_DATA];
 };
 
 /* The device's bus: used by the holder of the device's lock only. */
 struct lsm6dso_bus {
-	stmdev_ctx_t ctx;
-	uint16_t addr;
-	struct i2c_dw_xfer xfer;
-	struct i2c_msg msgs[2];
-	uint8_t num_msgs;
-	uint8_t out[1 + LSM6DSO_BUS_DATA];
-	/* The transfers made for the ST function that runs, the one it is at,
-	 * and whether it has asked for the next.
-	 */
-	uint8_t count;
-	uint8_t next;
-	bool pending;
-	struct lsm6dso_bus_entry log[LSM6DSO_BUS_LOG];
+  stmdev_ctx_t ctx;
+  uint16_t addr;
+  struct i2c_dw_xfer xfer;
+  struct i2c_msg msgs[2];
+  uint8_t num_msgs;
+  uint8_t out[1 + LSM6DSO_BUS_DATA];
+  /* The transfers made for the ST function that runs, the one it is at,
+   * and whether it has asked for the next.
+   */
+  uint8_t count;
+  uint8_t next;
+  bool pending;
+  struct lsm6dso_bus_entry log[LSM6DSO_BUS_LOG];
 };
 
 struct lsm6dso_contiki {
-	struct lsm6dso core;
-	struct lsm6dso_stream stream;
-	struct fair_mutex lock;
-	struct lsm6dso_bus bus;
-	/* Initialized (lsm6dso_contiki_initialize()). */
-	bool ready;
+  struct lsm6dso core;
+  struct lsm6dso_stream stream;
+  struct fair_mutex lock;
+  struct lsm6dso_bus bus;
+  /* Initialized (lsm6dso_contiki_initialize()). */
+  bool ready;
 };
 
 /* lsm6dsox@6a. */
@@ -102,24 +102,24 @@ extern struct lsm6dso_contiki lsm6dso_contiki_lsm6dsox;
  * result once it has ended.
  */
 struct lsm6dso_op {
-	struct pt pt;
-	int ret;
+  struct pt pt;
+  int ret;
 
-	/* The rest is the driver's. */
-	struct fair_mutex_waiter waiter;
-	struct wtimer timer;
-	int err;
-	int i;
-	uint16_t accel_freq;
-	uint16_t gyro_freq;
-	uint32_t updates;
-	uint32_t rejected;
-	uint32_t generation;
-	bool updated;
-	bool refused;
-	uint32_t start;
-	int64_t start_us;
-	uint8_t raw[8];
+  /* The rest is the driver's. */
+  struct fair_mutex_waiter waiter;
+  struct wtimer timer;
+  int err;
+  int i;
+  uint16_t accel_freq;
+  uint16_t gyro_freq;
+  uint32_t updates;
+  uint32_t rejected;
+  uint32_t generation;
+  bool updated;
+  bool refused;
+  uint32_t start;
+  int64_t start_us;
+  uint8_t raw[8];
 };
 
 /* The device's start (the other builds' lsm6dso_board_initialize()): logs
@@ -129,9 +129,9 @@ struct lsm6dso_op {
  * ("failed to initialize chip").  From the main loop, once.
  */
 struct lsm6dso_start {
-	struct pt pt;
-	int ret;
-	struct lsm6dso_op op;
+  struct pt pt;
+  int ret;
+  struct lsm6dso_op op;
 };
 
 PT_THREAD(lsm6dso_contiki_initialize(struct lsm6dso_start *start));
@@ -144,9 +144,9 @@ bool lsm6dso_contiki_ready(void);
  * 0..6667 Hz, -EBUSY while the FIFO is in use.
  */
 PT_THREAD(lsm6dso_pt_accel_odr_set(struct lsm6dso_op *op, struct lsm6dso_contiki *dev,
-				   int32_t freq));
+                                   int32_t freq));
 PT_THREAD(lsm6dso_pt_gyro_odr_set(struct lsm6dso_op *op, struct lsm6dso_contiki *dev,
-				  int32_t freq));
+                                  int32_t freq));
 
 /* The full scales of the sensors in g and dps (sensor_attr_set() of
  * SENSOR_ATTR_FULL_SCALE after lsm6dso_acquire(): lsm6dso_accel_range_set(),
@@ -154,9 +154,9 @@ PT_THREAD(lsm6dso_pt_gyro_odr_set(struct lsm6dso_op *op, struct lsm6dso_contiki 
  * the FIFO is in use, -EINVAL for a scale the chip does not have.
  */
 PT_THREAD(lsm6dso_pt_accel_range_set(struct lsm6dso_op *op, struct lsm6dso_contiki *dev,
-				     int32_t range));
+                                     int32_t range));
 PT_THREAD(lsm6dso_pt_gyro_range_set(struct lsm6dso_op *op, struct lsm6dso_contiki *dev,
-				    int32_t range));
+                                    int32_t range));
 
 /* A single read of both sensors (sensor_sample_fetch() of SENSOR_CHAN_ALL:
  * lsm6dso_acquire(), lsm6dso_fetch_accel(), lsm6dso_fetch_gyro()), each
@@ -164,7 +164,7 @@ PT_THREAD(lsm6dso_pt_gyro_range_set(struct lsm6dso_op *op, struct lsm6dso_contik
  * GYRO_OUT once read: -EBUSY while the FIFO is in use, -EIO.
  */
 PT_THREAD(lsm6dso_pt_sample_fetch(struct lsm6dso_op *op, struct lsm6dso_contiki *dev,
-				  int32_t accel_out[3], int32_t gyro_out[3]));
+                                  int32_t accel_out[3], int32_t gyro_out[3]));
 
 /* lsm6dso_measure_gyro_bias() (lsm6dso_cal_zero()): about three seconds.
  * The bias's state (zero_lock) is taken around each change only, not
@@ -176,27 +176,29 @@ PT_THREAD(lsm6dso_pt_sample_fetch(struct lsm6dso_op *op, struct lsm6dso_contiki 
 PT_THREAD(lsm6dso_pt_measure_gyro_bias(struct lsm6dso_op *op, struct lsm6dso_contiki *dev));
 
 /* lsm6dso_read_timestamp(): the results in TICK, BEFORE_US, AFTER_US. */
+/* *INDENT-OFF* */
 PT_THREAD(lsm6dso_pt_read_timestamp(struct lsm6dso_op *op, struct lsm6dso_contiki *dev,
-				    int64_t (*clock_us)(void), uint32_t *tick, int64_t *before_us,
-				    int64_t *after_us));
+                                    int64_t (*clock_us)(void), uint32_t *tick, int64_t *before_us,
+                                    int64_t *after_us));
+/* *INDENT-ON* */
 
 /* The FIFO stream ------------------------------------------------------------*/
 
 /* One step of the stream in progress: its protothreads' state. */
 struct lsm6dso_stream_step {
-	struct pt pt;
+  struct pt pt;
 
-	/* The rest is the driver's. */
-	struct pt sub;
-	struct pt stop_pt;
-	struct lsm6dso_op op;
-	lsm6dso_stream_req_live_t *live;
-	bool stop_requested;
-	int ret;
-	int stop_ret;
-	struct lsm6dso_fifo_status status;
-	uint8_t *buf;
-	uint32_t len;
+  /* The rest is the driver's. */
+  struct pt sub;
+  struct pt stop_pt;
+  struct lsm6dso_op op;
+  lsm6dso_stream_req_live_t *live;
+  bool stop_requested;
+  int ret;
+  int stop_ret;
+  struct lsm6dso_fifo_status status;
+  uint8_t *buf;
+  uint32_t len;
 };
 
 /* Hands the stream LIVE's request from the task that runs its steps (the
@@ -210,7 +212,7 @@ int lsm6dso_contiki_stream_submit(struct lsm6dso_contiki *dev, struct lsm6dso_st
  * stream does not serve it.
  */
 int lsm6dso_contiki_stream_request_stop(struct lsm6dso_contiki *dev,
-					struct lsm6dso_stream_live *live);
+                                        struct lsm6dso_stream_live *live);
 
 /* Whether the stream serves a request. */
 bool lsm6dso_contiki_stream_requested(struct lsm6dso_contiki *dev);

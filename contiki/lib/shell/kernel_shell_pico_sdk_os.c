@@ -24,16 +24,18 @@
 #include "kernel_shell_pico_sdk_os.h"
 #include "ps_interval.h"
 
-const char *kernel_shell_pico_sdk_os_kernel_name(void)
+const char *
+kernel_shell_pico_sdk_os_kernel_name(void)
 {
-	return "Contiki-NG";
+  return "Contiki-NG";
 }
-
-const char *kernel_shell_pico_sdk_os_kernel_version(void)
+/*---------------------------------------------------------------------------*/
+const char *
+kernel_shell_pico_sdk_os_kernel_version(void)
 {
-	return CONTIKI_NG_RELEASE;
+  return CONTIKI_NG_RELEASE;
 }
-
+/*---------------------------------------------------------------------------*/
 /* The rows as the Embassy build's "ps" shows its tasks
  * (embassy/app/usb-console/src/shell/kernel.rs), in the FreeRTOS build's
  * columns: the upper executor's tasks (PRIO 2), the middle one's (1), the
@@ -53,41 +55,43 @@ const char *kernel_shell_pico_sdk_os_kernel_version(void)
  * The shell's sessions run in the main loop, one command at a time each,
  * so the static rows are used by one "ps" at a time.
  */
-int kernel_shell_pico_sdk_os_ps(const struct shell *sh, size_t argc, char **argv)
+int
+kernel_shell_pico_sdk_os_ps(const struct shell *sh, size_t argc, char **argv)
 {
-	static struct executor_ps_row rows[EXECUTOR_PS_ROWS_MAX];
-	size_t reserve = stack_check_get_reserved_size();
-	size_t used = stack_check_get_usage();
-	uint64_t elapsed = 0;
-	uint64_t window_us;
-	int permille_window;
-	size_t count;
+  static struct executor_ps_row rows[EXECUTOR_PS_ROWS_MAX];
+  size_t reserve = stack_check_get_reserved_size();
+  size_t used = stack_check_get_usage();
+  uint64_t elapsed = 0;
+  uint64_t window_us;
+  int permille_window;
+  size_t count;
 
-	(void)argc;
-	(void)argv;
+  (void)argc;
+  (void)argv;
 
-	count = executor_ps_list(rows);
-	permille_window = idle_ps_window(&window_us);
-	for (size_t i = 0; i < count; i++) {
-		elapsed += rows[i].run_us;
-	}
+  count = executor_ps_list(rows);
+  permille_window = idle_ps_window(&window_us);
+  for(size_t i = 0; i < count; i++) {
+    elapsed += rows[i].run_us;
+  }
 
-	shell_print(sh, "%-20s %-5s %4s %10s %6s", "NAME", "STATE", "PRIO", "STACK FREE", "CPU");
-	for (size_t i = 0; i < count; i++) {
-		const struct executor_ps_row *row = &rows[i];
-		unsigned int permille = ps_interval_permille(row->run_us, elapsed);
+  shell_print(sh, "%-20s %-5s %4s %10s %6s", "NAME", "STATE", "PRIO", "STACK FREE", "CPU");
+  for(size_t i = 0; i < count; i++) {
+    const struct executor_ps_row *row = &rows[i];
+    unsigned int permille = ps_interval_permille(row->run_us, elapsed);
 
-		shell_print(sh, "%-20s %-5c %4u %10c %4u.%u%%", row->name, row->state,
-			    (unsigned int)row->prio, '-', permille / 10, permille % 10);
-	}
-	shell_print(sh, "%-20s %-5c %4c %10lu %6c", "(stack)", '-', '-',
-		    (unsigned long)(used < reserve ? reserve - used : 0), '-');
-	shell_print(sh, "STATE: X running, R ready, B blocked");
-	shell_print(sh, "PRIO: 2 upper executor (SPARE_IRQ_0), 1 middle executor (SPARE_IRQ_1), "
-			"0 main loop");
-	shell_print(sh, "cpu_active: %d.%d%% in the %llu.%03llu s since the previous \"ps\"",
-		    permille_window / 10, permille_window % 10,
-		    (unsigned long long)(window_us / 1000000u),
-		    (unsigned long long)(window_us / 1000u % 1000u));
-	return 0;
+    shell_print(sh, "%-20s %-5c %4u %10c %4u.%u%%", row->name, row->state,
+                (unsigned int)row->prio, '-', permille / 10, permille % 10);
+  }
+  shell_print(sh, "%-20s %-5c %4c %10lu %6c", "(stack)", '-', '-',
+              (unsigned long)(used < reserve ? reserve - used : 0), '-');
+  shell_print(sh, "STATE: X running, R ready, B blocked");
+  shell_print(sh, "PRIO: 2 upper executor (SPARE_IRQ_0), 1 middle executor (SPARE_IRQ_1), "
+                  "0 main loop");
+  shell_print(sh, "cpu_active: %d.%d%% in the %llu.%03llu s since the previous \"ps\"",
+              permille_window / 10, permille_window % 10,
+              (unsigned long long)(window_us / 1000000u),
+              (unsigned long long)(window_us / 1000u % 1000u));
+  return 0;
 }
+/*---------------------------------------------------------------------------*/

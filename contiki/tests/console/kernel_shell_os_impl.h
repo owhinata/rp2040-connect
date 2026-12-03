@@ -19,26 +19,30 @@ extern unsigned int test_reboots;
 extern unsigned int test_bootsels;
 extern uint32_t test_restart_delay_ms;
 
-static inline uint32_t kernel_shell_os_tick_count(void)
+static inline uint32_t
+kernel_shell_os_tick_count(void)
 {
-	return (uint32_t)(rp2040_timer_us() / 1000);
+  return (uint32_t)(rp2040_timer_us() / 1000);
 }
-
-static inline void kernel_shell_os_reboot(uint32_t delay_ms)
+/*---------------------------------------------------------------------------*/
+static inline void
+kernel_shell_os_reboot(uint32_t delay_ms)
 {
-	test_reboots++;
-	test_restart_delay_ms = delay_ms;
+  test_reboots++;
+  test_restart_delay_ms = delay_ms;
 }
-
-static inline void kernel_shell_os_bootsel(uint32_t delay_ms)
+/*---------------------------------------------------------------------------*/
+static inline void
+kernel_shell_os_bootsel(uint32_t delay_ms)
 {
-	test_bootsels++;
-	test_restart_delay_ms = delay_ms;
+  test_bootsels++;
+  test_restart_delay_ms = delay_ms;
 }
-
-static inline const struct fault_record *kernel_shell_os_fault_last(void)
+/*---------------------------------------------------------------------------*/
+static inline const struct fault_record *
+kernel_shell_os_fault_last(void)
 {
-	return fault_last();
+  return fault_last();
 }
-
+/*---------------------------------------------------------------------------*/
 #endif /* KERNEL_SHELL_OS_IMPL_H */

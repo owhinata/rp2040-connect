@@ -10,9 +10,10 @@
 
 #include "hardware/timer.h"
 
-static inline uint64_t rp2040_timer_us(void)
+static inline uint64_t
+rp2040_timer_us(void)
 {
-	return fake_now_us;
+  return fake_now_us;
 }
-
+/*---------------------------------------------------------------------------*/
 #endif /* FAKE_RP2040_TIMER_US_H */

@@ -65,150 +65,155 @@
 
 static const char *CONFIG = "unified wifi ipv4";
 
-static const uint32_t TIME_US[] = {60 * 1000 * 1000, 1000 * 1000, 1000, 0};
-static const char *TIME_US_UNIT[] = {"m", "s", "ms", "us"};
-static const uint32_t KBPS[] = {1000, 0};
-static const char *KBPS_UNIT[] = {"Mbps", "Kbps"};
-static const uint32_t K[] = {1000 * 1000, 1000, 0};
-static const char *K_UNIT[] = {"M", "K", ""};
+static const uint32_t TIME_US[] = { 60 * 1000 * 1000, 1000 * 1000, 1000, 0 };
+static const char *TIME_US_UNIT[] = { "m", "s", "ms", "us" };
+static const uint32_t KBPS[] = { 1000, 0 };
+static const char *KBPS_UNIT[] = { "Mbps", "Kbps" };
+static const uint32_t K[] = { 1000 * 1000, 1000, 0 };
+static const char *K_UNIT[] = { "M", "K", "" };
 
 /* The command's state between its handler and its protothread. */
 union zperf_shell_state {
-	struct {
-		struct zperf_upload_call call;
-		struct zperf_upload_params param;
-		struct zperf_results results;
-	} upload;
-	struct {
-		struct zperf_server_call call;
-		struct zperf_download_params param;
-	} download;
+  struct {
+    struct zperf_upload_call call;
+    struct zperf_upload_params param;
+    struct zperf_results results;
+  } upload;
+  struct {
+    struct zperf_server_call call;
+    struct zperf_download_params param;
+  } download;
 };
 
 /* Runs CHILD, a protothread of zperf_contiki.h with the call CALL, in the
  * command's protothread PPT until it ends, the session's cancel given to it
  * before each run.
  */
-#define ZPERF_SPAWN(ppt, sh, call, child)                                                          \
-	do {                                                                                       \
-		PT_INIT(&(call)->pt);                                                              \
-		PT_WAIT_UNTIL((ppt),                                                               \
-			      ((call)->cancel = shell_pt_cancelled(sh), !PT_SCHEDULE(child)));     \
-	} while (0)
+#define ZPERF_SPAWN(ppt, sh, call, child) \
+        do { \
+          PT_INIT(&(call)->pt); \
+          PT_WAIT_UNTIL((ppt), \
+                        ((call)->cancel = shell_pt_cancelled(sh), !PT_SCHEDULE(child))); \
+        } while(0)
 
-static void print_number(const struct shell *sh, uint32_t value, const uint32_t *divisor_arr,
-			 const char **units)
+static void
+print_number(const struct shell *sh, uint32_t value, const uint32_t *divisor_arr,
+             const char **units)
 {
-	const char **unit;
-	const uint32_t *divisor;
-	uint32_t dec, radix;
+  const char **unit;
+  const uint32_t *divisor;
+  uint32_t dec, radix;
 
-	unit = units;
-	divisor = divisor_arr;
+  unit = units;
+  divisor = divisor_arr;
 
-	while (value < *divisor) {
-		divisor++;
-		unit++;
-	}
+  while(value < *divisor) {
+    divisor++;
+    unit++;
+  }
 
-	if (*divisor != 0U) {
-		radix = value / *divisor;
-		dec = (value % *divisor) * 100U / *divisor;
-		shell_fprintf(sh, SHELL_NORMAL, "%lu.%s%lu %s", (unsigned long)radix,
-			      (dec < 10) ? "0" : "", (unsigned long)dec, *unit);
-	} else {
-		shell_fprintf(sh, SHELL_NORMAL, "%lu %s", (unsigned long)value, *unit);
-	}
+  if(*divisor != 0U) {
+    radix = value / *divisor;
+    dec = (value % *divisor) * 100U / *divisor;
+    shell_fprintf(sh, SHELL_NORMAL, "%lu.%s%lu %s", (unsigned long)radix,
+                  (dec < 10) ? "0" : "", (unsigned long)dec, *unit);
+  } else {
+    shell_fprintf(sh, SHELL_NORMAL, "%lu %s", (unsigned long)value, *unit);
+  }
 }
-
-static void print_number_64(const struct shell *sh, uint64_t value, const uint32_t *divisor_arr,
-			    const char **units)
+/*---------------------------------------------------------------------------*/
+static void
+print_number_64(const struct shell *sh, uint64_t value, const uint32_t *divisor_arr,
+                const char **units)
 {
-	const char **unit;
-	const uint32_t *divisor;
-	uint32_t dec;
-	uint64_t radix;
+  const char **unit;
+  const uint32_t *divisor;
+  uint32_t dec;
+  uint64_t radix;
 
-	unit = units;
-	divisor = divisor_arr;
+  unit = units;
+  divisor = divisor_arr;
 
-	while (value < *divisor) {
-		divisor++;
-		unit++;
-	}
+  while(value < *divisor) {
+    divisor++;
+    unit++;
+  }
 
-	if (*divisor != 0U) {
-		radix = value / *divisor;
-		dec = (value % *divisor) * 100U / *divisor;
-		shell_fprintf(sh, SHELL_NORMAL, "%llu.%s%lu %s", (unsigned long long)radix,
-			      (dec < 10) ? "0" : "", (unsigned long)dec, *unit);
-	} else {
-		shell_fprintf(sh, SHELL_NORMAL, "%llu %s", (unsigned long long)value, *unit);
-	}
+  if(*divisor != 0U) {
+    radix = value / *divisor;
+    dec = (value % *divisor) * 100U / *divisor;
+    shell_fprintf(sh, SHELL_NORMAL, "%llu.%s%lu %s", (unsigned long long)radix,
+                  (dec < 10) ? "0" : "", (unsigned long)dec, *unit);
+  } else {
+    shell_fprintf(sh, SHELL_NORMAL, "%llu %s", (unsigned long long)value, *unit);
+  }
 }
-
-static long parse_number(const char *string, const uint32_t *divisor_arr, const char **units)
+/*---------------------------------------------------------------------------*/
+static long
+parse_number(const char *string, const uint32_t *divisor_arr, const char **units)
 {
-	const char **unit;
-	const uint32_t *divisor;
-	char *suffix;
-	long dec;
-	int cmp;
+  const char **unit;
+  const uint32_t *divisor;
+  char *suffix;
+  long dec;
+  int cmp;
 
-	dec = strtoul(string, &suffix, 10);
-	unit = units;
-	divisor = divisor_arr;
+  dec = strtoul(string, &suffix, 10);
+  unit = units;
+  divisor = divisor_arr;
 
-	do {
-		cmp = strncasecmp(suffix, *unit++, 1);
-	} while (cmp != 0 && *++divisor != 0U);
+  do {
+    cmp = strncasecmp(suffix, *unit++, 1);
+  } while(cmp != 0 && *++divisor != 0U);
 
-	return (*divisor == 0U) ? dec : dec * (long)*divisor;
+  return (*divisor == 0U) ? dec : dec * (long)*divisor;
 }
-
-static int parse_ipv4_addr(const struct shell *sh, char *host, char *port, struct sockaddr_in *addr)
+/*---------------------------------------------------------------------------*/
+static int
+parse_ipv4_addr(const struct shell *sh, char *host, char *port, struct sockaddr_in *addr)
 {
-	if (!host) {
-		return -EINVAL;
-	}
+  if(!host) {
+    return -EINVAL;
+  }
 
-	if (zsock_inet_pton(AF_INET, host, &addr->sin_addr) != 1) {
-		return -EDESTADDRREQ;
-	}
+  if(zsock_inet_pton(AF_INET, host, &addr->sin_addr) != 1) {
+    return -EDESTADDRREQ;
+  }
 
-	addr->sin_port = htons(strtoul(port, NULL, 10));
-	if (!addr->sin_port) {
-		shell_fprintf(sh, SHELL_WARNING, "Invalid port %s\n", port);
-		return -EINVAL;
-	}
+  addr->sin_port = htons(strtoul(port, NULL, 10));
+  if(!addr->sin_port) {
+    shell_fprintf(sh, SHELL_WARNING, "Invalid port %s\n", port);
+    return -EINVAL;
+  }
 
-	return 0;
+  return 0;
 }
-
-static int zperf_bind_host(const struct shell *sh, size_t argc, char *argv[],
-			   struct zperf_download_params *param)
+/*---------------------------------------------------------------------------*/
+static int
+zperf_bind_host(const struct shell *sh, size_t argc, char *argv[],
+                struct zperf_download_params *param)
 {
-	/* Parse options */
-	if (argc >= 2) {
-		param->port = strtoul(argv[1], NULL, 10);
-	} else {
-		param->port = DEF_PORT;
-	}
+  /* Parse options */
+  if(argc >= 2) {
+    param->port = strtoul(argv[1], NULL, 10);
+  } else {
+    param->port = DEF_PORT;
+  }
 
-	if (argc >= 3) {
-		char *addr_str = argv[2];
+  if(argc >= 3) {
+    char *addr_str = argv[2];
 
-		memset(&param->addr, 0, sizeof(param->addr));
-		if (zsock_inet_pton(AF_INET, addr_str, &param->addr.sin_addr) != 1) {
-			shell_fprintf(sh, SHELL_WARNING, "Cannot parse address \"%s\"\n", addr_str);
-			return -EINVAL;
-		}
-		param->addr.sin_family = AF_INET;
-	}
+    memset(&param->addr, 0, sizeof(param->addr));
+    if(zsock_inet_pton(AF_INET, addr_str, &param->addr.sin_addr) != 1) {
+      shell_fprintf(sh, SHELL_WARNING, "Cannot parse address \"%s\"\n", addr_str);
+      return -EINVAL;
+    }
+    param->addr.sin_family = AF_INET;
+  }
 
-	return 0;
+  return 0;
 }
-
+/*---------------------------------------------------------------------------*/
 /*
  * parse download options with '-'
  * return < 0 if parse error
@@ -216,428 +221,432 @@ static int zperf_bind_host(const struct shell *sh, size_t argc, char *argv[],
  * return > 0 num of argc we parsed
  * and following parse starts from this num
  */
-static int shell_cmd_download(const struct shell *sh, size_t argc, char *argv[],
-			      struct zperf_download_params *param)
+static int
+shell_cmd_download(const struct shell *sh, size_t argc, char *argv[],
+                   struct zperf_download_params *param)
 {
-	int opt_cnt = 0;
-	size_t i;
+  int opt_cnt = 0;
+  size_t i;
 
-	ARG_UNUSED(param);
+  ARG_UNUSED(param);
 
-	for (i = 1; i < argc; ++i) {
-		if (*argv[i] != '-') {
-			break;
-		}
+  for(i = 1; i < argc; ++i) {
+    if(*argv[i] != '-') {
+      break;
+    }
 
-		switch (argv[i][1]) {
-		case 'I':
-			/* The one interface: the name is not kept. */
-			i++;
-			if (i >= argc) {
-				shell_fprintf(sh, SHELL_WARNING, "-I <interface name>\n");
-				return -ENOEXEC;
-			}
+    switch(argv[i][1]) {
+    case 'I':
+      /* The one interface: the name is not kept. */
+      i++;
+      if(i >= argc) {
+        shell_fprintf(sh, SHELL_WARNING, "-I <interface name>\n");
+        return -ENOEXEC;
+      }
 
-			opt_cnt += 2;
-			break;
+      opt_cnt += 2;
+      break;
 
-		default:
-			shell_fprintf(sh, SHELL_WARNING, "Unrecognized argument: %s\n", argv[i]);
-			return -ENOEXEC;
-		}
-	}
+    default:
+      shell_fprintf(sh, SHELL_WARNING, "Unrecognized argument: %s\n", argv[i]);
+      return -ENOEXEC;
+    }
+  }
 
-	return opt_cnt;
+  return opt_cnt;
 }
-
-static void shell_tcp_upload_print_stats(const struct shell *sh, struct zperf_results *results)
+/*---------------------------------------------------------------------------*/
+static void
+shell_tcp_upload_print_stats(const struct shell *sh, struct zperf_results *results)
 {
-	uint64_t client_rate_in_kbps;
+  uint64_t client_rate_in_kbps;
 
-	shell_fprintf(sh, SHELL_NORMAL, "-\nUpload completed!\n");
+  shell_fprintf(sh, SHELL_NORMAL, "-\nUpload completed!\n");
 
-	if (results->client_time_in_us != 0U) {
-		client_rate_in_kbps = (uint32_t)(((uint64_t)results->nb_packets_sent *
-						  (uint64_t)results->packet_size * (uint64_t)8 *
-						  (uint64_t)USEC_PER_SEC) /
-						 (results->client_time_in_us * 1000U));
-	} else {
-		client_rate_in_kbps = 0U;
-	}
+  if(results->client_time_in_us != 0U) {
+    client_rate_in_kbps = (uint32_t)(((uint64_t)results->nb_packets_sent *
+                                      (uint64_t)results->packet_size * (uint64_t)8 *
+                                      (uint64_t)USEC_PER_SEC) /
+                                     (results->client_time_in_us * 1000U));
+  } else {
+    client_rate_in_kbps = 0U;
+  }
 
-	shell_fprintf(sh, SHELL_NORMAL, "Duration:\t\t");
-	print_number_64(sh, results->client_time_in_us, TIME_US, TIME_US_UNIT);
-	shell_fprintf(sh, SHELL_NORMAL, "\n");
-	shell_fprintf(sh, SHELL_NORMAL, "Num packets:\t\t%lu\n",
-		      (unsigned long)results->nb_packets_sent);
-	shell_fprintf(sh, SHELL_NORMAL, "Num errors:\t\t%lu (retry or fail)\n",
-		      (unsigned long)results->nb_packets_errors);
-	shell_fprintf(sh, SHELL_NORMAL, "Rate:\t\t\t");
-	print_number(sh, client_rate_in_kbps, KBPS, KBPS_UNIT);
-	shell_fprintf(sh, SHELL_NORMAL, "\n");
+  shell_fprintf(sh, SHELL_NORMAL, "Duration:\t\t");
+  print_number_64(sh, results->client_time_in_us, TIME_US, TIME_US_UNIT);
+  shell_fprintf(sh, SHELL_NORMAL, "\n");
+  shell_fprintf(sh, SHELL_NORMAL, "Num packets:\t\t%lu\n",
+                (unsigned long)results->nb_packets_sent);
+  shell_fprintf(sh, SHELL_NORMAL, "Num errors:\t\t%lu (retry or fail)\n",
+                (unsigned long)results->nb_packets_errors);
+  shell_fprintf(sh, SHELL_NORMAL, "Rate:\t\t\t");
+  print_number(sh, client_rate_in_kbps, KBPS, KBPS_UNIT);
+  shell_fprintf(sh, SHELL_NORMAL, "\n");
 }
-
+/*---------------------------------------------------------------------------*/
 /* The rest of execute_upload(): the test and its results. */
 static PT_THREAD(upload_thread(struct pt *pt, const struct shell *sh))
 {
-	union zperf_shell_state *st = SHELL_PT_STATE(sh, union zperf_shell_state);
+  union zperf_shell_state *st = SHELL_PT_STATE(sh, union zperf_shell_state);
 
-	PT_BEGIN(pt);
-	ZPERF_SPAWN(pt, sh, &st->upload.call,
-		    zperf_tcp_upload_pt(&st->upload.call, &st->upload.param, &st->upload.results));
-	if (shell_pt_cancelled(sh)) {
-		PT_EXIT(pt);
-	}
-	if (st->upload.call.ret < 0) {
-		shell_fprintf(sh, SHELL_ERROR, "TCP upload failed (%d)\n", st->upload.call.ret);
-		PT_EXIT(pt);
-	}
+  PT_BEGIN(pt);
+  ZPERF_SPAWN(pt, sh, &st->upload.call,
+              zperf_tcp_upload_pt(&st->upload.call, &st->upload.param, &st->upload.results));
+  if(shell_pt_cancelled(sh)) {
+    PT_EXIT(pt);
+  }
+  if(st->upload.call.ret < 0) {
+    shell_fprintf(sh, SHELL_ERROR, "TCP upload failed (%d)\n", st->upload.call.ret);
+    PT_EXIT(pt);
+  }
 
-	shell_tcp_upload_print_stats(sh, &st->upload.results);
-	PT_END(pt);
+  shell_tcp_upload_print_stats(sh, &st->upload.results);
+  PT_END(pt);
 }
-
-static int execute_upload(const struct shell *sh, const struct zperf_upload_params *param)
+/*---------------------------------------------------------------------------*/
+static int
+execute_upload(const struct shell *sh, const struct zperf_upload_params *param)
 {
-	union zperf_shell_state *st = SHELL_PT_STATE(sh, union zperf_shell_state);
+  union zperf_shell_state *st = SHELL_PT_STATE(sh, union zperf_shell_state);
 
-	shell_fprintf(sh, SHELL_NORMAL, "Duration:\t");
-	print_number_64(sh, (uint64_t)param->duration_ms * USEC_PER_MSEC, TIME_US, TIME_US_UNIT);
-	shell_fprintf(sh, SHELL_NORMAL, "\n");
-	shell_fprintf(sh, SHELL_NORMAL, "Packet size:\t%u bytes\n", param->packet_size);
-	shell_fprintf(sh, SHELL_NORMAL, "Rate:\t\t");
-	print_number(sh, param->rate_kbps, KBPS, KBPS_UNIT);
-	shell_fprintf(sh, SHELL_NORMAL, "\n");
+  shell_fprintf(sh, SHELL_NORMAL, "Duration:\t");
+  print_number_64(sh, (uint64_t)param->duration_ms * USEC_PER_MSEC, TIME_US, TIME_US_UNIT);
+  shell_fprintf(sh, SHELL_NORMAL, "\n");
+  shell_fprintf(sh, SHELL_NORMAL, "Packet size:\t%u bytes\n", param->packet_size);
+  shell_fprintf(sh, SHELL_NORMAL, "Rate:\t\t");
+  print_number(sh, param->rate_kbps, KBPS, KBPS_UNIT);
+  shell_fprintf(sh, SHELL_NORMAL, "\n");
 
-	shell_fprintf(sh, SHELL_NORMAL, "Starting...\n");
+  shell_fprintf(sh, SHELL_NORMAL, "Starting...\n");
 
-	if (st == NULL) {
-		return -EINVAL;
-	}
-	st->upload.param = *param;
-	st->upload.results = (struct zperf_results){0};
-	return shell_pt_start(sh, upload_thread);
+  if(st == NULL) {
+    return -EINVAL;
+  }
+  st->upload.param = *param;
+  st->upload.results = (struct zperf_results){ 0 };
+  return shell_pt_start(sh, upload_thread);
 }
-
+/*---------------------------------------------------------------------------*/
 /* The value of the option argv[*i], attached ("-S5") or in the next word
  * ("-S 5", which moves *i to it); adds the words used to *opt_cnt.
  */
-static int parse_arg(size_t *i, size_t argc, char *argv[], size_t *opt_cnt)
+static int
+parse_arg(size_t *i, size_t argc, char *argv[], size_t *opt_cnt)
 {
-	int res = -1;
-	const char *str = argv[*i] + 2;
-	char *endptr;
+  int res = -1;
+  const char *str = argv[*i] + 2;
+  char *endptr;
 
-	if (*str == 0) {
-		if (*i + 1 >= argc) {
-			return -1;
-		}
+  if(*str == 0) {
+    if(*i + 1 >= argc) {
+      return -1;
+    }
 
-		*i += 1;
-		*opt_cnt += 1;
-		str = argv[*i];
-	}
+    *i += 1;
+    *opt_cnt += 1;
+    str = argv[*i];
+  }
 
-	*opt_cnt += 1;
+  *opt_cnt += 1;
 
-	errno = 0;
-	if (strncmp(str, "0x", 2) == 0) {
-		res = strtol(str, &endptr, 16);
-	} else {
-		res = strtol(str, &endptr, 10);
-	}
+  errno = 0;
+  if(strncmp(str, "0x", 2) == 0) {
+    res = strtol(str, &endptr, 16);
+  } else {
+    res = strtol(str, &endptr, 10);
+  }
 
-	if (errno || (endptr == str)) {
-		return -1;
-	}
+  if(errno || (endptr == str)) {
+    return -1;
+  }
 
-	return res;
+  return res;
 }
-
-static int cmd_tcp_upload(const struct shell *sh, size_t argc, char *argv[])
+/*---------------------------------------------------------------------------*/
+static int
+cmd_tcp_upload(const struct shell *sh, size_t argc, char *argv[])
 {
-	struct zperf_upload_params param = {0};
-	struct sockaddr_in ipv4 = {.sin_family = AF_INET};
-	char *port_str;
-	int start = 0;
-	size_t opt_cnt = 0;
-	int ret;
-	char addr_str[INET_ADDRSTRLEN];
+  struct zperf_upload_params param = { 0 };
+  struct sockaddr_in ipv4 = { .sin_family = AF_INET };
+  char *port_str;
+  int start = 0;
+  size_t opt_cnt = 0;
+  int ret;
+  char addr_str[INET_ADDRSTRLEN];
 
-	/* Parse options */
-	for (size_t i = 1; i < argc; ++i) {
-		if (*argv[i] != '-') {
-			break;
-		}
+  /* Parse options */
+  for(size_t i = 1; i < argc; ++i) {
+    if(*argv[i] != '-') {
+      break;
+    }
 
-		switch (argv[i][1]) {
-		case 'S': {
-			int tos = parse_arg(&i, argc, argv, &opt_cnt);
+    switch(argv[i][1]) {
+    case 'S': {
+      int tos = parse_arg(&i, argc, argv, &opt_cnt);
 
-			if (tos < 0 || tos > UINT8_MAX) {
-				shell_fprintf(sh, SHELL_WARNING, "Parse error: %s\n", argv[i]);
-				return -ENOEXEC;
-			}
+      if(tos < 0 || tos > UINT8_MAX) {
+        shell_fprintf(sh, SHELL_WARNING, "Parse error: %s\n", argv[i]);
+        return -ENOEXEC;
+      }
 
-			param.options.tos = tos;
-			break;
-		}
+      param.options.tos = tos;
+      break;
+    }
 
-		case 'n':
-			param.options.tcp_nodelay = 1;
-			opt_cnt += 1;
-			break;
+    case 'n':
+      param.options.tcp_nodelay = 1;
+      opt_cnt += 1;
+      break;
 
-		case 'I':
-			/* The one interface: the name is not kept. */
-			i++;
-			if (i >= argc) {
-				shell_fprintf(sh, SHELL_WARNING, "-I <interface name>\n");
-				return -ENOEXEC;
-			}
+    case 'I':
+      /* The one interface: the name is not kept. */
+      i++;
+      if(i >= argc) {
+        shell_fprintf(sh, SHELL_WARNING, "-I <interface name>\n");
+        return -ENOEXEC;
+      }
 
-			opt_cnt += 2;
-			break;
+      opt_cnt += 2;
+      break;
 
-		default:
-			shell_fprintf(sh, SHELL_WARNING, "Unrecognized argument: %s\n", argv[i]);
-			return -ENOEXEC;
-		}
-	}
+    default:
+      shell_fprintf(sh, SHELL_WARNING, "Unrecognized argument: %s\n", argv[i]);
+      return -ENOEXEC;
+    }
+  }
 
-	start += opt_cnt;
-	argc -= opt_cnt;
+  start += opt_cnt;
+  argc -= opt_cnt;
 
-	if (argc < 2) {
-		shell_fprintf(sh, SHELL_WARNING, "Not enough parameters.\n");
-		shell_help(sh);
-		return -ENOEXEC;
-	}
+  if(argc < 2) {
+    shell_fprintf(sh, SHELL_WARNING, "Not enough parameters.\n");
+    shell_help(sh);
+    return -ENOEXEC;
+  }
 
-	if (argc > 2) {
-		port_str = argv[start + 2];
-		shell_fprintf(sh, SHELL_NORMAL, "Remote port is %s\n", port_str);
-	} else {
-		port_str = DEF_PORT_STR;
-	}
+  if(argc > 2) {
+    port_str = argv[start + 2];
+    shell_fprintf(sh, SHELL_NORMAL, "Remote port is %s\n", port_str);
+  } else {
+    port_str = DEF_PORT_STR;
+  }
 
-	ret = parse_ipv4_addr(sh, argv[start + 1], port_str, &ipv4);
-	if (ret == -EDESTADDRREQ) {
-		shell_fprintf(sh, SHELL_WARNING, "Invalid IPv4 address %s\n", argv[start + 1]);
-	}
-	if (ret < 0) {
-		shell_fprintf(sh, SHELL_WARNING,
-			      "Please specify the IP address of the "
-			      "remote server.\n");
-		return -ENOEXEC;
-	}
+  ret = parse_ipv4_addr(sh, argv[start + 1], port_str, &ipv4);
+  if(ret == -EDESTADDRREQ) {
+    shell_fprintf(sh, SHELL_WARNING, "Invalid IPv4 address %s\n", argv[start + 1]);
+  }
+  if(ret < 0) {
+    shell_fprintf(sh, SHELL_WARNING,
+                  "Please specify the IP address of the "
+                  "remote server.\n");
+    return -ENOEXEC;
+  }
 
-	shell_fprintf(sh, SHELL_NORMAL, "Connecting to %s\n",
-		      zsock_inet_ntop(AF_INET, &ipv4.sin_addr, addr_str, sizeof(addr_str)));
+  shell_fprintf(sh, SHELL_NORMAL, "Connecting to %s\n",
+                zsock_inet_ntop(AF_INET, &ipv4.sin_addr, addr_str, sizeof(addr_str)));
 
-	memcpy(&param.peer_addr, &ipv4, sizeof(ipv4));
+  memcpy(&param.peer_addr, &ipv4, sizeof(ipv4));
 
-	if (argc > 3) {
-		param.duration_ms = MSEC_PER_SEC * strtoul(argv[start + 3], NULL, 10);
-	} else {
-		param.duration_ms = MSEC_PER_SEC * DEF_DURATION_SECONDS;
-	}
+  if(argc > 3) {
+    param.duration_ms = MSEC_PER_SEC * strtoul(argv[start + 3], NULL, 10);
+  } else {
+    param.duration_ms = MSEC_PER_SEC * DEF_DURATION_SECONDS;
+  }
 
-	if (argc > 4) {
-		param.packet_size = parse_number(argv[start + 4], K, K_UNIT);
-	} else {
-		param.packet_size = DEF_PACKET_SIZE;
-	}
+  if(argc > 4) {
+    param.packet_size = parse_number(argv[start + 4], K, K_UNIT);
+  } else {
+    param.packet_size = DEF_PACKET_SIZE;
+  }
 
-	if (argc > 5) {
-		param.rate_kbps = (parse_number(argv[start + 5], K, K_UNIT) + 999) / 1000;
-		shell_fprintf(sh, SHELL_WARNING, "TCP upload will ignore <baud rate> argument\n");
-	} else {
-		param.rate_kbps = DEF_RATE_KBPS;
-	}
+  if(argc > 5) {
+    param.rate_kbps = (parse_number(argv[start + 5], K, K_UNIT) + 999) / 1000;
+    shell_fprintf(sh, SHELL_WARNING, "TCP upload will ignore <baud rate> argument\n");
+  } else {
+    param.rate_kbps = DEF_RATE_KBPS;
+  }
 
-	return execute_upload(sh, &param);
+  return execute_upload(sh, &param);
 }
-
-static int cmd_tcp(const struct shell *sh, size_t argc, char *argv[])
+/*---------------------------------------------------------------------------*/
+static int
+cmd_tcp(const struct shell *sh, size_t argc, char *argv[])
 {
-	ARG_UNUSED(argc);
-	ARG_UNUSED(argv);
+  ARG_UNUSED(argc);
+  ARG_UNUSED(argv);
 
-	shell_help(sh);
-	return -ENOEXEC;
+  shell_help(sh);
+  return -ENOEXEC;
 }
-
-static void tcp_session_cb(enum zperf_status status, struct zperf_results *result, void *user_data)
+/*---------------------------------------------------------------------------*/
+static void
+tcp_session_cb(enum zperf_status status, struct zperf_results *result, void *user_data)
 {
-	const struct shell *sh = user_data;
+  const struct shell *sh = user_data;
 
-	switch (status) {
-	case ZPERF_SESSION_STARTED:
-		shell_fprintf(sh, SHELL_NORMAL, "New TCP session started.\n");
-		break;
+  switch(status) {
+  case ZPERF_SESSION_STARTED:
+    shell_fprintf(sh, SHELL_NORMAL, "New TCP session started.\n");
+    break;
 
-	case ZPERF_SESSION_FINISHED: {
-		uint32_t rate_in_kbps;
+  case ZPERF_SESSION_FINISHED: {
+    uint32_t rate_in_kbps;
 
-		/* Compute baud rate */
-		if (result->time_in_us != 0U) {
-			rate_in_kbps = (uint32_t)((result->total_len * 8ULL * USEC_PER_SEC) /
-						  (result->time_in_us * 1000ULL));
-		} else {
-			rate_in_kbps = 0U;
-		}
+    /* Compute baud rate */
+    if(result->time_in_us != 0U) {
+      rate_in_kbps = (uint32_t)((result->total_len * 8ULL * USEC_PER_SEC) /
+                                (result->time_in_us * 1000ULL));
+    } else {
+      rate_in_kbps = 0U;
+    }
 
-		shell_fprintf(sh, SHELL_NORMAL, "TCP session ended\n");
+    shell_fprintf(sh, SHELL_NORMAL, "TCP session ended\n");
 
-		shell_fprintf(sh, SHELL_NORMAL, " Duration:\t\t");
-		print_number_64(sh, result->time_in_us, TIME_US, TIME_US_UNIT);
-		shell_fprintf(sh, SHELL_NORMAL, "\n");
+    shell_fprintf(sh, SHELL_NORMAL, " Duration:\t\t");
+    print_number_64(sh, result->time_in_us, TIME_US, TIME_US_UNIT);
+    shell_fprintf(sh, SHELL_NORMAL, "\n");
 
-		shell_fprintf(sh, SHELL_NORMAL, " rate:\t\t\t");
-		print_number(sh, rate_in_kbps, KBPS, KBPS_UNIT);
-		shell_fprintf(sh, SHELL_NORMAL, "\n");
+    shell_fprintf(sh, SHELL_NORMAL, " rate:\t\t\t");
+    print_number(sh, rate_in_kbps, KBPS, KBPS_UNIT);
+    shell_fprintf(sh, SHELL_NORMAL, "\n");
 
-		break;
-	}
+    break;
+  }
 
-	case ZPERF_SESSION_ERROR:
-		shell_fprintf(sh, SHELL_ERROR, "TCP session error.\n");
-		break;
+  case ZPERF_SESSION_ERROR:
+    shell_fprintf(sh, SHELL_ERROR, "TCP session error.\n");
+    break;
 
-	default:
-		break;
-	}
+  default:
+    break;
+  }
 }
-
+/*---------------------------------------------------------------------------*/
 /* The rest of cmd_tcp_download_stop(): the stop and its message. */
 static PT_THREAD(download_stop_thread(struct pt *pt, const struct shell *sh))
 {
-	union zperf_shell_state *st = SHELL_PT_STATE(sh, union zperf_shell_state);
+  union zperf_shell_state *st = SHELL_PT_STATE(sh, union zperf_shell_state);
 
-	PT_BEGIN(pt);
-	ZPERF_SPAWN(pt, sh, &st->download.call, zperf_tcp_download_stop_pt(&st->download.call));
-	if (shell_pt_cancelled(sh)) {
-		PT_EXIT(pt);
-	}
-	if (st->download.call.ret < 0) {
-		shell_fprintf(sh, SHELL_WARNING, "TCP server not running!\n");
-		PT_EXIT(pt);
-	}
+  PT_BEGIN(pt);
+  ZPERF_SPAWN(pt, sh, &st->download.call, zperf_tcp_download_stop_pt(&st->download.call));
+  if(shell_pt_cancelled(sh)) {
+    PT_EXIT(pt);
+  }
+  if(st->download.call.ret < 0) {
+    shell_fprintf(sh, SHELL_WARNING, "TCP server not running!\n");
+    PT_EXIT(pt);
+  }
 
-	shell_fprintf(sh, SHELL_NORMAL, "TCP server stopped\n");
-	PT_END(pt);
+  shell_fprintf(sh, SHELL_NORMAL, "TCP server stopped\n");
+  PT_END(pt);
 }
-
-static int cmd_tcp_download_stop(const struct shell *sh, size_t argc, char *argv[])
+/*---------------------------------------------------------------------------*/
+static int
+cmd_tcp_download_stop(const struct shell *sh, size_t argc, char *argv[])
 {
-	ARG_UNUSED(argc);
-	ARG_UNUSED(argv);
+  ARG_UNUSED(argc);
+  ARG_UNUSED(argv);
 
-	if (shell_pt_state(sh) == NULL) {
-		return -EINVAL;
-	}
-	return shell_pt_start(sh, download_stop_thread);
+  if(shell_pt_state(sh) == NULL) {
+    return -EINVAL;
+  }
+  return shell_pt_start(sh, download_stop_thread);
 }
-
+/*---------------------------------------------------------------------------*/
 /* The rest of cmd_tcp_download(): the start and its message. */
 static PT_THREAD(download_thread(struct pt *pt, const struct shell *sh))
 {
-	union zperf_shell_state *st = SHELL_PT_STATE(sh, union zperf_shell_state);
+  union zperf_shell_state *st = SHELL_PT_STATE(sh, union zperf_shell_state);
 
-	PT_BEGIN(pt);
-	ZPERF_SPAWN(pt, sh, &st->download.call,
-		    zperf_tcp_download_pt(&st->download.call, &st->download.param, tcp_session_cb,
-					  (void *)sh));
-	if (st->download.call.ret == -EALREADY) {
-		shell_fprintf(sh, SHELL_WARNING, "TCP server already started!\n");
-		PT_EXIT(pt);
-	} else if (st->download.call.ret < 0) {
-		shell_fprintf(sh, SHELL_ERROR, "Failed to start TCP server!\n");
-		PT_EXIT(pt);
-	}
+  PT_BEGIN(pt);
+  ZPERF_SPAWN(pt, sh, &st->download.call,
+              zperf_tcp_download_pt(&st->download.call, &st->download.param, tcp_session_cb,
+                                    (void *)sh));
+  if(st->download.call.ret == -EALREADY) {
+    shell_fprintf(sh, SHELL_WARNING, "TCP server already started!\n");
+    PT_EXIT(pt);
+  } else if(st->download.call.ret < 0) {
+    shell_fprintf(sh, SHELL_ERROR, "Failed to start TCP server!\n");
+    PT_EXIT(pt);
+  }
 
-	shell_fprintf(sh, SHELL_NORMAL, "TCP server started on port %u\n", st->download.param.port);
-	PT_END(pt);
+  shell_fprintf(sh, SHELL_NORMAL, "TCP server started on port %u\n", st->download.param.port);
+  PT_END(pt);
 }
-
-static int cmd_tcp_download(const struct shell *sh, size_t argc, char *argv[])
+/*---------------------------------------------------------------------------*/
+static int
+cmd_tcp_download(const struct shell *sh, size_t argc, char *argv[])
 {
-	union zperf_shell_state *st = SHELL_PT_STATE(sh, union zperf_shell_state);
-	struct zperf_download_params param = {0};
-	int ret;
-	int start;
+  union zperf_shell_state *st = SHELL_PT_STATE(sh, union zperf_shell_state);
+  struct zperf_download_params param = { 0 };
+  int ret;
+  int start;
 
-	start = shell_cmd_download(sh, argc, argv, &param);
-	if (start < 0) {
-		shell_fprintf(sh, SHELL_WARNING, "Unable to parse option.\n");
-		return -ENOEXEC;
-	}
+  start = shell_cmd_download(sh, argc, argv, &param);
+  if(start < 0) {
+    shell_fprintf(sh, SHELL_WARNING, "Unable to parse option.\n");
+    return -ENOEXEC;
+  }
 
-	ret = zperf_bind_host(sh, argc - start, &argv[start], &param);
-	if (ret < 0) {
-		shell_fprintf(sh, SHELL_WARNING, "Unable to bind host.\n");
-		shell_help(sh);
-		return -ENOEXEC;
-	}
+  ret = zperf_bind_host(sh, argc - start, &argv[start], &param);
+  if(ret < 0) {
+    shell_fprintf(sh, SHELL_WARNING, "Unable to bind host.\n");
+    shell_help(sh);
+    return -ENOEXEC;
+  }
 
-	if (st == NULL) {
-		return -EINVAL;
-	}
-	st->download.param = param;
-	return shell_pt_start(sh, download_thread);
+  if(st == NULL) {
+    return -EINVAL;
+  }
+  st->download.param = param;
+  return shell_pt_start(sh, download_thread);
 }
-
-static int cmd_version(const struct shell *sh, size_t argc, char *argv[])
+/*---------------------------------------------------------------------------*/
+static int
+cmd_version(const struct shell *sh, size_t argc, char *argv[])
 {
-	ARG_UNUSED(argc);
-	ARG_UNUSED(argv);
+  ARG_UNUSED(argc);
+  ARG_UNUSED(argv);
 
-	shell_fprintf(sh, SHELL_NORMAL, "Version: %s\nProtocol: %s\nConfig: %s\n", ZPERF_VERSION,
-		      ZPERF_PROTOCOL, CONFIG);
+  shell_fprintf(sh, SHELL_NORMAL, "Version: %s\nProtocol: %s\nConfig: %s\n", ZPERF_VERSION,
+                ZPERF_PROTOCOL, CONFIG);
 
-	return 0;
+  return 0;
 }
+/*---------------------------------------------------------------------------*/
+SHELL_STATIC_SUBCMD_SET_CREATE(
+  zperf_cmd_tcp_download,
+  SHELL_CMD(stop, NULL, "Stop TCP server\n", cmd_tcp_download_stop),
+  SHELL_SUBCMD_SET_END);
 
-/* clang-format off */
-SHELL_STATIC_SUBCMD_SET_CREATE(zperf_cmd_tcp_download,
-	SHELL_CMD(stop, NULL, "Stop TCP server\n", cmd_tcp_download_stop),
-	SHELL_SUBCMD_SET_END
-);
+SHELL_STATIC_SUBCMD_SET_CREATE(
+  zperf_cmd_tcp,
+  SHELL_CMD(upload, NULL,
+            "[<options>] <dest ip> <dest port> <duration> <packet size>[K]\n"
+            "<options>     command options (optional): [-S tos -n]\n"
+            "<dest ip>     IP destination\n"
+            "<dest port>   port destination\n"
+            "<duration>    of the test in seconds "
+            "(default " DEF_DURATION_SECONDS_STR
+            ")\n<packet size> in byte or kilobyte "
+            "(with suffix K) "
+            "(default " DEF_PACKET_SIZE_STR
+            ")\nAvailable options:\n"
+            "-S tos: Specify IPv4/6 type of service\n"
+            "-n: Disable Nagle's algorithm\n"
+            "Example: tcp upload 192.0.2.2 1111 1 1K\n",
+            cmd_tcp_upload),
+  SHELL_CMD(download, &zperf_cmd_tcp_download,
+            "[<port>]:  Server port to listen on/connect to\n"
+            "[<host>]:  Bind to <host>, an interface address\n"
+            "Example: tcp download " DEF_PORT_STR " 192.168.0.1\n",
+            cmd_tcp_download),
+  SHELL_SUBCMD_SET_END);
 
-SHELL_STATIC_SUBCMD_SET_CREATE(zperf_cmd_tcp,
-	SHELL_CMD(upload, NULL,
-		  "[<options>] <dest ip> <dest port> <duration> <packet size>[K]\n"
-		  "<options>     command options (optional): [-S tos -n]\n"
-		  "<dest ip>     IP destination\n"
-		  "<dest port>   port destination\n"
-		  "<duration>    of the test in seconds "
-		  "(default " DEF_DURATION_SECONDS_STR ")\n"
-		  "<packet size> in byte or kilobyte "
-		  "(with suffix K) "
-		  "(default " DEF_PACKET_SIZE_STR ")\n"
-		  "Available options:\n"
-		  "-S tos: Specify IPv4/6 type of service\n"
-		  "-n: Disable Nagle's algorithm\n"
-		  "Example: tcp upload 192.0.2.2 1111 1 1K\n",
-		  cmd_tcp_upload),
-	SHELL_CMD(download, &zperf_cmd_tcp_download,
-		  "[<port>]:  Server port to listen on/connect to\n"
-		  "[<host>]:  Bind to <host>, an interface address\n"
-		  "Example: tcp download " DEF_PORT_STR " 192.168.0.1\n",
-		  cmd_tcp_download),
-	SHELL_SUBCMD_SET_END
-);
-
-SHELL_STATIC_SUBCMD_SET_CREATE(zperf_commands,
-	SHELL_CMD(tcp, &zperf_cmd_tcp,
-		  "Upload/Download TCP data",
-		  cmd_tcp),
-	SHELL_CMD(version, NULL,
-		  "Zperf version",
-		  cmd_version),
-	SHELL_SUBCMD_SET_END
-);
-/* clang-format on */
+SHELL_STATIC_SUBCMD_SET_CREATE(
+  zperf_commands,
+  SHELL_CMD(tcp, &zperf_cmd_tcp, "Upload/Download TCP data", cmd_tcp),
+  SHELL_CMD(version, NULL, "Zperf version", cmd_version),
+  SHELL_SUBCMD_SET_END);
 
 SHELL_CMD_REGISTER(zperf, &zperf_commands, "Zperf commands", NULL);

@@ -27,14 +27,15 @@ void nina_passthrough_os_line_state_cb(uint8_t itf, bool dtr, bool rts);
 
 unsigned int fake_usb_passthrough_line_states;
 
-void nina_passthrough_os_line_state_cb(uint8_t itf, bool dtr, bool rts)
+void
+nina_passthrough_os_line_state_cb(uint8_t itf, bool dtr, bool rts)
 {
-	(void)itf;
-	(void)dtr;
-	(void)rts;
-	fake_usb_passthrough_line_states++;
+  (void)itf;
+  (void)dtr;
+  (void)rts;
+  fake_usb_passthrough_line_states++;
 }
-
+/*---------------------------------------------------------------------------*/
 static bool dtr;
 static char input[1024];
 static size_t input_len;
@@ -42,72 +43,80 @@ static size_t input_pos;
 static void (*chars_callback)(void *);
 static void *chars_param;
 
-static void out_chars(const char *buf, int len)
+static void
+out_chars(const char *buf, int len)
 {
-	if (!dtr) {
-		return;
-	}
-	CHECK(fake_usb_output_len + (size_t)len < sizeof(fake_usb_output));
-	memcpy(fake_usb_output + fake_usb_output_len, buf, (size_t)len);
-	fake_usb_output_len += (size_t)len;
-	fake_usb_output[fake_usb_output_len] = '\0';
+  if(!dtr) {
+    return;
+  }
+  CHECK(fake_usb_output_len + (size_t)len < sizeof(fake_usb_output));
+  memcpy(fake_usb_output + fake_usb_output_len, buf, (size_t)len);
+  fake_usb_output_len += (size_t)len;
+  fake_usb_output[fake_usb_output_len] = '\0';
 }
-
+/*---------------------------------------------------------------------------*/
 /* At most 5 characters at a time: the console reads until none is left. */
-static int in_chars(char *buf, int len)
+static int
+in_chars(char *buf, int len)
 {
-	int n = 0;
+  int n = 0;
 
-	if (!dtr) {
-		return PICO_ERROR_NO_DATA;
-	}
-	while (n < len && n < 5 && input_pos < input_len) {
-		buf[n++] = input[input_pos++];
-	}
-	return n > 0 ? n : PICO_ERROR_NO_DATA;
+  if(!dtr) {
+    return PICO_ERROR_NO_DATA;
+  }
+  while(n < len && n < 5 && input_pos < input_len) {
+    buf[n++] = input[input_pos++];
+  }
+  return n > 0 ? n : PICO_ERROR_NO_DATA;
 }
-
-static void set_chars_available_callback(void (*fn)(void *), void *param)
+/*---------------------------------------------------------------------------*/
+static void
+set_chars_available_callback(void (*fn)(void *), void *param)
 {
-	chars_callback = fn;
-	chars_param = param;
+  chars_callback = fn;
+  chars_param = param;
 }
-
+/*---------------------------------------------------------------------------*/
 stdio_driver_t stdio_usb = {
-	.out_chars = out_chars,
-	.in_chars = in_chars,
-	.set_chars_available_callback = set_chars_available_callback,
+  .out_chars = out_chars,
+  .in_chars = in_chars,
+  .set_chars_available_callback = set_chars_available_callback,
 };
 
-bool stdio_usb_connected(void)
+bool
+stdio_usb_connected(void)
 {
-	return dtr;
+  return dtr;
 }
-
-void fake_usb_dtr(bool on)
+/*---------------------------------------------------------------------------*/
+void
+fake_usb_dtr(bool on)
 {
-	dtr = on;
-	tud_cdc_line_state_cb(0, on, on);
+  dtr = on;
+  tud_cdc_line_state_cb(0, on, on);
 }
-
-void fake_usb_type(const char *text)
+/*---------------------------------------------------------------------------*/
+void
+fake_usb_type(const char *text)
 {
-	size_t len = strlen(text);
+  size_t len = strlen(text);
 
-	if (input_pos == input_len) {
-		input_pos = 0;
-		input_len = 0;
-	}
-	CHECK(input_len + len <= sizeof(input));
-	memcpy(input + input_len, text, len);
-	input_len += len;
-	if (chars_callback != NULL) {
-		chars_callback(chars_param);
-	}
+  if(input_pos == input_len) {
+    input_pos = 0;
+    input_len = 0;
+  }
+  CHECK(input_len + len <= sizeof(input));
+  memcpy(input + input_len, text, len);
+  input_len += len;
+  if(chars_callback != NULL) {
+    chars_callback(chars_param);
+  }
 }
-
-void fake_usb_output_clear(void)
+/*---------------------------------------------------------------------------*/
+void
+fake_usb_output_clear(void)
 {
-	fake_usb_output_len = 0;
-	fake_usb_output[0] = '\0';
+  fake_usb_output_len = 0;
+  fake_usb_output[0] = '\0';
 }
+/*---------------------------------------------------------------------------*/

@@ -20,36 +20,40 @@
 
 static struct net_mgmt_event_callback wifi_events;
 
-static void wifi_event(struct net_mgmt_event_callback *cb, uint64_t event, struct net_if *iface)
+static void
+wifi_event(struct net_mgmt_event_callback *cb, uint64_t event, struct net_if *iface)
 {
-	ARG_UNUSED(iface);
-	if (event == NET_EVENT_WIFI_CONNECT_RESULT) {
-		const struct wifi_status *status = cb->info;
+  ARG_UNUSED(iface);
+  if(event == NET_EVENT_WIFI_CONNECT_RESULT) {
+    const struct wifi_status *status = cb->info;
 
-		if (!status || status->status) {
-			return;
-		}
-		time_sync_wifi_event(true);
-	} else if (event == NET_EVENT_WIFI_DISCONNECT_RESULT) {
-		time_sync_wifi_event(false);
-	}
+    if(!status || status->status) {
+      return;
+    }
+    time_sync_wifi_event(true);
+  } else if(event == NET_EVENT_WIFI_DISCONNECT_RESULT) {
+    time_sync_wifi_event(false);
+  }
 }
-
-void time_sync_net_init(void)
+/*---------------------------------------------------------------------------*/
+void
+time_sync_net_init(void)
 {
-	net_mgmt_init_event_callback(&wifi_events, wifi_event,
-				     NET_EVENT_WIFI_CONNECT_RESULT |
-					     NET_EVENT_WIFI_DISCONNECT_RESULT);
-	net_mgmt_add_event_callback(&wifi_events);
+  net_mgmt_init_event_callback(&wifi_events, wifi_event,
+                               NET_EVENT_WIFI_CONNECT_RESULT |
+                               NET_EVENT_WIFI_DISCONNECT_RESULT);
+  net_mgmt_add_event_callback(&wifi_events);
 }
-
-int time_sync_net_gateway(struct in_addr *gw)
+/*---------------------------------------------------------------------------*/
+int
+time_sync_net_gateway(struct in_addr *gw)
 {
-	struct net_if *iface = net_if_get_default();
+  struct net_if *iface = net_if_get_default();
 
-	if (!iface) {
-		return -ENETDOWN;
-	}
-	*gw = net_if_ipv4_get_gw(iface);
-	return 0;
+  if(!iface) {
+    return -ENETDOWN;
+  }
+  *gw = net_if_ipv4_get_gw(iface);
+  return 0;
 }
+/*---------------------------------------------------------------------------*/

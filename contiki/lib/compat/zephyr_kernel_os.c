@@ -14,7 +14,7 @@
 #include "zephyr_kernel_os_impl.h"
 
 struct z_os_contiki_thread z_os_contiki_main = {
-	.name = "main",
+  .name = "main",
 };
 
 void *z_os_contiki_local;
@@ -22,7 +22,9 @@ volatile bool z_os_contiki_woken;
 uint32_t z_os_contiki_lock_count;
 uint32_t z_os_contiki_lock_state;
 
-int64_t k_uptime_get(void)
+int64_t
+k_uptime_get(void)
 {
-	return Z_UPTIME_MS(k_cycle_get_64());
+  return Z_UPTIME_MS(k_cycle_get_64());
 }
+/*---------------------------------------------------------------------------*/

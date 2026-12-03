@@ -39,78 +39,84 @@ LOG_MODULE_REGISTER(LSM6DSO, CONFIG_SENSOR_LOG_LEVEL);
 struct lsm6dso_contiki lsm6dso_contiki_lsm6dsox;
 
 static const struct lsm6dso_init_config config = {
-	.ctx = &lsm6dso_contiki_lsm6dsox.bus.ctx,
-	.accel_pm = LSM6DSOX_ACCEL_PM,
-	.accel_odr = LSM6DSOX_ACCEL_ODR,
-	.accel_lp_filter = LSM6DSOX_ACCEL_LP_FILTER,
-	.accel_range = LSM6DSOX_ACCEL_RANGE,
-	.accel_range_double = false,
-	.gyro_pm = LSM6DSOX_GYRO_PM,
-	.gyro_odr = LSM6DSOX_GYRO_ODR,
-	.gyro_range = LSM6DSOX_GYRO_RANGE,
+  .ctx = &lsm6dso_contiki_lsm6dsox.bus.ctx,
+  .accel_pm = LSM6DSOX_ACCEL_PM,
+  .accel_odr = LSM6DSOX_ACCEL_ODR,
+  .accel_lp_filter = LSM6DSOX_ACCEL_LP_FILTER,
+  .accel_range = LSM6DSOX_ACCEL_RANGE,
+  .accel_range_double = false,
+  .gyro_pm = LSM6DSOX_GYRO_PM,
+  .gyro_odr = LSM6DSOX_GYRO_ODR,
+  .gyro_range = LSM6DSOX_GYRO_RANGE,
 };
 
 PT_THREAD(lsm6dso_contiki_initialize(struct lsm6dso_start *start))
 {
-	struct lsm6dso_contiki *dev = &lsm6dso_contiki_lsm6dsox;
+  struct lsm6dso_contiki *dev = &lsm6dso_contiki_lsm6dsox;
 
-	PT_BEGIN(&start->pt);
-	if (!i2c_dw_i2c0_ready()) {
-		start->ret = -ENODEV;
-		PT_EXIT(&start->pt);
-	}
-	lsm6dso_bus_init(&dev->bus, LSM6DSOX_I2C_ADDR);
-	LOG_INF("Initialize device %s", LSM6DSO_CONTIKI_NAME);
-	lsm6dso_stream_init(&dev->stream, &dev->core);
-	PT_SPAWN(&start->pt, &start->op.pt, lsm6dso_pt_init(&start->op, dev, &config));
-	if (start->op.ret < 0) {
-		LOG_ERR("failed to initialize chip");
-		start->ret = -EIO;
-		PT_EXIT(&start->pt);
-	}
-	dev->ready = true;
-	start->ret = 0;
-	PT_END(&start->pt);
+  PT_BEGIN(&start->pt);
+  if(!i2c_dw_i2c0_ready()) {
+    start->ret = -ENODEV;
+    PT_EXIT(&start->pt);
+  }
+  lsm6dso_bus_init(&dev->bus, LSM6DSOX_I2C_ADDR);
+  LOG_INF("Initialize device %s", LSM6DSO_CONTIKI_NAME);
+  lsm6dso_stream_init(&dev->stream, &dev->core);
+  PT_SPAWN(&start->pt, &start->op.pt, lsm6dso_pt_init(&start->op, dev, &config));
+  if(start->op.ret < 0) {
+    LOG_ERR("failed to initialize chip");
+    start->ret = -EIO;
+    PT_EXIT(&start->pt);
+  }
+  dev->ready = true;
+  start->ret = 0;
+  PT_END(&start->pt);
 }
-
-bool lsm6dso_contiki_ready(void)
+/*---------------------------------------------------------------------------*/
+bool
+lsm6dso_contiki_ready(void)
 {
-	return lsm6dso_contiki_lsm6dsox.ready;
+  return lsm6dso_contiki_lsm6dsox.ready;
 }
-
-int lsm6dso_os_contiki_int1_level(void)
+/*---------------------------------------------------------------------------*/
+int
+lsm6dso_os_contiki_int1_level(void)
 {
-	return (gpio_os_get_all() >> LSM6DSOX_INT1_GPIO) & 1U;
+  return (gpio_os_get_all() >> LSM6DSOX_INT1_GPIO) & 1U;
 }
-
-int lsm6dso_os_int1_enable(lsm6dso_os_int1_t *int1)
+/*---------------------------------------------------------------------------*/
+int
+lsm6dso_os_int1_enable(lsm6dso_os_int1_t *int1)
 {
-	int ret;
+  int ret;
 
-	int1->enabled = false;
-	ret = gpio_os_configure_input(LSM6DSOX_INT1_GPIO, false, false);
-	if (ret != 0) {
-		return ret;
-	}
-	int1->enabled = true;
-	ret = gpio_os_irq_configure(LSM6DSOX_INT1_GPIO, GPIO_OS_IRQ_EDGE_RISE);
-	if (ret != 0) {
-		int1->enabled = false;
-	}
-	return ret;
+  int1->enabled = false;
+  ret = gpio_os_configure_input(LSM6DSOX_INT1_GPIO, false, false);
+  if(ret != 0) {
+    return ret;
+  }
+  int1->enabled = true;
+  ret = gpio_os_irq_configure(LSM6DSOX_INT1_GPIO, GPIO_OS_IRQ_EDGE_RISE);
+  if(ret != 0) {
+    int1->enabled = false;
+  }
+  return ret;
 }
-
-int lsm6dso_os_int1_disable(lsm6dso_os_int1_t *int1)
+/*---------------------------------------------------------------------------*/
+int
+lsm6dso_os_int1_disable(lsm6dso_os_int1_t *int1)
 {
-	int1->enabled = false;
-	return gpio_os_irq_configure(LSM6DSOX_INT1_GPIO, 0);
+  int1->enabled = false;
+  return gpio_os_irq_configure(LSM6DSOX_INT1_GPIO, 0);
 }
-
-void gpio_os_irq_handler(unsigned int pin)
+/*---------------------------------------------------------------------------*/
+void
+gpio_os_irq_handler(unsigned int pin)
 {
-	lsm6dso_os_int1_t *int1 = &lsm6dso_contiki_lsm6dsox.stream.int1;
+  lsm6dso_os_int1_t *int1 = &lsm6dso_contiki_lsm6dsox.stream.int1;
 
-	if (pin == LSM6DSOX_INT1_GPIO && int1->enabled) {
-		(void)lsm6dso_stream_int1(int1);
-	}
+  if(pin == LSM6DSOX_INT1_GPIO && int1->enabled) {
+    (void)lsm6dso_stream_int1(int1);
+  }
 }
+/*---------------------------------------------------------------------------*/

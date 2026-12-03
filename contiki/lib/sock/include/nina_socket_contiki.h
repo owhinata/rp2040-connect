@@ -111,52 +111,52 @@
  * the call ends.  The fields but pt and ret are the layer's.
  */
 struct nina_socket_call {
-	struct pt pt;
-	/* The pass and its steps. */
-	struct pt pts[NINA_SOCKET_PT_DEPTH];
-	struct nina_cmd cmd;
-	struct fair_mutex_waiter waiter;
-	struct nina_wait_call wait;
-	struct nina_os_wait sleep;
-	struct nina_wait w;
-	/* The arguments. */
-	const void *buf;
-	size_t len;
-	const struct sockaddr *addr;
-	socklen_t addrlen;
-	void *out;
-	socklen_t *outlen;
-	const struct msghdr *msg;
-	struct pollfd *fds;
-	const char *host;
-	struct sockaddr_in sender;
-	int s;
-	int flags;
-	int nfds;
-	/* Kept across the waits. */
-	const void *data;
-	size_t dlen;
-	const void *key;
-	size_t key_len;
-	int64_t deadline;
-	int64_t now;
-	int value;
-	int step;
-	int i;
-	int ready;
-	int closed;
-	uint16_t gen;
-	uint8_t state;
-	uint8_t client;
-	bool retry;
-	bool polled;
-	bool nonblocking;
-	bool turn;
-	bool continuing;
-	/* The result: the POSIX call's value, or a negative errno (for
-	 * nina_dns_getaddrinfo_pt(): 0 or an EAI_* value).
-	 */
-	int ret;
+  struct pt pt;
+  /* The pass and its steps. */
+  struct pt pts[NINA_SOCKET_PT_DEPTH];
+  struct nina_cmd cmd;
+  struct fair_mutex_waiter waiter;
+  struct nina_wait_call wait;
+  struct nina_os_wait sleep;
+  struct nina_wait w;
+  /* The arguments. */
+  const void *buf;
+  size_t len;
+  const struct sockaddr *addr;
+  socklen_t addrlen;
+  void *out;
+  socklen_t *outlen;
+  const struct msghdr *msg;
+  struct pollfd *fds;
+  const char *host;
+  struct sockaddr_in sender;
+  int s;
+  int flags;
+  int nfds;
+  /* Kept across the waits. */
+  const void *data;
+  size_t dlen;
+  const void *key;
+  size_t key_len;
+  int64_t deadline;
+  int64_t now;
+  int value;
+  int step;
+  int i;
+  int ready;
+  int closed;
+  uint16_t gen;
+  uint8_t state;
+  uint8_t client;
+  bool retry;
+  bool polled;
+  bool nonblocking;
+  bool turn;
+  bool continuing;
+  /* The result: the POSIX call's value, or a negative errno (for
+   * nina_dns_getaddrinfo_pt(): 0 or an EAI_* value).
+   */
+  int ret;
 };
 
 /* socket() (nina_socket_create()): AF_INET with SOCK_STREAM (protocol 0
@@ -175,7 +175,7 @@ PT_THREAD(nina_socket_close_pt(struct nina_socket_call *c, int s));
  * -EADDRINUSE when the module refuses.
  */
 PT_THREAD(nina_socket_bind_pt(struct nina_socket_call *c, int s, const struct sockaddr *addr,
-			      socklen_t addrlen));
+                              socklen_t addrlen));
 
 /* listen() (do_listen()): BACKLOG clamped to 1..255. */
 PT_THREAD(nina_socket_listen_pt(struct nina_socket_call *c, int s, int backlog));
@@ -186,8 +186,10 @@ PT_THREAD(nina_socket_listen_pt(struct nina_socket_call *c, int s, int backlog))
  * gets the keepalive of nina_sock.h when the module takes the option's
  * level.
  */
+/* *INDENT-OFF* */
 PT_THREAD(nina_socket_accept_pt(struct nina_socket_call *c, int s, struct sockaddr *addr,
-				socklen_t *addrlen));
+                                socklen_t *addrlen));
+/* *INDENT-ON* */
 
 /* connect() (do_connect()): a TCP connection waits (also on a non-blocking
  * socket) until it is made, refused (-ECONNREFUSED, -ECONNRESET,
@@ -195,7 +197,7 @@ PT_THREAD(nina_socket_accept_pt(struct nina_socket_call *c, int s, struct sockad
  * UDP socket keeps the peer (datagrams from other senders are dropped).
  */
 PT_THREAD(nina_socket_connect_pt(struct nina_socket_call *c, int s, const struct sockaddr *addr,
-				 socklen_t addrlen));
+                                 socklen_t addrlen));
 
 /* sendto() (do_send()): a TCP socket sends at most NINA_TCP_MAX_IO bytes
  * per call (TO must be NULL); a UDP socket a datagram of at most
@@ -203,18 +205,18 @@ PT_THREAD(nina_socket_connect_pt(struct nina_socket_call *c, int s, const struct
  * MSG_DONTWAIT.  ret: the bytes sent.
  */
 PT_THREAD(nina_socket_sendto_pt(struct nina_socket_call *c, int s, const void *buf, size_t len,
-				int flags, const struct sockaddr *to, socklen_t tolen));
+                                int flags, const struct sockaddr *to, socklen_t tolen));
 
 /* send(). */
-#define nina_socket_send_pt(c, s, buf, len, flags)                                                 \
-	nina_socket_sendto_pt(c, s, buf, len, flags, NULL, 0)
+#define nina_socket_send_pt(c, s, buf, len, flags) \
+        nina_socket_sendto_pt(c, s, buf, len, flags, NULL, 0)
 
 /* sendmsg() (do_sendmsg()): TCP only, the vectors joined into one command
  * of up to NINA_TCP_MAX_IO bytes (no address, no control data).  ret: the
  * bytes sent (the caller moves its vectors on).
  */
 PT_THREAD(nina_socket_sendmsg_pt(struct nina_socket_call *c, int s, const struct msghdr *msg,
-				 int flags));
+                                 int flags));
 
 /* recvfrom() (do_recv()): TCP data (at most NINA_MAX_IO bytes per call; 0
  * is the end of the stream or a failed connection) or a datagram (what
@@ -222,12 +224,14 @@ PT_THREAD(nina_socket_sendmsg_pt(struct nina_socket_call *c, int s, const struct
  * then its length; both NULL or neither, else -EOPNOTSUPP; a TCP socket
  * refuses it).  ret: the bytes received.
  */
+/* *INDENT-OFF* */
 PT_THREAD(nina_socket_recvfrom_pt(struct nina_socket_call *c, int s, void *buf, size_t len,
-				  int flags, struct sockaddr *from, socklen_t *fromlen));
+                                  int flags, struct sockaddr *from, socklen_t *fromlen));
+/* *INDENT-ON* */
 
 /* recv(). */
-#define nina_socket_recv_pt(c, s, buf, len, flags)                                                 \
-	nina_socket_recvfrom_pt(c, s, buf, len, flags, NULL, NULL)
+#define nina_socket_recv_pt(c, s, buf, len, flags) \
+        nina_socket_recvfrom_pt(c, s, buf, len, flags, NULL, NULL)
 
 /* poll() (do_poll()): FDS[i].fd is a socket (negative: skipped).  A
  * closed socket is POLLNVAL, a failed poll of the module POLLERR on that
@@ -236,7 +240,7 @@ PT_THREAD(nina_socket_recvfrom_pt(struct nina_socket_call *c, int s, void *buf, 
  * (negative: no limit).  ret: the number of sockets with revents.
  */
 PT_THREAD(nina_socket_poll_pt(struct nina_socket_call *c, struct pollfd *fds, int nfds,
-			      int timeout));
+                              int timeout));
 
 /* setsockopt() (do_setsockopt()), which does not wait: SO_RCVTIMEO (a
  * struct timeval; 0 waits without limit; rounded up to milliseconds;
@@ -256,8 +260,8 @@ int nina_socket_nonblocking(int s);
 
 /* getaddrinfo()'s result, in the caller's storage. */
 struct nina_addrinfo {
-	struct addrinfo ai;
-	struct sockaddr_in addr;
+  struct addrinfo ai;
+  struct sockaddr_in addr;
 };
 
 /* getaddrinfo() (nina_dns_getaddrinfo()): one IPv4 address of HOST (a
@@ -267,6 +271,6 @@ struct nina_addrinfo {
  * one result: its two commands are made under the resolver's lock.
  */
 PT_THREAD(nina_dns_getaddrinfo_pt(struct nina_socket_call *c, const char *host, const char *service,
-				  const struct addrinfo *hints, struct nina_addrinfo *res));
+                                  const struct addrinfo *hints, struct nina_addrinfo *res));
 
 #endif /* NINA_SOCKET_CONTIKI_H_ */

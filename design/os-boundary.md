@@ -150,11 +150,12 @@ from what F and T share (the modules' `port/pico_sdk/` and `port/generic/`,
   `common/shell/kernel/port/<os>/kernel_shell_pico_sdk_os.c`; the layer's build
   (`common/compat/port/pico_sdk/compat.cmake`) adds every `.c` file of `common/compat/port/<os>/` (T:
   `zephyr_kernel_os.c`; F has none), the versions and hashes of what the build fetches at the configuration
-  (`<os>/pico-sdk.cmake`: the Pico SDK, the toolchain and clang-format, included before `project()`;
+  (`<os>/pico-sdk.cmake`: the Pico SDK, the toolchain and, for a build formatted with clang-format, clang-format, included before `project()`;
   `<os>/<kernel>.cmake`: the kernel's tree; both call the shared
   `common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake`), the list of the sources to format
   (`<os>/format.cmake`, on the shared `common/app/port/pico_sdk/pico_sdk_format.cmake`, which adds the
-  targets `format` and `format-check`), the host tests' definitions (`<os>/tests/host_tests.cmake`, on the shared
+  targets `format` and `format-check`; clang-format with `<os>/.clang-format`, or uncrustify with a configuration
+  the file names, as the Contiki-NG build's Contiki-NG style), the host tests' definitions (`<os>/tests/host_tests.cmake`, on the shared
   `common/tests/host_tests.cmake`; the top file reads it instead of the firmware with the preset `host-tests`), and the
   build's `--target` and USB product name in the flash script `script/flash_uf2.sh`;
 - host tests: the OS part of the host test of the layer's kernel (`zephyr_kernel_test_os_impl.h` and the

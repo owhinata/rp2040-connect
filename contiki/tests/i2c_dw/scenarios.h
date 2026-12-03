@@ -15,9 +15,9 @@
  * harness_msg).
  */
 struct side_msg {
-	uint8_t *buf;
-	uint32_t len;
-	uint8_t flags;
+  uint8_t *buf;
+  uint32_t len;
+  uint8_t flags;
 };
 
 /* The side's start (the controller and its DMA); 0 or a negative errno. */

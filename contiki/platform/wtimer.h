@@ -36,11 +36,11 @@
 #define WTIMER_ALARM 2
 
 struct wtimer {
-	struct wtimer *next;
-	uint64_t at_us;
-	struct waker waker;
-	bool queued;
-	volatile bool expired;
+  struct wtimer *next;
+  uint64_t at_us;
+  struct waker waker;
+  bool queued;
+  volatile bool expired;
 };
 
 /* The alarm claimed, its interrupt enabled.  Once, at the start. */
@@ -64,9 +64,10 @@ void wtimer_set_waker(struct wtimer *t, uint64_t at_us, const struct waker *w);
 void wtimer_stop(struct wtimer *t);
 
 /* Whether T's time has come since it was set. */
-static inline bool wtimer_expired(const struct wtimer *t)
+static inline bool
+wtimer_expired(const struct wtimer *t)
 {
-	return t->expired;
+  return t->expired;
 }
-
+/*---------------------------------------------------------------------------*/
 #endif /* CONTIKI_PLATFORM_WTIMER_H */

@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Fetching what the builds on the Pico SDK (freertos/, threadx/, contiki/)
 # build with, at configure time: the Raspberry Pi Pico SDK, the Arm GNU
-# Toolchain and their kernels' trees, and the clang-format of their
-# format.cmake.  Nothing of it is in Git.  This file holds the logic only and
+# Toolchain and their kernels' trees, and the clang-format of the FreeRTOS
+# and ThreadX builds' format.cmake.  Nothing of it is in Git.  This file holds the logic only and
 # does nothing when included; the versions and hashes are each OS's own,
 # in the files that call it:
 #
-#   <OS>/pico-sdk.cmake    the Pico SDK, the toolchain and clang-format
-#                          (pico_sdk_fetch(), below)
+#   <OS>/pico-sdk.cmake    the Pico SDK, the toolchain and (FreeRTOS,
+#                          ThreadX) clang-format (pico_sdk_fetch(), below)
 #   <OS>/<kernel>.cmake    the kernel's tree (pico_sdk_fetch_git(), below):
 #                          freertos/FreeRTOS-Kernel.cmake,
 #                          threadx/threadx.cmake (contiki/contiki-ng.cmake

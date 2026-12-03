@@ -69,12 +69,11 @@ int shell_pt_start(const struct shell *sh, shell_pt_thread_t thread);
 void *shell_pt_state(const struct shell *sh);
 
 /* The state as a TYPE *, which must fit. */
-#define SHELL_PT_STATE(sh, type)                                                                   \
-	({                                                                                         \
-		_Static_assert(sizeof(type) <= SHELL_PT_STATE_SIZE,                                \
-			       "the command's state is larger than SHELL_PT_STATE_SIZE");          \
-		(type *)shell_pt_state(sh);                                                        \
-	})
+#define SHELL_PT_STATE(sh, type) ({ \
+    _Static_assert(sizeof(type) <= SHELL_PT_STATE_SIZE, \
+                   "the command's state is larger than SHELL_PT_STATE_SIZE"); \
+    (type *)shell_pt_state(sh); \
+  })
 
 /* Whether the session has asked its command to stop
  * (shell_session_cancel()): the protothread then stops what it started (its

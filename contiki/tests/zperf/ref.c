@@ -28,7 +28,7 @@ int h_download(uint16_t port, bool has_addr, const uint8_t addr[4], long user, b
 void h_stop_begin(void);
 bool h_stop_done(int *ret);
 int h_upload(const uint8_t addr[4], uint16_t port, uint32_t duration_ms, uint32_t rate_kbps,
-	     uint16_t packet_size, uint8_t tos, int nodelay, uint64_t out[6]);
+             uint16_t packet_size, uint8_t tos, int nodelay, uint64_t out[6]);
 
 /* embassy/tools/zperf-ref/c/shell_harness.c */
 const char *h_out(size_t *len);
@@ -40,130 +40,147 @@ int h_shell_tcp(int argc, const char **argv);
 void h_shell_session_cb(int status, const uint64_t results[6]);
 const struct shell_static_entry *h_shell_root(void);
 
-void side_set_world(struct world *w)
+void
+side_set_world(struct world *w)
 {
-	h_set_world(w);
+  h_set_world(w);
 }
-
-int side_upload(const uint8_t addr[4], uint16_t port, uint32_t duration_ms, uint32_t rate_kbps,
-		uint16_t packet_size, uint8_t tos, int nodelay, uint64_t out[6])
+/*---------------------------------------------------------------------------*/
+int
+side_upload(const uint8_t addr[4], uint16_t port, uint32_t duration_ms, uint32_t rate_kbps,
+            uint16_t packet_size, uint8_t tos, int nodelay, uint64_t out[6])
 {
-	return h_upload(addr, port, duration_ms, rate_kbps, packet_size, tos, nodelay, out);
+  return h_upload(addr, port, duration_ms, rate_kbps, packet_size, tos, nodelay, out);
 }
-
-void side_server_start(void)
+/*---------------------------------------------------------------------------*/
+void
+side_server_start(void)
 {
-	h_server_thread_start();
+  h_server_thread_start();
 }
-
-int side_download(uint16_t port, bool has_addr, const uint8_t addr[4], long user, bool has_cb)
+/*---------------------------------------------------------------------------*/
+int
+side_download(uint16_t port, bool has_addr, const uint8_t addr[4], long user, bool has_cb)
 {
-	return h_download(port, has_addr, addr, user, has_cb);
+  return h_download(port, has_addr, addr, user, has_cb);
 }
-
-void side_step(long n)
+/*---------------------------------------------------------------------------*/
+void
+side_step(long n)
 {
-	h_step(n);
+  h_step(n);
 }
-
-void side_stop_begin(void)
+/*---------------------------------------------------------------------------*/
+void
+side_stop_begin(void)
 {
-	h_stop_begin();
+  h_stop_begin();
 }
-
-bool side_stop_done(int *ret)
+/*---------------------------------------------------------------------------*/
+bool
+side_stop_done(int *ret)
 {
-	return h_stop_done(ret);
+  return h_stop_done(ret);
 }
-
-void side_shell_upload(int argc, const char **argv, int ret, const uint64_t results[6])
+/*---------------------------------------------------------------------------*/
+void
+side_shell_upload(int argc, const char **argv, int ret, const uint64_t results[6])
 {
-	int64_t got[8];
-	int r = h_shell_upload(argc, argv, ret, results, got);
-	size_t len;
-	const char *out = h_out(&len);
+  int64_t got[8];
+  int r = h_shell_upload(argc, argv, ret, results, got);
+  size_t len;
+  const char *out = h_out(&len);
 
-	tr_shell("out", out, len, got[0] == 1, &got[1], 7, r);
+  tr_shell("out", out, len, got[0] == 1, &got[1], 7, r);
 }
-
-void side_shell_download(int argc, const char **argv, int ret)
+/*---------------------------------------------------------------------------*/
+void
+side_shell_download(int argc, const char **argv, int ret)
 {
-	int64_t got[5];
-	int r = h_shell_download(argc, argv, ret, got);
-	size_t len;
-	const char *out = h_out(&len);
+  int64_t got[5];
+  int r = h_shell_download(argc, argv, ret, got);
+  size_t len;
+  const char *out = h_out(&len);
 
-	tr_shell("out", out, len, got[0] == 1, &got[1], 4, r);
+  tr_shell("out", out, len, got[0] == 1, &got[1], 4, r);
 }
-
-void side_shell_stop(int ret)
+/*---------------------------------------------------------------------------*/
+void
+side_shell_stop(int ret)
 {
-	const char *argv[] = {"stop"};
-	int r = h_shell_stop(1, argv, ret);
-	size_t len;
-	const char *out = h_out(&len);
+  const char *argv[] = { "stop" };
+  int r = h_shell_stop(1, argv, ret);
+  size_t len;
+  const char *out = h_out(&len);
 
-	(void)r;
-	tr_shell("out", out, len, true, NULL, 0, 0);
+  (void)r;
+  tr_shell("out", out, len, true, NULL, 0, 0);
 }
-
-void side_shell_version(void)
+/*---------------------------------------------------------------------------*/
+void
+side_shell_version(void)
 {
-	const char *argv[] = {"version"};
-	int r = h_shell_version(1, argv);
-	size_t len;
-	const char *out = h_out(&len);
+  const char *argv[] = { "version" };
+  int r = h_shell_version(1, argv);
+  size_t len;
+  const char *out = h_out(&len);
 
-	tr_shell("out", out, len, false, NULL, 0, r);
+  tr_shell("out", out, len, false, NULL, 0, r);
 }
-
-void side_shell_tcp(void)
+/*---------------------------------------------------------------------------*/
+void
+side_shell_tcp(void)
 {
-	const char *argv[] = {"tcp", "x"};
-	int r = h_shell_tcp(2, argv);
-	size_t len;
-	const char *out = h_out(&len);
+  const char *argv[] = { "tcp", "x" };
+  int r = h_shell_tcp(2, argv);
+  size_t len;
+  const char *out = h_out(&len);
 
-	tr_shell("out", out, len, false, NULL, 0, r);
+  tr_shell("out", out, len, false, NULL, 0, r);
 }
-
-void side_shell_session_cb(int status, const uint64_t results[6])
+/*---------------------------------------------------------------------------*/
+void
+side_shell_session_cb(int status, const uint64_t results[6])
 {
-	size_t len;
-	const char *out;
+  size_t len;
+  const char *out;
 
-	h_shell_session_cb(status, results);
-	out = h_out(&len);
-	tr_text("out", out, len);
+  h_shell_session_cb(status, results);
+  out = h_out(&len);
+  tr_text("out", out, len);
 }
-
-static void tree(const struct shell_static_entry *e, const char *path)
+/*---------------------------------------------------------------------------*/
+static void
+tree(const struct shell_static_entry *e, const char *path)
 {
-	char p[128];
+  char p[128];
 
-	snprintf(p, sizeof(p), "%s%s%s", path, path[0] != '\0' ? " " : "", e->syntax);
-	tr_tree(p, e->handler != NULL, e->help);
-	for (const struct shell_static_entry *sub = e->subcmd; sub != NULL && sub->syntax != NULL;
-	     sub++) {
-		tree(sub, p);
-	}
+  snprintf(p, sizeof(p), "%s%s%s", path, path[0] != '\0' ? " " : "", e->syntax);
+  tr_tree(p, e->handler != NULL, e->help);
+  for(const struct shell_static_entry *sub = e->subcmd; sub != NULL && sub->syntax != NULL;
+      sub++) {
+    tree(sub, p);
+  }
 }
-
-void side_shell_tree(void)
+/*---------------------------------------------------------------------------*/
+void
+side_shell_tree(void)
 {
-	tree(h_shell_root(), "");
+  tree(h_shell_root(), "");
 }
-
-int main(int argc, char **argv)
+/*---------------------------------------------------------------------------*/
+int
+main(int argc, char **argv)
 {
-	CHECK(argc == 3);
-	tr_open(argv[1]);
-	scenarios_run_iperf3();
-	tr_close();
-	test_ok("zperf ref: the iperf3's scenarios");
-	tr_open(argv[2]);
-	scenarios_run_shell();
-	tr_close();
-	test_ok("zperf ref: the command's scenarios");
-	return test_done();
+  CHECK(argc == 3);
+  tr_open(argv[1]);
+  scenarios_run_iperf3();
+  tr_close();
+  test_ok("zperf ref: the iperf3's scenarios");
+  tr_open(argv[2]);
+  scenarios_run_shell();
+  tr_close();
+  test_ok("zperf ref: the command's scenarios");
+  return test_done();
 }
+/*---------------------------------------------------------------------------*/

@@ -48,29 +48,29 @@
 #define SHELL_SESSION_READ_SIZE 64
 
 struct shell_session {
-	struct shell_console console;
-	struct cli cli;
-	/* shell_session_input() */
-	struct pt pt;
-	/* The command's protothread, while it runs (NULL otherwise), its
-	 * protothread state and the session's request to stop it.
-	 */
-	shell_pt_thread_t cmd;
-	struct pt cmd_pt;
-	bool cmd_cancel;
-	/* Characters received and not yet given to the line editor. */
-	uint8_t in_len;
-	uint8_t in_pos;
-	char in[SHELL_SESSION_READ_SIZE];
-	/* shell_pt_state() */
-	_Alignas(8) uint8_t cmd_state[SHELL_PT_STATE_SIZE];
+  struct shell_console console;
+  struct cli cli;
+  /* shell_session_input() */
+  struct pt pt;
+  /* The command's protothread, while it runs (NULL otherwise), its
+   * protothread state and the session's request to stop it.
+   */
+  shell_pt_thread_t cmd;
+  struct pt cmd_pt;
+  bool cmd_cancel;
+  /* Characters received and not yet given to the line editor. */
+  uint8_t in_len;
+  uint8_t in_pos;
+  char in[SHELL_SESSION_READ_SIZE];
+  /* shell_pt_state() */
+  _Alignas(8) uint8_t cmd_state[SHELL_PT_STATE_SIZE];
 };
 
 /* Sets up S with the console NAME on the terminal OUT (CTX for it) and the
  * line editor with PROMPT (not written).
  */
 void shell_session_init(struct shell_session *s, const char *name, const char *prompt,
-			shell_console_out_t out, void *ctx);
+                        shell_console_out_t out, void *ctx);
 
 /* Writes the prompt and the line typed so far (after the terminal
  * connects).  Not while shell_session_input() runs.
@@ -81,11 +81,12 @@ void shell_session_prompt(struct shell_session *s);
  * to SHELL_SESSION_READ_SIZE of them into it, says how many with
  * shell_session_received(), then spawns shell_session_input().
  */
-static inline char *shell_session_buf(struct shell_session *s)
+static inline char *
+shell_session_buf(struct shell_session *s)
 {
-	return s->in;
+  return s->in;
 }
-
+/*---------------------------------------------------------------------------*/
 void shell_session_received(struct shell_session *s, size_t n);
 
 /* Runs the characters received: see above.  Ends when they are all taken.

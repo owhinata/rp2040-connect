@@ -34,7 +34,7 @@ void side_set_world(struct world *w);
  * client_time_in_us, packet_size, time_in_us, total_len.
  */
 int side_upload(const uint8_t addr[4], uint16_t port, uint32_t duration_ms, uint32_t rate_kbps,
-		uint16_t packet_size, uint8_t tos, int nodelay, uint64_t out[6]);
+                uint16_t packet_size, uint8_t tos, int nodelay, uint64_t out[6]);
 /* The server's thread or process: started once, then waits for a start. */
 void side_server_start(void);
 /* zperf_tcp_download() with a callback that reports to the world's log
@@ -68,7 +68,7 @@ void side_shell_tree(void);
  * (when it was, this build's handler has returned before the call).
  */
 void tr_shell(const char *what, const char *out, size_t out_len, bool called, const int64_t *got,
-	      size_t n, int ret);
+              size_t n, int ret);
 /* An entry of the tree: its path, whether it has a handler, its help. */
 void tr_tree(const char *path, bool handler, const char *help);
 

@@ -11,16 +11,18 @@
 
 long ref_dns_run(const struct op *o, uint8_t *out, size_t *out_len);
 
-long ref_dns_run(const struct op *o, uint8_t *out, size_t *out_len)
+long
+ref_dns_run(const struct op *o, uint8_t *out, size_t *out_len)
 {
-	struct addrinfo *res = NULL;
-	int r = nina_dns_getaddrinfo(o->name, NULL, NULL, &res);
+  struct addrinfo *res = NULL;
+  int r = nina_dns_getaddrinfo(o->name, NULL, NULL, &res);
 
-	if (r == 0) {
-		memcpy(out, &((struct sockaddr_in *)res->ai_addr)->sin_addr, 4);
-		*out_len = 4;
-		nina_dns_freeaddrinfo(res);
-		return 0;
-	}
-	return r == EAI_NONAME ? 1 : r == EAI_AGAIN ? 2 : 3;
+  if(r == 0) {
+    memcpy(out, &((struct sockaddr_in *)res->ai_addr)->sin_addr, 4);
+    *out_len = 4;
+    nina_dns_freeaddrinfo(res);
+    return 0;
+  }
+  return r == EAI_NONAME ? 1 : r == EAI_AGAIN ? 2 : 3;
 }
+/*---------------------------------------------------------------------------*/

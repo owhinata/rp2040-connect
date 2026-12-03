@@ -43,35 +43,35 @@
 #define MODEL_T0    1000
 
 enum model_ev_kind {
-	EV_CONNECT,     /* a client connects (the next peer) */
-	EV_DATA,        /* peer sends bytes */
-	EV_CLOSE,       /* peer closes the connection */
-	EV_RESET,       /* peer's connection fails: POLLERR, send -ECONNRESET */
-	EV_NETDOWN,     /* Wi-Fi goes: every connection POLLERR, sends take nothing */
-	EV_STALL,       /* peer stops (arg 1) or goes on (0) reading: sends take nothing */
-	EV_LIMIT,       /* each send to peer takes at most arg bytes (0: all) */
-	EV_LISTEN_ERR,  /* the next poll of the listening socket reports POLLERR (arg 1) */
-	EV_FAIL_SOCKET, /* the next arg socket() calls fail (-EMFILE) */
-	EV_FAIL_BIND,   /* the next arg bind() calls fail (-EADDRINUSE) */
-	EV_FAIL_ACCEPT, /* the next arg accept() calls fail (-EIO) */
-	EV_FAIL_POLL,   /* the next arg poll() calls fail (-EIO) */
-	EV_OTHER,       /* another context writes text to the Telnet console */
-	EV_END,         /* the scenario ends */
+  EV_CONNECT,     /* a client connects (the next peer) */
+  EV_DATA,        /* peer sends bytes */
+  EV_CLOSE,       /* peer closes the connection */
+  EV_RESET,       /* peer's connection fails: POLLERR, send -ECONNRESET */
+  EV_NETDOWN,     /* Wi-Fi goes: every connection POLLERR, sends take nothing */
+  EV_STALL,       /* peer stops (arg 1) or goes on (0) reading: sends take nothing */
+  EV_LIMIT,       /* each send to peer takes at most arg bytes (0: all) */
+  EV_LISTEN_ERR,  /* the next poll of the listening socket reports POLLERR (arg 1) */
+  EV_FAIL_SOCKET, /* the next arg socket() calls fail (-EMFILE) */
+  EV_FAIL_BIND,   /* the next arg bind() calls fail (-EADDRINUSE) */
+  EV_FAIL_ACCEPT, /* the next arg accept() calls fail (-EIO) */
+  EV_FAIL_POLL,   /* the next arg poll() calls fail (-EIO) */
+  EV_OTHER,       /* another context writes text to the Telnet console */
+  EV_END,         /* the scenario ends */
 };
 
 struct model_ev {
-	int64_t at; /* ms after MODEL_T0 */
-	enum model_ev_kind kind;
-	int peer;
-	int arg;
-	const char *text; /* EV_DATA (len bytes), EV_OTHER */
-	size_t len;
+  int64_t at; /* ms after MODEL_T0 */
+  enum model_ev_kind kind;
+  int peer;
+  int arg;
+  const char *text; /* EV_DATA (len bytes), EV_OTHER */
+  size_t len;
 };
 
 struct scenario {
-	const char *name;
-	const struct model_ev *ev;
-	size_t nev;
+  const char *name;
+  const struct model_ev *ev;
+  size_t nev;
 };
 
 /* The scenarios (scenarios.c): the chosen ones, then the random ones. */
@@ -88,9 +88,9 @@ int64_t model_end(void);
  * poll failure, L log, X line run, Z the end.
  */
 void model_event(const char *stream, int64_t now, const char *fmt, ...)
-	__attribute__((format(printf, 3, 4)));
+__attribute__((format(printf, 3, 4)));
 void model_event_bytes(const char *stream, int64_t now, const char *prefix, const void *buf,
-		       size_t len);
+                       size_t len);
 
 int model_socket(int64_t now);
 int model_bind(int64_t now, int s, int port);
@@ -101,9 +101,9 @@ int model_send(int64_t now, int s, const void *buf, size_t len);
 int model_recv(int64_t now, int s, void *buf, size_t len);
 
 struct model_pollfd {
-	int fd;
-	short events;
-	short revents;
+  int fd;
+  short events;
+  short revents;
 };
 
 /* One look at the sockets: the number with revents, or -EIO. */
@@ -122,17 +122,17 @@ const struct model_ev *model_other(size_t i);
 
 /* The commands of the test's shell. */
 enum model_cmd_kind {
-	CMD_WRITE, /* writes text and is done */
-	CMD_SLEEP, /* waits ms */
-	CMD_TICK,  /* count times: writes "tick I\n", waits ms */
+  CMD_WRITE, /* writes text and is done */
+  CMD_SLEEP, /* waits ms */
+  CMD_TICK,  /* count times: writes "tick I\n", waits ms */
 };
 
 struct model_cmd {
-	enum model_cmd_kind kind;
-	char text[1024];
-	size_t len;
-	int ms;
-	int count;
+  enum model_cmd_kind kind;
+  char text[1024];
+  size_t len;
+  int ms;
+  int count;
 };
 
 void model_cmd_parse(const char *line, struct model_cmd *cmd);

@@ -42,14 +42,24 @@ thread of their own, and writes the shell's sessions itself.
 | `contiki/lib/zperf/` | `zperf` (`zperf.cmake`): the iperf3's client and server as protothreads (`zperf_iperf3_pt.c`), the API (`include/zperf_contiki.h`), `zperf` (`shell/zperf_shell.c`) |
 | `contiki/patches/contiki-ng/` | the local patches of Contiki-NG (section "The patches of Contiki-NG") |
 | `contiki/tests/` | host tests (their definitions for CTest, `host_tests.cmake`; `platform/`, `executor/`, `kv/`, `console/`, `wifi/`, `i2c_dw/`, `lsm6dso/`, `nina/`, `sock/`, `time_sync/`, `mqtt/`, `telnet/`, `zperf/`) and the fakes of the Pico SDK and the flash (`pico_fake/`) |
-| `contiki/format.cmake` | the sources the targets `format` and `format-check` cover (`app/`, `lib/`, `platform/`, `tests/`; not Contiki-NG's or the Pico SDK's) |
+| `contiki/format.cmake` | the sources the targets `format` and `format-check` cover (`app/`, `lib/`, `platform/`, `tests/`; not Contiki-NG's or the Pico SDK's), in Contiki-NG's coding style (below) |
 
 `contiki/contiki-ng` (fetched at the configuration by `contiki/contiki-ng.cmake`, which applies the patches
 of `contiki/patches/contiki-ng/`), `contiki/pico-sdk` and `contiki/toolchain` (fetched at the configuration by
-`contiki/pico-sdk.cmake`, which `contiki/CMakeLists.txt` includes before `project()` and which also sets `PICO_SDK_PATH` and `PICO_TOOLCHAIN_PATH`),
-`contiki/.venv` (`clang-format`, made by the same file when `contiki/format.cmake` formats or checks) and `contiki/picotool` are not in
-Git. The fetching is shared with the FreeRTOS and ThreadX builds
+`contiki/pico-sdk.cmake`, which `contiki/CMakeLists.txt` includes before `project()` and which also sets `PICO_SDK_PATH` and `PICO_TOOLCHAIN_PATH`)
+and `contiki/picotool` are not in Git. The fetching is shared with the FreeRTOS and ThreadX builds
 (`common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake`); the versions are this build's.
+
+All the C sources under `contiki/` (`app/`, `lib/`, `platform/`, `tests/`, the protothread copies of
+`common/`'s waiting functions included) follow Contiki-NG's coding style (Contiki-NG's
+`doc/project/Code-style.md`): `contiki/format.cmake` runs the host's `uncrustify` with Contiki-NG's
+`tools/code-style/uncrustify.cfg` from the fetched tree, as Contiki-NG's `uncrustify-fix-style.sh` and
+`uncrustify-check-style.sh` do (the shared `common/app/port/pico_sdk/pico_sdk_format.cmake` lists the files;
+the FreeRTOS and ThreadX builds format with clang-format in the Zephyr project's style). As that document
+asks, a divider line (`/*---…---*/`) follows each function, except where a section heading
+(`/* Name ---…*/`) follows. uncrustify takes a pointer to a type it does not know (`uint8_t *buf`,
+`socklen_t *addrlen`) inside the parentheses of `PT_THREAD()` for a multiplication: those declarations are
+kept between `/* *INDENT-OFF* */` and `/* *INDENT-ON* */`.
 
 ## The patches of Contiki-NG
 

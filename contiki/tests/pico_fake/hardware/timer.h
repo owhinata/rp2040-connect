@@ -17,36 +17,39 @@ typedef void (*hardware_alarm_callback_t)(uint alarm_num);
 #define FAKE_ALARMS 4
 
 struct fake_alarm {
-	bool claimed;
-	hardware_alarm_callback_t callback;
-	/* Set and not yet fired. */
-	bool armed;
-	uint64_t target;
-	/* The number of calls of hardware_alarm_set_target() and
-	 * hardware_alarm_force_irq().
-	 */
-	unsigned int sets;
-	unsigned int forced;
+  bool claimed;
+  hardware_alarm_callback_t callback;
+  /* Set and not yet fired. */
+  bool armed;
+  uint64_t target;
+  /* The number of calls of hardware_alarm_set_target() and
+   * hardware_alarm_force_irq().
+   */
+  unsigned int sets;
+  unsigned int forced;
 };
 
 extern uint64_t fake_now_us;
 extern struct fake_alarm fake_alarms[FAKE_ALARMS];
 
-static inline absolute_time_t from_us_since_boot(uint64_t us)
+static inline absolute_time_t
+from_us_since_boot(uint64_t us)
 {
-	return us;
+  return us;
 }
-
-static inline uint64_t time_us_64(void)
+/*---------------------------------------------------------------------------*/
+static inline uint64_t
+time_us_64(void)
 {
-	return fake_now_us;
+  return fake_now_us;
 }
-
-static inline uint32_t time_us_32(void)
+/*---------------------------------------------------------------------------*/
+static inline uint32_t
+time_us_32(void)
 {
-	return (uint32_t)fake_now_us;
+  return (uint32_t)fake_now_us;
 }
-
+/*---------------------------------------------------------------------------*/
 void busy_wait_us(uint64_t delay_us);
 void busy_wait_us_32(uint32_t delay_us);
 void hardware_alarm_claim(uint alarm_num);
