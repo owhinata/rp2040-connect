@@ -59,8 +59,9 @@
  * - Hot flash code: the kernel code that runs most while streaming stays
  *   in flash, because it executes "svc 0" or is on the fault path (the
  *   rules above): the semaphores, sched_lock()/sched_unlock(), the
- *   interrupt entry and dispatch, the tickless timer, the idle loop, the
- *   usrsock calls.  The XIP cache has 16 KiB in 2 ways of 8-byte lines,
+ *   interrupt entry and dispatch, the tickless timer, the idle loop; and
+ *   with it the flash code those paths call most (the 64-bit division,
+ *   the LSM6DSO decoder).  The XIP cache has 16 KiB in 2 ways of 8-byte lines,
  *   so the set of an address repeats every 8 KiB; spread over .text, that
  *   code evicts itself in ways that depend on the layout of the whole
  *   image.  The objects listed in .text between "Hot flash code begin"
@@ -70,7 +71,9 @@
  *   lines (8 KiB): then no two of its lines share a set, and the other
  *   way of every set is left to the rest of the flash.  The list is the
  *   objects of the flash functions with the most samples in a PC-sampling
- *   profile taken while streaming, most samples first.  An object that
+ *   profile taken while streaming.  Samples are time, not accesses: an
+ *   object whose samples go away once the block holds its neighbours was
+ *   only being evicted, and does not belong here.  An object that
  *   is in the RAM code list must not be listed here (this list would
  *   keep it in flash).  check_ram_code.py also checks that every pattern
  *   matches, that the listed code is in the block and the block's size.
@@ -141,13 +144,24 @@ SECTIONS
         *libc.a:arch_atomic.c.o(.text .text.*)
         *libsched.a:sched_lock.c.o(.text .text.*)
         *libarch.a:rp2040_gpio.c.o(.text .text.*)
-        *libnet.a:usrsock_sendmsg.c.o(.text .text.*)
         *libsched.a:irq_dispatch.c.o(.text .text.*)
         *libarch.a:arm_trigger_irq.c.o(.text .text.*)
         *libdrivers.a:arch_alarm.c.o(.text .text.*)
-        *libnet.a:usrsock_devif.c.o(.text .text.*)
-        *libnet.a:net_lock.c.o(.text .text.*)
         *libarch.a:arm_exception.S.o(.text .text.*)
+        *libboard.a:divider_hardware.S.o(.text .text.*)
+        *libdrivers_platform.a:lsm6dso_decoder.c.o(.text .text.*)
+        *libboard.a:rp2040_stackcheck.c.o(.text .text.*)
+        *libdrivers_platform.a:zephyr_init.c.o(.text .text.*)
+        *libarch.a:rp2040_irq.c.o(.text .text.*)
+        *libc.a:sem_trywait.c.o(.text .text.*)
+        *libgcc.a:_muldi3.o(.text .text.*)
+        *libsched.a:sem_destroy.c.o(.text .text.*)
+        *libsched.a:sched_getscheduler.c.o(.text .text.*)
+        *libsched.a:clock_sched_ticks.c.o(.text .text.*)
+        *libsched.a:task_gettid.c.o(.text .text.*)
+        *libsched.a:clock_systime_ticks.c.o(.text .text.*)
+        *libgcc.a:_lshrdi3.o(.text .text.*)
+        *libgcc.a:_thumb1_case_sqi.o(.text .text.*)
 
         /* Hot flash code end */
 

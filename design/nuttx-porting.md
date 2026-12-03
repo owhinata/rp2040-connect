@@ -1429,9 +1429,12 @@ follows the rest of the image.
 The block may take at most 1024 lines of the cache (8 KiB): then no two of its lines share a set, and the
 other way of every set is left to the rest of the flash. (With 2 ways a block of up to 16 KiB could still
 hold itself, but it would leave nothing for the other code in the sets it fills twice.) The list holds
-the objects of the flash functions with the most samples in a PC-sampling profile taken while streaming,
-most samples first: 23 objects of `libsched.a`, `libc.a`, `libarch.a`, `libboard.a`, `libnet.a` and
-`libdrivers.a`, about 6.6 KiB. An object of the RAM code list must not be in it (this list comes first in
+the objects of the flash functions with the most samples in a PC-sampling profile taken while streaming:
+34 objects of `libsched.a`, `libc.a`, `libarch.a`, `libboard.a`, `libdrivers.a`, `libdrivers_platform.a` and
+`libgcc.a`, about 7.8 KiB. Samples are time, not accesses: an object whose samples go away once the block
+holds its neighbours was only being evicted and is not listed. Code outside the block (the veneers from
+flash to RAM among it) still moves with the image, so the misses still depend on the layout, in a
+narrower range. An object of the RAM code list must not be in it (this list comes first in
 `.text` and would keep the object in flash). Placing code here changes only its address in the flash;
 `rp2040_gpio.c`, which runs before `.data` is copied, can be in the block.
 
@@ -1449,7 +1452,7 @@ than 1024 lines of the cache. It prints the RAM code's size, the veneers and the
 code's size, address and lines:
 
 ```
-Hot flash code: 23 patterns, 6760 bytes at 0x100001c0, 845 lines of the XIP cache (maximum 1024)
+Hot flash code: 34 patterns, 7968 bytes at 0x100001c0, 996 lines of the XIP cache (maximum 1024)
 ```
 
 ### Counting the XIP cache's misses
