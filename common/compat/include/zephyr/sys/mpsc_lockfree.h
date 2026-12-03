@@ -14,58 +14,54 @@
 
 #include <zephyr/spinlock.h>
 
-struct mpsc_node
-{
-  struct mpsc_node *next;
+struct mpsc_node {
+	struct mpsc_node *next;
 };
 
-struct mpsc
-{
-  struct mpsc_node *head;   /* popped first */
-  struct mpsc_node *tail;   /* pushed last */
-  struct k_spinlock lock;
+struct mpsc {
+	struct mpsc_node *head; /* popped first */
+	struct mpsc_node *tail; /* pushed last */
+	struct k_spinlock lock;
 };
 
 /* Zephyr's MPSC_INIT(symbol) names the object; this one is just empty. */
 
-#define MPSC_INIT(symbol) { .head = NULL, .tail = NULL }
+#define MPSC_INIT(symbol)                                                                          \
+	{                                                                                          \
+		.head = NULL, .tail = NULL                                                         \
+	}
 
 static inline void mpsc_push(struct mpsc *q, struct mpsc_node *n)
 {
-  k_spinlock_key_t key = k_spin_lock(&q->lock);
+	k_spinlock_key_t key = k_spin_lock(&q->lock);
 
-  n->next = NULL;
-  if (q->tail != NULL)
-    {
-      q->tail->next = n;
-    }
-  else
-    {
-      q->head = n;
-    }
+	n->next = NULL;
+	if (q->tail != NULL) {
+		q->tail->next = n;
+	} else {
+		q->head = n;
+	}
 
-  q->tail = n;
-  k_spin_unlock(&q->lock, key);
+	q->tail = n;
+	k_spin_unlock(&q->lock, key);
 }
 
 static inline struct mpsc_node *mpsc_pop(struct mpsc *q)
 {
-  k_spinlock_key_t key = k_spin_lock(&q->lock);
-  struct mpsc_node *n = q->head;
+	k_spinlock_key_t key = k_spin_lock(&q->lock);
+	struct mpsc_node *n = q->head;
 
-  if (n != NULL)
-    {
-      q->head = n->next;
-      if (q->head == NULL)
-        {
-          q->tail = NULL;
-        }
+	if (n != NULL) {
+		q->head = n->next;
+		if (q->head == NULL) {
+			q->tail = NULL;
+		}
 
-      n->next = NULL;
-    }
+		n->next = NULL;
+	}
 
-  k_spin_unlock(&q->lock, key);
-  return n;
+	k_spin_unlock(&q->lock, key);
+	return n;
 }
 
 #endif /* COMMON_COMPAT_INCLUDE_ZEPHYR_SYS_MPSC_LOCKFREE_H */
