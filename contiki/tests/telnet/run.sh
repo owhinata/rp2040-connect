@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # The Telnet shell's host tests (contiki/lib/telnet), with the host's cc,
-# in the form of contiki/script/host_tests.sh:
+# as contiki/tests/host_tests.cmake builds the others (its test "telnet"
+# runs this script):
 #
 # - telnet_ref, telnet_contiki: the differential test.  The other builds'
 #   Telnet shell (common/compat/shell_engine/shell_telnet.c, as it is, on
@@ -41,7 +42,7 @@ verbose=0
 case "${1:-}" in
   "") ;;
   -v) verbose=1 ;;
-  -h|--help) sed -n '3,36p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '3,37p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
@@ -52,7 +53,7 @@ os=contiki-ng/os
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 
-# As host_tests.sh builds the platform's tests.
+# As host_tests.cmake builds the platform's tests.
 defs=(-DCONTIKI=1 -DCONTIKI_TARGET_RP2040=1 '-DCONTIKI_TARGET_STRING="rp2040"'
       '-DPROJECT_CONF_PATH="project-conf.h"' -DNETSTACK_CONF_WITH_NULLNET=1
       -DMAC_CONF_WITH_NULLMAC=1 -DROUTING_CONF_NULLROUTING=1)
@@ -77,7 +78,7 @@ build() {
         extra=()
         case $src in
             */sys/rtimer.c) extra=(-Wno-unused-parameter) ;;
-            # As host_tests.sh builds the shared sources of the shell.
+            # As host_tests.cmake builds the shared sources of the shell.
             */log/log_ram.c|*/log/log_ring.c|*/zshell.c|*/subcmd.c|*/fnmatch.c|*/getopt*.c|\
             */dmesg_shell.c) extra=(-include "$prelude") ;;
             */contiki_kernel_shell.c) extra=(-Wno-deprecated-declarations) ;;
@@ -131,7 +132,7 @@ printf 'ok  telnet: the same transcript (%s scenarios, %s lines)\n' \
     "$(grep -c '^scenario ' "$out/telnet_ref/transcript")" "$(wc -l <"$out/telnet_ref/transcript")"
 total=$(( total + 1 ))
 
-# lib/telnet with the firmware's sessions (lib/shell), the shell engine and the consoles (as host_tests.sh builds them for the
+# lib/telnet with the firmware's sessions (lib/shell), the shell engine and the consoles (as host_tests.cmake builds them for the
 # console test), on the same kernel, platform and fakes, and the model's
 # sockets.
 kernel=("$os"/sys/process.c "$os"/sys/etimer.c "$os"/sys/ctimer.c "$os"/sys/rtimer.c

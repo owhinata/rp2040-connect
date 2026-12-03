@@ -303,7 +303,7 @@ NuttX 版・FreeRTOS 版・ThreadX 版では、`sensor get` が結果の表示�
 
 ## テスト
 
-共有ソースのテスト（`common/tests/run.sh`。4 つの OS の `host_tests.sh` が最初に実行する）:
+共有ソースのテスト（`common/tests/run.sh`。4 つの OS のホストテストが実行する）:
 
 | テスト | 対象 |
 |---|---|

@@ -164,7 +164,7 @@ NINA の SPI は、64 バイト以上の転送を DMA で行って呼んだス�
 
 確認した範囲（2026-11-24、実機。各 1 回）:
 
-- ホスト: 互換層のカーネルの試験 22 項目、I2C と NINA のドライバーの待ちを、ThreadX の Linux ポートの上で（`threadx/script/host_tests.sh`）。
+- ホスト: 互換層のカーネルの試験 22 項目、I2C と NINA のドライバーの待ちを、ThreadX の Linux ポートの上で（`threadx/tests/host_tests.cmake`）。
 - 実機の試験用のファームウェア（`threadx/tests/board_kernel`）: 互換層のカーネルの試験 22 項目（ホストで飛ばす割り込みからの起こし・tick の追いつき・
   実時間を含む）、ロックの中の起こしと入れ子、ロックの中のアラームの割り込み、アイドルと実行時間、Pico SDK のロックの連携。
 - 書き込み直後の最初の起動から: USB の列挙とプロンプト、`version`・`ps`・`uptime`・`free`・`fault`・`dmesg`（`<err>` なし）、`i2c read_byte`、`sensor get`、
@@ -220,12 +220,12 @@ Rust で書き直したファームウェア（`embassy/`）。`common/` の C �
 |---|---|---|
 | Zephyr | [README](../README_ja.md) | `zephyr/script/host_tests.sh` |
 | NuttX | [`nuttx/README_ja.md`](../nuttx/README_ja.md) | `nuttx/script/host_tests.sh` |
-| FreeRTOS | [`freertos/README_ja.md`](../freertos/README_ja.md) | `freertos/script/host_tests.sh` |
-| ThreadX | [`threadx/README_ja.md`](../threadx/README_ja.md) | `threadx/script/host_tests.sh` |
+| FreeRTOS | [`freertos/README_ja.md`](../freertos/README_ja.md) | `freertos/` で `cmake --workflow --preset host-tests` |
+| ThreadX | [`threadx/README_ja.md`](../threadx/README_ja.md) | `threadx/` で `cmake --workflow --preset host-tests` |
 | Embassy | [`embassy/README_ja.md`](../embassy/README_ja.md) | `embassy/script/host_tests.sh` |
 
-構成は各 OS とも 1 つで（Zephyr 版は `prj.conf`）、RAW 送信と時刻付与は常に含まれる。どの OS の `host_tests.sh` も（Embassy 版を除く）、
-最初に共有ソースのホストテスト（`common/tests/run.sh`）を動かす。その
+構成は各 OS とも 1 つで（Zephyr 版は `prj.conf`）、RAW 送信と時刻付与は常に含まれる。どの OS のホストテストも（Embassy 版を除く）、
+共有ソースのホストテスト（`common/tests/run.sh`）を動かす。その
 `fifo_words`、`imu_raw_packet`、`imu_raw_batch`、`imu_raw_queue`、`imu_raw_status`、
 `imu_raw_time`、`imu_tick_clock`、`time_offset`、`lsm6dso_cal`、`lsm6dso_zero` などが対象の機能を検証する。
 
@@ -761,7 +761,7 @@ KV のイメージを作って BOOTSEL で書く方法は採らなかった。KV
 4 つの OS のファームウェアは、OS に依存しない処理と Zephyr の API で書いたドライバー・サービスを、リポジトリの `common/` の 1 本の
 ファイルで共有する。Zephyr 版はそれを Zephyr 本体の上でビルドし、NuttX 版・FreeRTOS 版・ThreadX 版は Zephyr の API を
 Zephyr の名前のまま提供する互換層の上でビルドする。ホストテスト（`common/tests/run.sh`）は 4 つの OS のファームウェアの
-`host_tests.sh` が最初に実行する。
+ホストテストが実行する（Zephyr 版と NuttX 版のスクリプトは最初に、FreeRTOS 版と ThreadX 版はテスト `common` として）。
 
 | 場所 | 中身 | 使うファームウェア |
 |---|---|---|

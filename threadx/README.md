@@ -54,12 +54,14 @@ The result is `threadx/build/usb-console/usb-console.uf2`; the build ends with t
 ## Host tests
 
 ```bash
-threadx/script/host_tests.sh [-v]
+cd threadx
+cmake --workflow --preset host-tests
 ```
 
 Runs the tests of the shared sources and of the ThreadX part (the kernel part of the compatibility layer, the
-waits of I2C and of the NINA) on ThreadX's Linux port (about 25 s). No board is needed. The items are listed
-in [`design/threadx-port.md`](../design/threadx-port.md#host-tests).
+waits of I2C and of the NINA) on ThreadX's Linux port, with the host's `cc` and `ctest` (about 25 s; the build directory is
+`threadx/build/host-tests`). The tests on the Linux port run one at a time and fail rarely on a loaded host: run them
+again to tell. No board is needed. The items are listed in [`design/threadx-port.md`](../design/threadx-port.md#host-tests).
 
 ## Flashing
 
@@ -96,7 +98,6 @@ The USB CDC ACM port is the console. A terminal shows the prompt `threadx:~$ `. 
 | `port/pico_sdk/` of the parts of `../common/` | What the builds on the Pico SDK share (the same as the FreeRTOS build) |
 | `../common/drivers/<driver>/port/threadx/` | The drivers' waits and locks |
 | `tests/` | The host tests and the board test firmware `board_kernel` ([`design/threadx-port.md`](../design/threadx-port.md)) |
-| `script/` | `host_tests.sh` |
 | `format.cmake` | The sources the targets `format` and `format-check` cover |
 | `CMakeLists.txt`, `CMakePresets.json` | The top of the build (the Pico SDK, then `app/APP`) and its presets |
 | `pico-sdk.cmake`, `threadx.cmake` | The versions and hashes of what the build fetches (the Pico SDK, the toolchain, `clang-format`; the kernel) |

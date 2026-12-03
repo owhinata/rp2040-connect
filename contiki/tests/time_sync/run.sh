@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # The time synchronization's host tests (contiki/lib/time-sync), with the
-# host's cc, in the form of contiki/script/host_tests.sh:
+# host's cc, as contiki/tests/host_tests.cmake builds the others (its test
+# "time_sync" runs this script):
 #
 # - ts_ref, ts_contiki: the differential test.  The other builds'
 #   time_sync.c (common/services/time_sync) with its blocking thread, on the
@@ -39,7 +40,7 @@ verbose=0
 case "${1:-}" in
   "") ;;
   -v) verbose=1 ;;
-  -h|--help) sed -n '3,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '3,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
@@ -58,7 +59,7 @@ libc_net=$compat/libc_net
 prelude=$compat/port/generic/common_prelude.h
 embc=../embassy/tools/time-sync-ref/c
 
-# As host_tests.sh builds the platform's tests; tests/time_sync first (its
+# As host_tests.cmake builds the platform's tests; tests/time_sync first (its
 # rp2040_timer_us.h).
 defs=(-DCONTIKI=1 -DCONTIKI_TARGET_RP2040=1 '-DCONTIKI_TARGET_STRING="rp2040"'
       '-DPROJECT_CONF_PATH="project-conf.h"' -DNETSTACK_CONF_WITH_NULLNET=1

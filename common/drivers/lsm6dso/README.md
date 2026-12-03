@@ -337,7 +337,7 @@ the terminal shows what Zephyr's shows, the result and a prompt below it.
 
 ## Tests
 
-The shared sources' tests (`common/tests/run.sh`, run first by the four builds' `host_tests.sh`):
+The shared sources' tests (`common/tests/run.sh`, run by the host tests of the four builds):
 
 | Test | Covers |
 |---|---|

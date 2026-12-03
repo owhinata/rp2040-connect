@@ -37,9 +37,8 @@ NINA-W102 のドライバーと Wi-Fi（`nina`、`wifi`、`ifconfig`、保存し
 | `contiki/lib/telnet/` | Telnet のシェル（`telnet.cmake`）: 中の段のタスクとプロセス（`telnet.c`。`common/compat/include/shell_telnet.h` の `shell_telnet_init()`） |
 | `contiki/lib/zperf/` | `zperf`（`zperf.cmake`）: iperf3 のクライアントとサーバーの protothread（`zperf_iperf3_pt.c`）、API（`include/zperf_contiki.h`）、`zperf`（`shell/zperf_shell.c`） |
 | `contiki/patches/contiki-ng/` | Contiki-NG へのローカルのパッチ（「Contiki-NG へのパッチ」の節） |
-| `contiki/tests/` | ホストテスト（`platform/`、`executor/`、`kv/`、`console/`、`wifi/`、`i2c_dw/`、`lsm6dso/`、`nina/`、`sock/`、`time_sync/`、`mqtt/`、`telnet/`、`zperf/`）と Pico SDK とフラッシュの偽物（`pico_fake/`） |
+| `contiki/tests/` | ホストテスト（CTest のテストの定義 `host_tests.cmake`、`platform/`、`executor/`、`kv/`、`console/`、`wifi/`、`i2c_dw/`、`lsm6dso/`、`nina/`、`sock/`、`time_sync/`、`mqtt/`、`telnet/`、`zperf/`）と Pico SDK とフラッシュの偽物（`pico_fake/`） |
 | `contiki/format.cmake` | ターゲット `format`・`format-check` が対象にするソース（`app/`・`lib/`・`platform/`・`tests/`。Contiki-NG と Pico SDK のものは対象外） |
-| `contiki/script/` | `host_tests.sh` |
 
 `contiki/contiki-ng`（構成のときに `contiki/contiki-ng.cmake` が取得し、`contiki/patches/contiki-ng/` のパッチを当てる）、`contiki/pico-sdk` と
 `contiki/toolchain`（`contiki/CMakeLists.txt` が `project()` より前に読み込む `contiki/pico-sdk.cmake` が構成のときに取得し、`PICO_SDK_PATH` と `PICO_TOOLCHAIN_PATH` も決める）、
@@ -625,9 +624,12 @@ static PT_THREAD(sleep_thread(struct pt *pt, const struct shell *sh))
 
 ## ホストテスト
 
-`contiki/script/host_tests.sh [-v]` が、ホストの `cc` で Pico SDK の偽物（`contiki/tests/pico_fake`: TIMER とアラーム、NVIC（優先度、保留、user IRQ）、PRIMASK、WFI と WFE、stdio。
+`contiki/` で `cmake --workflow --preset host-tests` を実行すると（プリセットの 3 つの手順: ホストの `cc` で `contiki/build/host-tests` を構成、ビルド、`ctest`。
+`contiki/CMakeLists.txt` は Pico SDK とそのツールチェーンより前に、ファームウェアの代わりに `contiki/tests/host_tests.cmake` を読み込む）、ホストの `cc` で Pico SDK の偽物（`contiki/tests/pico_fake`: TIMER とアラーム、NVIC（優先度、保留、user IRQ）、PRIMASK、WFI と WFE、stdio。
 KV の領域をファームウェアが読むアドレスに置き、SDK の書き込み・消去・`flash_safe_execute()` を持つ。各操作が、割り込みを止めて、領域の中で、
-揃っているかを確かめる）の上にビルドして走らせます:
+揃っているかを確かめる）の上に次のプログラムをビルドし、同じ名前の CTest のテストとして走らせます。ただし 6 つの `run.sh`（`nina`、`sock`、`time_sync`、
+`mqtt`、`telnet`、`zperf`）はそれぞれ 1 つのテストです。`i2c_same` と `lsm6dso_same` は `i2c_ref` と `i2c_contiki`、`lsm6dso_ref` と `lsm6dso_contiki` の
+記録を比べます（CTest はその 2 つを先に走らせます）:
 
 | テスト | 範囲 |
 |---|---|

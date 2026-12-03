@@ -40,7 +40,7 @@
  * - "ifconfig", with and without "wlan0": the NuttX build's lines; another
  *   name and more arguments are errors.
  *
- * Built and run by contiki/script/host_tests.sh.
+ * Built and run by contiki/tests/host_tests.cmake.
  */
 
 #include <arpa/inet.h>

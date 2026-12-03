@@ -7,7 +7,7 @@
  * calls work there).  A wake-up that is not a wait's own is a notification
  * on the NINA's index (2), which the binding's waits share.  The windows
  * before a wait's block (nina_test_os_dma_window() and the others) are
- * wrapped calls of the kernel (-Wl,--wrap, host_tests.sh): the
+ * wrapped calls of the kernel (-Wl,--wrap, host_tests.cmake): the
  * notification take of the DMA and socket event waits
  * (ulTaskGenericNotifyTake()), the semaphore take of READY's
  * (xQueueSemaphoreTake()).

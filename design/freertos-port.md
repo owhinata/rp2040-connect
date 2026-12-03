@@ -89,7 +89,7 @@ declares each, is in [`os-boundary.md`](os-boundary.md)):
 - `common/shell/kernel/port/<os>/`: the OS part of the kernel commands (`kernel_shell_os_impl.h` of the
   generic ones; `kernel_shell_pico_sdk_os.c`: `ps` and the kernel's name and version);
 - `common/drivers/i2c_dw/port/<os>/` and `common/drivers/nina/port/<os>/`: the drivers' waits and locks;
-- `<os>/script/` and `<os>/tests/`.
+- `<os>/tests/`: the host tests (`host_tests.cmake`, the tests of CTest).
 
 ### Start-up
 
@@ -291,10 +291,9 @@ is `freertos/app/usb-console/src/`.
 | `common/shell/kernel/port/freertos/` | The OS part of the kernel commands: the generic ones (`kernel_shell_os_impl.h`, with the tick count of `uptime`), `ps` and the kernel's version (`kernel_shell_pico_sdk_os.c`) |
 | `common/drivers/i2c_dw/port/freertos/` | The I2C core's waits, clock, sleeps and interrupt masking (`i2c_dw_os_impl.h`) |
 | `common/drivers/nina/port/freertos/` | The NINA core's binding to FreeRTOS (`nina_os.c`) and the SPI DMA's wait (`nina_bus_dma_os_impl.h`) |
-| `freertos/tests/` | Host tests ("Host tests" below) |
+| `freertos/tests/` | Host tests ("Host tests" below; `host_tests.cmake`) |
 | `freertos/pico-sdk.cmake`, `freertos/FreeRTOS-Kernel.cmake` | The versions and hashes of what the build fetches at the configuration, and the calls that fetch it ("Fetched trees" below) |
 | `freertos/format.cmake` | The sources the targets `format` and `format-check` cover ("The build" below) |
-| `freertos/script/` | `host_tests.sh` |
 
 ### The build
 
@@ -337,6 +336,10 @@ why; the listing and the call of clang-format with `freertos/.clang-format` are 
 (`common/app/port/pico_sdk/pico_sdk_format.cmake`). The files are listed when the target runs, so a new file
 needs no new configuration.
 
+With the cache variable `HOST_TESTS` (the preset `host-tests`), the top file sets up a project of its own with
+the host's `cc` instead, before it touches the SDK, and reads `freertos/tests/host_tests.cmake` ("Host tests"
+below): no Arm toolchain is needed or fetched for the host tests.
+
 ### Fetched trees
 
 The Pico SDK (`freertos/pico-sdk`, with only its submodule `lib/tinyusb`), the Arm GNU Toolchain
@@ -351,7 +354,7 @@ them when they are missing; with them in place no network is needed:
   `PICOTOOL_FETCH_FROM_GIT_PATH`. No environment variable is read, so `cmake --preset` and `cmake --build`
   alone build the firmware.
 - `freertos/port/freertos_kernel.cmake` includes `freertos/FreeRTOS-Kernel.cmake`, which fetches the kernel
-  and sets `FREERTOS_KERNEL_PATH`; `host_tests.sh` runs the same file with `cmake -P`.
+  and sets `FREERTOS_KERNEL_PATH`; the host tests include the same file.
 - `freertos/format.cmake` (the targets `format` and `format-check`) runs `freertos/pico-sdk.cmake` with
   `FETCH=clang-format` when it formats or checks, which makes the venv with the pinned `clang-format` (not at
   the configuration).
@@ -443,25 +446,32 @@ Given as `cmake --preset usb-console -DNAME=VALUE` in `freertos/` (kept until `-
 
 ### Host tests
 
-`freertos/script/host_tests.sh [-v]` runs, after the tests of the shared sources
-(`common/tests/run.sh`), these on FreeRTOS's POSIX port. No board is needed. The tests are in
-`freertos/tests/<name>/`.
+`cmake --workflow --preset host-tests` in `freertos/` configures `freertos/build/host-tests` with the host's
+`cc`, builds the test programs and runs them with `ctest`: `freertos/CMakeLists.txt` reads
+`freertos/tests/host_tests.cmake` (the tests, with each source's compiler options) in place of the firmware,
+before the Pico SDK and its toolchain, and `common/tests/host_tests.cmake` has the functions it defines them
+with (shared with the ThreadX and Contiki-NG builds). The tests are those of the shared sources (`common`,
+`common/tests/run.sh`) and these on FreeRTOS's POSIX port, in `freertos/tests/<directory>/`; CTest runs 4 at
+a time (the preset; `-j 1` runs them one by one). The kernel is fetched at the configuration; whether
+`python3`, `host/.venv` and ST's register driver are there is decided then too, and a test that needs what is
+missing is reported as skipped. No board is needed.
 
-| Test | Subject |
+| Test (directory) | Subject |
 |---|---|
-| `compat` | The layer's kernel (`common/tests/zephyr_kernel/zephyr_kernel_test.c`, 22 items: mutexes, semaphores, sleep, clock, `k_poll`, work, spinlock, atomic, static threads, time slices; wake-ups from the tick interrupt; on this port the checks of real time, of a hardware interrupt and of the tick's catch-up are skipped) |
+| `zephyr_kernel_test` (`compat`) | The layer's kernel (`common/tests/zephyr_kernel/zephyr_kernel_test.c`, 22 items: mutexes, semaphores, sleep, clock, `k_poll`, work, spinlock, atomic, static threads, time slices; wake-ups from the tick interrupt; on this port the checks of real time, of a hardware interrupt and of the tick's catch-up are skipped) |
 | `shell` | Two shell sessions, Tab completion of the commands, output routing, `help` and the generic commands with their output |
 | `kv` | The flash boundary and the key-value store (on fakes of the Pico SDK's flash functions) |
-| `nina` | The NINA's SPI and line boundaries (with the long transfers by DMA) and the binding of `nina_os.h` to FreeRTOS (built twice, with a 1 ms and a 4 ms tick). The items are in [the NINA-W102 driver](../common/drivers/nina/README.md#tests) |
-| `i2c_dw` | I2C0's boundary and device, Zephyr's I2C API, the `i2c` command, the binding, the DMA part and the core's DMA reads (built twice: i2c0 only and with `CONFIG_I2C_DW_I2C1`). The items are in [the DesignWare I2C core](../common/drivers/i2c_dw/README.md#tests) |
+| `nina_1000hz`, `nina_250hz` (`nina`) | The NINA's SPI and line boundaries (with the long transfers by DMA) and the binding of `nina_os.h` to FreeRTOS (a 1 ms and a 4 ms tick). The items are in [the NINA-W102 driver](../common/drivers/nina/README.md#tests) |
+| `i2c_dw_i2c0`, `i2c_dw_i2c1` (`i2c_dw`) | I2C0's boundary and device, Zephyr's I2C API, the `i2c` command, the binding, the DMA part and the core's DMA reads (i2c0 only, and with `CONFIG_I2C_DW_I2C1`). The items are in [the DesignWare I2C core](../common/drivers/i2c_dw/README.md#tests) |
 | `gpio` | GPIO bank 0's boundary, `gpio0`, the FIFO interrupt |
 | `imu` | Address conversions, `hwinfo` |
-| `mqtt` | The MQTT transport (fake broker); then a run against the host's `imu-host check` (skipped without `host/.venv`) |
+| `mqtt` | The MQTT transport (fake broker) |
+| `mqtt_live` (`mqtt`) | The same against the host's `imu-host check` (skipped without `host/.venv` or `python3`) |
 | `time_sync` | Wall clock, TIMER read, NTP exchanges, `ntp status` |
 | `sockets` | The layer's socket part on fake implementations: the descriptor table, the registrations' order, the dispatch of every call, a call that another task's close overtook (`EBADF`, also with the number and the object taken again), fcntl, poll (offloaded, other kinds, mixed), the resolver, `k_heap` |
 | `socket` | The NINA's sockets on the layer: descriptors, wait loops, options, poll, the descriptor's lock (released by the waits; a close ends a waiting call with `EINTR`), name resolution |
 | `wifi` | Interface, events, credentials, reconnection, `wifi` and `ifconfig`, the scans by the firmware's bits (link kept, asynchronous, failures, one that never ends, the link lost during it, 3.0.2) |
-| `telnet` | The Telnet protocol, one client, reconnections, the input left when a client goes, `zperf` (with the host's python3 and iperf3; that part is skipped without iperf3) |
+| `telnet` | The Telnet protocol, one client, reconnections, the input left when a client goes, `zperf` (with the host's python3 and iperf3; skipped without python3, the part of `zperf` with iperf3 skipped without iperf3) |
 | `sensor_shell` | The `sensor` command, two sessions (`sensor stream on` again while a stream runs, from either session or from both at once, refused; `on` after the stream of a terminal that has gone and after one ended by a FIFO overrun), Tab completion of its dynamic sets, calibration, the `imu` command on the IMU service (start, stop, status) (skipped without ST's `lsm6dso_reg.c`) |
 
 The OS-independent body of `compat` is `common/tests/zephyr_kernel/` (`zephyr_kernel_test.h` lists what an OS's

@@ -28,7 +28,7 @@
  * - Set, get, delete, mounting again, garbage collection (many writes),
  *   two tasks writing at once, and "kv wipe" of a full store.
  *
- * Built and run by freertos/script/host_tests.sh.
+ * Built and run by freertos/tests/host_tests.cmake.
  */
 
 #include <assert.h>

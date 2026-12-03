@@ -63,12 +63,15 @@ cmake --build --preset usb-console
 ## ホストテスト
 
 ```bash
-freertos/script/host_tests.sh [-v]
+cd freertos
+cmake --workflow --preset host-tests
 ```
 
-共有ソースのテストと、FreeRTOS 版の各部分のテストをホストで走らせます（約 2 分）。ボードは要りません。
-カーネル（無ければ `freertos/FreeRTOS-Kernel.cmake` が取得する）とホストの `cc` を使い、一部は `python3`、`iperf3`、`host/.venv` も使います（無ければ
-その項目を飛ばします）。項目の一覧は [`design/freertos-port-ja.md`](../design/freertos-port-ja.md#ホストテスト) にあります。
+共有ソースのテストと、FreeRTOS 版の各部分のテストをホストで走らせます（約 1.5 分）。ボードは要りません。ホストの `cc` で
+`freertos/build/host-tests` を構成し（Pico SDK と Arm のツールチェーンは使いません）、テストをビルドして `ctest` で 4 つずつ
+並行に走らせます。`ctest --preset host-tests -V` で出力を表示し、`-R 名前` で一部だけ走らせます。カーネルは、無ければ構成の
+ときに取得します。一部は `python3`、`iperf3`、`host/.venv` を使い、無ければ skip と表示します。項目の一覧は
+[`design/freertos-port-ja.md`](../design/freertos-port-ja.md#ホストテスト) にあります。
 
 ## 書き込み
 
@@ -172,8 +175,7 @@ USB の CDC ACM ポートがコンソールです（UART0 は使いません）�
 | `../common/compat/port/freertos/`、`../common/shell/kernel/port/freertos/` | Zephyr 互換層（カーネルの基本の操作、優先度）とカーネルのコマンド（`ps` は `kernel_shell_pico_sdk_os.c`）の FreeRTOS の部分 |
 | `../common/` の各部品の `port/pico_sdk/` | Pico SDK の上の OS で共有する部分: コンソールの USB シリアルと標準出力、KV のフラッシュ、GPIO、ドライバーの SPI・DMA・ピン、ビルドに入れる cmake。`main()` が呼ぶ起動の各段階とコマンドの表は `../common/app/port/pico_sdk/`、アイドル・異常停止・割り込みスタックは `../common/compat/port/pico_sdk/` |
 | `../common/drivers/<ドライバー>/port/freertos/` | ドライバーの待ちとロック |
-| `tests/` | ホストテスト |
-| `script/` | `host_tests.sh` |
+| `tests/` | ホストテスト（一覧は `host_tests.cmake`） |
 | `format.cmake` | ターゲット `format`・`format-check` が対象にするソース |
 | `CMakeLists.txt`、`CMakePresets.json` | ビルドの最上位（Pico SDK、続いて `app/APP`）とそのプリセット |
 | `pico-sdk.cmake`、`FreeRTOS-Kernel.cmake` | 取得するもののバージョンとハッシュ（Pico SDK、ツールチェーン、`clang-format`。カーネル） |

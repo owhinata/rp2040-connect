@@ -76,7 +76,7 @@ Pico SDK の上の OS のファームウェアは、上の共有の部分に、�
 - `common/shell/kernel/port/<OS>/`: カーネルのコマンドの OS の部分（汎用のコマンドの `kernel_shell_os_impl.h`、`ps` とカーネルの名前と
   バージョンの `kernel_shell_pico_sdk_os.c`）
 - `common/drivers/i2c_dw/port/<OS>/`・`common/drivers/nina/port/<OS>/`: ドライバーの待ちとロック
-- `<OS>/script/`・`<OS>/tests/`
+- `<OS>/tests/`: ホストテスト（`host_tests.cmake`。CTest のテスト）
 
 ### 起動
 
@@ -240,10 +240,9 @@ FreeRTOS 版が自分で持つファイルは `freertos/` にあり、FreeRTOS �
 | `common/shell/kernel/port/freertos/` | カーネルのコマンドの OS の部分: 汎用のコマンド（`kernel_shell_os_impl.h`。`uptime` の tick の数も）、`ps` とカーネルのバージョン（`kernel_shell_pico_sdk_os.c`） |
 | `common/drivers/i2c_dw/port/freertos/` | I2C のコアの待ち・時計・スリープ・割り込み禁止（`i2c_dw_os_impl.h`） |
 | `common/drivers/nina/port/freertos/` | NINA のコアの FreeRTOS 向けのグルーコード（`nina_os.c`）と SPI の DMA の待ち（`nina_bus_dma_os_impl.h`） |
-| `freertos/tests/` | ホストテスト（下の「ホストテスト」） |
+| `freertos/tests/` | ホストテスト（下の「ホストテスト」。`host_tests.cmake`） |
 | `freertos/pico-sdk.cmake`、`freertos/FreeRTOS-Kernel.cmake` | 構成のときに取得するもののバージョンとハッシュと、取得の呼び出し（下の「取得するもの」） |
 | `freertos/format.cmake` | ターゲット `format`・`format-check` が対象にするソース（下の「ビルド」） |
-| `freertos/script/` | `host_tests.sh` |
 
 ### ビルド
 
@@ -282,6 +281,9 @@ cmake --build --preset usb-console --target format         # それを書き直�
 集める処理と、`freertos/.clang-format` での clang-format の呼び出しは共有です（`common/app/port/pico_sdk/pico_sdk_format.cmake`）。
 ファイルはターゲットを実行するときに集めるので、ファイルを足しても構成し直す必要はありません。
 
+キャッシュ変数 `HOST_TESTS`（プリセット `host-tests`）があると、最上位のファイルは SDK に触れる前に、代わりにホストの `cc` で別のプロジェクトを
+作り、`freertos/tests/host_tests.cmake` を読み込みます（下の「ホストテスト」）。ホストテストには Arm のツールチェーンは要らず、取得もしません。
+
 ### 取得するもの
 
 Pico SDK（`freertos/pico-sdk`。submodule は `lib/tinyusb` だけ）、Arm GNU Toolchain（`freertos/toolchain/arm-gnu-toolchain-<バージョン>`）、
@@ -293,7 +295,7 @@ FreeRTOS のカーネル（`freertos/FreeRTOS-Kernel`）、`clang-format`（`fre
   `PICO_SDK_PATH`、`PICO_TOOLCHAIN_PATH`（SDK はここから `project()` でコンパイラーを選ぶ）、`PICOTOOL_FETCH_FROM_GIT_PATH` を決めます。
   環境変数は読まないので、`cmake --preset` と `cmake --build` だけでファームウェアができます。
 - `freertos/port/freertos_kernel.cmake` が `freertos/FreeRTOS-Kernel.cmake` を読み込み、これがカーネルを取得して `FREERTOS_KERNEL_PATH` を
-  決めます。`host_tests.sh` は同じファイルを `cmake -P` で実行します。
+  決めます。ホストテストも同じファイルを読み込みます。
 - `freertos/format.cmake`（ターゲット `format`・`format-check`）が、整形と検査のときに `FETCH=clang-format` で `freertos/pico-sdk.cmake` を
   実行し、決めたバージョンの `clang-format` の venv を作ります（構成のときではありません）。
 
@@ -371,24 +373,30 @@ tick の割り込みは負荷に入ります（Zephyr 版・NuttX 版にはこ�
 
 ### ホストテスト
 
-`freertos/script/host_tests.sh [-v]` が、共有ソースのテスト（`common/tests/run.sh`）に続けて、次を FreeRTOS の POSIX
-ポートの上で動かします。ボードは要りません。テストは `freertos/tests/<名前>/` にあります。
+`freertos/` で `cmake --workflow --preset host-tests` を実行すると、ホストの `cc` で `freertos/build/host-tests` を構成し、テストのプログラムを
+ビルドして `ctest` で走らせます。`freertos/CMakeLists.txt` は Pico SDK とそのツールチェーンより前に、ファームウェアの代わりに
+`freertos/tests/host_tests.cmake`（テストと、ソースごとのコンパイラーのオプション）を読み込みます。テストを定義する関数は
+`common/tests/host_tests.cmake` にあります（ThreadX 版・Contiki-NG 版と共通）。テストは、共有ソースのテスト（`common`。`common/tests/run.sh`）と、
+FreeRTOS の POSIX ポートの上の次のもので、`freertos/tests/<ディレクトリー>/` にあります。CTest は 4 つずつ並行に走らせます（プリセット。
+`-j 1` で 1 つずつ）。カーネルは構成のときに取得します。`python3`・`host/.venv`・ST のレジスタードライバーがあるかもそのときに決め、
+無いものが要るテストは skip と表示します。ボードは要りません。
 
-| テスト | 対象 |
+| テスト（ディレクトリー） | 対象 |
 |---|---|
-| `compat` | 互換層のカーネル（`common/tests/zephyr_kernel/zephyr_kernel_test.c`。22 項目: ミューテックス、セマフォ、sleep、時計、`k_poll`、ワーク、spinlock、atomic、静的なスレッド、時分割、tick の割り込みからの起床。このポートでは、実時間の確認、ハードウェアの割り込みからの起床、tick の追いつきは飛ばす） |
+| `zephyr_kernel_test`（`compat`） | 互換層のカーネル（`common/tests/zephyr_kernel/zephyr_kernel_test.c`。22 項目: ミューテックス、セマフォ、sleep、時計、`k_poll`、ワーク、spinlock、atomic、静的なスレッド、時分割、tick の割り込みからの起床。このポートでは、実時間の確認、ハードウェアの割り込みからの起床、tick の追いつきは飛ばす） |
 | `shell` | 2 つのセッションのシェル、コマンドの Tab 補完、出力先、`help` と汎用のコマンドとその出力 |
 | `kv` | フラッシュの境界と KV（Pico SDK のフラッシュ関数の偽物の上） |
-| `nina` | NINA の SPI と線の境界（長い転送の DMA も）と、`nina_os.h` の FreeRTOS 向けのグルーコード（tick 1 ms と 4 ms で 2 回ビルド）。項目は [NINA-W102 のドライバー](../common/drivers/nina/README_ja.md#テスト) |
-| `i2c_dw` | I2C0 の境界とデバイス、Zephyr の I2C の API、`i2c` コマンド、グルーコード、DMA の部分とコアの DMA 読み出し（i2c0 だけと、`CONFIG_I2C_DW_I2C1` 付きの 2 回）。項目は [DesignWare I2C のコア](../common/drivers/i2c_dw/README_ja.md#テスト) |
+| `nina_1000hz`・`nina_250hz`（`nina`） | NINA の SPI と線の境界（長い転送の DMA も）と、`nina_os.h` の FreeRTOS 向けのグルーコード（tick 1 ms と 4 ms）。項目は [NINA-W102 のドライバー](../common/drivers/nina/README_ja.md#テスト) |
+| `i2c_dw_i2c0`・`i2c_dw_i2c1`（`i2c_dw`） | I2C0 の境界とデバイス、Zephyr の I2C の API、`i2c` コマンド、グルーコード、DMA の部分とコアの DMA 読み出し（i2c0 だけと、`CONFIG_I2C_DW_I2C1` 付き）。項目は [DesignWare I2C のコア](../common/drivers/i2c_dw/README_ja.md#テスト) |
 | `gpio` | GPIO バンク 0 の境界、`gpio0`、FIFO の割り込み |
 | `imu` | アドレスの変換、`hwinfo` |
-| `mqtt` | MQTT の送信（偽のブローカー）。続けて、ホストの `imu-host check` を相手にする回（`host/.venv` が無ければ skip） |
+| `mqtt` | MQTT の送信（偽のブローカー） |
+| `mqtt_live`（`mqtt`） | 同じものを、ホストの `imu-host check` を相手に（`host/.venv` か `python3` が無ければ skip） |
 | `time_sync` | 壁時計、TIMER の読み出し、NTP のやり取り、`ntp status` |
 | `sockets` | 偽の実装の上の互換層のソケットの部分: fd の表、登録の順、全呼び出しの振り分け、ほかのタスクの close に先を越された呼び出し（`EBADF`。番号とオブジェクトがまた使われていても）、fcntl、poll（オフロード、ほかの種類、混在）、名前解決、`k_heap` |
 | `socket` | 互換層の上の NINA のソケット: fd、待ちのループ、オプション、poll、fd のロック（待ちの間は放す。close は待っている呼び出しを `EINTR` で終わらせる）、名前解決 |
 | `wifi` | インターフェース、イベント、資格情報、再接続、`wifi`・`ifconfig`、ファームウェアのビットによるスキャン（接続を保つ、非同期、失敗、終わらない、スキャン中の切断、3.0.2） |
-| `telnet` | Telnet のプロトコル、1 接続、再接続、クライアントが去ったときに残った入力、`zperf`（ホストの python3 と iperf3。iperf3 が無ければその部分を skip） |
+| `telnet` | Telnet のプロトコル、1 接続、再接続、クライアントが去ったときに残った入力、`zperf`（ホストの python3 と iperf3。python3 が無ければ skip、iperf3 が無ければ `zperf` のその部分を skip） |
 | `sensor_shell` | `sensor` コマンド、2 つのセッション（ストリームが動いている間の `sensor stream on` はどちらのセッションからでも、両方から同時でも断られる。端末が去ったストリームと FIFO のオーバーランで終わったストリームのあとの `on`）、動的なサブコマンドの Tab 補完、校正、IMU のサービスの上の `imu` コマンド（開始・停止・状態）（ST の `lsm6dso_reg.c` が無ければ skip） |
 
 `compat` のうち OS に依存しない本体は `common/tests/zephyr_kernel/`（OS の部分とプラットフォームの部分が用意するものは

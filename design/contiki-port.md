@@ -41,9 +41,8 @@ thread of their own, and writes the shell's sessions itself.
 | `contiki/lib/telnet/` | the Telnet shell (`telnet.cmake`): the middle level's task and the process (`telnet.c`, with `shell_telnet_init()` of `common/compat/include/shell_telnet.h`) |
 | `contiki/lib/zperf/` | `zperf` (`zperf.cmake`): the iperf3's client and server as protothreads (`zperf_iperf3_pt.c`), the API (`include/zperf_contiki.h`), `zperf` (`shell/zperf_shell.c`) |
 | `contiki/patches/contiki-ng/` | the local patches of Contiki-NG (section "The patches of Contiki-NG") |
-| `contiki/tests/` | host tests (`platform/`, `executor/`, `kv/`, `console/`, `wifi/`, `i2c_dw/`, `lsm6dso/`, `nina/`, `sock/`, `time_sync/`, `mqtt/`, `telnet/`, `zperf/`) and the fakes of the Pico SDK and the flash (`pico_fake/`) |
+| `contiki/tests/` | host tests (their definitions for CTest, `host_tests.cmake`; `platform/`, `executor/`, `kv/`, `console/`, `wifi/`, `i2c_dw/`, `lsm6dso/`, `nina/`, `sock/`, `time_sync/`, `mqtt/`, `telnet/`, `zperf/`) and the fakes of the Pico SDK and the flash (`pico_fake/`) |
 | `contiki/format.cmake` | the sources the targets `format` and `format-check` cover (`app/`, `lib/`, `platform/`, `tests/`; not Contiki-NG's or the Pico SDK's) |
-| `contiki/script/` | `host_tests.sh` |
 
 `contiki/contiki-ng` (fetched at the configuration by `contiki/contiki-ng.cmake`, which applies the patches
 of `contiki/patches/contiki-ng/`), `contiki/pico-sdk` and `contiki/toolchain` (fetched at the configuration by
@@ -793,10 +792,15 @@ The commands' syntax and the form of their output are the FreeRTOS build's. What
 
 ## Host tests
 
-`contiki/script/host_tests.sh [-v]` builds with the host's `cc`, on fakes of the Pico SDK
+`cmake --workflow --preset host-tests` in `contiki/` (the preset's three steps: configure `contiki/build/host-tests`
+with the host's `cc`, build, `ctest`; `contiki/CMakeLists.txt` reads `contiki/tests/host_tests.cmake` in place of
+the firmware, before the Pico SDK and its toolchain) builds with the host's `cc`, on fakes of the Pico SDK
 (`contiki/tests/pico_fake`: the TIMER and its alarms, the NVIC (priorities, pending, user IRQs), PRIMASK, WFI and WFE, the stdio; the key-value area
 at the address the firmware reads it, with the SDK's program, erase and `flash_safe_execute()`, each
-operation checked to come with the interrupts off, inside the area and aligned), and runs:
+operation checked to come with the interrupts off, inside the area and aligned), and runs the programs below
+as the tests of CTest of the same names, but those of the six `run.sh` (`nina`, `sock`, `time_sync`, `mqtt`,
+`telnet`, `zperf`), which are one test each; `i2c_same` and `lsm6dso_same` compare the transcripts of
+`i2c_ref` and `i2c_contiki`, and of `lsm6dso_ref` and `lsm6dso_contiki` (CTest runs those first):
 
 | Test | Covers |
 |---|---|

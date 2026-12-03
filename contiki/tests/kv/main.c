@@ -10,7 +10,7 @@
  * fake_flash.c: the area where the firmware reads it, the SDK's program,
  * erase and flash_safe_execute(), each operation checked to come with the
  * interrupts disabled, inside the area and aligned).  The area's bounds are
- * the board's linker symbols (contiki/script/host_tests.sh: --defsym).
+ * the board's linker symbols (contiki/tests/host_tests.cmake: --defsym).
  *
  * Each start of the firmware runs in a child process (the settings and NVS
  * keep their state in static variables; the flash is shared):
@@ -31,7 +31,7 @@
  * - every flash operation goes through flash_safe_execute() and the
  *   interrupts are enabled again after it.
  *
- * Built and run by contiki/script/host_tests.sh.
+ * Built and run by contiki/tests/host_tests.cmake.
  */
 
 #define _GNU_SOURCE

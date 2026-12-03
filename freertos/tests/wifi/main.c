@@ -39,7 +39,7 @@
  *   addresses of the connection, 0.0.0.0 without them, an empty line at
  *   the end); another name and more arguments are errors.
  *
- * Built and run by freertos/script/host_tests.sh.
+ * Built and run by freertos/tests/host_tests.cmake.
  */
 
 #include <arpa/inet.h>

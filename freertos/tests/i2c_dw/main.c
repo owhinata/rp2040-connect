@@ -18,7 +18,7 @@
  * interrupt handlers).  What the test needs of the kernel is the kernel's
  * i2c_dw_test_os.c (i2c_dw_test_os.h: this directory's for FreeRTOS,
  * threadx/tests/i2c_dw's for ThreadX).  Built twice by each kernel's
- * host_tests.sh (freertos/script, threadx/script): i2c0 only, as the
+ * host_tests.cmake (freertos/tests, threadx/tests): i2c0 only, as the
  * default build, and with CONFIG_I2C_DW_I2C1, which adds the tests of i2c1
  * (the last item).
  *
@@ -107,8 +107,8 @@
  *   transfers on each bus from two tasks at once, each bus seeing only its
  *   own commands.
  *
- * Built and run by freertos/script/host_tests.sh and
- * threadx/script/host_tests.sh.
+ * Built and run by freertos/tests/host_tests.cmake and
+ * threadx/tests/host_tests.cmake.
  */
 
 #include <assert.h>
@@ -421,7 +421,7 @@ void hw_set_bits(io_rw_32 *addr, uint32_t mask)
 
 /* CHAN_ABORT: a write of 1 aborts that channel, 0 changes nothing, and the
  * bit reads 1 until the abort has ended.  The structure keeps only the last
- * value written, so the stop is wrapped (-Wl,--wrap, host_tests.sh) to keep
+ * value written, so the stop is wrapped (-Wl,--wrap, host_tests.cmake) to keep
  * the bits of each write until the test's DMA ends them (hw_dma()).
  */
 static uint32_t fake_aborts;

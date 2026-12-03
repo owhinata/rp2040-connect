@@ -22,12 +22,39 @@
       "name": "usb-console",
       "inherits": "pico-sdk",
       "displayName": "The USB console (app/usb-console)"
+    },
+    {
+      "name": "host-tests",
+      "displayName": "The host tests (tests/host_tests.cmake), with the host's cc",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "HOST_TESTS": "ON",
+        "CMAKE_C_COMPILER": "cc",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
     }
   ],
   "buildPresets": [
     {
       "name": "usb-console",
       "configurePreset": "usb-console"
+    },
+    {
+      "name": "host-tests",
+      "configurePreset": "host-tests"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "host-tests",
+      "configurePreset": "host-tests",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 4
+      }
     }
   ],
   "workflowPresets": [
@@ -42,6 +69,24 @@
         {
           "type": "build",
           "name": "usb-console"
+        }
+      ]
+    },
+    {
+      "name": "host-tests",
+      "displayName": "The host tests (tests/host_tests.cmake)",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "host-tests"
+        },
+        {
+          "type": "build",
+          "name": "host-tests"
+        },
+        {
+          "type": "test",
+          "name": "host-tests"
         }
       ]
     }

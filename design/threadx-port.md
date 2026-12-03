@@ -27,23 +27,22 @@ Below, `src/` is `threadx/app/usb-console/src/`.
 
 | Where | Holds |
 |---|---|
-| `threadx/CMakeLists.txt`, `threadx/CMakePresets.json` | the top of the build and its presets `usb-console` and `board_kernel`, with the targets `flash`, `format` and `format-check`, as in the FreeRTOS build ([`freertos-port.md`](freertos-port.md), "The build") |
+| `threadx/CMakeLists.txt`, `threadx/CMakePresets.json` | the top of the build and its presets `usb-console`, `board_kernel` and `host-tests`, with the targets `flash`, `format` and `format-check`, as in the FreeRTOS build ([`freertos-port.md`](freertos-port.md), "The build") |
 | `threadx/app/usb-console/` | the firmware's build (`CMakeLists.txt`: the settings given to the shared `common/app/port/pico_sdk/usb-console.cmake`, `RAM_CODE_OS_SOURCES`, the source `src/main.c`; `threadx_kernel()` and `pico_sdk_usb_console()` add the rest), the kernel configuration (`tx_user.h`), `src/`: the entry of the start (`main.c`: `main()`, the kernel's set-up, the thread "main", the scheduler) |
 | `threadx/port/` | ThreadX's port to the RP2040 on the Pico SDK: the kernel's build (`threadx_kernel.cmake`: ThreadX's kernel, port and execution profile kit as sources of the firmware, plus the files below and the vectors; the firmware gives it the directory of its `tx_user.h`), SysTick and the exception priorities (`tx_initialize_low_level.c`), the tick (`tick.c`), the waits of the Pico SDK's mutexes, semaphores and sleeps on ThreadX's threads (`pico_sdk_interop.[ch]`, `pico_sdk_interop.cmake`; "The Pico SDK's locks" below), the ThreadX parts of the boundaries of the layer's Pico SDK part (idle `idle_os.h`, fatal errors `fault_os.c`), each thread's run time for `ps` (`run_time.[ch]`); `threadx_kernel(<target> KERNEL_ONLY)` leaves out `fault_os.c` and `run_time.c` (the board test firmware) |
 | `common/compat/port/threadx/` | the layer's ThreadX part: the primitives of the generic kernel part (`zephyr_kernel_os_impl.h`), the lock's variables (`zephyr_kernel_os.c`, which `compat.cmake` builds with every `.c` file of this directory), priorities and time slices (`priorities_os.h`), the board's port header (`rp2040/zephyr_os_port.h`) |
 | `common/shell/kernel/port/threadx/` | the OS part of the kernel commands: the generic ones (`kernel_shell_os_impl.h`), `ps` and the version (`kernel_shell_pico_sdk_os.c`) |
 | `common/drivers/i2c_dw/port/threadx/` | the I2C core's waits, clock and sleeps (`i2c_dw_os_impl.h`) |
 | `common/drivers/nina/port/threadx/` | the NINA core's binding to ThreadX (`nina_os.c`) and the SPI DMA's wait (`nina_bus_dma_os_impl.h`) |
-| `threadx/tests/` | host tests (`compat/`, `i2c_dw/`, `nina/`) and the board test firmware (`board_kernel/`) |
+| `threadx/tests/` | host tests (`host_tests.cmake`; `compat/`, `i2c_dw/`, `nina/`) and the board test firmware (`board_kernel/`) |
 | `threadx/pico-sdk.cmake`, `threadx/threadx.cmake` | the versions and hashes of what the build fetches at the configuration: the Pico SDK, the toolchain and clang-format; ThreadX |
 | `threadx/format.cmake` | the sources the targets `format` and `format-check` cover: what only the ThreadX build compiles (`threadx/app`, `port`, `tests` and each module's `port/threadx`); the shared ones are in `freertos/format.cmake` |
-| `threadx/script/` | `host_tests.sh` |
 
 `threadx/threadx`, `threadx/pico-sdk`, `threadx/toolchain`, `threadx/.venv` (clang-format) and
 `threadx/picotool` are not in Git. CMake fetches them when they are missing, as in the FreeRTOS build
 ([`freertos-port.md`](freertos-port.md), "Fetched trees"): `threadx/CMakeLists.txt` includes
 `threadx/pico-sdk.cmake` before `pico_sdk_import.cmake` and `project()`,
-`threadx/port/threadx_kernel.cmake` includes `threadx/threadx.cmake` (`host_tests.sh` runs it with `cmake -P`),
+`threadx/port/threadx_kernel.cmake` includes `threadx/threadx.cmake` (the host tests include it too),
 and `threadx/format.cmake` runs `threadx/pico-sdk.cmake` with `FETCH=clang-format` when it formats or
 checks. ThreadX's sources are built unchanged.
 
@@ -224,15 +223,21 @@ Zephyr and NuttX builds is ["Differences from the other builds" of `freertos-por
 
 ## Host tests
 
-`threadx/script/host_tests.sh [-v]` runs the shared sources' tests (`common/tests/run.sh`), then the following
-on ThreadX's Linux port (`ports/linux/gnu` in ThreadX's tree). No board is needed. An interrupt is one Linux
-thread inside ThreadX's context save and restore (`threadx/tests/i2c_dw/tx_test_isr.c`).
+`cmake --workflow --preset host-tests` in `threadx/` configures `threadx/build/host-tests` with the host's `cc`
+(no Pico SDK, no Arm toolchain), builds the test programs and runs them with `ctest`, as in the FreeRTOS build
+([`freertos-port.md`](freertos-port.md), "Host tests"; the tests and their compiler options are in
+`threadx/tests/host_tests.cmake`). They are the shared sources' tests (`common`, `common/tests/run.sh`), then
+the following on ThreadX's Linux port (`ports/linux/gnu` in ThreadX's tree). No board is needed. An interrupt
+is one Linux thread inside ThreadX's context save and restore (`threadx/tests/i2c_dw/tx_test_isr.c`). The
+tests on the Linux port depend on the host's scheduling and fail rarely on a loaded host: running them again
+tells. They run one at a time (the port puts each process on one CPU, which may be another test's), and
+`common`, which compiles on every CPU, does not run beside them.
 
 | Test | Covers |
 |---|---|
-| `zephyr_kernel_os_impl` | the ThreadX part (`common/compat/port/threadx/zephyr_kernel_os_impl.h`) compiles alone, reading no header of the layer |
+| `zephyr_kernel_os_impl` | the ThreadX part (`common/compat/port/threadx/zephyr_kernel_os_impl.h`) reads no header of the layer (the build compiles it alone, with ThreadX's headers and its own) |
 | `zephyr_kernel_test` | the layer's kernel (the 22 tests of `common/tests/zephyr_kernel/zephyr_kernel_test.c`, twice; the second run reuses the first's objects and stacks). The wake from a hardware interrupt, the real-time checks and the tick's catch-up skip. The test's tick is a one-tick ThreadX timer. The ThreadX part is `threadx/tests/compat/` |
-| `i2c_dw` | the FreeRTOS build's test body (`freertos/tests/i2c_dw/main.c`) with the ThreadX part (`threadx/tests/i2c_dw/i2c_dw_test_os.c`). The items are in [the DesignWare I2C core](../common/drivers/i2c_dw/README.md#tests) |
+| `i2c_dw_i2c0`, `i2c_dw_i2c1` | the FreeRTOS build's test body (`freertos/tests/i2c_dw/main.c`) with the ThreadX part (`threadx/tests/i2c_dw/i2c_dw_test_os.c`). The items are in [the DesignWare I2C core](../common/drivers/i2c_dw/README.md#tests) |
 | `nina` | the FreeRTOS build's test body (`freertos/tests/nina/main.c`) with `threadx/tests/nina/nina_test_os.c`. The items are in [the NINA-W102 driver](../common/drivers/nina/README.md#tests) |
 
 ## The board test firmware (`tests/board_kernel`)

@@ -569,7 +569,7 @@ FreeRTOS 版と ThreadX 版は、Pico SDK の上の部分 `port/pico_sdk/` を�
 
 ## テスト
 
-コアのテストは `common/tests/run.sh` が実行し、各 OS の `host_tests.sh` がそれに続けて自分のグルーコードのテストを実行します。どれもボードは
+コアのテストは `common/tests/run.sh` が実行し、各 OS のホストテストが自分のグルーコードのテストを実行します。どれもボードは
 要りません。
 
 | テスト | 場所 | 対象 |
@@ -592,7 +592,7 @@ FreeRTOS 版と ThreadX 版は、Pico SDK の上の部分 `port/pico_sdk/` を�
 | `nina_netdev` | `nuttx/tests/nina_netdev.c` | `wlan0` と wapi の ioctl をコアの上で |
 | `nina_wifi_mgmt` | `nuttx/tests/nina_wifi_mgmt.c` | アプリの Wi-Fi 管理 |
 | `nina_passthrough` | `nuttx/tests/nina_passthrough.c` | `nina passthrough` の確認の語と引数とメッセージ。NuttX 側（割り込み・スレッド・cdcacm との組み合わせ）は確かめていない |
-| `nina` | `freertos/tests/nina/` | NINA の SPI と線の境界（偽の DMA の上で長い転送の DMA も: しきい値、SPI1 の終わりの状態、共有の DMA_IRQ_1、時間切れと中断、失われたバイト、バスのエラー、それぞれのあとの転送、止まらないチャネル、空きの無いチャネル、記録するメッセージ）と、`nina_os.h` の FreeRTOS 向けのグルーコード（互換層なし。tick 1 ms と 4 ms で 2 回ビルド）: READY の割り込み待ち、IRQ の線のエッジの待ち（2 つのタスクを 1 つのエッジで起こす、時間切れ）、共有のバンクの割り込み、ロック、Wi-Fi のスレッドを起こす待ち、sleep の tick 数、tick の一周をまたぐ時計 |
+| `nina_1000hz`・`nina_250hz` | `freertos/tests/nina/` | NINA の SPI と線の境界（偽の DMA の上で長い転送の DMA も: しきい値、SPI1 の終わりの状態、共有の DMA_IRQ_1、時間切れと中断、失われたバイト、バスのエラー、それぞれのあとの転送、止まらないチャネル、空きの無いチャネル、記録するメッセージ）と、`nina_os.h` の FreeRTOS 向けのグルーコード（互換層なし。tick 1 ms と 4 ms で 2 回ビルド）: READY の割り込み待ち、IRQ の線のエッジの待ち（2 つのタスクを 1 つのエッジで起こす、時間切れ）、共有のバンクの割り込み、ロック、Wi-Fi のスレッドを起こす待ち、sleep の tick 数、tick の一周をまたぐ時計 |
 | `socket` | `freertos/tests/socket/` | 互換層の上の NINA のソケット: fd、待ちのループ、オプション、poll、fd のロック、名前解決 |
 | `wifi` | `freertos/tests/wifi/` | インターフェース、イベント、資格情報、再接続、`wifi`・`ifconfig`、ファームウェアのビットによるスキャン（接続を保つ、非同期、失敗、終わらない、スキャン中の切断、3.0.2） |
 | `nina` | `threadx/tests/nina/` | FreeRTOS 版のテストの本体（`freertos/tests/nina/main.c`）を `threadx/tests/nina/nina_test_os.c` と一緒に（ThreadX の Linux ポートの上）。SPI と線の境界と DMA、READY とイベントの割り込み、ロック、スリープ、時計。加えて、カーネルの前の呼び出し、最初の待ちの前の Wi-Fi の post、2 つのミューテックスにまたがる優先度継承、待つ直前の窓 |

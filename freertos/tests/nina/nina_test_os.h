@@ -56,7 +56,7 @@ bool nina_test_os_dma_caller_waits(void);
  * between the binding's last look and the block (the DMA engine's move of
  * the started transfer, a falling edge of READY with the module coming
  * alive, a rising edge of the IRQ line), as an interrupt at that moment
- * would: wrapped calls of the kernel (host_tests.sh).
+ * would: wrapped calls of the kernel (host_tests.cmake).
  */
 void nina_test_os_dma_window(void);
 void nina_test_os_ready_window(void);

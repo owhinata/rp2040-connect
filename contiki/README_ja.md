@@ -48,12 +48,16 @@ cmake --build --preset usb-console
 ## ホストテスト
 
 ```bash
-contiki/script/host_tests.sh [-v]
+cd contiki
+cmake --workflow --preset host-tests
 ```
 
-Contiki-NG のカーネルとプラットフォーム（時計、イベントタイマーの起こし方、アイドル、rtimer、段とそのタイマーとロック）、KV（ほかの OS のファームウェアが
+プリセット `host-tests` は、ホストの `cc` で `contiki/build/host-tests` を構成し（Pico SDK と Arm のツールチェーンは使いません）、
+テストのプログラムをビルドして `ctest` で走らせます（3 つの手順を 1 つずつ行うなら `cmake --preset host-tests`、
+`cmake --build --preset host-tests`、`ctest --preset host-tests`。`-V` でテストの出力を表示し、`-R 名前` で一部だけ走らせます）。
+テストの定義は `contiki/tests/host_tests.cmake` にあります。Contiki-NG のカーネルとプラットフォーム（時計、イベントタイマーの起こし方、アイドル、rtimer、段とそのタイマーとロック）、KV（ほかの OS のファームウェアが
 残した領域の読み書き）、シェル（USB のセッション、コマンド、待つコマンド、Zephyr の API を共有のソースに提供する互換層のうち
-使う部分、異常停止の記録のこのビルドの部分、`imu`）、Wi-Fi（偽のモジュールの上で FreeRTOS 版と同じ入力と出力になること）、I2C0（模擬のチップの上で C のドライバーと同じレジスターの読み書きになること）、LSM6DSOX（模擬のチップの上で C のドライバーと同じバスのやり取りになること）、NINA-W102（模擬のモジュールの上で C のドライバーと同じ SPI のやり取りになること、ボードの DMA と線の割り込み）、ソケット・時刻同期・MQTT の送信・Telnet・`zperf`（模擬のモジュールやネットワーク、クライアントの上で C と同じ呼び出しとやり取りになること。シェルのテストでは偽のブローカーと NTP サーバーの上で `imu start`・`imu stop`・`ntp status`・`date`）を、Pico SDK とフラッシュの偽物の上でホストの `cc` でビルドして走らせます（約 1 分）。ボードは要りません。
+使う部分、異常停止の記録のこのビルドの部分、`imu`）、Wi-Fi（偽のモジュールの上で FreeRTOS 版と同じ入力と出力になること）、I2C0（模擬のチップの上で C のドライバーと同じレジスターの読み書きになること）、LSM6DSOX（模擬のチップの上で C のドライバーと同じバスのやり取りになること）、NINA-W102（模擬のモジュールの上で C のドライバーと同じ SPI のやり取りになること、ボードの DMA と線の割り込み）、ソケット・時刻同期・MQTT の送信・Telnet・`zperf`（模擬のモジュールやネットワーク、クライアントの上で C と同じ呼び出しとやり取りになること。シェルのテストでは偽のブローカーと NTP サーバーの上で `imu start`・`imu stop`・`ntp status`・`date`）を、Pico SDK とフラッシュの偽物の上でホストの `cc` でビルドして走らせます（約 15 秒）。ボードは要りません。
 
 ## 書き込み
 
@@ -148,7 +152,6 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 | `contiki-ng.cmake` | Contiki-NG の取得（バージョンとハッシュ）と、`patches/contiki-ng/` のパッチの適用 |
 | `pico-sdk.cmake` | Pico SDK、Arm GNU Toolchain、`clang-format` の取得（バージョンとハッシュ） |
 | `patches/contiki-ng/` | Contiki-NG へのローカルのパッチ（`ps` のためのプロセスの呼び出しのフック） |
-| `tests/` | ホストテストと、Pico SDK の偽物 |
-| `CMakeLists.txt`、`CMakePresets.json` | ビルドの最上位（Pico SDK、続いて `app/APP`）とそのプリセット |
+| `tests/` | ホストテスト（`host_tests.cmake`）と、Pico SDK の偽物 |
+| `CMakeLists.txt`、`CMakePresets.json` | ビルドの最上位（Pico SDK、続いて `app/APP`。またはホストテスト）とそのプリセット |
 | `format.cmake` | ターゲット `format`・`format-check` が対象にするソース |
-| `script/` | `host_tests.sh` |

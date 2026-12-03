@@ -381,7 +381,7 @@ i2c_dma stats         DMA 転送数、バイト数、エラー、割り込み方
 
 ## テスト
 
-共有ソースのテスト（`common/tests/run.sh`。4 つの OS の `host_tests.sh` が最初に実行する）:
+共有ソースのテスト（`common/tests/run.sh`。4 つの OS のホストテストが実行する）:
 
 | テスト | 対象 |
 |---|---|
@@ -418,5 +418,5 @@ i2c_dma stats         DMA 転送数、バイト数、エラー、割り込み方
 | NuttX: `i2c_dw_dma_os` | DMA の部分（`port/nuttx/i2c_dw_dma_os_rp2040.c`）を、NuttX の `rp2040_dmac.c` と DMA のレジスターの偽物の上で: チャネル、その設定、開始、割り込み、停止、返却（`nuttx/tests/i2c_dw_dma_os.c`） |
 | NuttX: `i2c_shell` | `i2c` コマンドを `zshell.c` と互換層の I2C のバスのデバイス（`common/compat/port/nuttx/zephyr_i2c.c`）の上で、NuttX の I2C マスターの偽物と |
 | NuttX: `i2c_dma_app` | `i2c_dma` コマンドを `zshell.c` の上で、ドライバー側の偽物と |
-| FreeRTOS: `i2c_dw` | I2C0 の境界とデバイス、Zephyr の I2C の API、その上の `i2c` コマンド（引数のデバイスの候補、`speed` とそのあとの転送の速さ、`read_byte`・`write_byte`・`read` の 16 進の表示、無いデバイス、`scan` が断ること、`recover`）（2 回作る: i2c0 だけと、`CONFIG_I2C_DW_I2C1` 付き。後者は i2c1 の起動、ピン、転送、応答の無いアドレス、DMA を使わない長い読み出し、影響を受けない i2c0、2 つのタスクからの両バスの転送を加える）。グルーコードのセマフォ、待ちの tick、スリープ、時計。Pico SDK の DMA の偽物の上の DMA の部分（`i2c_dw_dma_os_rp2040.c`）: チャネルの取得、設定、開始、共有のハンドラー（終了、バスエラー、ほかの利用者のチャネル）、停止、返却。その上のコアの DMA 読み出し: 読み出し、32 バイトの下限、フォールバック、TX と RX のバスエラー、タイムアウト、DMA 読み出しの無効、終わらない停止（隔離）、カウンター。コアの DMA のコマンド語（`freertos/tests/i2c_dw/`） |
-| ThreadX: `i2c_dw` | FreeRTOS 版のテストの本体（`freertos/tests/i2c_dw/main.c`）を ThreadX の部分（`threadx/tests/i2c_dw/i2c_dw_test_os.c`）と一緒に。I2C0 と I2C1 の境界とデバイス、DMA 読み出し、Zephyr の I2C の API、`i2c` コマンド。加えて、互換層の起こしや別のセマフォで待ちが終わらないこと、待つ直前の give が失われないこと、tick の一周をまたぐ期限、2 回目の `i2c_dw_os_sem_init()`、カーネルの前と ISR の中の呼び出し。割り込みは、ThreadX のコンテキストの保存と復元に包んだ Linux のスレッド 1 本（`threadx/tests/i2c_dw/tx_test_isr.c`） |
+| FreeRTOS: `i2c_dw_i2c0`・`i2c_dw_i2c1` | I2C0 の境界とデバイス、Zephyr の I2C の API、その上の `i2c` コマンド（引数のデバイスの候補、`speed` とそのあとの転送の速さ、`read_byte`・`write_byte`・`read` の 16 進の表示、無いデバイス、`scan` が断ること、`recover`）（2 回作る: i2c0 だけと、`CONFIG_I2C_DW_I2C1` 付き。後者は i2c1 の起動、ピン、転送、応答の無いアドレス、DMA を使わない長い読み出し、影響を受けない i2c0、2 つのタスクからの両バスの転送を加える）。グルーコードのセマフォ、待ちの tick、スリープ、時計。Pico SDK の DMA の偽物の上の DMA の部分（`i2c_dw_dma_os_rp2040.c`）: チャネルの取得、設定、開始、共有のハンドラー（終了、バスエラー、ほかの利用者のチャネル）、停止、返却。その上のコアの DMA 読み出し: 読み出し、32 バイトの下限、フォールバック、TX と RX のバスエラー、タイムアウト、DMA 読み出しの無効、終わらない停止（隔離）、カウンター。コアの DMA のコマンド語（`freertos/tests/i2c_dw/`） |
+| ThreadX: `i2c_dw_i2c0`・`i2c_dw_i2c1` | FreeRTOS 版のテストの本体（`freertos/tests/i2c_dw/main.c`）を ThreadX の部分（`threadx/tests/i2c_dw/i2c_dw_test_os.c`）と一緒に。I2C0 と I2C1 の境界とデバイス、DMA 読み出し、Zephyr の I2C の API、`i2c` コマンド。加えて、互換層の起こしや別のセマフォで待ちが終わらないこと、待つ直前の give が失われないこと、tick の一周をまたぐ期限、2 回目の `i2c_dw_os_sem_init()`、カーネルの前と ISR の中の呼び出し。割り込みは、ThreadX のコンテキストの保存と復元に包んだ Linux のスレッド 1 本（`threadx/tests/i2c_dw/tx_test_isr.c`） |

@@ -339,7 +339,7 @@ NuttX 版・FreeRTOS 版・ThreadX 版と共有するソースと、Zephyr の A
 OS に依存しない部分のテスト（`common/tests/run.sh`）を先に実行します。
 
 Embassy 版のホストテストは `embassy/script/host_tests.sh` です。Rust のクレートのテストと、同じ入力を `common/` の C と Rust に
-与えて結果を比べるテストを実行します（[`embassy/README_ja.md`](embassy/README_ja.md)）。Contiki-NG 版は `contiki/script/host_tests.sh` です
+与えて結果を比べるテストを実行します（[`embassy/README_ja.md`](embassy/README_ja.md)）。Contiki-NG 版は `contiki/` で `cmake --workflow --preset host-tests` です
 （[`contiki/README_ja.md`](contiki/README_ja.md)）。
 
 実機での確認は、上の「使い方」の手順で受信器を動かし、終了時の集計（欠番、時刻の有効数と

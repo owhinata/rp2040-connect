@@ -9,7 +9,7 @@
  * K_THREAD_DEFINE() threads, thread names, time slices of 20 ms, and the
  * tick's catch-up after interrupts were masked for 50 ms (where the port
  * can mask them).  The FreeRTOS build runs it on the FreeRTOS POSIX port
- * (freertos/tests/compat, freertos/script/host_tests.sh); another OS's host
+ * (freertos/tests/compat, freertos/tests/host_tests.cmake); another OS's host
  * test can run it on that OS's part through the boundary below.
  *
  * Call it from a thread at Zephyr priority 14 (APP_PRIO_SHELL, the shell's

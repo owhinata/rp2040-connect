@@ -72,7 +72,7 @@
  *   fault_begin(), fault_finish()) is the test's: its HardFault handler is
  *   the board's assembly.
  *
- * Built and run by contiki/script/host_tests.sh, with printf(), puts(),
+ * Built and run by contiki/tests/host_tests.cmake, with printf(), puts(),
  * putchar() and newlib's stream functions wrapped as on the board
  * (tests/pico_fake/fake_stdio.c, common/compat/port/pico_sdk/stdio_wrap.c).
  */
@@ -143,7 +143,7 @@ unsigned int test_bootsels;
 uint32_t test_restart_delay_ms;
 
 /* The board's linker symbols that "free" reads, on memory of the test's
- * (contiki/script/host_tests.sh: -Wl,--defsym): malloc()'s bound
+ * (contiki/tests/host_tests.cmake: -Wl,--defsym): malloc()'s bound
  * __StackLimit, 1000 bytes above the break, and the stack check's stack
  * (os/sys/stack-check.c: _stack, _stack_origin).
  */

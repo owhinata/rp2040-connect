@@ -14,8 +14,8 @@
  * directory's for FreeRTOS, threadx/tests/nina's for ThreadX), which also
  * has the tests of what the binding's header leaves to the kernel (the
  * Wi-Fi thread's wake-up before its first wait, among others).
- * freertos/script/host_tests.sh runs it twice: with the board's 1 ms tick,
- * and with a 4 ms one (configTICK_RATE_HZ 250); threadx/script/host_tests.sh
+ * freertos/tests/host_tests.cmake runs it twice: with the board's 1 ms tick,
+ * and with a 4 ms one (configTICK_RATE_HZ 250); threadx/tests/host_tests.cmake
  * once, at ThreadX's 1 ms; each time the kernel's tick count starts 5 s
  * before it wraps, and the fake TIMER 4.5 s before its low 32 bits wrap.
  *
@@ -145,7 +145,7 @@
 /* MS in ticks, rounded down (FreeRTOS's pdMS_TO_TICKS()). */
 #define MS_TO_TICKS(ms) ((uint32_t)((uint64_t)(ms) * nina_test_os_tick_hz() / 1000u))
 
-/* Where the fake TIMER starts (host_tests.sh: 4.5 s before its low word
+/* Where the fake TIMER starts (host_tests.cmake: 4.5 s before its low word
  * wraps).
  */
 #ifndef TEST_TIMER_START_US
@@ -1680,7 +1680,7 @@ static void test_long_sleep(void)
 }
 
 /* The clock: the TIMER in ms, rounded down, also across the wrap of the
- * tick count (host_tests.sh starts it 5 s before) and of the TIMER's low
+ * tick count (host_tests.cmake starts it 5 s before) and of the TIMER's low
  * word (4.5 s): sampled at every tick until both have wrapped.
  */
 static void test_uptime(void)

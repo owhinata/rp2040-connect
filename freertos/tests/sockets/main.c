@@ -35,7 +35,7 @@
  * - k_heap: the bound of its buffer, zero and oversized allocations, reuse
  *   and joining of freed blocks, 8-byte alignment.
  *
- * Built and run by freertos/script/host_tests.sh.
+ * Built and run by freertos/tests/host_tests.cmake.
  */
 
 #undef NDEBUG

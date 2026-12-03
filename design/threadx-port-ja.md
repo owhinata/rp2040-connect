@@ -23,22 +23,21 @@ Pico SDK の上の部分（`common/` の各モジュールの `port/pico_sdk/` �
 
 | 場所 | 内容 |
 |---|---|
-| `threadx/CMakeLists.txt`、`threadx/CMakePresets.json` | ビルドの最上位とそのプリセット `usb-console`・`board_kernel`、ターゲット `flash`・`format`・`format-check`。FreeRTOS 版と同じ（[`freertos-port-ja.md`](freertos-port-ja.md) の「ビルド」） |
+| `threadx/CMakeLists.txt`、`threadx/CMakePresets.json` | ビルドの最上位とそのプリセット `usb-console`・`board_kernel`・`host-tests`、ターゲット `flash`・`format`・`format-check`。FreeRTOS 版と同じ（[`freertos-port-ja.md`](freertos-port-ja.md) の「ビルド」） |
 | `threadx/app/usb-console/` | ファームウェアのビルド（`CMakeLists.txt`: 共有の `common/app/port/pico_sdk/usb-console.cmake` に渡す設定、`RAM_CODE_OS_SOURCES`、ソース `src/main.c`。残りは `threadx_kernel()` と `pico_sdk_usb_console()` が加える）、カーネルの設定（`tx_user.h`）、`src/`: 起動の入口（`main.c`: `main()`、カーネルの準備、スレッド "main"、スケジューラー） |
 | `threadx/port/` | Pico SDK の上の RP2040 への ThreadX のポート: カーネルのビルド（`threadx_kernel.cmake`: ThreadX のカーネル・ポート・実行時間のキットをファームウェアのソースとして加え、下のファイルとベクターを足す。`tx_user.h` のディレクトリーはファームウェアが渡す）、SysTick と例外の優先度（`tx_initialize_low_level.c`）、tick（`tick.c`）、Pico SDK のミューテックス・セマフォ・スリープの待ちを ThreadX のスレッドにつなぐもの（`pico_sdk_interop.[ch]`、`pico_sdk_interop.cmake`。下の「Pico SDK のロックの連携」）、互換層の Pico SDK の上の部分の境界の ThreadX の部分（アイドル `idle_os.h`、異常停止 `fault_os.c`）、`ps` のスレッドごとの実行時間（`run_time.[ch]`）。`threadx_kernel(<ターゲット> KERNEL_ONLY)` は `fault_os.c` と `run_time.c` を加えない（実機の試験用のファームウェア） |
 | `common/compat/port/threadx/` | 互換層の ThreadX の部分: 汎用のカーネルの部分の基本の操作（`zephyr_kernel_os_impl.h`）、そのロックの変数（`zephyr_kernel_os.c`。`compat.cmake` がこのディレクトリーの `.c` をすべてビルドする）、優先度と時分割（`priorities_os.h`）、ボードのポートのヘッダー（`rp2040/zephyr_os_port.h`） |
 | `common/shell/kernel/port/threadx/` | カーネルのコマンドの OS の部分: 汎用のコマンド（`kernel_shell_os_impl.h`）、`ps` とバージョン（`kernel_shell_pico_sdk_os.c`） |
 | `common/drivers/i2c_dw/port/threadx/` | I2C のコアの待ち・時計・スリープ（`i2c_dw_os_impl.h`） |
 | `common/drivers/nina/port/threadx/` | NINA のコアの ThreadX 向けのグルーコード（コアを ThreadX につなぐ部分。`nina_os.c`）と SPI の DMA の待ち（`nina_bus_dma_os_impl.h`） |
-| `threadx/tests/` | ホストテスト（`compat/`、`i2c_dw/`、`nina/`）と実機の試験用ファームウェア（`board_kernel/`） |
+| `threadx/tests/` | ホストテスト（`host_tests.cmake`、`compat/`、`i2c_dw/`、`nina/`）と実機の試験用ファームウェア（`board_kernel/`） |
 | `threadx/pico-sdk.cmake`、`threadx/threadx.cmake` | 構成のときに取得するもののバージョンとハッシュ: Pico SDK、ツールチェーン、clang-format。ThreadX |
 | `threadx/format.cmake` | ターゲット `format`・`format-check` が対象にするソース: ThreadX 版だけがコンパイルするもの（`threadx/app`・`port`・`tests` と各モジュールの `port/threadx`）。共有のものは `freertos/format.cmake` |
-| `threadx/script/` | `host_tests.sh` |
 
 `threadx/threadx`、`threadx/pico-sdk`、`threadx/toolchain`、`threadx/.venv`（clang-format）、`threadx/picotool` は Git 管理外です。
 FreeRTOS 版と同じく、無いときに CMake が取得します（[`freertos-port-ja.md`](freertos-port-ja.md) の「取得するもの」）:
 `threadx/CMakeLists.txt` が `pico_sdk_import.cmake` と `project()` より前に `threadx/pico-sdk.cmake` を読み込み、
-`threadx/port/threadx_kernel.cmake` が `threadx/threadx.cmake` を読み込み（`host_tests.sh` は `cmake -P` で実行する）、`threadx/format.cmake` が
+`threadx/port/threadx_kernel.cmake` が `threadx/threadx.cmake` を読み込み（ホストテストも読み込む）、`threadx/format.cmake` が
 整形と検査のときに `FETCH=clang-format` で `threadx/pico-sdk.cmake` を実行します。ThreadX のソースは変更せずにビルドします。
 
 ## 互換層のカーネルの部分とドライバーの待ち
@@ -189,15 +188,19 @@ Pico SDK の `mutex_t`・`semaphore_t`・`sleep_ms()` は、既定ではコア�
 
 ## ホストテスト
 
-`threadx/script/host_tests.sh [-v]` が、共有ソースのテスト（`common/tests/run.sh`）に続けて、次を ThreadX の Linux ポート（ThreadX のツリーの
-`ports/linux/gnu`）の上で動かします。ボードは要りません。割り込みは、ThreadX のコンテキストの保存と復元に包んだ Linux のスレッド 1 本です
-（`threadx/tests/i2c_dw/tx_test_isr.c`）。
+`threadx/` で `cmake --workflow --preset host-tests` を実行すると、FreeRTOS 版と同じく（[`freertos-port-ja.md`](freertos-port-ja.md) の「ホストテスト」。
+テストとそのコンパイラーのオプションは `threadx/tests/host_tests.cmake`）、ホストの `cc` で `threadx/build/host-tests` を構成し（Pico SDK と Arm の
+ツールチェーンは使わない）、テストのプログラムをビルドして `ctest` で走らせます。テストは、共有ソースのテスト（`common`。`common/tests/run.sh`）と、
+ThreadX の Linux ポート（ThreadX のツリーの `ports/linux/gnu`）の上の次のものです。ボードは要りません。割り込みは、ThreadX のコンテキストの保存と
+復元に包んだ Linux のスレッド 1 本です（`threadx/tests/i2c_dw/tx_test_isr.c`）。Linux ポートの上のテストはホストのスケジューリングに左右され、
+負荷の高いホストではまれに落ちます。もう一度走らせれば分かります。これらは 1 つずつ走ります（ポートはプロセスごとに CPU を 1 つに
+決め、それがほかのテストと同じことがあるため）。全部の CPU でコンパイルする `common` も、同時には走りません。
 
 | テスト | 対象 |
 |---|---|
-| `zephyr_kernel_os_impl` | ThreadX の部分（`common/compat/port/threadx/zephyr_kernel_os_impl.h`）が互換層のヘッダーを読まずに単独でコンパイルできること |
+| `zephyr_kernel_os_impl` | ThreadX の部分（`common/compat/port/threadx/zephyr_kernel_os_impl.h`）が互換層のヘッダーを読まないこと（ビルドが ThreadX と自分のヘッダーだけで単独でコンパイルする） |
 | `zephyr_kernel_test` | 互換層のカーネル（`common/tests/zephyr_kernel/zephyr_kernel_test.c` の 22 項目を 2 回。2 回目は 1 回目のオブジェクトとスタックを使い直す）。ハードウェアの割り込みからの起床、実時間の確認、tick の追いつきは飛ばす。テストの tick は 1 tick の ThreadX のタイマー。ThreadX の部分は `threadx/tests/compat/` |
-| `i2c_dw` | FreeRTOS 版のテストの本体（`freertos/tests/i2c_dw/main.c`）を ThreadX の部分（`threadx/tests/i2c_dw/i2c_dw_test_os.c`）と一緒に。項目は [DesignWare I2C のコア](../common/drivers/i2c_dw/README_ja.md#テスト) |
+| `i2c_dw_i2c0`・`i2c_dw_i2c1` | FreeRTOS 版のテストの本体（`freertos/tests/i2c_dw/main.c`）を ThreadX の部分（`threadx/tests/i2c_dw/i2c_dw_test_os.c`）と一緒に。項目は [DesignWare I2C のコア](../common/drivers/i2c_dw/README_ja.md#テスト) |
 | `nina` | FreeRTOS 版のテストの本体（`freertos/tests/nina/main.c`）を `threadx/tests/nina/nina_test_os.c` と一緒に。項目は [NINA-W102 のドライバー](../common/drivers/nina/README_ja.md#テスト) |
 
 ## 実機の試験用ファームウェア（`tests/board_kernel`）

@@ -701,7 +701,8 @@ ThreadX の内部（`_tx_thread_preempt_disable` など）を使うところの�
 
 ## テスト
 
-ホストテストは `common/tests/run.sh` にあり、各 OS の `script/host_tests.sh` が自分のテストの前に動かします。実機は要りません。
+ホストテストは `common/tests/run.sh` にあり、Zephyr 版と NuttX 版の `script/host_tests.sh` が自分のテストの前に、FreeRTOS 版と ThreadX 版の
+ホストテストがテスト `common` として動かします。実機は要りません。
 
 - **偽のカーネルの上の互換層**（`common/tests/zephyr_fakes`: OS の部分 `zephyr_os*.h` とその関数）: RTIO（プール、完了、multishot、キャンセル、
   ワークキュー）の `zephyr_rtio`、ワーク（submit、schedule、reschedule、cancel）の `zephyr_work`、最小の MQTT クライアント（`common/services/imu/internal/mqtt_min.c`）の

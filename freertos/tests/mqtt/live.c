@@ -8,8 +8,9 @@
  * zsock_*() calls of
  * freertos/tests/telnet/host_sock.c (the host's sockets with the NINA's
  * limits and waits; a small send buffer, so that a receiver that stops
- * reading blocks the sends soon).  freertos/script/host_tests.sh starts the
- * receiver on 127.0.0.1 and then this program:
+ * reading blocks the sends soon).  tests/mqtt/live.py (a test of
+ * freertos/tests/host_tests.cmake) starts the receiver on 127.0.0.1 and then
+ * this program:
  *
  *   live <port> <seconds>
  *

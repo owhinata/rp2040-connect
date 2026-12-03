@@ -53,11 +53,14 @@ cmake --build --preset usb-console
 ## ホストテスト
 
 ```bash
-threadx/script/host_tests.sh [-v]
+cd threadx
+cmake --workflow --preset host-tests
 ```
 
-共有ソースのテストと、ThreadX の部分（互換層のカーネルの部分、I2C と NINA の待ち）のテストを、ThreadX の Linux 用のポートの上で
-走らせます（約 25 秒）。ボードは要りません。項目は [`design/threadx-port-ja.md`](../design/threadx-port-ja.md#ホストテスト) にあります。
+共有ソースのテストと、ThreadX の部分（互換層のカーネルの部分、I2C と NINA の待ち）のテストを、ThreadX の Linux 用のポートの上で、
+ホストの `cc` と `ctest` で走らせます（約 25 秒。ビルドのディレクトリーは `threadx/build/host-tests`）。Linux 用のポートの上の
+テストは 1 つずつ走り、負荷の高いホストではまれに落ちます（もう一度走らせると分かります）。ボードは要りません。項目は
+[`design/threadx-port-ja.md`](../design/threadx-port-ja.md#ホストテスト) にあります。
 
 ## 書き込み
 
@@ -93,7 +96,6 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 | `../common/` の各部品の `port/pico_sdk/` | Pico SDK の上の OS で共有する部分（FreeRTOS 版と同じ） |
 | `../common/drivers/<ドライバー>/port/threadx/` | ドライバーの待ちとロック |
 | `tests/` | ホストテストと、実機の試験用のファームウェア `board_kernel`（[`design/threadx-port-ja.md`](../design/threadx-port-ja.md)） |
-| `script/` | `host_tests.sh` |
 | `format.cmake` | ターゲット `format`・`format-check` が対象にするソース |
 | `CMakeLists.txt`、`CMakePresets.json` | ビルドの最上位（Pico SDK、続いて `app/APP`）とそのプリセット |
 | `pico-sdk.cmake`、`threadx.cmake` | 取得するもののバージョンとハッシュ（Pico SDK、ツールチェーン、`clang-format`。カーネル） |

@@ -8,7 +8,7 @@
  * from its tick interrupt instead).  The test runs twice (the second run
  * reuses the objects of the first) in a thread of the layer at the shell's
  * priority; the exit status is 0 if no test failed.  Built and run by
- * threadx/script/host_tests.sh.
+ * threadx/tests/host_tests.cmake.
  */
 
 #include <errno.h>

@@ -12,12 +12,23 @@
 #   cmake --build --preset usb-console --target format        rewrite it
 #   cmake --preset board_kernel           the kernel test firmware
 #   cmake --build --preset board_kernel   (tests/board_kernel)
+#   cmake --workflow --preset host-tests  the host tests (tests/host_tests.cmake)
 #
 # The Pico SDK, the toolchain and ThreadX are fetched at the first
 # configuration (pico-sdk.cmake, threadx.cmake).  The firmware's own part
 # is app/APP/CMakeLists.txt or tests/APP/CMakeLists.txt.
 
 cmake_minimum_required(VERSION 3.13)
+
+# The host tests (HOST_TESTS, the preset host-tests): a project of their
+# own with the host's compiler, without the Pico SDK and its toolchain.
+if(HOST_TESTS)
+  cmake_minimum_required(VERSION 3.25)
+  project(threadx_host_tests C)
+  enable_testing()
+  include(${CMAKE_CURRENT_LIST_DIR}/tests/host_tests.cmake)
+  return()
+endif()
 
 set(PICO_BOARD arduino_nano_rp2040_connect)
 

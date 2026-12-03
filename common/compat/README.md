@@ -844,7 +844,8 @@ idle, the fatal errors and the threads are in [`design/threadx-port.md`](../../d
 
 ## Tests
 
-The host tests are in `common/tests/run.sh`, which each OS's `script/host_tests.sh` runs before its own tests.
+The host tests are in `common/tests/run.sh`, which the Zephyr and NuttX builds' `script/host_tests.sh` run before
+their own tests and the FreeRTOS and ThreadX builds' host tests run as their test `common`.
 They need no board.
 
 - **The layer on the fake kernel** (`common/tests/zephyr_fakes`: the OS part, `zephyr_os*.h`, and its functions):

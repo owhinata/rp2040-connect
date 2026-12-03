@@ -51,10 +51,14 @@ path. `cmake --workflow --preset usb-console` runs both steps. The presets are i
 ## Host tests
 
 ```bash
-contiki/script/host_tests.sh [-v]
+cd contiki
+cmake --workflow --preset host-tests
 ```
 
-They build Contiki-NG's kernel and the platform (the clock, the wake-up of the event timers, the idle wait,
+The preset `host-tests` configures `contiki/build/host-tests` with the host's `cc` (no Pico SDK, no Arm
+toolchain), builds the test programs and runs them with `ctest` (the three steps one by one:
+`cmake --preset host-tests`, `cmake --build --preset host-tests`, `ctest --preset host-tests`; `-V` shows the
+tests' output, `-R NAME` runs some). The tests are in `contiki/tests/host_tests.cmake`. They build Contiki-NG's kernel and the platform (the clock, the wake-up of the event timers, the idle wait,
 the real-time timer, the levels with their timers and lock), the key-value store (reading and writing an area that another OS's firmware left)
 and the shell (the USB session, the commands, the commands that wait, the part of the Zephyr
 compatibility layer it uses, this build's part of the record of fatal errors, `imu`), Wi-Fi (the FreeRTOS build's inputs and outputs on a fake module), I2C0 (the same register accesses as the C driver on a
@@ -62,7 +66,7 @@ simulated chip) the LSM6DSOX (the same bus traffic as the C driver on a simulate
 simulated module; the board's DMA and line interrupts), the sockets, the time synchronization, the MQTT
 transport, Telnet and `zperf` (the same calls and traffic as the C on a simulated module, network and clients; in the shell's test,
 `imu start`, `imu stop`, `ntp status` and `date` with a fake broker and NTP server) with the host's `cc`, on
-fakes of the Pico SDK and the flash, and run them (about a minute). No board is needed.
+fakes of the Pico SDK and the flash, and run them (about 15 s). No board is needed.
 
 ## Flashing
 
@@ -166,7 +170,6 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
 | `contiki-ng.cmake` | Fetches Contiki-NG (version and hash) and applies the patches of `patches/contiki-ng/` |
 | `pico-sdk.cmake` | Fetches the Pico SDK, the Arm GNU Toolchain and `clang-format` (versions and hashes) |
 | `patches/contiki-ng/` | The local patches of Contiki-NG (the hooks around a process's call, for `ps`) |
-| `tests/` | The host tests and the Pico SDK's fakes |
-| `CMakeLists.txt`, `CMakePresets.json` | The top of the build (the Pico SDK, then `app/APP`) and its presets |
+| `tests/` | The host tests (`host_tests.cmake`) and the Pico SDK's fakes |
+| `CMakeLists.txt`, `CMakePresets.json` | The top of the build (the Pico SDK, then `app/APP`; or the host tests) and its presets |
 | `format.cmake` | The sources the targets `format` and `format-check` cover |
-| `script/` | `host_tests.sh` |

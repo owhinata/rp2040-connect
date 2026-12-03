@@ -44,7 +44,7 @@
  *
  * The test port's tick is 1 ms (tests/compat/FreeRTOSConfig.h), as the
  * board's, so the polls are 2 ticks apart.  It waits for the real intervals: about
- * 12 s.  Built and run by freertos/script/host_tests.sh.
+ * 12 s.  Built and run by freertos/tests/host_tests.cmake.
  */
 
 #include <arpa/inet.h>

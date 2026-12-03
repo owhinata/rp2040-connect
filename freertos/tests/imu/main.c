@@ -15,7 +15,7 @@
  * (common/services/imu/imu_raw_mqtt.c) have their own tests, freertos/tests/time_sync
  * and freertos/tests/mqtt.
  *
- * Built and run by freertos/script/host_tests.sh.
+ * Built and run by freertos/tests/host_tests.cmake.
  */
 
 #include <assert.h>

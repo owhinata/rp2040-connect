@@ -29,7 +29,7 @@
  *   idle, all of it the interval since the previous list;
  * - the check of the stack's bottom at each executor handler's exit.
  *
- * Built and run by contiki/script/host_tests.sh.
+ * Built and run by contiki/tests/host_tests.cmake.
  */
 
 #include <errno.h>

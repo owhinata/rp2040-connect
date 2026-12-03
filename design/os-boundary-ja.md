@@ -45,13 +45,13 @@ Rust で書き直した Embassy 版（`embassy/`）は `common/` をビルドし
 カーネルの設定とフック、ビルドのファイル、スクリプト、テストは `<OS>/` に置きます。Pico SDK の上では、
 カーネルを RP2040 で動かすもの（OS のポート。tick、カーネル自身のポートがしないこと、互換層の Pico SDK の上の土台の OS の部分である
 `common/compat/port/fault.h` の `fault_os.c` と `common/compat/port/pico_sdk/idle.c` の `idle_os.h`、ThreadX の実行時間 `run_time.[ch]`）を
-`<OS>/port/` に、残りを `<OS>/app/`・`<OS>/script/`・`<OS>/tests/` に置きます。NuttX 版は、NuttX の
+`<OS>/port/` に、残りを `<OS>/app/`・`<OS>/tests/` に置きます。NuttX 版は、NuttX の
 ビルドが決まった場所に求めるもの（ドライバーとこの移植のアプリの `CMakeLists.txt` と `Kconfig`、そのアプリの `*_main.c`、ボードの起動
 `N-board/`）を `nuttx/` に置きます。共有のシェルのコマンドの NuttX のアプリ（`CMakeLists.txt`・`Kconfig` と、あれば `*_main.c`）は
 そのコマンドの `common/shell/<コマンド>/port/nuttx/` で、`nuttx/apps/CMakeLists.txt` がパスで加えます。
 
 Pico SDK の上の新しい OS が作るのは、`common/compat/port/<OS>/`、`common/shell/kernel/port/<OS>/`、
-`common/drivers/i2c_dw/port/<OS>/`、`common/drivers/nina/port/<OS>/`、`<OS>/port/`、`<OS>/app/`、`<OS>/script/`、
+`common/drivers/i2c_dw/port/<OS>/`、`common/drivers/nina/port/<OS>/`、`<OS>/port/`、`<OS>/app/`、
 `<OS>/tests/` です。
 
 ## 新しい OS で書くもの
@@ -124,8 +124,8 @@ Pico SDK の上の新しい OS が作るのは、`common/compat/port/<OS>/`、`c
   `common/compat/port/<OS>/` の `.c` をすべて加える（T は `zephyr_kernel_os.c`、F には無い）。構成のときに取得するもののバージョンとハッシュ（`<OS>/pico-sdk.cmake`: Pico SDK、
   ツールチェーン、clang-format。`project()` より前に読み込む。`<OS>/<カーネル>.cmake`: カーネルのツリー。どちらも共有の
   `common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake` を呼ぶ）。整形するソースの一覧（`<OS>/format.cmake`。共有の
-  `common/app/port/pico_sdk/pico_sdk_format.cmake` の上で、これがターゲット `format`・`format-check` を加える）、ホストテストのスクリプト
-  （`<OS>/script/host_tests.sh`）、書き込みのスクリプト `script/flash_uf2.sh` の `--target` と USB の製品名。
+  `common/app/port/pico_sdk/pico_sdk_format.cmake` の上で、これがターゲット `format`・`format-check` を加える）、ホストテストの定義
+  （`<OS>/tests/host_tests.cmake`。共有の `common/tests/host_tests.cmake` の上で。プリセット `host-tests` では最上位のファイルがファームウェアの代わりに読み込む）、書き込みのスクリプト `script/flash_uf2.sh` の `--target` と USB の製品名。
 - ホストテスト: 互換層のカーネルのホストテストの OS の部分（`zephyr_kernel_test_os_impl.h` とプラットフォームの部分）、ドライバーの待ちの
   テストの OS の部分（F のテストの本体 `freertos/tests/{i2c_dw,nina}/main.c` を、カーネルごとの部分 `*_test_os.[ch]` と一緒にコンパイルする。
   T は `threadx/tests/i2c_dw/`・`threadx/tests/nina/`）。
@@ -142,9 +142,9 @@ T が書いたもの（`wc -l`。括弧の中はコメントと空行を除い�
 | 優先度と時分割 | `common/compat/port/threadx/priorities_os.h` | 78（10） |
 | Pico SDK のロックの連携 | `threadx/port/pico_sdk_interop.c`、`.h`、`.cmake` | 254（126） |
 | ドライバーの待ち | `common/drivers/i2c_dw/port/threadx/i2c_dw_os_impl.h` 313、`common/drivers/nina/port/threadx/nina_os.c` 510・`nina_bus_dma_os_impl.h` 106 | 929（439） |
-| ビルド | `threadx/CMakeLists.txt`、`CMakePresets.json`、`threadx/app/usb-console/CMakeLists.txt`、`threadx/port/threadx_kernel.cmake`。取得するもののバージョン `threadx/pico-sdk.cmake`、`threadx/threadx.cmake` | 348（177） |
-| ファームウェアの合計 | | 2,997（1,437） |
-| ホストテストのスクリプトと整形の一覧 | `threadx/script/host_tests.sh`、`threadx/format.cmake` | 231（137） |
+| ビルド | `threadx/CMakeLists.txt`、`CMakePresets.json`、`threadx/app/usb-console/CMakeLists.txt`、`threadx/port/threadx_kernel.cmake`。取得するもののバージョン `threadx/pico-sdk.cmake`、`threadx/threadx.cmake` | 387（218） |
+| ファームウェアの合計 | | 3,036（1,478） |
+| ホストテストの定義と整形の一覧 | `threadx/tests/host_tests.cmake`、`threadx/format.cmake` | 216（108） |
 | ホストテスト | `threadx/tests/compat/`、`i2c_dw/`、`nina/` | 1,426（948） |
 | 実機の試験用ファームウェア（任意） | `threadx/tests/board_kernel/` | 1,343（933） |
 

@@ -9,7 +9,7 @@
  * it wraps.  The windows before a wait's block (nina_test_os_dma_window()
  * and the others) wrap the binding's tx_semaphore_get(),
  * _txe_semaphore_get() with ThreadX's error checks (-Wl,--wrap,
- * host_tests.sh), on the semaphores' names.  A wake-up that is not a wait's
+ * host_tests.cmake), on the semaphores' names.  A wake-up that is not a wait's
  * own is a post of the Wi-Fi thread's wake-up (a semaphore of its own here,
  * kept until the Wi-Fi tests below).
  *

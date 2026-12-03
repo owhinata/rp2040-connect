@@ -119,7 +119,7 @@ unsigned int i2c_dw_test_os_sem_waiters(i2c_dw_os_sem_t *sem)
 
 /* The window between a wait's look at the count and its block: the wait
  * reads the tick count there (the only FreeRTOS call between the two), so
- * the wrapped xTaskGetTickCount() (-Wl,--wrap, host_tests.sh) gives the
+ * the wrapped xTaskGetTickCount() (-Wl,--wrap, host_tests.cmake) gives the
  * armed semaphore once, as an interrupt handler would at that moment, while
  * the waiter is on its list.
  */

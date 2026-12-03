@@ -46,7 +46,7 @@
  *
  * The test port's tick is 1 ms (tests/compat/FreeRTOSConfig.h).  It waits
  * for the real intervals: about 20 s.  Built and run by
- * freertos/script/host_tests.sh.
+ * freertos/tests/host_tests.cmake.
  */
 
 #include <arpa/inet.h>

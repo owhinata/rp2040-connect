@@ -38,7 +38,7 @@
  * board).  The shell's calloc(), malloc() and free() run with the
  * scheduler suspended (the POSIX port may switch threads inside the C
  * library's locks).
- * Built and run by freertos/script/host_tests.sh.
+ * Built and run by freertos/tests/host_tests.cmake.
  */
 
 #include <assert.h>

@@ -630,7 +630,7 @@ Pico SDK directly, not on the layer. What they wait on are `TX_SEMAPHORE`s the d
 
 ## Tests
 
-`common/tests/run.sh` runs the core's tests, and each OS's `host_tests.sh` runs its bindings' tests after them. None needs
+`common/tests/run.sh` runs the core's tests, and each OS's host tests run its bindings' tests. None needs
 the board.
 
 | Test | Place | What it checks |
@@ -653,7 +653,7 @@ the board.
 | `nina_netdev` | `nuttx/tests/nina_netdev.c` | `wlan0` and wapi's ioctls on the core |
 | `nina_wifi_mgmt` | `nuttx/tests/nina_wifi_mgmt.c` | The applications' Wi-Fi management |
 | `nina_passthrough` | `nuttx/tests/nina_passthrough.c` | The confirmation word, argument counts and messages of `nina passthrough`. The NuttX side (the interrupts, threads and cdcacm together) has no host test |
-| `nina` | `freertos/tests/nina/` | The NINA's SPI and line boundary (with the long transfers by DMA on a fake DMA: the threshold, SPI1's state at the end, the shared DMA_IRQ_1, timeout and abort, a lost byte, a bus error, the transfer after each, a channel that does not stop, no free channel, the logged messages) and the FreeRTOS binding of `nina_os.h` (no compatibility layer; built twice, with a 1 ms and a 4 ms tick): the wait for READY on its interrupt, the waits for the IRQ line's edges (two tasks woken by one edge, the timeout), the shared bank interrupt, the locks, the Wi-Fi thread's wake-up, the sleeps' tick counts, the clock across the tick's wrap |
+| `nina_1000hz`, `nina_250hz` | `freertos/tests/nina/` | The NINA's SPI and line boundary (with the long transfers by DMA on a fake DMA: the threshold, SPI1's state at the end, the shared DMA_IRQ_1, timeout and abort, a lost byte, a bus error, the transfer after each, a channel that does not stop, no free channel, the logged messages) and the FreeRTOS binding of `nina_os.h` (no compatibility layer; built twice, with a 1 ms and a 4 ms tick): the wait for READY on its interrupt, the waits for the IRQ line's edges (two tasks woken by one edge, the timeout), the shared bank interrupt, the locks, the Wi-Fi thread's wake-up, the sleeps' tick counts, the clock across the tick's wrap |
 | `socket` | `freertos/tests/socket/` | The NINA's sockets on the compatibility layer: descriptors, the wait loops, options, poll, the descriptor locks, name resolution |
 | `wifi` | `freertos/tests/wifi/` | The interface, events, credentials, reconnection, `wifi` and `ifconfig`, the scans by the firmware's bits (keeping the link, asynchronous, failing, not ending, a disconnection during the scan, 3.0.2) |
 | `nina` | `threadx/tests/nina/` | The FreeRTOS build's test body (`freertos/tests/nina/main.c`) with `threadx/tests/nina/nina_test_os.c` (on ThreadX's Linux port): the SPI and line boundary and the DMA, the READY and event interrupts, the locks, sleeps, the clock; and also calls before the kernel, a post to the Wi-Fi thread before its first wait, priority inheritance across two mutexes, the window right before a wait |

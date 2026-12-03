@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# The socket layer's host tests (contiki/lib/sock), with the host's cc, in
-# the form of contiki/script/host_tests.sh:
+# The socket layer's host tests (contiki/lib/sock), with the host's cc, as
+# contiki/tests/host_tests.cmake builds the others (its test "sock" runs
+# this script):
 #
 # - sock_ref, sock_contiki: the differential test.  The Zephyr and FreeRTOS
 #   builds' socket offload (common/drivers/nina/port/zephyr/nina_socket.c
@@ -46,7 +47,7 @@ verbose=0
 case "${1:-}" in
   "") ;;
   -v) verbose=1 ;;
-  -h|--help) sed -n '3,41p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '3,42p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
@@ -57,7 +58,7 @@ os=contiki-ng/os
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 
-# As host_tests.sh builds the platform's tests.
+# As host_tests.cmake builds the platform's tests.
 defs=(-DCONTIKI=1 -DCONTIKI_TARGET_RP2040=1 '-DCONTIKI_TARGET_STRING="rp2040"'
       '-DPROJECT_CONF_PATH="project-conf.h"' -DNETSTACK_CONF_WITH_NULLNET=1
       -DMAC_CONF_WITH_NULLMAC=1 -DROUTING_CONF_NULLROUTING=1)

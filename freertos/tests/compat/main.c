@@ -6,7 +6,7 @@
  * as app_tick_hook()).  The test runs twice (the second run reuses the
  * objects of the first) in a task at the shell's priority; the exit status is
  * 0 if no test failed.
- * Built and run by freertos/script/host_tests.sh.
+ * Built and run by freertos/tests/host_tests.cmake.
  */
 
 #include <errno.h>

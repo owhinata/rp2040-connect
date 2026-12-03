@@ -50,7 +50,7 @@
  *   after zsock_freeaddrinfo());
  * - the constants of the network headers against Zephyr's values.
  *
- * Built and run by freertos/script/host_tests.sh.
+ * Built and run by freertos/tests/host_tests.cmake.
  */
 
 #undef NDEBUG

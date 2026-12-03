@@ -37,7 +37,7 @@
  *   runs its work); a call that fails turns the interrupt off; the disable
  *   turns it off and removes the callback.
  *
- * Built and run by freertos/script/host_tests.sh.
+ * Built and run by freertos/tests/host_tests.cmake.
  */
 
 #include <assert.h>

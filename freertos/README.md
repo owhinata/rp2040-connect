@@ -63,13 +63,15 @@ At the first build the Pico SDK fetches the source of `picotool` from GitHub and
 ## Host tests
 
 ```bash
-freertos/script/host_tests.sh [-v]
+cd freertos
+cmake --workflow --preset host-tests
 ```
 
-Runs the tests of the shared sources and of the parts of the FreeRTOS build on the host (about 2 minutes).
-No board is needed. It uses the kernel (fetched when missing by `freertos/FreeRTOS-Kernel.cmake`) and the host's `cc`; some tests also use
-`python3`, `iperf3` and `host/.venv` and are skipped without them. The list is in
-[`design/freertos-port.md`](../design/freertos-port.md#host-tests).
+Runs the tests of the shared sources and of the parts of the FreeRTOS build on the host (about 1.5 minutes). No board is
+needed. It configures `freertos/build/host-tests` with the host's `cc` (no Pico SDK, no Arm toolchain), builds the tests and
+runs them with `ctest`, 4 at a time. `ctest --preset host-tests -V` shows the output, `-R NAME` runs some of them. The kernel
+is fetched at the configuration when missing. Some tests use `python3`, `iperf3` and `host/.venv` and are reported as
+skipped without them. The list is in [`design/freertos-port.md`](../design/freertos-port.md#host-tests).
 
 ## Flashing
 
@@ -184,8 +186,7 @@ The console is the USB CDC ACM port (UART0 is not used). Opening a terminal show
 | `../common/compat/port/freertos/`, `../common/shell/kernel/port/freertos/` | The FreeRTOS part of the Zephyr compatibility layer (the kernel's basic operations, the priorities) and of the kernel commands (`ps` in `kernel_shell_pico_sdk_os.c`) |
 | `port/pico_sdk/` of the parts of `../common/` | What the builds on the Pico SDK share: the USB serial console and the standard output, the KV flash, GPIO, the drivers' SPI, DMA and pins, and the cmake files that bring them into the build. The steps of the start that `main()` calls and the command table are in `../common/app/port/pico_sdk/`; the idle pass, the fatal errors and the interrupt stack in `../common/compat/port/pico_sdk/` |
 | `../common/drivers/<driver>/port/freertos/` | The drivers' waits and locks |
-| `tests/` | Host tests |
-| `script/` | `host_tests.sh` |
+| `tests/` | Host tests (listed in `host_tests.cmake`) |
 | `format.cmake` | The sources the targets `format` and `format-check` cover |
 | `CMakeLists.txt`, `CMakePresets.json` | The top of the build (the Pico SDK, then `app/APP`) and its presets |
 | `pico-sdk.cmake`, `FreeRTOS-Kernel.cmake` | The versions and hashes of what the build fetches (the Pico SDK, the toolchain, `clang-format`; the kernel) |

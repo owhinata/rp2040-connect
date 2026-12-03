@@ -52,15 +52,15 @@ A file that implements a header of `common/<module>/port/` is in `common/<module
 on the Pico SDK, what makes the kernel run on the RP2040 (the OS's port: the tick, what else the kernel's
 own port does not do, and the OS parts of the layer's Pico SDK foundation, `fault_os.c` for
 `common/compat/port/fault.h` and `idle_os.h` for `common/compat/port/pico_sdk/idle.c`, with ThreadX's run
-times `run_time.[ch]`) in `<os>/port/`, the rest in `<os>/app/`, `<os>/script/` and `<os>/tests/`. The NuttX build keeps in `nuttx/` what NuttX's build expects in place: the
+times `run_time.[ch]`) in `<os>/port/`, the rest in `<os>/app/` and `<os>/tests/`. The NuttX build keeps in `nuttx/` what NuttX's build expects in place: the
 `CMakeLists.txt` and `Kconfig` files of the drivers and of the port's applications, those applications'
 `*_main.c`, the board's start (`N-board/`); a shared shell command's NuttX application (its `CMakeLists.txt`,
 `Kconfig` and, where it has one, its `*_main.c`) is the command's `common/shell/<command>/port/nuttx/`, which
 `nuttx/apps/CMakeLists.txt` adds by path.
 
 A new OS on the Pico SDK creates `common/compat/port/<os>/`, `common/shell/kernel/port/<os>/`,
-`common/drivers/i2c_dw/port/<os>/`, `common/drivers/nina/port/<os>/`, `<os>/port/`, `<os>/app/`,
-`<os>/script/` and `<os>/tests/`.
+`common/drivers/i2c_dw/port/<os>/`, `common/drivers/nina/port/<os>/`, `<os>/port/`, `<os>/app/` and
+`<os>/tests/`.
 
 ## What a new OS writes
 
@@ -154,7 +154,8 @@ from what F and T share (the modules' `port/pico_sdk/` and `port/generic/`,
   `<os>/<kernel>.cmake`: the kernel's tree; both call the shared
   `common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake`), the list of the sources to format
   (`<os>/format.cmake`, on the shared `common/app/port/pico_sdk/pico_sdk_format.cmake`, which adds the
-  targets `format` and `format-check`), the host tests' script (`<os>/script/host_tests.sh`), and the
+  targets `format` and `format-check`), the host tests' definitions (`<os>/tests/host_tests.cmake`, on the shared
+  `common/tests/host_tests.cmake`; the top file reads it instead of the firmware with the preset `host-tests`), and the
   build's `--target` and USB product name in the flash script `script/flash_uf2.sh`;
 - host tests: the OS part of the host test of the layer's kernel (`zephyr_kernel_test_os_impl.h` and the
   platform part), and the OS part of the tests of the drivers' waits (the FreeRTOS build's test bodies
@@ -174,9 +175,9 @@ What T wrote (`wc -l`; in brackets the lines without comments and blank lines, f
 | Priorities and time slices | `common/compat/port/threadx/priorities_os.h` | 78 (10) |
 | The Pico SDK's locks | `threadx/port/pico_sdk_interop.c`, `.h`, `.cmake` | 254 (126) |
 | The drivers' waits | `common/drivers/i2c_dw/port/threadx/i2c_dw_os_impl.h` 313, `common/drivers/nina/port/threadx/nina_os.c` 510, `nina_bus_dma_os_impl.h` 106 | 929 (439) |
-| Build | `threadx/CMakeLists.txt`, `CMakePresets.json`, `threadx/app/usb-console/CMakeLists.txt`, `threadx/port/threadx_kernel.cmake`; the versions of what it fetches, `threadx/pico-sdk.cmake`, `threadx/threadx.cmake` | 348 (177) |
-| Firmware total | | 2,997 (1,437) |
-| Host tests' script and the list to format | `threadx/script/host_tests.sh`, `threadx/format.cmake` | 231 (137) |
+| Build | `threadx/CMakeLists.txt`, `CMakePresets.json`, `threadx/app/usb-console/CMakeLists.txt`, `threadx/port/threadx_kernel.cmake`; the versions of what it fetches, `threadx/pico-sdk.cmake`, `threadx/threadx.cmake` | 387 (218) |
+| Firmware total | | 3,036 (1,478) |
+| Host tests' definitions and the list to format | `threadx/tests/host_tests.cmake`, `threadx/format.cmake` | 216 (108) |
 | Host tests | `threadx/tests/compat/`, `i2c_dw/`, `nina/` | 1,426 (948) |
 | Board test firmware (optional) | `threadx/tests/board_kernel/` | 1,343 (933) |
 

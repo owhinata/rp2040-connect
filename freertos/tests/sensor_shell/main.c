@@ -55,7 +55,7 @@
  *   subcommand, the device name and the channels of "sensor get" from their
  *   dynamic sets, then the line runs.
  *
- * Built and run by freertos/script/host_tests.sh (skipped when ST's
+ * Built and run by freertos/tests/host_tests.cmake (skipped when ST's
  * lsm6dso_reg.c cannot be fetched).
  */
 

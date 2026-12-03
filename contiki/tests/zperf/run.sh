@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# The host tests of "zperf" (contiki/lib/zperf), with the host's cc, in the
-# form of contiki/script/host_tests.sh:
+# The host tests of "zperf" (contiki/lib/zperf), with the host's cc, as
+# contiki/tests/host_tests.cmake builds the others (its test "zperf" runs
+# this script):
 #
 # - zperf_ref, zperf_contiki: the iperf3's differential test.  The other
 #   builds' iperf3 (common/compat/zperf_iperf3.c, as it is) as the Embassy
@@ -52,7 +53,7 @@ while (( $# )); do
   case $1 in
     -v) verbose=1 ;;
     -k) keep=$(realpath -m "${2:?-k needs a directory}"); shift ;;
-    -h|--help) sed -n '3,45p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '3,46p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
   esac
   shift
@@ -71,7 +72,7 @@ nina=$common/drivers/nina
 zref=../embassy/tools/zperf-ref
 prelude=$compat/port/generic/common_prelude.h
 
-# As host_tests.sh builds the platform's tests.
+# As host_tests.cmake builds the platform's tests.
 defs=(-DCONTIKI=1 -DCONTIKI_TARGET_RP2040=1 '-DCONTIKI_TARGET_STRING="rp2040"'
       '-DPROJECT_CONF_PATH="project-conf.h"' -DNETSTACK_CONF_WITH_NULLNET=1
       -DMAC_CONF_WITH_NULLMAC=1 -DROUTING_CONF_NULLROUTING=1)

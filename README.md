@@ -355,7 +355,7 @@ the RAM log's ring and the key-value store (`common/tests/run.sh`) run first.
 
 The Embassy build's host tests are `embassy/script/host_tests.sh`: the Rust crates' tests and the tests that give the
 same inputs to the C of `common/` and to the Rust and compare the results ([`embassy/README.md`](embassy/README.md)).
-The Contiki-NG build's are `contiki/script/host_tests.sh` ([`contiki/README.md`](contiki/README.md)).
+The Contiki-NG build's are `cmake --workflow --preset host-tests` in `contiki/` ([`contiki/README.md`](contiki/README.md)).
 
 To check on hardware, follow the usage steps with the receiver running and look at its
 summary (missing batches, valid and reversed times) and at the errors in `imu status`.

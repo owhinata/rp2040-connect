@@ -9,8 +9,9 @@
 # the I2C core matches the Zephyr build's patched driver and that the sensor shell and the I2C
 # shell are the files of the patched tree run when the tree is there).  tests/app_threads.py checks the
 # application's table of threads against the sources and the build files.
-# The script/host_tests.sh of zephyr/, nuttx/, freertos/ and threadx/ run this
-# before their own tests.
+# zephyr/script/host_tests.sh and nuttx/script/host_tests.sh run this before their own
+# tests; the host tests of freertos/ and threadx/ run it as their test "common"
+# (common/tests/host_tests.cmake).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)

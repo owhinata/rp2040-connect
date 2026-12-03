@@ -7,19 +7,10 @@
 #
 #   THREADX_PATH   that directory
 #
-# Two ways to use it:
-#
-#   include(<this file>)   from a build, at configure time
-#                          (threadx/port/threadx_kernel.cmake)
-#   cmake -P <this file>   from a script that needs the tree without a
-#                          firmware build (threadx/script/host_tests.sh);
-#                          the exit status is not 0 when it cannot be had
-#
-# With the tree in place no network is needed.
-
-if(CMAKE_SCRIPT_MODE_FILE)
-  cmake_minimum_required(VERSION 3.13)
-endif()
+# It is included at configure time by the firmware's build
+# (threadx/port/threadx_kernel.cmake) and by the host tests
+# (threadx/tests/host_tests.cmake).  With the tree in place no network is
+# needed.
 
 include(${CMAKE_CURRENT_LIST_DIR}/../common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake)
 

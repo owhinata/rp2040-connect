@@ -209,7 +209,7 @@ Not verified:
 Verified on the board (2026-11-24, once each):
 
 - On the host: the compatibility layer's kernel test (22 items) and the waits of the I2C and NINA drivers, on
-  ThreadX's Linux port (`threadx/script/host_tests.sh`).
+  ThreadX's Linux port (`threadx/tests/host_tests.cmake`).
 - The test firmware on the board (`threadx/tests/board_kernel`): the layer's kernel test (22 items, with the
   wake-up from an interrupt, the tick's catch-up and the real time that the host skips), a wake-up inside the
   lock and nesting, an alarm interrupt inside the lock, the idle windows and run times, and the interop with the
@@ -275,12 +275,12 @@ The commands for building, flashing and the host tests are in each build's READM
 |---|---|---|
 | Zephyr | [README](../README.md) | `zephyr/script/host_tests.sh` |
 | NuttX | [`nuttx/README.md`](../nuttx/README.md) | `nuttx/script/host_tests.sh` |
-| FreeRTOS | [`freertos/README.md`](../freertos/README.md) | `freertos/script/host_tests.sh` |
-| ThreadX | [`threadx/README.md`](../threadx/README.md) | `threadx/script/host_tests.sh` |
+| FreeRTOS | [`freertos/README.md`](../freertos/README.md) | `cmake --workflow --preset host-tests` in `freertos/` |
+| ThreadX | [`threadx/README.md`](../threadx/README.md) | `cmake --workflow --preset host-tests` in `threadx/` |
 | Embassy | [`embassy/README.md`](../embassy/README.md) | `embassy/script/host_tests.sh` |
 
 Each build has one configuration (the Zephyr build's is `prj.conf`); RAW streaming and time stamping are always
-included. The `host_tests.sh` of every OS build (not the Embassy build's) first runs the host tests of the shared sources (`common/tests/run.sh`),
+included. The host tests of every OS build (not the Embassy build's) run the host tests of the shared sources (`common/tests/run.sh`) too,
 whose `fifo_words`, `imu_raw_packet`, `imu_raw_batch`, `imu_raw_queue`,
 `imu_raw_status`, `imu_raw_time`, `imu_tick_clock`, `time_offset`, `lsm6dso_cal`, `lsm6dso_zero` and others
 cover the
@@ -882,7 +882,8 @@ verified on each build is collected in "Verified on hardware" in section 1.
 The four builds share the OS-independent code and the drivers and services written on Zephyr's API as
 single files in the repository's `common/`. The Zephyr build compiles them on Zephyr itself; the NuttX,
 FreeRTOS and ThreadX builds compile them on a compatibility layer that provides Zephyr's API under Zephyr's names. The
-host tests (`common/tests/run.sh`) run first in the `host_tests.sh` of each of the four builds.
+host tests (`common/tests/run.sh`) run in the host tests of each of the four builds (first in the scripts of the Zephyr and
+NuttX builds, as the test `common` in those of the FreeRTOS and ThreadX builds).
 
 | Place | Contents | Builds |
 |---|---|---|
