@@ -432,7 +432,7 @@ driver's binding) is listed in [The boundary between the shared code and an OS](
 ## Performance of the four OS builds and the Embassy build
 
 Measured on the same board, PC, access point and receiver (`imu-host check`), flashing one firmware after the other. `cpu_active`
-while sending was measured on all five on the same day (2026-12-01) in the same way: flash, wait for the Wi-Fi connection and the
+while sending was measured on all six on the same day (2026-12-03) in the same way: flash, wait for the Wi-Fi connection and the
 time synchronization, `imu-host check`, `imu start`, 70 seconds, `imu stop`, then `cpu_active` of `imu status` (the share of the
 time from start to stop; no `ps` in between). Two runs each (the first right after flashing, then one more); no run had missing
 batches, a FIFO overrun or an error in `dmesg`. The other rows are from 2026-11-18 for the four OS builds (2026-11-24 for ThreadX)
@@ -442,16 +442,17 @@ OS builds were taken).
 
 | Item | Zephyr build | NuttX build | FreeRTOS build | ThreadX build | Embassy build | Contiki-NG build |
 |---|---|---|---|---|---|---|
-| `cpu_active` while sending (2026-12-02; the Embassy build 2026-12-01) | 14.4%, 14.4% | 17.0%, 17.0% | 12.9%, 12.9% | 11.6%, 11.6% | 10.1%, 10.1% | 9.6%, 9.6% |
+| `cpu_active` while sending (2026-12-03) | 13.4%, 13.4% | 15.1%, 15.2% | 11.7%, 11.8% | 10.9%, 10.9% | 9.2%, 9.2% | 9.6%, 9.6% |
 | `cpu_active` at rest | not measured | not measured | 0.7% (30 seconds, 3 runs) | 0.5% (17 seconds, 1 run) | 0.4 to 0.5% (32 seconds, 3 runs) | not measured |
 | TCP send (board to PC) | 3.36 and 3.47 Mbit/s (`zperf`) | 3.34 Mbit/s (`iperf`, 1 run) | 3.47 to 3.84 Mbit/s (`zperf`, 3 runs) | 3.62 Mbit/s (`zperf`, 1 run) | 3.44 to 3.59 Mbit/s (`zperf`, 3 runs) | 3.51 Mbit/s (`zperf`, 1 run) |
 | TCP receive (PC to board) | 1.89 and 1.99 Mbit/s (`zperf`) | 1.22 Mbit/s (`iperf`, 1 run) | 2.41 to 2.52 Mbit/s (`zperf`, 3 runs) | 2.52 Mbit/s (`zperf`, 1 run) | 2.26 to 2.32 Mbit/s (`zperf`, 3 runs) | 2.43 Mbit/s (`zperf`, 1 run) |
 | Image size (`.bin`, 2026-11-23) | 378,392 bytes | 287,224 bytes | 240,968 bytes | 248,580 bytes (2026-11-24) | 371,288 bytes (2026-12-01; the range written to the flash) | 261,964 bytes (2026-12-02) |
 
-- The Contiki-NG build's values are from the image of 2026-12-02 (`cpu_active` while sending in the same way as above, two
-  runs, neither with a missing batch; the image keeps the run times for `ps`; the TCP rates with the NINA's patches 0001 to 0007).
-- The Embassy build's value while sending is from the image that keeps the run time of each task for `ps` (the four OS builds
-  also keep the run times of `ps`). Before that accounting was added it measured 9.1% and 9.1%.
+- The values while sending are from images that keep the run times for `ps`, in all six builds.
+- The values while sending are from after the buffers of two copies (the sensor's bytes and the batches to send) were aligned
+  so that both copies run by words. Before that the layout of the image decided whether they ran by bytes, which cost about
+  0.9 points (the values of 2026-12-02 before it were 14.4%, 17.0%, 12.9%, 11.6%, 10.1% and 9.6%).
+- The Contiki-NG build's TCP rates and image size are from the image of 2026-12-02 (the NINA with patches 0001 to 0007).
 - The four OS builds' values while sending are from after the work per FIFO word was made lighter (the images of 2026-12-01
   measured 21.5%, 27.2 to 27.3%, 19.6% and 18.4%). The NuttX build's value is from after its hot kernel code was placed
   together in the flash.

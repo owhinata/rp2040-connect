@@ -89,13 +89,13 @@ build by build.
 | Gyro bias tracking (replayed recordings, during a measurement, `sensor stream`, `imu cal zero`) | Done (§8.5) |
 | Gyro bias tracking: on hardware while moving, rejection of out-of-range readings | Not done (replay and host tests only) |
 
-As a guide to load, `cpu_active` while streaming at 6667 Hz with time stamping is as follows (2026-12-02, the Embassy build 2026-12-01; in
+As a guide to load, `cpu_active` while streaming at 6667 Hz with time stamping is as follows (2026-12-03; in
 the same way: flash, wait for the connection and the time synchronization, then `imu start` to `imu stop` 70 s later with
 `imu-host check`, twice each). It moves with the layout of the image even when nothing else changes.
 
-| Zephyr build | NuttX build | FreeRTOS build | ThreadX build | Embassy build |
-|---|---|---|---|---|
-| 14.4% | 17.0% | 12.9% | 11.6% | 10.1% |
+| Zephyr build | NuttX build | FreeRTOS build | ThreadX build | Embassy build | Contiki-NG build |
+|---|---|---|---|---|---|
+| 13.4% | 15.1% | 11.7% | 10.9% | 9.2% | 9.6% |
 
 The NINA's SPI moves the transfers of 64 bytes or more by DMA while the calling thread waits, and polls the
 shorter ones (the OS sections of [the NINA-W102 driver](../common/drivers/nina/README.md#the-bindings-of-each-os)). In a run with every payload byte set to a known value and checked on
