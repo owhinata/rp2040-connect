@@ -251,6 +251,12 @@ PT_THREAD(nina_cmd_connect_pt(struct nina_cmd *c, uint8_t id, const uint8_t addr
  */
 PT_THREAD(nina_cmd_poll_pt(struct nina_cmd *c, uint8_t id));
 
+/* The buffers of the four commands below (BUF, ADDR, PORT) are read or
+ * written while the protothread runs, across its waits (the C's requests
+ * use them within one blocking call): they stay the caller's, unchanged
+ * and in place, until the protothread ends.
+ */
+
 /* 0x77: LEN bytes of BUF (at most NINA_TCP_MAX_IO).  ret: the bytes the
  * module took (0: none, a full buffer or a failed connection), or -EPROTO.
  */
@@ -268,8 +274,9 @@ PT_THREAD(nina_cmd_sendto_pt(struct nina_cmd *c, uint8_t id, const uint8_t addr[
 PT_THREAD(nina_cmd_recv_pt(struct nina_cmd *c, uint8_t id, void *buf, size_t len));
 
 /* 0x7A: a datagram of at most SIZE bytes (1 to NINA_MAX_IO) into BUF:
- * its sender's address (4 bytes), port (2, network order) and data
- * (BUF holds 6 + SIZE bytes).  ret: the bytes of BUF, or -EPROTO when
+ * its sender's address (4 bytes), port (2, as the module gives it: the
+ * low byte first, the reverse of the network order, as in accept's
+ * answer) and data (BUF holds 6 + SIZE bytes).  ret: the bytes of BUF, or -EPROTO when
  * fewer than 6.
  */
 PT_THREAD(nina_cmd_recvfrom_pt(struct nina_cmd *c, uint8_t id, uint16_t size, uint8_t *buf));

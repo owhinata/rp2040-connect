@@ -434,7 +434,7 @@ same checks and results come in the same order from protothreads.
   process reads it as it asks for each network (it keeps no copy of the list), so a `wifi cred add|delete`
   just after the request takes effect in the connection.
 - The automatic connection (`wifi_profile.c`, a copy of `common/services/wifi_profile/wifi_profile.c`),
-  started by `app_main()`: after a connection request or a disconnection it waits 4 s, connects with the
+  started by `app_main()`: after a reconnect request (at the start, when the driver finds the link lost, `wifi cred auto_connect`) it waits 4 s, connects with the
   stored credentials, and while there is no address tries again every 32 s (a check each second).
   `wifi disconnect` stops it until the next connection request. The C's semaphore (a count of at most 1)
   is a flag that the middle executor's Wi-Fi task raises; the process reads and lowers it at once with the
@@ -746,6 +746,9 @@ The rules for a command's protothread:
 11. **The caller keeps the driver protothread's state** (`struct i2c_dw_xfer`); one state is never used from
    two levels at once. A command is not cancelled while it holds the lock (the cancel is seen after the
    driver's protothread has ended).
+12. **The handler of a waiting command returns 0 once its protothread has started.** A failure found later
+    is printed by the protothread (the C's handler returns the failure, but this shell uses a handler's
+    return value neither for output nor for the next command, so what is seen is the same).
 
 ## Differences from the FreeRTOS build
 

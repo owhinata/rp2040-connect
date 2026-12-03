@@ -346,7 +346,7 @@ RESET GPIO3、IRQ の線 GPIO2（モジュールのイベントの立ち上が�
   `wifi_stored` に渡して 0 を返します（C もこの要求の結果に関わらず 0）。プロセスは保存した順に、受け付けられるまで接続を要求します。資格情報は
   使ったあとに消します。保存した一覧は、C は要求の時に読みますが、ここではプロセスが 1 件ずつ要求する時に読みます（一覧のコピーを持たないため）。
   要求のすぐあとに `wifi cred add|delete` をすると、変えたあとの一覧で接続します。
-- 自動の接続（`wifi_profile.c`。`common/services/wifi_profile/wifi_profile.c` のコピー）: `app_main()` が始めます。接続の要求や切断のあと、4 s 待って
+- 自動の接続（`wifi_profile.c`。`common/services/wifi_profile/wifi_profile.c` のコピー）: `app_main()` が始めます。再接続の要求（起動のとき、ドライバーが切断を検出したとき、`wifi cred auto_connect`）のあと、4 s 待って
   保存した資格情報で接続し、アドレスが無い間は 32 s ごとに（1 s ごとに確かめて）繰り返します。`wifi disconnect` は、次の接続の要求まで止めます。
   C のセマフォー（上限 1）は、中段の Wi-Fi のタスクが立てるフラグで、プロセスは割り込みを止めて読むと同時に下ろします（読んでから下ろすまでの間の要求を失わない）。
 - 接続のあとに始めるもの（時刻同期、自動の接続）は、`NET_EVENT_WIFI_CONNECT_RESULT` のコールバックを `net_mgmt` に足します。コールバックは
@@ -580,6 +580,8 @@ static PT_THREAD(sleep_thread(struct pt *pt, const struct shell *sh))
    `process_post()` を使わない（割り込みから呼べるプロセスの API は `process_poll()` だけ）。
 11. **ドライバーの protothread の状態は呼ぶ側が持つ**（`struct i2c_dw_xfer`）。同じ状態を 2 つの段から同時に使わない。ロックを持ったまま
    取り消さない（取り消しはドライバーの protothread が終わってから見る）。
+12. **待つコマンドのハンドラーは、protothread を始めたら 0 を返す。** あとで分かった失敗は protothread がメッセージで表示する（C のハンドラーは失敗の値を返すが、
+    このシェルはハンドラーの戻り値を表示にも次のコマンドにも使わないので、見える動きは同じ）。
 
 ## FreeRTOS 版との違い
 
