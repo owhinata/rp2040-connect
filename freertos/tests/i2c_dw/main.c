@@ -42,7 +42,8 @@
  * - A NACK: -EIO, the core's two log lines, and the next transfer works.
  * - No interrupt: -ETIMEDOUT after the core's 1000 ms (1001 ticks, then 2),
  *   the abort requested, the interrupts masked, and the next transfer
- *   works (the semaphore was reset).
+ *   resets the controller (I2C0's block reset, one log line) and works
+ *   (the semaphore was reset).
  * - The DMA part (i2c_dw_dma_os_rp2040.c) on its own: the lowest unclaimed channel
  *   of the SDK's record, -EBUSY when none is left; the setup of each side
  *   (addresses, count, CTRL: data size, increments, DREQ 32 or 33, chained
@@ -64,11 +65,17 @@
  *   error, both channels stopped and their late flags (RP2040-E13)
  *   cleared, the controller's abort waited for, the channels unclaimed, and
  *   the next transfer works; no end: -ETIMEDOUT after the core's 1000 ms,
- *   one error; the DMA reads off: the interrupts, no channel; a stop that
- *   does not end: -EIO, one error, the core's log line, the channels kept
- *   (never unclaimed) and the controller quarantined (-EIO for the next
- *   transfer).  The counters (transfers, bytes, errors, fallbacks) after
- *   each.
+ *   one error; the DMA reads off: the interrupts, no channel; a
+ *   controller abort that does not end (SCL held low): -ETIMEDOUT, one
+ *   error, the channels unclaimed, no quarantine; a wedged controller (it
+ *   starts nothing until its block reset): the next transfer starts with
+ *   the reset (RESETS, one log line, the start's registers back, the
+ *   interrupts masked) and works, and the one after needs none; on the
+ *   interrupt path a bus held through two transfers: the second resets
+ *   and times out too, the third resets again and works; a stop of the
+ *   channels that does not end: -EIO, one error, the core's log line, the
+ *   channels kept (never unclaimed) and the controller quarantined for
+ *   good.  The counters (transfers, bytes, errors, fallbacks) after each.
  * - The "i2c" command (common/shell/i2c/i2c_shell.c, the copy of
  *   the Zephyr build's I2C shell, on the shared zshell.c and this
  *   directory's zshell_os_impl.h, whose backend captures): the devices of
@@ -81,8 +88,9 @@
  *   (patch 0004): the write of no bytes refused (-ENOTSUP), every address
  *   probed with a read of one byte, the two answering ones in the table,
  *   "--" for the NACKed ones (no timeout), the note of the one-byte reads
- *   and "2 devices found", then a read that works; "i2c recover" fails
- *   with -ENOTSUP.
+ *   and "2 devices found", then a read that works; "i2c recover" resets
+ *   the controller (nothing printed) and fails with -EBUSY while SDA stays
+ *   low.
  * - The boundary's semaphore and time functions: K_MSEC() rounding plus
  *   one tick, the deadline's last try without waiting, a give from an
  *   interrupt handler and from a task, a give between a wait's look at the
@@ -235,7 +243,69 @@ void gpio_init(uint gpio)
 
 void gpio_set_function(uint gpio, gpio_function_t fn)
 {
-	record("func(%u,%s)", gpio, fn == GPIO_FUNC_I2C ? "i2c" : "?");
+	record("func(%u,%s)", gpio,
+	       fn == GPIO_FUNC_I2C   ? "i2c"
+	       : fn == GPIO_FUNC_SIO ? "sio"
+				     : "?");
+}
+
+/* I2C0's bus as its pins read it: SCL held low from outside (hw_scl_held),
+ * a target that holds SDA low until it has seen hw_sda_hold clocks on SCL
+ * (0: none; SDA_HOLD_NEVER: never), and the pins' output enables (driven
+ * low; the output value is always 0).  A clock is SCL released from
+ * driven low while not held; a STOP, SDA released from driven low while
+ * SCL is high.
+ */
+#define SDA_HOLD_NEVER 255u
+static volatile bool hw_wedged; /* below */
+static volatile bool hw_scl_held;
+static volatile unsigned int hw_sda_hold;
+static bool pin_oe[32];
+
+static bool scl_high(void)
+{
+	return !hw_scl_held && !pin_oe[13];
+}
+
+static bool i2c0_sda_high(void)
+{
+	return !pin_oe[12] && hw_sda_hold == 0;
+}
+
+bool gpio_get(uint gpio)
+{
+	assert(gpio == 12 || gpio == 13);
+	return gpio == 13 ? scl_high() : !pin_oe[12] && hw_sda_hold == 0;
+}
+
+void gpio_set_dir(uint gpio, bool out)
+{
+	bool was = pin_oe[gpio];
+
+	assert(gpio == 12 || gpio == 13);
+	pin_oe[gpio] = out;
+	record("%s-%s", gpio == 13 ? "scl" : "sda", out ? "low" : "rel");
+	if (was != out) {
+		hw_wedged = true;
+	}
+	if (gpio == 13 && was && !out && scl_high() && hw_sda_hold != 0 &&
+	    hw_sda_hold != SDA_HOLD_NEVER) {
+		hw_sda_hold--;
+	}
+	if (gpio == 12 && was && !out && scl_high() && hw_sda_hold == 0) {
+		record("stop");
+	}
+}
+
+void gpio_put(uint gpio, bool value)
+{
+	assert(!value);
+	(void)gpio;
+}
+
+void busy_wait_us_32(uint32_t delay_us)
+{
+	assert(delay_us == 5);
 }
 
 void gpio_set_pulls(uint gpio, bool up, bool down)
@@ -293,9 +363,36 @@ void reset_block_num(uint32_t block_num)
 	record("reset(%s)", block_name(block_num));
 }
 
+/* A controller whose bus state machine is stuck until its block reset
+ * (unreset_block_num_wait_blocking()): it starts nothing (no interrupt).
+ * As the RP2040's, it is wedged when it leaves its reset with SDA low and
+ * when its pins change while they are GPIOs (gpio_set_dir() below).
+ */
+static volatile bool hw_wedged;
+static bool i2c0_sda_high(void);
+
+/* The block reset: the registers that the RP2040 resets and the driver
+ * writes back (the counts and IC_COMP_TYPE stay as the test set them).
+ */
 void unreset_block_num_wait_blocking(uint32_t block_num)
 {
+	volatile uint32_t *regs = block_num == RESET_I2C0 ? fake_i2c0_regs : fake_i2c1_regs;
+
 	record("unreset(%s)", block_name(block_num));
+	regs[0x00 / 4] = 0x65;  /* IC_CON */
+	regs[0x30 / 4] = 0x8ff; /* IC_INTR_MASK */
+	regs[0x38 / 4] = 0;     /* IC_RX_TL */
+	regs[0x3c / 4] = 0;     /* IC_TX_TL */
+	regs[0x6c / 4] = 0;     /* IC_ENABLE */
+	regs[0x7c / 4] = 1;     /* IC_SDA_HOLD */
+	regs[0x80 / 4] = 0;     /* IC_TX_ABRT_SOURCE */
+	regs[0x88 / 4] = 0;     /* IC_DMA_CR */
+	regs[0xa0 / 4] = 7;     /* IC_FS_SPKLEN */
+	regs[0xa4 / 4] = 1;     /* IC_HS_SPKLEN */
+	if (block_num == RESET_I2C0) {
+		/* Out of reset with SDA low (a target holding it): wedged. */
+		hw_wedged = !i2c0_sda_high();
+	}
 }
 
 void irq_set_exclusive_handler(uint num, irq_handler_t handler)
@@ -518,18 +615,20 @@ static void dma_interrupt(uint num)
  * LSM6DSOX.  In the DMA modes the LSM6DSOX answers the interrupt path's
  * messages as in HW_DEVICE, the controller ends an abort (IC_ENABLE.ABORT)
  * and the DMA an abort of a channel (CHAN_ABORT; then, as RP2040-E13 allows,
- * the channel flags its end late), except in HW_DMA_STUCK.
+ * the channel flags its end late), except in HW_DMA_STUCK (neither) and
+ * HW_DMA_ABORT_STUCK (not the controller's abort: SCL held low).
  */
 enum hw_mode {
-	HW_OFF,          /* no interrupt at all (a dead bus) */
-	HW_DEVICE,       /* the LSM6DSOX answers */
-	HW_NACK,         /* nothing at the address: the address byte is not acked */
-	HW_SCAN,         /* as HW_DEVICE at SCAN_ADDR_A and SCAN_ADDR_B, else HW_NACK */
-	HW_DMA,          /* the DMA read ends: both channels, then STOP_DET */
-	HW_DMA_TX_ERROR, /* the TX channel stops on a read bus error */
-	HW_DMA_RX_ERROR, /* the RX channel stops on a write bus error */
-	HW_DMA_SILENT,   /* the DMA read never ends */
-	HW_DMA_STUCK,    /* never ends, and the channels' aborts never end */
+	HW_OFF,             /* no interrupt at all (a dead bus) */
+	HW_DEVICE,          /* the LSM6DSOX answers */
+	HW_NACK,            /* nothing at the address: the address byte is not acked */
+	HW_SCAN,            /* as HW_DEVICE at SCAN_ADDR_A and SCAN_ADDR_B, else HW_NACK */
+	HW_DMA,             /* the DMA read ends: both channels, then STOP_DET */
+	HW_DMA_TX_ERROR,    /* the TX channel stops on a read bus error */
+	HW_DMA_RX_ERROR,    /* the RX channel stops on a write bus error */
+	HW_DMA_SILENT,      /* the DMA read never ends */
+	HW_DMA_STUCK,       /* never ends, and the channels' aborts never end */
+	HW_DMA_ABORT_STUCK, /* never ends, and the controller's abort never ends */
 };
 
 static volatile enum hw_mode hw_mode = HW_OFF;
@@ -666,9 +765,12 @@ static void hw_dma(void)
 		fake_dma_hw.abort = 0;
 		hw_record("abort(0x%x)", (unsigned int)abort);
 	}
-	if ((REG(IC_ENABLE) & 2) && hw_mode != HW_DMA_STUCK) {
+	if ((REG(IC_ENABLE) & 2) && hw_mode != HW_DMA_STUCK && hw_mode != HW_DMA_ABORT_STUCK) {
 		REG(IC_ENABLE) &= ~2u;
 		hw_record("i2c-abort");
+	}
+	if (hw_wedged) {
+		return;
 	}
 	tx = dma_busy_channel(DREQ_I2C0_TX);
 	rx = dma_busy_channel(DREQ_I2C0_RX);
@@ -722,7 +824,7 @@ void i2c_dw_test_hw_step(void)
 	/* A message of the interrupt path (TX_EMPTY on; the DMA reads' mask
 	 * has no TX_EMPTY).
 	 */
-	if (hw_mode != HW_OFF && (REG(IC_INTR_MASK) & STAT_TX_EMPTY)) {
+	if (hw_mode != HW_OFF && !hw_wedged && (REG(IC_INTR_MASK) & STAT_TX_EMPTY)) {
 		hw_message();
 	}
 #ifdef CONFIG_I2C_DW_I2C1
@@ -959,10 +1061,16 @@ static void test_timeout(void)
 	expect_hw("");
 	expect_log("");
 
-	REG(IC_ENABLE) &= ~2u; /* the controller has ended the abort */
+	/* The next transfer starts with the controller's block reset (which
+	 * also ends a pending abort) and works.
+	 */
+	expect_calls("");
 	hw_mode = HW_DEVICE;
 	assert(who_am_i() == LSM6DSOX_ID);
 	expect_hw(WHO_AM_I_BUS);
+	expect_calls("reset(i2c0) unreset(i2c0) ");
+	expect_log("<3> i2c_dw: Controller reset on i2c@40044000\n");
+	assert((REG(IC_ENABLE) & 2) == 0);
 }
 
 /* The DMA part (i2c_dw_dma_os_rp2040.c) --------------------------------------*/
@@ -1162,6 +1270,15 @@ static void expect_dma_idle(void)
 
 #define FIFO_DATA_OUT_TAG 0x78
 
+/* The bus clear's pin calls: both pins to SIO (SDA first), a clock, nine,
+ * the STOP.
+ */
+#define BUS_SIO   "sda-rel func(12,sio) scl-rel func(13,sio) "
+#define BUS_CLOCK "scl-low scl-rel "
+#define BUS_CLOCKS_9                                                                               \
+	BUS_CLOCK BUS_CLOCK BUS_CLOCK BUS_CLOCK BUS_CLOCK BUS_CLOCK BUS_CLOCK BUS_CLOCK BUS_CLOCK
+#define BUS_STOP "scl-low sda-low scl-rel sda-rel stop "
+
 static void test_dma_reads(void)
 {
 	static uint8_t buf[64];
@@ -1265,6 +1382,8 @@ static void test_dma_reads(void)
 		hw_mode = HW_DEVICE;
 		assert(who_am_i() == LSM6DSOX_ID);
 		expect_hw(WHO_AM_I_BUS_AFTER_READ);
+		expect_calls("reset(i2c0) unreset(i2c0) ");
+		expect_log("<3> i2c_dw: Controller reset on i2c@40044000\n");
 	}
 
 	/* No end: -ETIMEDOUT after the core's 1000 ms, one error, released. */
@@ -1281,9 +1400,170 @@ static void test_dma_reads(void)
 	hw_log[0] = '\0';
 	expect_log("");
 
-	/* Aborts that never end: after the timeout and the 100 ms wait, -EIO,
-	 * one error, the log line, the channels kept, the controller
-	 * quarantined.
+	/* A controller abort that does not end (SCL held low): -ETIMEDOUT
+	 * after the 1000 ms and the 100 ms wait, one error, the stopped
+	 * channels released, no quarantine.
+	 */
+	hw_mode = HW_DMA_ABORT_STUCK;
+	start = i2c_dw_test_os_ticks();
+	ret = i2c_burst_read_dt(&imu, FIFO_DATA_OUT_TAG, buf, 40);
+	ticks = i2c_dw_test_os_ticks() - start;
+	assert(ret == -ETIMEDOUT);
+	assert(ticks >= 1080 && ticks <= 1160);
+	/* The reset first: the read before this one timed out. */
+	expect_calls("reset(i2c0) unreset(i2c0) claim(0) claim(1) configure(0) configure(1) "
+		     "start(1) start(0) unclaim(0) unclaim(1) ");
+	expect_stats(0, 0, 1, 0);
+	expect_log("<3> i2c_dw: Controller reset on i2c@40044000\n");
+	assert(fake_claimed == 0);
+	assert(REG(IC_ENABLE) & 2);
+
+	/* SCL released (HW_DMA: the abort ends), the controller wedged: the
+	 * next transfer starts with its block reset (the start's registers
+	 * written again, the interrupts masked) and works; then the DMA reads
+	 * too, without another reset.
+	 */
+	hw_mode = HW_DMA;
+	hw_wedged = true;
+	i2c_dw_test_os_delay(2);
+	hw_log[0] = '\0';
+	assert(who_am_i() == LSM6DSOX_ID);
+	expect_hw(WHO_AM_I_BUS_AFTER_READ);
+	expect_calls("reset(i2c0) unreset(i2c0) ");
+	expect_log("<3> i2c_dw: Controller reset on i2c@40044000\n");
+	assert(!hw_wedged);
+	assert(REG(IC_FS_SPKLEN) == 1 && REG(IC_HS_SPKLEN) == 1 && REG(IC_SDA_HOLD) == 1);
+	assert(REG(IC_INTR_MASK) == 0 && REG(IC_DMA_CR) == 0);
+	assert(i2c_burst_read_dt(&imu, FIFO_DATA_OUT_TAG, buf, 40) == 0);
+	expect_hw("0x478 dma(40,40) ");
+	expect_calls("claim(0) claim(1) configure(0) configure(1) start(1) start(0) unclaim(0) "
+		     "unclaim(1) ");
+	expect_stats(1, 40, 0, 0);
+	expect_dma_idle();
+	expect_log("");
+
+	/* The interrupt path, the bus held through two transfers: the first
+	 * times out (its abort), the second starts with the reset and times
+	 * out too, the third (the bus back) resets again and works.
+	 */
+	hw_mode = HW_OFF;
+	assert(who_am_i() == -ETIMEDOUT);
+	expect_calls("");
+	start = i2c_dw_test_os_ticks();
+	assert(who_am_i() == -ETIMEDOUT);
+	ticks = i2c_dw_test_os_ticks() - start;
+	assert(ticks >= 1003 && ticks <= 1020);
+	expect_calls("reset(i2c0) unreset(i2c0) ");
+	hw_mode = HW_DEVICE;
+	assert(who_am_i() == LSM6DSOX_ID);
+	expect_hw(WHO_AM_I_BUS); /* the last message was the address's write */
+	expect_calls("reset(i2c0) unreset(i2c0) ");
+	expect_log("<3> i2c_dw: Controller reset on i2c@40044000\n"
+		   "<3> i2c_dw: Controller reset on i2c@40044000\n");
+	assert(who_am_i() == LSM6DSOX_ID);
+	expect_hw(WHO_AM_I_BUS_AFTER_READ);
+	expect_calls("");
+	expect_log("");
+
+	/* The bus clear: a target holding SDA (hw_sda_hold) after a transfer
+	 * the driver aborted.  One clock: the pins to SIO, SCL pulsed once,
+	 * a STOP, the pins back as at the start; the transfer works.
+	 */
+	hw_mode = HW_OFF;
+	assert(who_am_i() == -ETIMEDOUT);
+	expect_calls("");
+	hw_sda_hold = 1;
+	hw_mode = HW_DEVICE;
+	assert(who_am_i() == LSM6DSOX_ID);
+	expect_hw(WHO_AM_I_BUS);
+	expect_calls(BUS_SIO "scl-low scl-rel " BUS_STOP PINS(12)
+			     PINS(13) "reset(i2c0) unreset(i2c0) ");
+	expect_log("<3> i2c_dw: Controller reset on i2c@40044000\n"
+		   "<3> i2c_dw: Bus cleared on i2c@40044000 (1 clocks)\n");
+
+	/* Nine clocks. */
+	hw_mode = HW_OFF;
+	assert(who_am_i() == -ETIMEDOUT);
+	hw_sda_hold = 9;
+	hw_mode = HW_DEVICE;
+	assert(who_am_i() == LSM6DSOX_ID);
+	expect_hw(WHO_AM_I_BUS);
+	expect_calls(BUS_SIO BUS_CLOCKS_9 BUS_STOP PINS(12) PINS(13) "reset(i2c0) unreset(i2c0) ");
+	expect_log("<3> i2c_dw: Controller reset on i2c@40044000\n"
+		   "<3> i2c_dw: Bus cleared on i2c@40044000 (9 clocks)\n");
+
+	/* SDA never released: 9 clocks, no STOP, -ETIME at once (the
+	 * recovery failed), and so for the next transfer; once SDA is free,
+	 * the next one resets without clocks and works.
+	 */
+	hw_mode = HW_OFF;
+	assert(who_am_i() == -ETIMEDOUT);
+	hw_sda_hold = SDA_HOLD_NEVER;
+	hw_mode = HW_DEVICE;
+	for (int i = 0; i < 2; i++) {
+		start = i2c_dw_test_os_ticks();
+		assert(who_am_i() == -ETIME);
+		assert(i2c_dw_test_os_ticks() - start < 5);
+		expect_hw("");
+		expect_calls(BUS_SIO BUS_CLOCKS_9 PINS(12) PINS(13) "reset(i2c0) unreset(i2c0) ");
+		expect_log("<3> i2c_dw: Controller reset on i2c@40044000\n");
+	}
+	hw_sda_hold = 0;
+	assert(who_am_i() == LSM6DSOX_ID);
+	expect_hw(WHO_AM_I_BUS);
+	expect_calls("reset(i2c0) unreset(i2c0) ");
+	expect_log("<3> i2c_dw: Controller reset on i2c@40044000\n");
+
+	/* SCL still held at the next transfer: no clock, -ETIME; released,
+	 * the one after resets and clears.
+	 */
+	hw_mode = HW_OFF;
+	assert(who_am_i() == -ETIMEDOUT);
+	hw_scl_held = true;
+	hw_sda_hold = 1;
+	assert(who_am_i() == -ETIME);
+	expect_calls("reset(i2c0) unreset(i2c0) ");
+	expect_log("<3> i2c_dw: Controller reset on i2c@40044000\n");
+	hw_scl_held = false;
+	hw_mode = HW_DEVICE;
+	assert(who_am_i() == LSM6DSOX_ID);
+	expect_hw(WHO_AM_I_BUS);
+	expect_calls(BUS_SIO "scl-low scl-rel " BUS_STOP PINS(12)
+			     PINS(13) "reset(i2c0) unreset(i2c0) ");
+	expect_log("<3> i2c_dw: Controller reset on i2c@40044000\n"
+		   "<3> i2c_dw: Bus cleared on i2c@40044000 (1 clocks)\n");
+
+	/* i2c_recover_bus(): the same at once; -EBUSY while SCL or SDA stays
+	 * low; on a free bus a reset without clocks.
+	 */
+	hw_sda_hold = 1;
+	assert(i2c_recover_bus(i2c0) == 0);
+	expect_calls(BUS_SIO "scl-low scl-rel " BUS_STOP PINS(12)
+			     PINS(13) "reset(i2c0) unreset(i2c0) ");
+	expect_log("<3> i2c_dw: Controller reset on i2c@40044000\n"
+		   "<3> i2c_dw: Bus cleared on i2c@40044000 (1 clocks)\n");
+	hw_sda_hold = SDA_HOLD_NEVER;
+	assert(i2c_recover_bus(i2c0) == -EBUSY);
+	expect_calls(BUS_SIO BUS_CLOCKS_9 PINS(12) PINS(13) "reset(i2c0) unreset(i2c0) ");
+	expect_log("<3> i2c_dw: Controller reset on i2c@40044000\n");
+	hw_sda_hold = 0;
+	hw_scl_held = true;
+	assert(i2c_recover_bus(i2c0) == -EBUSY);
+	expect_calls("reset(i2c0) unreset(i2c0) ");
+	expect_log("<3> i2c_dw: Controller reset on i2c@40044000\n");
+	hw_scl_held = false;
+	assert(i2c_recover_bus(i2c0) == 0);
+	expect_calls("reset(i2c0) unreset(i2c0) ");
+	expect_log("<3> i2c_dw: Controller reset on i2c@40044000\n");
+	assert(who_am_i() == LSM6DSOX_ID);
+	expect_hw(WHO_AM_I_BUS_AFTER_READ);
+	expect_calls("");
+	expect_log("");
+
+	/* Aborts of the channels that never end: after the timeout and the
+	 * 100 ms wait, -EIO, one error, the log line, the channels kept, the
+	 * controller quarantined for good (also once the controller's abort
+	 * has ended).
 	 */
 	hw_mode = HW_DMA_STUCK;
 	start = i2c_dw_test_os_ticks();
@@ -1300,8 +1580,10 @@ static void test_dma_reads(void)
 	assert(fake_claimed == 0x3);
 	assert(i2c_dw_dma_os_is_busy(0) && i2c_dw_dma_os_is_busy(1));
 	hw_mode = HW_DEVICE;
+	REG(IC_ENABLE) &= ~2u;
 	assert(who_am_i() == -EIO);
 	assert(i2c_configure(i2c0, I2C_SPEED_SET(I2C_SPEED_STANDARD)) == -EIO);
+	expect_log("");
 	hw_log[0] = '\0';
 	expect_calls("");
 
@@ -1316,7 +1598,8 @@ static void test_dma_reads(void)
 	REG(IC_ENABLE) &= ~2u;
 	assert(who_am_i() == LSM6DSOX_ID);
 	hw_log[0] = '\0';
-	expect_log("");
+	expect_calls("reset(i2c0) unreset(i2c0) ");
+	expect_log("<3> i2c_dw: Controller reset on i2c@40044000\n");
 }
 
 #ifdef CONFIG_I2C_DW_I2C1
@@ -2020,10 +2303,22 @@ static void test_shell(void)
 	expect_shell("Output: 0x6c\n");
 	expect_hw(WHO_AM_I_BUS_AFTER_READ);
 
-	/* "i2c recover": no recover-bus callback, as Zephyr's driver. */
+	/* "i2c recover": the controller's reset with the bus clear, at once;
+	 * nothing printed, or the error while SDA stays low.
+	 */
+	assert(shell_run("i2c recover i2c@40044000") == 0);
+	expect_shell("");
+	expect_log("<3> i2c_dw: Controller reset on i2c@40044000\n");
+	hw_sda_hold = SDA_HOLD_NEVER;
 	assert(shell_run("i2c recover i2c@40044000") == 1);
-	snprintf(expected, sizeof(expected), "I2C: Bus recovery failed (err %d)\n", -ENOTSUP);
+	snprintf(expected, sizeof(expected), "I2C: Bus recovery failed (err %d)\n", -EBUSY);
 	expect_shell(expected);
+	expect_log("<3> i2c_dw: Controller reset on i2c@40044000\n");
+	hw_sda_hold = 0;
+	assert(shell_run("i2c recover i2c@40044000") == 0);
+	expect_shell("");
+	expect_log("<3> i2c_dw: Controller reset on i2c@40044000\n");
+	calls[0] = '\0';
 
 	/* Back at the class of the tests before (and after) this one. */
 	assert(shell_run("i2c speed i2c@40044000 1") == 0);

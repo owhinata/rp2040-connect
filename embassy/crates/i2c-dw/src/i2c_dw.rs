@@ -55,7 +55,7 @@ use core::sync::atomic::{AtomicBool, AtomicU32, Ordering, compiler_fence};
 use embassy_futures::select::{Either, select};
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::semaphore::{FairSemaphore, Semaphore, SemaphoreReleaser};
-use log_ram::{log_err, log_err_ratelimit};
+use log_ram::{log_err, log_err_ratelimit, log_inf};
 
 use crate::errno::Errno;
 use crate::internal::i2c_dw::*;
@@ -162,6 +162,11 @@ pub(crate) enum Cleanup {
     },
 }
 
+/// The bus clear's half period of SCL (standard mode) and its most
+/// clocks (`i2c_dw_rp2040_bus_clear()`).
+const I2C_DW_BUS_CLEAR_HALF_US: u32 = 5;
+const I2C_DW_BUS_CLEAR_CLOCKS: i32 = 9;
+
 /// The C's `struct i2c_dw_dev_config` (the semaphores, `ready` and
 /// `rp2040_dma_active` are fields of [`I2cDw`]).
 pub(crate) struct DevState {
@@ -178,6 +183,9 @@ pub(crate) struct DevState {
     /// The speed class the controller runs (Zephyr's `app_config`).
     speed: u32,
     pub(crate) rp2040_dma_quarantined: bool,
+    /// The driver aborted a transfer: reset the controller before the
+    /// next one (`i2c_recovery_bus()`).
+    pub(crate) rp2040_needs_reset: bool,
     pub(crate) cleanup: Cleanup,
 }
 
@@ -250,7 +258,10 @@ impl<P: I2cDwOs + I2cDwDmaOs> Drop for TransferGuard<'_, P> {
                 let _ = read_clr_intr(r, base);
                 i.device_sync_sem.reset();
                 // SAFETY: the mask is 0: the transfer owns the state.
-                unsafe { i.dw() }.cleanup = Cleanup::IrqAbort;
+                let dw = unsafe { i.dw() };
+                dw.cleanup = Cleanup::IrqAbort;
+                dw.state |= I2C_DW_USER_ABRT;
+                dw.rp2040_needs_reset = true;
             }
             Phase::DmaWait { tx, rx } => {
                 // The start of the DMA read's failure path (see
@@ -304,6 +315,7 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
                 support_hs_mode: false,
                 speed: 0,
                 rp2040_dma_quarantined: false,
+                rp2040_needs_reset: false,
                 cleanup: Cleanup::None,
             }),
             device_sync_sem: I2cDwSem::new(),
@@ -348,10 +360,111 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
         self.dma.is_some()
     }
 
-    /// `i2c_recovery_bus()`: no recover-bus callback is registered
-    /// (i2c_dw.c:84-98): the recovery before a transfer does nothing.
-    fn i2c_recovery_bus(&self) -> Result<(), Errno> {
+    /// `i2c_recovery_bus()`: the recovery before a transfer when the last
+    /// one left an error of I2C_DW_STUCK_ERR_MASK. After the driver's own
+    /// abort (`rp2040_needs_reset`) or a stuck SCL or SDA, the controller's
+    /// reset, `i2c_dw_rp2040_reset()`; otherwise (a NACK ended by STOP, a
+    /// lost arbitration) nothing, as upstream without a recover-bus
+    /// callback.
+    fn i2c_recovery_bus(&self, dw: &mut DevState) -> Result<(), Errno> {
+        if dw.rp2040_needs_reset || dw.state & (I2C_DW_SCL_STUCK | I2C_DW_SDA_STUCK) != 0 {
+            return self.i2c_dw_rp2040_reset(dw);
+        }
         Ok(())
+    }
+
+    /// `i2c_dw_rp2040_bus_clear()`: the bus clear after the controller's
+    /// reset. A target left in the middle of a byte (its transfer cut by
+    /// SCL held low, then the abort or the reset) holds SDA low. With SCL
+    /// high and SDA low, SCL is clocked on the pins as GPIOs, open-drain,
+    /// half periods of 5 us (standard mode), until SDA reads high, at most
+    /// 9 times, then a STOP (SDA rising while SCL is high). The number of
+    /// clocks (0: SDA was high), or -EBUSY when SCL reads low (still held:
+    /// no clock) or SDA stays low.
+    #[inline(never)]
+    fn i2c_dw_rp2040_bus_clear(&self) -> Result<i32, Errno> {
+        let r = &self.port;
+        let mut clocks = 0;
+
+        if !r.i2c_dw_os_bus_get(true) {
+            return Err(Errno::EBUSY);
+        }
+        if r.i2c_dw_os_bus_get(false) {
+            return Ok(0);
+        }
+        r.i2c_dw_os_bus_gpio(true);
+        while clocks < I2C_DW_BUS_CLEAR_CLOCKS
+            && !r.i2c_dw_os_bus_get(false)
+            && r.i2c_dw_os_bus_get(true)
+        {
+            r.i2c_dw_os_bus_low(true, true);
+            r.i2c_dw_os_udelay(I2C_DW_BUS_CLEAR_HALF_US);
+            r.i2c_dw_os_bus_low(true, false);
+            r.i2c_dw_os_udelay(I2C_DW_BUS_CLEAR_HALF_US);
+            clocks += 1;
+        }
+        if r.i2c_dw_os_bus_get(false) && r.i2c_dw_os_bus_get(true) {
+            // STOP: SDA low while SCL is low, SCL high, then SDA high.
+            r.i2c_dw_os_bus_low(true, true);
+            r.i2c_dw_os_udelay(I2C_DW_BUS_CLEAR_HALF_US);
+            r.i2c_dw_os_bus_low(false, true);
+            r.i2c_dw_os_udelay(I2C_DW_BUS_CLEAR_HALF_US);
+            r.i2c_dw_os_bus_low(true, false);
+            r.i2c_dw_os_udelay(I2C_DW_BUS_CLEAR_HALF_US);
+            r.i2c_dw_os_bus_low(false, false);
+            r.i2c_dw_os_udelay(I2C_DW_BUS_CLEAR_HALF_US);
+        }
+        let clear = r.i2c_dw_os_bus_get(false) && r.i2c_dw_os_bus_get(true);
+        r.i2c_dw_os_bus_gpio(false);
+        if clear { Ok(clocks) } else { Err(Errno::EBUSY) }
+    }
+
+    /// `i2c_dw_rp2040_reset()`: the controller's reset, before a transfer
+    /// (`i2c_recovery_bus()`) and on an explicit request
+    /// (`i2c_dw_rp2040_recover()`). After SCL was held low under a
+    /// transfer, the RP2040's controller can stay unable to start one with
+    /// the bus free; its block reset (RESETS) frees it. The bus clear comes
+    /// first, with the interrupts on: a controller that leaves its reset
+    /// with SDA low, or sees its pins change while they are GPIOs, does not
+    /// start a transfer until its next reset, so the reset comes after the
+    /// bus is idle. Then the reset with the interrupt mask cleared (the
+    /// interrupts off around both, a few microseconds) and the start's
+    /// configuration (`i2c_dw_init_config()`) at the speed class in use;
+    /// the transfer's `i2c_dw_setup()` writes the rest. The clocks of the
+    /// log line are at most 9: one digit, a string slice, which keeps the
+    /// line's formatting shallow. -EBUSY when the bus clear failed: the
+    /// reset is tried again before the next transfer.
+    #[inline(never)]
+    fn i2c_dw_rp2040_reset(&self, dw: &mut DevState) -> Result<(), Errno> {
+        let speed = dw.speed;
+
+        let clocks = self.i2c_dw_rp2040_bus_clear();
+        critical_section::with(|_| {
+            self.port.i2c_dw_os_reset();
+            write_intr_mask(&self.port, 0, self.base);
+        });
+        let mut ret = self.i2c_dw_init_config(dw);
+        if ret.is_ok() {
+            ret = self.i2c_dw_configure(dw, speed);
+        }
+        if ret.is_ok() {
+            log_inf!("Controller reset on {}", self.name);
+        }
+        match clocks {
+            Ok(n) if n > 0 => {
+                let n = n as usize;
+                let digit = "0123456789".get(n..n + 1).unwrap_or("?");
+                log_inf!("Bus cleared on {} ({} clocks)", self.name, digit);
+            }
+            Ok(_) => {}
+            Err(e) => {
+                dw.rp2040_needs_reset = true;
+                dw.state |= I2C_DW_USER_ABRT;
+                return Err(e);
+            }
+        }
+        dw.rp2040_needs_reset = false;
+        ret
     }
 
     pub(crate) fn i2c_dw_error_chk(&self, dw: &mut DevState) -> Result<(), Errno> {
@@ -912,7 +1025,7 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
             // check if the state is sda/scl stuck at low state
             if dw.state & I2C_DW_STUCK_ERR_MASK != 0 {
                 // try to recovery
-                if self.i2c_recovery_bus().is_err() {
+                if self.i2c_recovery_bus(dw).is_err() {
                     break 'error Err(Errno::ETIME);
                 }
                 // reset state
@@ -1020,6 +1133,10 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
                     guard.phase = Phase::Thread;
                     let _ = read_clr_intr(r, reg_base);
                     ret = Err(Errno::ETIMEDOUT);
+                    // SAFETY: the interrupts are masked.
+                    let dw = unsafe { self.dw() };
+                    dw.state |= I2C_DW_USER_ABRT;
+                    dw.rp2040_needs_reset = true;
                     self.device_sync_sem.reset();
                     break;
                 }
@@ -1236,10 +1353,39 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
         ret
     }
 
-    /// `i2c_dw_recovery_bus()` of Zephyr's driver without a recover-bus
-    /// callback: there is no recovery on this board.
-    pub fn i2c_dw_recovery_bus(&self) -> Result<(), Errno> {
-        Err(Errno::ENOTSUP)
+    /// `i2c_dw_rp2040_recover()`: under the bus lock, the controller's
+    /// reset with the bus clear, at once. -EBUSY when SCL or SDA stays
+    /// low, -EIO while quarantined.
+    async fn i2c_dw_rp2040_recover(&self) -> Result<(), Errno> {
+        let lock = match self.bus_sem.acquire(1).await {
+            Ok(lock) => lock,
+            Err(_) => return Err(Errno::EBUSY),
+        };
+        let mut guard = TransferGuard {
+            dw: self,
+            phase: Phase::Thread,
+            _lock: lock,
+        };
+        // What a dropped transfer left.
+        let _ = self.i2c_dw_cleanup().await;
+        // SAFETY: under the bus lock, the interrupts masked.
+        let dw = unsafe { self.dw() };
+        let ret = if dw.rp2040_dma_quarantined {
+            Err(Errno::EIO)
+        } else {
+            self.i2c_dw_rp2040_reset(dw)
+        };
+        guard.phase = Phase::Done;
+        ret
+    }
+
+    /// `i2c_dw_recovery_bus()` (recover_bus, "i2c recover"): -ENODEV when
+    /// the device is not ready, otherwise `i2c_dw_rp2040_recover()`.
+    pub async fn i2c_dw_recovery_bus(&self) -> Result<(), Errno> {
+        if !self.is_ready() {
+            return Err(Errno::ENODEV);
+        }
+        self.i2c_dw_rp2040_recover().await
     }
 
     /// The speed class of the next transfers.
@@ -1248,7 +1394,7 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
     }
 
     /// Whether the controller is quarantined (a failed DMA read's channels
-    /// or abort did not stop; every transfer is then -EIO).
+    /// did not stop; every transfer is then -EIO).
     ///
     /// # Safety
     ///

@@ -9,9 +9,12 @@ use i2c_dw::{
     I2C_MODE_CONTROLLER, I2C_MSG_RESTART, I2C_MSG_STOP, I2C_SPEED_FAST, I2C_SPEED_FAST_PLUS,
     I2C_SPEED_HIGH, I2C_SPEED_STANDARD, i2c_speed_set,
 };
+use i2c_dw_ref::sim::{Access, BusEvent, SIO_GPIO_OE_CLR};
 use i2c_dw_ref::{Msg, Op, Script, same};
 
 const EIO: i32 = -5;
+const EBUSY: i32 = -16;
+const ETIME: i32 = -62;
 const ETIMEDOUT: i32 = -116;
 const ENOTSUP: i32 = -134;
 const EINVAL: i32 = -22;
@@ -392,8 +395,14 @@ fn timeouts() {
     assert!(!out.quarantined);
 }
 
+/// The controller's reset at the start of a transfer.
+const RESET_LOG: &str = "<inf> i2c_dw: Controller reset on i2c@40044000";
+
+/// The DMA read's abort never finishes (SCL held low): -ETIMEDOUT; the next
+/// transfer starts with the controller's reset, whose bus clear finds SCL
+/// low (-ETIME at once); the configuration then works (no quarantine).
 #[test]
-fn quarantine_abort() {
+fn abort_unfinished() {
     let s = Script {
         stuck_after: Some(10),
         abort_works: false,
@@ -403,28 +412,294 @@ fn quarantine_abort() {
         &s,
         &[burst(0x78, 64), burst(0x0f, 1), speed(I2C_SPEED_FAST)],
     );
-    assert_eq!(out.results, [ETIMEDOUT, EIO, EIO]);
-    assert!(out.quarantined);
-    assert!(
-        out.logs
-            .iter()
-            .any(|l| l == "<err> i2c_dw: I2C abort did not finish; controller quarantined")
-    );
+    assert_eq!(out.results, [ETIMEDOUT, ETIME, 0]);
+    assert!(!out.quarantined);
+    assert_eq!(out.logs.iter().filter(|l| *l == RESET_LOG).count(), 1);
 }
 
+/// SCL held low under a DMA read and released 1.5 s after the start; the
+/// controller wedged until its reset.
+fn released() -> Script {
+    Script {
+        stuck_after: Some(10),
+        abort_works: false,
+        wedge: true,
+        release_at_us: Some(1_500_000),
+        ..Script::default()
+    }
+}
+
+/// After the release, the next transfer resets the controller and works,
+/// and the DMA reads too.
+#[test]
+fn abort_unfinished_released() {
+    let out = same(
+        &released(),
+        &[
+            burst(0x78, 64),
+            Op::Wait(500_000),
+            burst(0x0f, 1),
+            burst(0x78, 64),
+        ],
+    );
+    assert_eq!(out.results, [ETIMEDOUT, 0, 0]);
+    assert_eq!(out.reads[1], [0x6c]);
+    assert!(!out.quarantined);
+    assert_eq!((out.stats[0], out.stats[2]), (1, 1));
+    assert_eq!(out.logs, [RESET_LOG]);
+}
+
+/// The same with `i2c_configure()` first: the transfer after it resets
+/// the controller and runs at the configured class.
+#[test]
+fn abort_unfinished_released_configure() {
+    let out = same(
+        &released(),
+        &[
+            burst(0x78, 64),
+            Op::Wait(500_000),
+            speed(I2C_SPEED_FAST),
+            burst(0x0f, 1),
+        ],
+    );
+    assert_eq!(out.results, [ETIMEDOUT, 0, 0]);
+    assert!(!out.quarantined);
+    assert_eq!(out.logs, [RESET_LOG]);
+    // The fast class's counts (93/109) after the reset.
+    let fs_hcnt = out
+        .trace
+        .iter()
+        .rev()
+        .find(|a| a.write && a.addr == 0x4004_4000 + 0x1c)
+        .map(|a| a.value);
+    assert_eq!(fs_hcnt, Some(93));
+}
+
+/// The interrupt path: SCL held low under a transfer, released 1.5 s
+/// after the start; the controller stays wedged with the bus free, and the
+/// next transfer's reset frees it.
+#[test]
+fn master_wedged() {
+    let s = Script {
+        stuck_after: Some(5),
+        wedge: true,
+        release_at_us: Some(1_500_000),
+        ..Script::default()
+    };
+    let out = same(
+        &s,
+        &[
+            burst(0x78, 20),
+            Op::Wait(1_500_000),
+            burst(0x0f, 1),
+            burst(0x0f, 1),
+        ],
+    );
+    assert_eq!(out.results, [ETIMEDOUT, 0, 0]);
+    assert_eq!(out.logs.iter().filter(|l| *l == RESET_LOG).count(), 1);
+}
+
+/// The same with the bus still held at the next transfer (released 2.5 s
+/// after the start): it resets and times out; the one after the release
+/// resets again and works.
+#[test]
+fn master_wedged_bus_low() {
+    let s = Script {
+        stuck_after: Some(5),
+        wedge: true,
+        release_at_us: Some(2_500_000),
+        ..Script::default()
+    };
+    let out = same(
+        &s,
+        &[
+            burst(0x78, 20),
+            burst(0x0f, 1),
+            Op::Wait(2_000_000),
+            burst(0x0f, 1),
+        ],
+    );
+    assert_eq!(out.results, [ETIMEDOUT, ETIME, 0]);
+    assert_eq!(out.logs.iter().filter(|l| *l == RESET_LOG).count(), 2);
+}
+
+/// SCL held low under an interrupt-path transfer (wedged controller), the
+/// target holding SDA until `sda_hold` clocks; the bus released `release`
+/// after the start.
+fn held(sda_hold: u32, release: u64) -> Script {
+    Script {
+        stuck_after: Some(5),
+        wedge: true,
+        release_at_us: Some(release),
+        sda_hold,
+        ..Script::default()
+    }
+}
+
+/// The clocks of the bus clear in the trace (SCL released by GPIO_OE_CLR).
+fn clocks(trace: &[Access]) -> usize {
+    trace
+        .iter()
+        .filter(|a| a.write && a.addr == SIO_GPIO_OE_CLR && a.value == 1 << 13)
+        .count()
+}
+
+/// The bus clear after the release: `n` clocks, then a STOP before the
+/// next transfer's START, and the transfers work.
+fn bus_clear(n: u32) {
+    let s = held(n, 1_500_000);
+    let ops = [
+        burst(0x78, 20),
+        Op::Wait(1_500_000),
+        burst(0x0f, 1),
+        burst(0x0f, 1),
+    ];
+    let first = same(&s, &ops[..1]);
+    let out = same(&s, &ops);
+    assert_eq!(out.results, [ETIMEDOUT, 0, 0]);
+    assert_eq!(out.reads[1..], [vec![0x6c], vec![0x6c]]);
+    let line = format!("<inf> i2c_dw: Bus cleared on i2c@40044000 ({n} clocks)");
+    // After the first transfer's own lines (its abort).
+    assert_eq!(out.logs[out.logs.len() - 2..], [RESET_LOG, line.as_str()]);
+    assert_eq!(out.logs.iter().filter(|l| *l == RESET_LOG).count(), 1);
+    // The STOP's two releases (SCL then SDA) after the clocks.
+    assert_eq!(clocks(&out.trace), n as usize + 1);
+    assert_eq!(out.bus.get(first.bus.len()), Some(&BusEvent::Stop));
+}
+
+#[test]
+fn bus_clear_1() {
+    bus_clear(1);
+}
+
+#[test]
+fn bus_clear_9() {
+    bus_clear(9);
+}
+
+/// SDA never released: 9 clocks per attempt, no STOP, -ETIME each time.
+#[test]
+fn bus_clear_never() {
+    let s = held(255, 1_500_000);
+    let ops = [
+        burst(0x78, 20),
+        Op::Wait(1_500_000),
+        burst(0x0f, 1),
+        burst(0x0f, 1),
+    ];
+    let first = same(&s, &ops[..1]);
+    let out = same(&s, &ops);
+    assert_eq!(out.results, [ETIMEDOUT, ETIME, ETIME]);
+    assert!(!out.logs.iter().any(|l| l.contains("Bus cleared")));
+    assert_eq!(clocks(&out.trace), 2 * 9);
+    assert_eq!(out.bus.len(), first.bus.len());
+}
+
+/// SCL still held at the first reset: no clock, -ETIME; after the release
+/// the next reset clears the bus.
+#[test]
+fn bus_clear_scl_low() {
+    let s = held(1, 2_500_000);
+    let ops = [
+        burst(0x78, 20),
+        burst(0x0f, 1),
+        Op::Wait(2_000_000),
+        burst(0x0f, 1),
+    ];
+    let two = same(&s, &ops[..2]);
+    assert_eq!(clocks(&two.trace), 0);
+    let out = same(&s, &ops);
+    assert_eq!(out.results, [ETIMEDOUT, ETIME, 0]);
+    assert!(out.logs.iter().any(|l| l.ends_with("(1 clocks)")));
+}
+
+/// `i2c recover` after the release: the reset with the bus clear; the
+/// next transfer needs no reset.
+#[test]
+fn recover_1() {
+    let out = same(
+        &held(1, 1_500_000),
+        &[
+            burst(0x78, 20),
+            Op::Wait(1_500_000),
+            Op::Recover,
+            burst(0x0f, 1),
+        ],
+    );
+    assert_eq!(out.results, [ETIMEDOUT, 0, 0]);
+    assert_eq!(out.logs.iter().filter(|l| *l == RESET_LOG).count(), 1);
+}
+
+#[test]
+fn recover_never() {
+    let out = same(
+        &held(255, 1_500_000),
+        &[
+            burst(0x78, 20),
+            Op::Wait(1_500_000),
+            Op::Recover,
+            Op::Recover,
+        ],
+    );
+    assert_eq!(out.results, [ETIMEDOUT, EBUSY, EBUSY]);
+}
+
+/// SCL still held at the first `i2c recover` (-EBUSY, no clock); the
+/// second, after the release, clears the bus, and the transfer after it
+/// works (a reset before the bus clear would leave it wedged).
+#[test]
+fn recover_scl_low() {
+    let out = same(
+        &held(1, 2_500_000),
+        &[
+            burst(0x78, 20),
+            Op::Recover,
+            Op::Wait(2_000_000),
+            Op::Recover,
+            burst(0x0f, 1),
+        ],
+    );
+    assert_eq!(out.results, [ETIMEDOUT, EBUSY, 0, 0]);
+}
+
+/// On an idle bus: the reset alone, no clock.
+#[test]
+fn recover_idle() {
+    let out = same(&Script::default(), &[Op::Recover, burst(0x0f, 1)]);
+    assert_eq!(out.results, [0, 0]);
+    assert_eq!(out.logs, [RESET_LOG]);
+    assert_eq!(clocks(&out.trace), 0);
+}
+
+/// Channels that do not stop: quarantined for good, the channels kept,
+/// also after the bus is released.
 #[test]
 fn quarantine_channels() {
     for ch in [0, 1] {
         let s = Script {
             stuck_after: Some(10),
             dma_stuck_channel: Some(ch),
+            release_at_us: Some(1_500_000),
             ..Script::default()
         };
-        let out = same(&s, &[burst(0x78, 64), burst(0x0f, 1)]);
-        assert_eq!(out.results, [EIO, EIO]);
+        let out = same(
+            &s,
+            &[
+                burst(0x78, 64),
+                burst(0x0f, 1),
+                Op::Wait(500_000),
+                burst(0x0f, 1),
+                speed(I2C_SPEED_FAST),
+            ],
+        );
+        assert_eq!(out.results, [EIO, EIO, EIO, EIO]);
         assert!(out.quarantined);
         assert_eq!(out.stats[2], 1);
-        assert!(out.logs.iter().any(|l| l == "<err> i2c_dw: DMA channels did not stop; I2C controller quarantined"));
+        assert!(!out.logs.iter().any(|l| l == RESET_LOG));
+        assert_eq!(
+            out.logs,
+            ["<err> i2c_dw: DMA channels did not stop; I2C controller quarantined"]
+        );
     }
 }
 

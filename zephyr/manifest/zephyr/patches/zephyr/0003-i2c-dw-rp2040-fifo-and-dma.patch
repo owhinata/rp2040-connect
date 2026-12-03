@@ -16,7 +16,7 @@ controller on i2c0 (i2c_dw_rp2040_dma_priv.h): the last message of a
 transfer when it is a read of 32 to 3584 bytes with a STOP and a 7-bit
 address. i2c_dw_setup() then sets IC_CON.RX_FIFO_FULL_HLD_CTRL,
 i2c_dw_isr() only reports the end and the errors of the DMA read, and a
-controller whose channels or abort did not stop is refused from then on
+controller whose channels did not stop is refused from then on
 (quarantine). The read's command words (i2c_dw_rp2040_read_commands()),
 the bytes read, its semaphore, events and channels are static, for i2c0
 alone; struct i2c_dw_dev_config only gains rp2040_dma_active and
@@ -26,13 +26,25 @@ address bits of the message's buffer, so that the bootrom's memcpy()
 (CONFIG_RP2040_ROM_MEM_OPS), which copies words only between addresses
 with the same two low bits, copies them to the message by words.
 
+After the driver's own abort of a transfer (its timeout, a failed DMA
+read: rp2040_needs_reset) or a stuck SCL or SDA, the recovery before the
+next transfer clears the bus of an RP2040 controller (up to 9 clocks on
+SCL through the pins as GPIOs, then a STOP, when a target holds SDA
+low), then resets the controller through its reset line
+(i2c_dw_rp2040_reset(), with CONFIG_RESET and pinctrl) and writes back the registers of the start at the
+configuration in use: after SCL was held low under a transfer, the
+controller can stay unable to start one with the bus free, which only the
+block reset ends. A NACK or a lost arbitration does not reset it. Without
+a wrapper's callback, i2c_dw_recovery_bus() of an RP2040 controller does
+the same at once.
+
 On every controller, i2c_dw_transfer() refuses a transfer with a
 message of no bytes (-ENOTSUP) before it sends any of its messages: the
 controller cannot transfer no bytes, and the one byte that upstream's
 workaround sends instead is one the caller did not ask for.
 i2c_dw_recovery_bus(), the driver's recover_bus, returns -ENOTSUP when no
-wrapper registered a recovery callback; the transfer's own recovery of a
-stuck bus goes on as upstream's.
+wrapper registered a recovery callback (but for an RP2040 controller,
+above); the transfer's own recovery of a stuck bus goes on as upstream's.
 
 The driver defines i2c_dw_rp2040_dma_get_stats(),
 i2c_dw_rp2040_dma_enabled() and i2c_dw_rp2040_dma_set_enabled()
@@ -67,7 +79,7 @@ index 4e1c923..0623e5e 100644
  	bool "Extended DW features"
  	help
 diff --git a/drivers/i2c/i2c_dw.c b/drivers/i2c/i2c_dw.c
-index 1dff501..059e976 100644
+index 1dff501..b5a1a37 100644
 --- a/drivers/i2c/i2c_dw.c
 +++ b/drivers/i2c/i2c_dw.c
 @@ -51,6 +51,11 @@ LOG_MODULE_REGISTER(i2c_dw);
@@ -82,19 +94,54 @@ index 1dff501..059e976 100644
  /*
   * @param dev: DW I2C device instance
   * @param wrapper_dev: Callers device instance
-@@ -120,6 +125,11 @@ int i2c_dw_recovery_bus(const struct device *dev)
+@@ -73,6 +78,11 @@ void i2c_dw_register_check_bus_cb(const struct device *dev, i2c_api_check_bus_t
+ 	dw->check_bus_dev = wrapper_dev;
+ }
+ 
++#if defined(CONFIG_SOC_RP2040) && defined(CONFIG_RESET) && defined(CONFIG_PINCTRL)
++static int i2c_dw_rp2040_reset(const struct device *dev);
++static int i2c_dw_rp2040_recover(const struct device *dev);
++#endif
++
+ /* it might call from i2c_transfer api and have already
+  * lock the bus, no need to lock bus again here
+  */
+@@ -89,6 +99,15 @@ static int i2c_recovery_bus(const struct device *dev)
+ 			dw->state = I2C_DW_STATE_READY;
+ 		}
+ 	}
++#if defined(CONFIG_SOC_RP2040) && defined(CONFIG_RESET) && defined(CONFIG_PINCTRL)
++	else if (i2c_dw_rp2040_controller(dev) &&
++		 (dw->rp2040_needs_reset || (dw->state & (I2C_DW_SCL_STUCK | I2C_DW_SDA_STUCK)))) {
++		/* An RP2040 controller after the driver's own abort or a
++		 * stuck SCL or SDA (not after a NACK or a lost arbitration).
++		 */
++		ret = i2c_dw_rp2040_reset(dev);
++	}
++#endif
+ 	return ret;
+ }
+ 
+@@ -120,6 +139,18 @@ int i2c_dw_recovery_bus(const struct device *dev)
  	int ret = 0;
  	struct i2c_dw_dev_config *const dw = dev->data;
  
-+	/* Without a wrapper's callback there is no recovery. */
++	/* Without a wrapper's callback there is no recovery, but for an
++	 * RP2040 controller: its reset with a bus clear.
++	 */
 +	if (!dw->recover_bus_cb) {
++#if defined(CONFIG_SOC_RP2040) && defined(CONFIG_RESET) && defined(CONFIG_PINCTRL)
++		if (i2c_dw_rp2040_controller(dev)) {
++			return i2c_dw_rp2040_recover(dev);
++		}
++#endif
 +		return -ENOTSUP;
 +	}
 +
  	ret = pm_device_runtime_get(dev);
  	if (ret < 0) {
  		return ret;
-@@ -359,15 +369,20 @@ static inline void i2c_dw_data_ask(const struct device *dev)
+@@ -359,15 +390,20 @@ static inline void i2c_dw_data_ask(const struct device *dev)
  	ic_comp_param_1.raw = read_comp_param_1(reg_base);
  	rx_buffer_depth = ic_comp_param_1.bits.rx_buffer_depth + 1;
  	tx_buffer_depth = ic_comp_param_1.bits.tx_buffer_depth + 1;
@@ -119,7 +166,7 @@ index 1dff501..059e976 100644
  	}
  
  	/* How many empty slots in TX FIFO (as command queue) */
-@@ -377,6 +392,20 @@ static inline void i2c_dw_data_ask(const struct device *dev)
+@@ -377,6 +413,20 @@ static inline void i2c_dw_data_ask(const struct device *dev)
  	cnt = MIN(rx_buffer_depth, dw->request_bytes);
  	cnt = min3(tx_empty, rx_empty, cnt);
  
@@ -140,7 +187,7 @@ index 1dff501..059e976 100644
  	while (cnt > 0) {
  		/* Tell controller to get another byte */
  		data = IC_DATA_CMD_CMD;
-@@ -436,6 +465,13 @@ static void i2c_dw_data_read(const struct device *dev)
+@@ -436,6 +486,13 @@ static void i2c_dw_data_read(const struct device *dev)
  		}
  	}
  #endif
@@ -154,7 +201,7 @@ index 1dff501..059e976 100644
  	/* Nothing to receive anymore */
  	if (dw->xfr_len == 0U) {
  		dw->state &= ~I2C_DW_CMD_RECV;
-@@ -532,6 +568,28 @@ static void i2c_dw_isr(const struct device *port)
+@@ -532,6 +589,28 @@ static void i2c_dw_isr(const struct device *port)
  	 * so there is no need to read the register multiple times.
  	 */
  	intr_stat.raw = read_intr_stat(reg_base);
@@ -183,7 +230,7 @@ index 1dff501..059e976 100644
  
  	/*
  	 * Causes of an interrupt:
-@@ -576,6 +634,13 @@ static void i2c_dw_isr(const struct device *port)
+@@ -576,6 +655,13 @@ static void i2c_dw_isr(const struct device *port)
  		/* Check if the RX FIFO reached threshold */
  		if (intr_stat.bits.rx_full) {
  			i2c_dw_data_read(port);
@@ -197,7 +244,7 @@ index 1dff501..059e976 100644
  		}
  
  #ifdef CONFIG_I2C_TARGET
-@@ -606,6 +671,12 @@ static void i2c_dw_isr(const struct device *port)
+@@ -606,6 +692,12 @@ static void i2c_dw_isr(const struct device *port)
  
  		/* STOP detected: finish processing this message */
  		if (intr_stat.bits.stop_det) {
@@ -210,7 +257,7 @@ index 1dff501..059e976 100644
  			value = read_clr_stop_det(reg_base);
  #if CONFIG_I2C_ALLOW_NO_STOP_TRANSACTIONS
  			dw->need_setup = true;
-@@ -726,6 +797,11 @@ static int i2c_dw_setup(const struct device *dev, uint16_t target_address)
+@@ -726,6 +818,11 @@ static int i2c_dw_setup(const struct device *dev, uint16_t target_address)
  	}
  
  	ic_con.bits.restart_en = 1U;
@@ -222,7 +269,7 @@ index 1dff501..059e976 100644
  
  	/* Set addressing mode - (initialization = 7 bit) */
  	if (I2C_MSG_ADDR_10_BITS & dw->app_config) {
-@@ -855,6 +931,15 @@ static int i2c_dw_transfer(const struct device *dev, struct i2c_msg *msgs, uint8
+@@ -855,6 +952,15 @@ static int i2c_dw_transfer(const struct device *dev, struct i2c_msg *msgs, uint8
  
  	__ASSERT_NO_MSG(msgs);
  
@@ -238,7 +285,7 @@ index 1dff501..059e976 100644
  	ret = pm_device_runtime_get(dev);
  	if (ret < 0) {
  		return ret;
-@@ -867,6 +952,13 @@ static int i2c_dw_transfer(const struct device *dev, struct i2c_msg *msgs, uint8
+@@ -867,6 +973,13 @@ static int i2c_dw_transfer(const struct device *dev, struct i2c_msg *msgs, uint8
  		return ret;
  	}
  
@@ -252,7 +299,7 @@ index 1dff501..059e976 100644
  	/* check if the state is sda/scl stuck at low state */
  	if (dw->state & I2C_DW_STUCK_ERR_MASK) {
  		/* try to recovery */
-@@ -926,11 +1018,6 @@ static int i2c_dw_transfer(const struct device *dev, struct i2c_msg *msgs, uint8
+@@ -926,11 +1039,6 @@ static int i2c_dw_transfer(const struct device *dev, struct i2c_msg *msgs, uint8
  
  	/* Process all the messages */
  	while (msg_left > 0) {
@@ -264,7 +311,7 @@ index 1dff501..059e976 100644
  		pflags = dw->xfr_flags;
  
  		dw->xfr_buf = cur_msg->buf;
-@@ -953,6 +1040,26 @@ static int i2c_dw_transfer(const struct device *dev, struct i2c_msg *msgs, uint8
+@@ -953,6 +1061,26 @@ static int i2c_dw_transfer(const struct device *dev, struct i2c_msg *msgs, uint8
  			dw->request_bytes = dw->xfr_len;
  		}
  
@@ -291,7 +338,17 @@ index 1dff501..059e976 100644
  		/* Enable interrupts to trigger ISR */
  		if (test_bit_con_master_mode(reg_base)) {
  			/* Enable necessary interrupts */
-@@ -1115,11 +1222,18 @@ static int i2c_dw_runtime_configure(const struct device *dev, uint32_t config)
+@@ -976,6 +1104,9 @@ static int i2c_dw_transfer(const struct device *dev, struct i2c_msg *msgs, uint8
+ 			value = read_clr_intr(reg_base);
+ 			ret = -ETIMEDOUT;
+ 			k_sem_reset(&dw->device_sync_sem);
++			/* The controller is reset before the next transfer. */
++			dw->state |= I2C_DW_USER_ABRT;
++			dw->rp2040_needs_reset = true;
+ 			break;
+ 		}
+ 
+@@ -1115,11 +1246,18 @@ static int i2c_dw_runtime_configure(const struct device *dev, uint32_t config)
  		return ret;
  	}
  
@@ -312,11 +369,193 @@ index 1dff501..059e976 100644
  }
  
  #ifdef CONFIG_I2C_TARGET
+@@ -1353,6 +1491,181 @@ static int i2c_dw_init_config(const struct device *dev)
+ 	return 0;
+ }
+ 
++#if defined(CONFIG_SOC_RP2040) && defined(CONFIG_RESET) && defined(CONFIG_PINCTRL)
++/* The SCL or SDA pin of an RP2040 controller: the one of its default
++ * pinctrl state with an odd (SCL) or even (SDA) number.
++ */
++static uint32_t i2c_dw_rp2040_bus_pin(const struct device *dev, bool scl)
++{
++	const struct i2c_dw_rom_config *const rom = dev->config;
++	const struct pinctrl_state *state = &rom->pcfg->states[0];
++
++	for (uint8_t i = 0; i < state->pin_cnt; i++) {
++		if ((state->pins[i].pin_num & 1U) == (scl ? 1U : 0U)) {
++			return state->pins[i].pin_num;
++		}
++	}
++	return 0;
++}
++
++/* The bus clear's pins: on true, SCL and SDA to SIO as inputs with the
++ * output value 0 (released); on false, the default pinctrl state again.
++ * Whether SCL (scl) or SDA reads high.  Drive it low (output enabled) or
++ * release it (never driven high).
++ */
++static void i2c_dw_rp2040_bus_gpio(const struct device *dev, bool on)
++{
++	const struct i2c_dw_rom_config *const rom = dev->config;
++
++	if (!on) {
++		(void)pinctrl_apply_state(rom->pcfg, PINCTRL_STATE_DEFAULT);
++		return;
++	}
++	for (int scl = 0; scl < 2; scl++) {
++		uint32_t gpio = i2c_dw_rp2040_bus_pin(dev, scl);
++
++		gpio_set_dir(gpio, false);
++		gpio_put(gpio, false);
++		gpio_set_function(gpio, GPIO_FUNC_SIO);
++	}
++}
++
++static bool i2c_dw_rp2040_bus_get(const struct device *dev, bool scl)
++{
++	return gpio_get(i2c_dw_rp2040_bus_pin(dev, scl));
++}
++
++static void i2c_dw_rp2040_bus_low(const struct device *dev, bool scl, bool low)
++{
++	gpio_set_dir(i2c_dw_rp2040_bus_pin(dev, scl), low);
++}
++
++/* The bus clear after the controller's reset: a target left in the middle
++ * of a byte (its transfer cut by SCL held low, then the abort or the
++ * reset) holds SDA low.  With SCL high and SDA low, SCL is clocked on the
++ * pins as GPIOs, open-drain, half periods of 5 us (standard mode), until
++ * SDA reads high, at most 9 times, then a STOP (SDA rising while SCL is
++ * high).  The number of clocks (0: SDA was high), or -EBUSY when SCL reads
++ * low (still held: no clock) or SDA stays low.
++ */
++#define I2C_DW_BUS_CLEAR_HALF_US 5
++#define I2C_DW_BUS_CLEAR_CLOCKS  9
++
++static int i2c_dw_rp2040_bus_clear(const struct device *dev)
++{
++	int clocks = 0;
++	bool clear;
++
++	if (!i2c_dw_rp2040_bus_get(dev, true)) {
++		return -EBUSY;
++	}
++	if (i2c_dw_rp2040_bus_get(dev, false)) {
++		return 0;
++	}
++	i2c_dw_rp2040_bus_gpio(dev, true);
++	while (clocks < I2C_DW_BUS_CLEAR_CLOCKS && !i2c_dw_rp2040_bus_get(dev, false) &&
++	       i2c_dw_rp2040_bus_get(dev, true)) {
++		i2c_dw_rp2040_bus_low(dev, true, true);
++		k_busy_wait(I2C_DW_BUS_CLEAR_HALF_US);
++		i2c_dw_rp2040_bus_low(dev, true, false);
++		k_busy_wait(I2C_DW_BUS_CLEAR_HALF_US);
++		clocks++;
++	}
++	if (i2c_dw_rp2040_bus_get(dev, false) && i2c_dw_rp2040_bus_get(dev, true)) {
++		/* STOP: SDA low while SCL is low, SCL high, then SDA high. */
++		i2c_dw_rp2040_bus_low(dev, true, true);
++		k_busy_wait(I2C_DW_BUS_CLEAR_HALF_US);
++		i2c_dw_rp2040_bus_low(dev, false, true);
++		k_busy_wait(I2C_DW_BUS_CLEAR_HALF_US);
++		i2c_dw_rp2040_bus_low(dev, true, false);
++		k_busy_wait(I2C_DW_BUS_CLEAR_HALF_US);
++		i2c_dw_rp2040_bus_low(dev, false, false);
++		k_busy_wait(I2C_DW_BUS_CLEAR_HALF_US);
++	}
++	clear = i2c_dw_rp2040_bus_get(dev, false) && i2c_dw_rp2040_bus_get(dev, true);
++	i2c_dw_rp2040_bus_gpio(dev, false);
++	return clear ? clocks : -EBUSY;
++}
++
++/* The reset of an RP2040 controller: before a transfer (i2c_recovery_bus())
++ * and on an explicit request (i2c_dw_rp2040_recover()).  After SCL was held
++ * low under a transfer, the controller can stay unable to start one with
++ * the bus free, whether its abort finished or not; disabling it does not
++ * help, its block reset does.  The bus clear (above) comes first, with the
++ * interrupts on: a controller that leaves its reset with SDA low, or sees
++ * its pins change while they are GPIOs, does not start a transfer until its
++ * next reset, so the reset comes after the bus is idle.  Then the reset,
++ * its interrupt mask (all) cleared with the interrupts off (i2c_dw_isr()
++ * never sees the controller between the two), and the registers of the
++ * start (i2c_dw_init_config()) at the configuration in use; the transfer's
++ * i2c_dw_setup() writes IC_CON, the SCL counts, the thresholds and IC_TAR.
++ * The clocks of the log line are at most 9: one character (%c).  0, or
++ * -EBUSY when the bus clear failed: the reset is tried again before the
++ * next transfer.
++ */
++static int i2c_dw_rp2040_reset(const struct device *dev)
++{
++	const struct i2c_dw_rom_config *const rom = dev->config;
++	struct i2c_dw_dev_config *const dw = dev->data;
++	uint32_t app_config = dw->app_config;
++	unsigned int key;
++	int clocks;
++	int ret;
++
++	clocks = i2c_dw_rp2040_bus_clear(dev);
++	key = irq_lock();
++	ret = reset_line_toggle_dt(&rom->reset);
++	write_intr_mask(0, DEVICE_MMIO_GET(dev));
++	irq_unlock(key);
++	if (!ret) {
++		ret = i2c_dw_init_config(dev);
++	}
++	if (!ret) {
++		ret = i2c_dw_configure(dev, app_config);
++	}
++	if (!ret) {
++		LOG_INF("Controller reset on %s", dev->name);
++	}
++	if (clocks > 0) {
++		LOG_INF("Bus cleared on %s (%c clocks)", dev->name, '0' + clocks);
++	}
++	if (clocks < 0) {
++		dw->rp2040_needs_reset = true;
++		dw->state |= I2C_DW_USER_ABRT;
++		return clocks;
++	}
++	dw->rp2040_needs_reset = false;
++	return ret;
++}
++
++/* i2c_dw_recovery_bus() of an RP2040 controller without a wrapper's
++ * callback: under the bus lock, its reset with the bus clear, at once.
++ * 0, -EBUSY when SCL or SDA stays low, -EIO while quarantined.
++ */
++static int i2c_dw_rp2040_recover(const struct device *dev)
++{
++	struct i2c_dw_dev_config *const dw = dev->data;
++	int ret;
++
++	ret = pm_device_runtime_get(dev);
++	if (ret < 0) {
++		return ret;
++	}
++	k_sem_take(&dw->bus_sem, K_FOREVER);
++#ifdef CONFIG_I2C_DW_RP2040_DMA
++	if (dw->rp2040_dma_quarantined) {
++		ret = -EIO;
++	} else
++#endif
++	{
++		ret = i2c_dw_rp2040_reset(dev);
++	}
++	k_sem_give(&dw->bus_sem);
++	pm_device_runtime_put(dev);
++	return ret;
++}
++#endif
++
+ static int i2c_dw_prepare(const struct device *dev)
+ {
+ 	__maybe_unused const struct i2c_dw_rom_config *const rom = dev->config;
 diff --git a/drivers/i2c/i2c_dw.h b/drivers/i2c/i2c_dw.h
-index 6ebfd9d..d11c195 100644
+index 6ebfd9d..3b9da4e 100644
 --- a/drivers/i2c/i2c_dw.h
 +++ b/drivers/i2c/i2c_dw.h
-@@ -191,6 +191,10 @@ struct i2c_dw_dev_config {
+@@ -191,6 +191,14 @@ struct i2c_dw_dev_config {
  	DEVICE_MMIO_RAM;
  	struct k_sem device_sync_sem;
  	struct k_sem bus_sem;
@@ -324,15 +563,19 @@ index 6ebfd9d..d11c195 100644
 +	atomic_t rp2040_dma_active;
 +	bool rp2040_dma_quarantined;
 +#endif
++	/* The driver aborted a transfer: an RP2040 controller is reset before
++	 * the next one (i2c_dw_rp2040_reset()).
++	 */
++	bool rp2040_needs_reset;
  	uint32_t app_config;
  
  	volatile uint8_t *xfr_buf;
 diff --git a/drivers/i2c/i2c_dw_rp2040.h b/drivers/i2c/i2c_dw_rp2040.h
 new file mode 100644
-index 0000000..f90f193
+index 0000000..0ec7c5e
 --- /dev/null
 +++ b/drivers/i2c/i2c_dw_rp2040.h
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,48 @@
 +/*
 + * Copyright (c) 2026 rp2040-connect contributors
 + *
@@ -356,6 +599,14 @@ index 0000000..f90f193
 + * even though its RX and TX FIFOs each contain 16 entries. Limit this
 + * workaround to the RP2040 I2C controllers.
 + */
++/* The reset of an RP2040 controller with a bus clear on its pins
++ * (i2c_dw_rp2040_reset(), with CONFIG_RESET and CONFIG_PINCTRL): its reset
++ * line, its default pinctrl state and the Pico SDK's GPIO functions.
++ */
++#if defined(CONFIG_SOC_RP2040) && defined(CONFIG_RESET) && defined(CONFIG_PINCTRL)
++#include <hardware/gpio.h>
++#endif
++
 +#define RP2040_I2C_FIFO_DEPTH 16U
 +#define RP2040_I2C_RX_BATCH 4U
 +
@@ -375,10 +626,10 @@ index 0000000..f90f193
 +#endif /* ZEPHYR_DRIVERS_I2C_I2C_DW_RP2040_H_ */
 diff --git a/drivers/i2c/i2c_dw_rp2040_dma_priv.h b/drivers/i2c/i2c_dw_rp2040_dma_priv.h
 new file mode 100644
-index 0000000..3f74399
+index 0000000..cf65b00
 --- /dev/null
 +++ b/drivers/i2c/i2c_dw_rp2040_dma_priv.h
-@@ -0,0 +1,299 @@
+@@ -0,0 +1,296 @@
 +/*
 + * Copyright (c) 2026 rp2040-connect contributors
 + *
@@ -525,7 +776,6 @@ index 0000000..3f74399
 +	struct dma_block_config tx_block = {0}, rx_block = {0};
 +	struct dma_config tx_cfg = {0}, rx_cfg = {0};
 +	int tx, rx, ret;
-+	bool started = false;
 +
 +	if (!atomic_get(&rp2040_dma_enabled) || dev != DEVICE_DT_GET(DT_NODELABEL(i2c0)) ||
 +	    !device_is_ready(dma) || msg->len < 32 || msg->len > I2C_DW_RP2040_DMA_MAX_READ ||
@@ -592,7 +842,6 @@ index 0000000..3f74399
 +				DW_INTR_STAT_RX_OVER | DW_INTR_STAT_RX_UNDER |
 +				DW_INTR_STAT_SCL_STUCK_LOW,
 +			base);
-+	started = true;
 +	ret = dma_start(dma, rx);
 +	if (!ret) {
 +		ret = dma_start(dma, tx);
@@ -619,6 +868,9 @@ index 0000000..3f74399
 +	atomic_set(&dw->rp2040_dma_active, 0);
 +	if (ret) {
 +		set_bit_enable_abort(base);
++		/* The controller is reset before the next transfer. */
++		dw->state |= I2C_DW_USER_ABRT;
++		dw->rp2040_needs_reset = true;
 +	}
 +	if (ret && !i2c_dw_rp2040_dma_stop(dma, tx, rx)) {
 +		dw->rp2040_dma_quarantined = true;
@@ -631,8 +883,6 @@ index 0000000..3f74399
 +		int64_t abort_deadline = k_uptime_get() + 100;
 +		while (test_bit_enable_abort(base)) {
 +			if (k_uptime_get() >= abort_deadline) {
-+				dw->rp2040_dma_quarantined = true;
-+				LOG_ERR("I2C abort did not finish; controller quarantined");
 +				break;
 +			}
 +			k_sleep(K_MSEC(1));
@@ -649,10 +899,8 @@ index 0000000..3f74399
 +	if (ret && ret != -EAGAIN) {
 +		atomic_inc(&rp2040_dma_errors);
 +	}
-+	if (!started || !dw->rp2040_dma_quarantined) {
-+		dma_release_channel(dma, tx);
-+		dma_release_channel(dma, rx);
-+	}
++	dma_release_channel(dma, tx);
++	dma_release_channel(dma, rx);
 +	return ret;
 +}
 +

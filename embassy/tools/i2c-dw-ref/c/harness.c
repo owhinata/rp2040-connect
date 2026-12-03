@@ -122,14 +122,30 @@ void harness_c_dma_reset(void)
 	}
 }
 
-void harness_log_printf(const char *module, const char *fmt, ...)
+static void harness_log_vprintf(const char *level, const char *module, const char *fmt,
+				va_list ap)
 {
 	char line[200];
-	int n = snprintf(line, sizeof(line), "<err> %s: ", module);
+	int n = snprintf(line, sizeof(line), "<%s> %s: ", level, module);
+
+	vsnprintf(line + n, sizeof(line) - (size_t)n, fmt, ap);
+	harness_log(line);
+}
+
+void harness_log_printf(const char *module, const char *fmt, ...)
+{
 	va_list ap;
 
 	va_start(ap, fmt);
-	vsnprintf(line + n, sizeof(line) - (size_t)n, fmt, ap);
+	harness_log_vprintf("err", module, fmt, ap);
 	va_end(ap);
-	harness_log(line);
+}
+
+void harness_log_inf_printf(const char *module, const char *fmt, ...)
+{
+	va_list ap;
+
+	va_start(ap, fmt);
+	harness_log_vprintf("inf", module, fmt, ap);
+	va_end(ap);
 }

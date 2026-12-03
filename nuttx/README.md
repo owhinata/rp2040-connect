@@ -476,7 +476,7 @@ Priorities map as `NuttX = 118 − Zephyr` (`APP_PRIO_*` and `APP_STACK_*` in
 | `nina_event` (NuttX build only) | – | 106 | 1536 |
 | `sysworkq` | −1 (cooperative) | 119 | 1024 |
 | `net_mgmt` | −1 (cooperative) | 119 | 2048 |
-| `RTIO WQ 0` (`RTIO_WQ_0` in `ps`) | 0 | 118 | 1024 |
+| `RTIO WQ 0` (`RTIO_WQ_0` in `ps`) | 0 | 118 | 1280 |
 | `sensor_shell_tid` | 0 | 118 | 3072 |
 | `main` (`init` in NuttX; lowered to 104 after start-up) | 0 | 118 | 2048 |
 | The shell (`nsh` on USB, `nsh_telnet` on Telnet) and its commands | 14 | 104 | 3072 |

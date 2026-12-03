@@ -324,7 +324,7 @@ FreeRTOS のカーネル（`freertos/FreeRTOS-Kernel`）、`clang-format`（`fre
 | `Tmr Svc` | 31（–） | 384 | カーネルのタイマータスク。割り込みで解放された Pico SDK のロックの待ち手を起こす |
 | `net_mgmt`、`sysworkq` | 21（-1） | 2048、384 | ネットワークのイベント、システムワークキュー（LSM6DSOX の FIFO の割り込みのワーク） |
 | `main` | 20（0） | 2048 | 起動の後半（上の「起動」）。終わると消える。スタックは、コア 1（起動しない）だけが使う SCRATCH_X にある（`common/app/port/pico_sdk/ld/`、`src/main.c`） |
-| `sensor_shell_tid`、`RTIO WQ 0` | 20（0） | 2048、1024 | `sensor` の結果の表示、RTIO のワーク |
+| `sensor_shell_tid`、`RTIO WQ 0` | 20（0） | 2048、1280 | `sensor` の結果の表示、RTIO のワーク |
 | `nina_wifi_tid`、`wifi_reconnect_tid` | 12（8） | 2048、2048 | Wi-Fi のスキャン・接続・接続の監視（1 つずつ行う）、自動再接続 |
 | `time_sync_tid`、`imu_stream_tid` | 11（9） | 2048、2048 | 時刻同期、取得 |
 | `imu_fifo_worker` | 10（10） | 2048 | FIFO の読み出し |

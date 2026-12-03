@@ -26,9 +26,9 @@
  * (the board's driver turns the NuttX flags back into Zephyr's,
  * i2c_dw.h i2c_dw_msg_flags()).  The result is the driver's: 0 or
  * a negative errno (-ENOTSUP for a message of no bytes, as in the Zephyr
- * build).  i2c_recover_bus() is I2C_RESET() (-ENOTSUP from the board's
- * driver, as Zephyr's i2c_dw_recovery_bus() without a recover-bus
- * callback).  No target mode: i2c_target_driver_register() and
+ * build).  i2c_recover_bus() is I2C_RESET() (the board's driver resets
+ * the controller and clears the bus, as the Zephyr build's patched
+ * i2c_dw_recovery_bus()).  No target mode: i2c_target_driver_register() and
  * _unregister() return -ENOSYS (CONFIG_I2C_TARGET is off in the Zephyr
  * build; the I2C shell builds no "i2c target").
  *

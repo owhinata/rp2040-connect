@@ -29,10 +29,45 @@ static void i2c_dw_pinctrl(unsigned int gpio)
 	gpio_set_irqover(gpio, GPIO_OVERRIDE_NORMAL);
 }
 
-void i2c_dw_contiki_board_prepare(void)
+static unsigned int i2c_dw_bus_pin(bool scl)
+{
+	return scl ? I2C0_SCL_GPIO : I2C0_SDA_GPIO;
+}
+
+void i2c_dw_contiki_board_bus_gpio(bool on)
+{
+	for (int scl = 0; scl < 2; scl++) {
+		unsigned int gpio = i2c_dw_bus_pin(scl);
+
+		if (on) {
+			gpio_set_dir(gpio, false);
+			gpio_put(gpio, false);
+			gpio_set_function(gpio, GPIO_FUNC_SIO);
+		} else {
+			i2c_dw_pinctrl(gpio);
+		}
+	}
+}
+
+bool i2c_dw_contiki_board_bus_get(bool scl)
+{
+	return gpio_get(i2c_dw_bus_pin(scl));
+}
+
+void i2c_dw_contiki_board_bus_low(bool scl, bool low)
+{
+	gpio_set_dir(i2c_dw_bus_pin(scl), low);
+}
+
+void i2c_dw_contiki_board_reset(void)
 {
 	reset_block_num(RESET_I2C0);
 	unreset_block_num_wait_blocking(RESET_I2C0);
+}
+
+void i2c_dw_contiki_board_prepare(void)
+{
+	i2c_dw_contiki_board_reset();
 	i2c_dw_pinctrl(I2C0_SDA_GPIO);
 	i2c_dw_pinctrl(I2C0_SCL_GPIO);
 }

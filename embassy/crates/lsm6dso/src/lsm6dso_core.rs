@@ -93,7 +93,9 @@ pub struct Lsm6dsoInitConfig {
 /// The fields of `struct lsm6dso` that fifo_lock guards.
 pub struct ChipState {
     accel_range_double: bool,
-    /// Also covers an error state until bypass has been restored.
+    /// `fifo_owned` while a stream runs; `fifo_fault` after a failed
+    /// access, until the next start (also when a failed stop released the
+    /// FIFO).
     fifo_owned: bool,
     fifo_fault: bool,
     fifo_generation: u32,
@@ -631,7 +633,8 @@ impl<O: Lsm6dsoOs, L: CalLookup> Lsm6dso<O, L> {
     }
 
     /// lsm6dso_fifo_stop(): bypass mode, which empties the FIFO, and the
-    /// FIFO released (kept, faulty, if bypass failed).
+    /// FIFO released, also when bypass cannot be written (the error, with
+    /// the fault set).
     pub async fn fifo_stop(&self) -> Result<(), Errno> {
         let mut chip = self.fifo_lock.lock().await;
         if !chip.fifo_owned {
@@ -641,7 +644,11 @@ impl<O: Lsm6dsoOs, L: CalLookup> Lsm6dso<O, L> {
         if ret.is_err() {
             chip.fifo_stats.record_i2c_error();
         }
-        chip.fifo_owned = ret.is_err();
+        // Released even when bypass could not be written: the stream that
+        // owned the FIFO has stopped using it, and the next start writes
+        // bypass first. fifo_fault tells that the chip's FIFO may still be
+        // running.
+        chip.fifo_owned = false;
         chip.fifo_fault = ret.is_err();
         ret
     }

@@ -36,6 +36,7 @@ uint __get_current_exception(void);
  * (main.c).
  */
 uint64_t time_us_64(void);
+void busy_wait_us_32(uint32_t delay_us);
 
 /* hardware/regs/addressmap.h: the registers of I2C0 and I2C1 (0x100 bytes
  * each).
@@ -76,6 +77,9 @@ void gpio_set_oeover(uint gpio, uint value);
 void gpio_set_outover(uint gpio, uint value);
 void gpio_set_inover(uint gpio, uint value);
 void gpio_set_irqover(uint gpio, uint value);
+void gpio_set_dir(uint gpio, bool out);
+void gpio_put(uint gpio, bool value);
+bool gpio_get(uint gpio);
 
 /* hardware_resets */
 enum reset_num_rp2040 {

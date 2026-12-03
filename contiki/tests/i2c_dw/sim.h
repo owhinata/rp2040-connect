@@ -43,7 +43,24 @@ struct sim_script {
 	uint32_t dma_burst;
 	uint64_t step_us;
 	uint32_t arb_lost_at;
+	/* From this time (0: never) the bus is released: a stuck bus moves
+	 * again and a failed abort finishes.  The scenarios start at 1 s
+	 * (sim.rs counts it from the scenario's start).
+	 */
+	uint64_t release_at_us;
+	/* Once the bus has stuck under a transfer, the controller makes no
+	 * more bus steps, also after the release, until its block reset
+	 * (harness_i2c_reset()); its abort still finishes as above.
+	 */
+	bool wedge;
+	/* From the same moment, the target holds SDA low until it has seen
+	 * this many clocks on SCL (0: never held; SIM_SDA_HOLD_NEVER: never
+	 * released).
+	 */
+	uint32_t sda_hold;
 };
+
+#define SIM_SDA_HOLD_NEVER 255u
 
 /* sim.rs's Script::default(). */
 #define SIM_SCRIPT_DEFAULT                                                                         \

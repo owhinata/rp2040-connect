@@ -76,7 +76,9 @@ struct lsm6dso {
 	const stmdev_ctx_t *ctx;
 	bool accel_range_double;
 	lsm6dso_os_mutex_t fifo_lock;
-	/* Nonzero also covers an error state until bypass has been restored. */
+	/* fifo_owned while a stream runs; fifo_fault after a failed access,
+	 * until the next start (also when a failed stop released the FIFO).
+	 */
 	bool fifo_owned;
 	bool fifo_fault;
 	uint32_t fifo_generation;
@@ -178,7 +180,8 @@ void lsm6dso_copy_cal(struct lsm6dso *core, struct lsm6dso_cal *accel, struct ls
  * range, -EIO (owned and faulty until stopped).
  * pause_batch: stops batching both sensors and keeps stream mode, so that
  * what is in the FIFO can be read out.
- * stop: bypass mode, which empties the FIFO, and releases it.
+ * stop: bypass mode, which empties the FIFO, and releases it, also when
+ * bypass cannot be written (the error, with fifo_fault set).
  * read: the status, then all the words in one burst if capacity_words
  * holds them (-ENOBUFS otherwise).  status: the status only.  Both -EIO
  * unless owned and without a fault.

@@ -117,7 +117,21 @@ impl I2cDwOs for SimPort {
     fn timer_at(&self, deadline_us: u64) -> impl Future<Output = ()> {
         SimTimer(deadline_us)
     }
+    fn i2c_dw_os_reset(&self) {
+        with_sim(|s| s.block_reset());
+    }
+    fn i2c_dw_os_bus_gpio(&self, on: bool) {
+        with_sim(|s| s.bus_gpio(on));
+    }
+    fn i2c_dw_os_bus_get(&self, scl: bool) -> bool {
+        with_sim(|s| s.bus_get(scl))
+    }
+    fn i2c_dw_os_bus_low(&self, scl: bool, low: bool) {
+        with_sim(|s| s.bus_low(scl, low));
+    }
+    fn i2c_dw_os_udelay(&self, _us: u32) {}
     fn i2c_dw_os_prepare(&self) -> Result<(), Errno> {
+        self.i2c_dw_os_reset();
         Ok(())
     }
     fn i2c_dw_os_irq_enable(&self) -> Result<(), Errno> {
@@ -230,6 +244,7 @@ unsafe extern "C" {
     fn harness_c_isr();
     fn harness_c_dma_callback(channel: u32, status: c_int);
     fn harness_c_quarantined() -> bool;
+    fn harness_c_recover() -> c_int;
     fn harness_c_buffers(commands: *mut usize, buffer: *mut usize, len: *mut usize);
     fn i2c_dw_rp2040_dma_get_stats(stats: *mut [u32; 4]);
     fn i2c_dw_rp2040_dma_set_enabled(enabled: bool);
@@ -263,6 +278,30 @@ extern "C" fn harness_read32(addr: usize) -> u32 {
 extern "C" fn harness_write32(data: u32, addr: usize) {
     with_sim(|s| s.write32(addr, data))
 }
+
+#[unsafe(no_mangle)]
+extern "C" fn harness_i2c_reset() {
+    with_sim(|s| s.block_reset());
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn harness_bus_gpio(on: bool) {
+    with_sim(|s| s.bus_gpio(on));
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn harness_bus_get(scl: bool) -> bool {
+    with_sim(|s| s.bus_get(scl))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn harness_bus_low(scl: bool, low: bool) {
+    with_sim(|s| s.bus_low(scl, low));
+}
+
+/// The bus clear's busy waits take no simulated time (as Contiki's sim).
+#[unsafe(no_mangle)]
+extern "C" fn harness_udelay(_us: u32) {}
 
 #[unsafe(no_mangle)]
 extern "C" fn harness_now_us() -> u64 {
@@ -425,6 +464,19 @@ pub enum Op {
     Configure(u32),
     /// `i2c_dma mode on|off`.
     DmaEnabled(bool),
+    /// `i2c_recover_bus()` (a result).
+    Recover,
+    /// Time passes (microseconds) with no call of the core: the clock
+    /// moves on, then the chip makes one step.
+    Wait(u64),
+}
+
+/// [`Op::Wait`] on the simulation.
+fn wait(us: u64) {
+    with_sim(|s| {
+        s.now_us += us;
+        s.step();
+    });
 }
 
 /// What a side did.
@@ -447,6 +499,7 @@ fn start(script: &Script) -> u64 {
     let epoch = EPOCH.fetch_add(0, Ordering::Relaxed);
     let mut sim = Sim::new(script.clone());
     sim.now_us = epoch;
+    sim.start_us = epoch;
     SIM.with(|s| *s.borrow_mut() = Some(sim));
     LOG.with(|l| l.borrow_mut().clear());
     epoch
@@ -501,7 +554,9 @@ pub fn run_c(script: &Script, ops: &[Op]) -> Outcome {
                 }
             }
             Op::Configure(cfg) => results.push(newlib_errno(unsafe { harness_c_configure(*cfg) })),
+            Op::Recover => results.push(newlib_errno(unsafe { harness_c_recover() })),
             Op::DmaEnabled(on) => unsafe { i2c_dw_rp2040_dma_set_enabled(*on) },
+            Op::Wait(us) => wait(*us),
         }
     }
     let mut stats = [0u32; 4];
@@ -666,7 +721,12 @@ pub fn run_rust(script: &Script, ops: &[Op]) -> Outcome {
                 let r = block_on(i2c, dma_os, i2c.i2c_configure(*cfg));
                 results.push(i2c_dw::errno::ret(r));
             }
+            Op::Recover => {
+                let r = block_on(i2c, dma_os, i2c.i2c_recover_bus());
+                results.push(i2c_dw::errno::ret(r));
+            }
             Op::DmaEnabled(on) => dma.set_enabled(*on),
+            Op::Wait(us) => wait(*us),
         }
     }
     let s = dma.get_stats();

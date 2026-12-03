@@ -281,7 +281,7 @@ async fn cmd_i2c_recover(sh: &mut Sh, argv: &[&[u8]]) -> i32 {
         return not_found(sh, argv[1]).await;
     };
 
-    if let Err(e) = dev.i2c_recover_bus() {
+    if let Err(e) = dev.i2c_recover_bus().await {
         shell_error!(sh, "I2C: Bus recovery failed (err {})", e.neg());
         return e.neg();
     }

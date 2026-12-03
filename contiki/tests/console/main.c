@@ -838,9 +838,39 @@ static void test_kv(void)
 /* The simulated chip's transcript (unused here: the I2C tests compare it). */
 static char i2c_transcript[16 << 20];
 
-/* I2C0's reset and pins (i2c_dw_contiki_board.h): the simulation's. */
+/* I2C0's reset and pins (i2c_dw_contiki_board.h): the simulation's block
+ * reset (sim.c), no pins.
+ */
+void harness_i2c_reset(void);
+
+void i2c_dw_contiki_board_reset(void)
+{
+	harness_i2c_reset();
+}
+
 void i2c_dw_contiki_board_prepare(void)
 {
+	i2c_dw_contiki_board_reset();
+}
+
+/* The bus clear's pins: the simulation's (sim.c). */
+void harness_bus_gpio(bool on);
+bool harness_bus_get(bool scl);
+void harness_bus_low(bool scl, bool low);
+
+void i2c_dw_contiki_board_bus_gpio(bool on)
+{
+	harness_bus_gpio(on);
+}
+
+bool i2c_dw_contiki_board_bus_get(bool scl)
+{
+	return harness_bus_get(scl);
+}
+
+void i2c_dw_contiki_board_bus_low(bool scl, bool low)
+{
+	harness_bus_low(scl, low);
 }
 
 /* The LSM6DSOX's INT1 (gpio_os.h): low, and its interrupt never comes. */
@@ -1047,12 +1077,11 @@ static void test_i2c(void)
 	i2c_type("i2c read_byte i2c@40044000 6a 0f\r");
 	expect("i2c read_byte i2c@40044000 6a 0f\r\nOutput: 0x6c\r\n" PROMPT);
 
-	/* "i2c recover": no recover-bus callback, as Zephyr's driver. */
+	/* "i2c recover": the controller's reset with the bus clear (a free
+	 * bus here): nothing printed.
+	 */
 	i2c_type("i2c recover i2c@40044000\r");
-	snprintf(want, sizeof(want),
-		 "i2c recover i2c@40044000\r\nI2C: Bus recovery failed (err %d)\r\n" PROMPT,
-		 -ENOTSUP);
-	expect(want);
+	expect("i2c recover i2c@40044000\r\n" PROMPT);
 
 	test_ok("i2c: speed, read_byte, write_byte, write, read by DMA, direct_read, i2c_dma, no "
 		"device, NACK, scan, recover, the node label, the help's device");

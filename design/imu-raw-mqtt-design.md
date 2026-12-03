@@ -248,7 +248,7 @@ The firmware rewritten in Rust (`embassy/`); its agreement with the C of `common
 
 - USB enumeration and the prompt, line editing, Tab, history, error texts, `help`, `id`, `uptime`, `version`, `sleep`, `devmem`, `reboot`, `bootsel` and BOOTSEL at 1200 bps, `script/flash_uf2.sh` both ways.
 - KV: reading a store written by the RTOS builds, `kv set`, `get`, `delete`, keeping across a restart, writes through garbage collection (45, all read back); reading and writing each other's keys with the FreeRTOS build, connecting with the stored credentials, `script/kv_transfer.py backup --usb`.
-- I2C0: `i2c scan`, WHO_AM_I, DMA reads (64 and 32 bytes) and the same reads without DMA, `speed`, `recover` failing, the NACK line in `dmesg`.
+- I2C0: `i2c scan`, WHO_AM_I, DMA reads (64 and 32 bytes) and the same reads without DMA, `speed`, the NACK line in `dmesg`.
 - NINA and Wi-Fi: MAC, `nina version`, the automatic connection after the start, ping from the PC, `wifi status`, `scan` (keeps the connection), `disconnect`, `cred auto_connect`.
 - 6667 Hz acquisition and MQTT sending (`imu-host check`, 70 s twice, the first straight after flashing): no missing batches, no invalid or reversed times, no overruns, no `<err>` in `dmesg`; `ntp status` synchronized and `date`; reconnection with `wifi disconnect` and `wifi cred auto_connect` while sending (the board's drops match the receiver's missing batches).
 - `cpu_active` checked against a known load (3 ms of spinning every 10 ms) in a test image: as expected.

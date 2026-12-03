@@ -440,7 +440,7 @@ Zephyr 版の `gpio`、`log`、`device`、`history`、`clear`、`resize`、`shel
 | `nina_event`（NuttX 版だけ） | – | 106 | 1536 |
 | `sysworkq` | −1（協調） | 119 | 1024 |
 | `net_mgmt` | −1（協調） | 119 | 2048 |
-| `RTIO WQ 0`（`ps` では `RTIO_WQ_0`） | 0 | 118 | 1024 |
+| `RTIO WQ 0`（`ps` では `RTIO_WQ_0`） | 0 | 118 | 1280 |
 | `sensor_shell_tid` | 0 | 118 | 3072 |
 | `main`（NuttX は `init`。起動処理の後 104 に下げる） | 0 | 118 | 2048 |
 | シェル（USB の `nsh`、Telnet の `nsh_telnet`）とコマンド | 14 | 104 | 3072 |

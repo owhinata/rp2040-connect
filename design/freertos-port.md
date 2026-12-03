@@ -389,7 +389,7 @@ use a stack of their own (MSP, 2048 bytes; the `(interrupts)` row of `ps`).
 | `Tmr Svc` | 31 (–) | 384 | The kernel's timer task; wakes the waiters of Pico SDK locks released in interrupt handlers |
 | `net_mgmt`, `sysworkq` | 21 (-1) | 2048, 384 | Network events; the system work queue (the work of the LSM6DSOX FIFO interrupt) |
 | `main` | 20 (0) | 2048 | The second half of the start-up ("Start-up" above); ends when done. Its stack is in SCRATCH_X, which only core 1 (never started) would use (`common/app/port/pico_sdk/ld/`, `src/main.c`) |
-| `sensor_shell_tid`, `RTIO WQ 0` | 20 (0) | 2048, 1024 | Printing `sensor` results; RTIO work |
+| `sensor_shell_tid`, `RTIO WQ 0` | 20 (0) | 2048, 1280 | Printing `sensor` results; RTIO work |
 | `nina_wifi_tid`, `wifi_reconnect_tid` | 12 (8) | 2048, 2048 | Wi-Fi scan, connection and link monitor (one at a time); automatic reconnection |
 | `time_sync_tid`, `imu_stream_tid` | 11 (9) | 2048, 2048 | Time synchronization, acquisition |
 | `imu_fifo_worker` | 10 (10) | 2048 | FIFO reads |

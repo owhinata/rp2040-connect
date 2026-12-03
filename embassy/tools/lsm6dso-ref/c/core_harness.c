@@ -353,6 +353,18 @@ int ref_fifo_status(struct ref_fifo_state *state, uint8_t status1, uint8_t statu
 	return ret;
 }
 
+int ref_fifo_stop(struct ref_fifo_state *state, bool fail)
+{
+	int ret;
+
+	fifo_state_set(state);
+	reg_fail = fail;
+	ret = lsm6dso_fifo_stop(&core);
+	reg_fail = false;
+	fifo_state_get(state);
+	return ret;
+}
+
 void ref_fifo_record_stop_error(struct ref_fifo_state *state, int error)
 {
 	fifo_state_set(state);

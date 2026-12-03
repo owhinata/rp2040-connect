@@ -103,6 +103,9 @@ work queue only wakes the stream's work queue, which does all the I2C reads.
   cancellation (`rtio_sqe_cancel()`) is noticed at the worker's next run (INT1 or the 20 ms look) and stops at once,
   without pausing, ending with `-ECANCELED` (or the stop's error); the words left in the FIFO are dropped.
 - While the FIFO is in use, one-shot reads (`sensor_sample_fetch()`) and attribute changes return `-EBUSY`.
+- When the bypass write at the end fails (I2C unusable), the stream still releases the FIFO (`active` false in the
+  stats, `fault` true until the next start). The chip's FIFO may still be running; the next start writes bypass
+  first. Once the bus is back, one-shot reads and the next start work as usual.
 - The stream does not change the ODRs (`imu start` sets them and they stay after the stop).
 
 ### Time

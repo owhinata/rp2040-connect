@@ -405,6 +405,7 @@ unsafe extern "C" {
         error: i32,
         status: *mut CFifoStatus,
     ) -> i32;
+    pub fn ref_fifo_stop(state: *mut RefFifoState, fail: bool) -> i32;
     pub fn ref_fifo_record_stop_error(state: *mut RefFifoState, error: i32);
     pub fn ref_get_fifo_stats(state: *mut RefFifoState, stats: *mut CFifoStats);
     pub fn ref_read_timestamp(

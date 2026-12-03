@@ -23,7 +23,9 @@ use log_ram::log_err;
 
 use crate::errno::Errno;
 use crate::i2c_dw::{Cleanup, I2cDw, Phase};
-use crate::internal::i2c_dw::{I2C_DW_TRANSFER_TIMEOUT_MS, I2C_MSG_ADDR_10_BITS, I2C_MSG_STOP};
+use crate::internal::i2c_dw::{
+    I2C_DW_TRANSFER_TIMEOUT_MS, I2C_DW_USER_ABRT, I2C_MSG_ADDR_10_BITS, I2C_MSG_STOP,
+};
 use crate::internal::i2c_dw_registers::*;
 use crate::port::i2c_dw_dma_os::I2cDwDmaOs;
 use crate::port::i2c_dw_os::{I2cDwOs, I2cDwSem};
@@ -242,6 +244,11 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
         self.rp2040_dma_active.store(false, Ordering::Relaxed);
         compiler_fence(Ordering::SeqCst);
         set_bit_enable_abort(r, base);
+        // The controller is reset before the next transfer. SAFETY: the
+        // DMA reads and the interrupts are off: the transfer owns the state.
+        let dw = unsafe { self.dw() };
+        dw.state |= I2C_DW_USER_ABRT;
+        dw.rp2040_needs_reset = true;
         // i2c_dw_rp2040_dma_stop(): a stop only requests an abort.
         let deadline_ms = self.i2c_dw_os_uptime_ms() + 100;
         let _ = r.i2c_dw_dma_os_stop(tx);
@@ -303,9 +310,10 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
         Ok(())
     }
 
-    /// The end of the failed read: wait for the controller's abort (a
-    /// quarantine if it does not finish), clear the interrupts, count the
-    /// error, release the channels unless quarantined.
+    /// The end of the failed read: wait for the controller's abort (at
+    /// most 100 ms; the controller is reset at the next transfer anyway),
+    /// clear the interrupts, count the error, release the channels (they
+    /// have stopped).
     pub(crate) async fn i2c_dw_rp2040_dma_abort_wait(
         &self,
         tx: u32,
@@ -317,9 +325,6 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
         let base = self.base;
         while test_bit_enable_abort(r, base) {
             if self.i2c_dw_os_uptime_ms() >= deadline_ms {
-                // SAFETY: the transfer owns the state.
-                unsafe { self.dw() }.rp2040_dma_quarantined = true;
-                log_err!("I2C abort did not finish; controller quarantined");
                 break;
             }
             self.i2c_dw_os_msleep(1).await;
@@ -328,13 +333,10 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
         if let Some(d) = self.dma {
             I2cDwRp2040Dma::count(&d.errors, 1);
         }
+        r.i2c_dw_dma_os_release_channel(tx);
+        r.i2c_dw_dma_os_release_channel(rx);
         // SAFETY: as above.
-        let dw = unsafe { self.dw() };
-        if !dw.rp2040_dma_quarantined {
-            r.i2c_dw_dma_os_release_channel(tx);
-            r.i2c_dw_dma_os_release_channel(rx);
-        }
-        dw.cleanup = Cleanup::None;
+        unsafe { self.dw() }.cleanup = Cleanup::None;
     }
 
     /// `i2c_dw_rp2040_dma_read()`: the last message of the transfer, a

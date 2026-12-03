@@ -135,7 +135,7 @@ FreeRTOS 版と ThreadX 版は、汎用の実装（`kernel_generic/`）が使う
   待ち行列（`struct mpsc`）がロックフリーでなく割り込み禁止を使うことと、プールの空きリストを起動時（`rtio_init()`）ではなく最初の
   割り当てで作ることです（渡す順は同じ）。移していないもの: チェーンとトランザクション、executor 自身の操作（コールバック、待ち、
   遅延）、書き込みなどの操作、`rtio_sqe_copy_in()`・`rtio_cqe_copy_out()`、`rtio_pool`、完了のコールバック、ユーザーモード。
-- **RTIO のワークキュー**: Zephyr の `rtio_workq.c` と同じく、要求 4 つのプールと 1 スレッド（`RTIO WQ 0`、優先度 0、スタック 1024）で、
+- **RTIO のワークキュー**: Zephyr の `rtio_workq.c` と同じく、要求 4 つのプールと 1 スレッド（`RTIO WQ 0`、優先度 0、スタック 1280）で、
   投入順に実行します。単発取得のフォールバック（`common/drivers/lsm6dso/port/zephyr/lsm6dso_rtio.c`）が使います。
 
 ### GPIO
@@ -580,7 +580,8 @@ Zephyr の flash map で settings の区画を消す）で、互換層の `flash
   - `i2c_transfer()` は、Zephyr と同じく最後のメッセージに STOP を足し、各メッセージを NuttX のフラグにします（ボードのドライバーの
     `i2c_dw_msg_flags()` の逆: `I2C_MSG_READ` は `I2C_M_READ`、STOP の無いメッセージは `I2C_M_NOSTOP`、STOP の無いメッセージの次で RESTART の
     無いものは続き `I2C_M_NOSTART`）。1 回で 4 個まで（それより多いと `-EINVAL`）。`i2c_recover_bus()` はマスターの `I2C_RESET()` で、ボードの
-    ドライバーは `-ENOTSUP` を返します（Zephyr 版のドライバーと同じ。`i2c recover` は失敗を表示する。エラー番号は NuttX の値）。
+    ドライバーは Zephyr 版と同じくコントローラーをリセットしてバスをクリアします（0、SCL か SDA が Low のままなら `-EBUSY`。
+    `i2c recover` は失敗を表示する。エラー番号は NuttX の値）。
   - `i2c_configure()` は Zephyr の RP2040 向けドライバーが受け付ける区分（100 kHz、400 kHz、1 MHz）だけを受け付け、ほかは何も変えずに
     `-EINVAL` を返します。モードのビットは見ません（Zephyr のドライバーもコントローラーに固定）。DMA の不具合で I2C0 が隔離されているとき、
     Zephyr の `i2c_configure()` は `-EIO` を返しますが、互換層は速さを記録して 0 を返し、次の転送が `-EIO` になります。

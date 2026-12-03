@@ -681,7 +681,8 @@ Output: 0x6c
 - `i2c scan` は 0 バイトの書き込みで確かめます。ドライバーが最初の書き込みを断る（`-ENOTSUP`）ので、そのアドレスと残りを
   1 バイトの読み出しで確かめ、表のあとに `Probed with one-byte reads (no zero-length writes)` を表示します（Zephyr 版と同じ。
   1 つのアドレスは `i2c direct_read i2c@40044000 6a 1` で確かめる）。
-- `i2c recover` はこのボードにリカバリーの処理が無いので `-ENOTSUP` で失敗します（表示する番号は NuttX の値）。
+- `i2c recover` はコントローラーをリセットしてバスをクリアします（`common/drivers/i2c_dw/README_ja.md`）。SCL か SDA が Low のままなら
+  `-EBUSY` で失敗します（表示する番号は NuttX の値）。
 - `i2c target` はありません（Zephyr 版も `CONFIG_I2C_TARGET` が無効）。I2C1（`CONFIG_I2C_DW_I2C1`）には互換層のデバイスが
   無いので、このコマンドからは使えません。
 - 優先度 104、スタック 3072 です。`/dev/i2c0` は登録しません（NuttX の `i2c` ツールは入れていない）。
@@ -1072,7 +1073,7 @@ NuttX 標準のクリティカルセクションの監視（`CONFIG_SCHED_CRITMO
 | `nina_event`（NINA のソケットの状態を usrsock のイベントにする。NuttX 版だけ。最初のソケットで起動） | – | 106 | 1536 |
 | `sysworkq`（システムワークキュー。互換層。INT1 の処理） | −1（協調） | 119 | 1024 |
 | `net_mgmt`（ネットワークのイベント。互換層。Wi-Fi のイベントのコールバック） | −1（協調） | 119 | 2048 |
-| `RTIO WQ 0`（RTIO のワークキュー。互換層。単発取得。`ps` では `RTIO_WQ_0`） | 0 | 118 | 1024 |
+| `RTIO WQ 0`（RTIO のワークキュー。互換層。単発取得。`ps` では `RTIO_WQ_0`） | 0 | 118 | 1280 |
 | `sensor_shell_tid`（`sensor get`・`sensor stream` の結果の表示） | 0 | 118 | 3072 |
 | `main`（NuttX は init。起動処理の後シェルの優先度に下げる） | 0 | 118 | 2048 |
 | init、`nina_pt_rx`、`nina_pt_tx`（NINA の中継モードのときだけ。NuttX の init と、カーネルスレッド 2 つ） | – | 120 | 2048 |

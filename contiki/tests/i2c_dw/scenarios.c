@@ -43,6 +43,8 @@ enum op_kind {
 	OP_TRANSFER,
 	OP_CONFIGURE,
 	OP_DMA,
+	OP_WAIT,
+	OP_RECOVER,
 };
 
 struct op_msg {
@@ -63,6 +65,7 @@ struct op {
 	uint16_t addr;
 	uint32_t config;
 	bool on;
+	uint64_t us;
 };
 
 #define OPS_MAX 1024
@@ -158,6 +161,18 @@ static void dma(bool on)
 	op_new(OP_DMA)->on = on;
 }
 
+/* i2c_recover_bus() (diff.rs's Op::Recover). */
+static void recover(void)
+{
+	op_new(OP_RECOVER);
+}
+
+/* US microseconds pass without the driver (diff.rs's Op::Wait). */
+static void wait_us(uint64_t us)
+{
+	op_new(OP_WAIT)->us = us;
+}
+
 static void expect(int n, const int *results)
 {
 	nwant = n;
@@ -230,6 +245,15 @@ static int run_op(const struct op *o)
 		side_dma_enabled(o->on);
 		sim_note("dma %s\n", o->on ? "on" : "off");
 		break;
+	case OP_RECOVER:
+		r = side_recover();
+		sim_note("result %d @%llu\n", r, (unsigned long long)fake_now_us);
+		break;
+	case OP_WAIT:
+		sim_note("wait %llu\n", (unsigned long long)o->us);
+		fake_time_set(fake_now_us + o->us);
+		sim_step();
+		break;
 	}
 	return r;
 }
@@ -257,7 +281,7 @@ static void run(const char *name, const struct sim_script *script)
 		for (int i = 0; i < nops; i++) {
 			int r = run_op(&ops[i]);
 
-			if (ops[i].kind != OP_DMA) {
+			if (ops[i].kind != OP_DMA && ops[i].kind != OP_WAIT) {
 				results[nresults++] = r;
 			}
 		}
@@ -578,25 +602,160 @@ void scenarios_run(const char *transcript_path)
 	run("timeouts dma", &s);
 	test_ok("i2c: timeouts");
 
+	/* The abort never finishes (the bus stays held): each next transfer
+	 * starts with the controller's reset and times out again; the
+	 * channels released, no quarantine.
+	 */
 	begin();
 	burst(0x78, 64);
 	burst(0x0f, 1);
 	speed(SPEED_FAST);
-	EXPECT(-ETIMEDOUT, -EIO, -EIO);
+	EXPECT(-ETIMEDOUT, -ETIME, 0);
 	s = SIM_SCRIPT_DEFAULT;
 	s.stuck_after = 10;
 	s.abort_fails = true;
-	run("quarantine_abort", &s);
-	test_ok("i2c: quarantine_abort");
+	run("abort_unfinished", &s);
+	test_ok("i2c: abort_unfinished");
 
+	/* The bus released, the controller wedged: the next transfer resets
+	 * it and works (also after a configuration), and so do DMA reads.
+	 */
+	begin();
+	burst(0x78, 64);
+	wait_us(500000);
+	burst(0x0f, 1);
+	burst(0x78, 64);
+	EXPECT(-ETIMEDOUT, 0, 0);
+	s = SIM_SCRIPT_DEFAULT;
+	s.stuck_after = 10;
+	s.abort_fails = true;
+	s.wedge = true;
+	s.release_at_us = 2500000;
+	run("abort_unfinished_released", &s);
+	begin();
+	burst(0x78, 64);
+	wait_us(500000);
+	speed(SPEED_FAST);
+	burst(0x0f, 1);
+	EXPECT(-ETIMEDOUT, 0, 0);
+	run("abort_unfinished_released_configure", &s);
+	test_ok("i2c: abort_unfinished_released");
+
+	/* The interrupt path: the controller wedged once the bus was held,
+	 * its abort finishing; the transfer after the release resets it and
+	 * works, the one after that needs no reset.
+	 */
+	begin();
+	burst(0x78, 20);
+	wait_us(1500000);
+	burst(0x0f, 1);
+	burst(0x0f, 1);
+	EXPECT(-ETIMEDOUT, 0, 0);
+	s = SIM_SCRIPT_DEFAULT;
+	s.stuck_after = 5;
+	s.wedge = true;
+	s.release_at_us = 2500000;
+	run("master_wedged", &s);
+	/* The bus still held at the next transfer: reset, timeout again; the
+	 * one after the release resets again and works.
+	 */
+	begin();
+	burst(0x78, 20);
+	burst(0x0f, 1);
+	wait_us(2000000);
+	burst(0x0f, 1);
+	EXPECT(-ETIMEDOUT, -ETIME, 0);
+	s.release_at_us = 3500000;
+	run("master_wedged_bus_low", &s);
+	test_ok("i2c: master_wedged");
+
+	/* The target left holding SDA: the reset's bus clear clocks SCL until
+	 * it lets go (1, 9 clocks), then a STOP; never: -ETIME, tried again at
+	 * the next transfer; SCL still held: no clock.
+	 */
+	for (int k = 0; k < 3; k++) {
+		static const uint32_t holds[] = {1, 9, SIM_SDA_HOLD_NEVER};
+		static const char *const names[] = {"bus_clear_1", "bus_clear_9",
+						    "bus_clear_never"};
+
+		begin();
+		burst(0x78, 20);
+		wait_us(1500000);
+		burst(0x0f, 1);
+		burst(0x0f, 1);
+		if (k < 2) {
+			EXPECT(-ETIMEDOUT, 0, 0);
+		} else {
+			EXPECT(-ETIMEDOUT, -ETIME, -ETIME);
+		}
+		s = SIM_SCRIPT_DEFAULT;
+		s.stuck_after = 5;
+		s.wedge = true;
+		s.release_at_us = 2500000;
+		s.sda_hold = holds[k];
+		run(names[k], &s);
+	}
+	begin();
+	burst(0x78, 20);
+	burst(0x0f, 1);
+	wait_us(2000000);
+	burst(0x0f, 1);
+	EXPECT(-ETIMEDOUT, -ETIME, 0);
+	s.sda_hold = 1;
+	s.release_at_us = 3500000;
+	run("bus_clear_scl_low", &s);
+	test_ok("i2c: bus_clear");
+
+	/* i2c_recover_bus(): the same at once. */
+	begin();
+	burst(0x78, 20);
+	wait_us(1500000);
+	recover();
+	burst(0x0f, 1);
+	EXPECT(-ETIMEDOUT, 0, 0);
+	s.release_at_us = 2500000;
+	run("recover_1", &s);
+	begin();
+	burst(0x78, 20);
+	wait_us(1500000);
+	recover();
+	recover();
+	EXPECT(-ETIMEDOUT, -EBUSY, -EBUSY);
+	s.sda_hold = SIM_SDA_HOLD_NEVER;
+	run("recover_never", &s);
+	begin();
+	burst(0x78, 20);
+	recover();
+	wait_us(2000000);
+	recover();
+	burst(0x0f, 1);
+	EXPECT(-ETIMEDOUT, -EBUSY, 0, 0);
+	s.sda_hold = 1;
+	s.release_at_us = 3500000;
+	run("recover_scl_low", &s);
+	begin();
+	recover();
+	burst(0x0f, 1);
+	EXPECT(0, 0);
+	s = SIM_SCRIPT_DEFAULT;
+	run("recover_idle", &s);
+	test_ok("i2c: recover");
+
+	/* Channels that did not stop: quarantined for good, also once the bus
+	 * is released.
+	 */
 	for (int ch = 0; ch <= 1; ch++) {
 		begin();
 		burst(0x78, 64);
 		burst(0x0f, 1);
-		EXPECT(-EIO, -EIO);
+		wait_us(500000);
+		burst(0x0f, 1);
+		speed(SPEED_FAST);
+		EXPECT(-EIO, -EIO, -EIO, -EIO);
 		s = SIM_SCRIPT_DEFAULT;
 		s.stuck_after = 10;
 		s.dma_stuck_channel = ch;
+		s.release_at_us = 2500000;
 		snprintf(name, sizeof(name), "quarantine_channels %d", ch);
 		run(name, &s);
 	}

@@ -89,6 +89,8 @@ PAIRS = [
     ('i2c_dw_rp2040_dma_notify', 'i2c_dw_rp2040_dma_notify'),
     ('i2c_dw_rp2040_dma_callback', 'i2c_dw_rp2040_dma_callback'),
     ('i2c_dw_rp2040_dma_stop', 'i2c_dw_rp2040_dma_stop'),
+    ('i2c_dw_rp2040_bus_clear', 'i2c_dw_rp2040_bus_clear'),
+    ('i2c_dw_rp2040_reset', 'i2c_dw_rp2040_reset'),
     ('i2c_dw_rp2040_dma_read', 'i2c_dw_rp2040_dma_read'),
     ('i2c_dw_rp2040_dma_get_stats', 'i2c_dw_rp2040_dma_get_stats'),
     ('i2c_dw_rp2040_dma_enabled', 'i2c_dw_rp2040_dma_enabled'),
@@ -128,6 +130,9 @@ RENAMES = [
     (r'\bdma_channel_is_busy\(', 'i2c_dw_dma_os_is_busy('),
     (r'\bdma_irqn_acknowledge_channel\(0, (\w+)\)', r'i2c_dw_dma_os_acknowledge(\1)'),
     (r'\bsys_write32\(', 'i2c_dw_write32('),
+    # The bus clear's pins: the patch's helpers on the Pico SDK's GPIO, the core's boundary.
+    (r'\bi2c_dw_rp2040_bus_(gpio|get|low)\(', r'i2c_dw_os_bus_\1('),
+    (r'\bk_busy_wait\(', 'i2c_dw_os_udelay('),
     # Zephyr's register address type: the core's is uintptr_t, which mm_reg_t is on Arm.
     (r'\bmm_reg_t\b', 'uintptr_t'),
     (r'\bmsg->len\b', 'len'),

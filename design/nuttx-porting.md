@@ -801,7 +801,8 @@ Output: 0x6c
 - `i2c scan` probes with 0-byte writes; the driver refuses the first one (`-ENOTSUP`), so it probes that
   address and the rest with one-byte reads and prints `Probed with one-byte reads (no zero-length writes)`
   after the table (as in the Zephyr build; probe one address with `i2c direct_read i2c@40044000 6a 1`).
-- `i2c recover` fails with `-ENOTSUP`: the board has no recovery routine (the number shown is NuttX's).
+- `i2c recover` resets the controller and clears the bus (`common/drivers/i2c_dw/README.md`); it fails with
+  `-EBUSY` while SCL or SDA stays low (the number shown is NuttX's).
 - There is no `i2c target` (`CONFIG_I2C_TARGET` is off in the Zephyr build too). I2C1
   (`CONFIG_I2C_DW_I2C1`) has no device of the layer, so the command does not reach it.
 - Priority 104, stack 3072. Nothing is registered as `/dev/i2c0` (NuttX's `i2c` tool is not built).
@@ -1263,7 +1264,7 @@ NuttX-only threads are in `common/compat/port/nuttx/priorities_os.h`). The Zephy
 | `nina_event` (turns the NINA's socket state into usrsock events; NuttX only; started by the first socket) | – | 106 | 1536 |
 | `sysworkq` (system work queue; compatibility layer; INT1's work) | −1 (cooperative) | 119 | 1024 |
 | `net_mgmt` (network events; compatibility layer; the Wi-Fi event callbacks) | −1 (cooperative) | 119 | 2048 |
-| `RTIO WQ 0` (RTIO work queue; compatibility layer; single reads; `RTIO_WQ_0` in `ps`) | 0 | 118 | 1024 |
+| `RTIO WQ 0` (RTIO work queue; compatibility layer; single reads; `RTIO_WQ_0` in `ps`) | 0 | 118 | 1280 |
 | `sensor_shell_tid` (prints the results of `sensor get` and `sensor stream`) | 0 | 118 | 3072 |
 | `main` (NuttX: init, which drops to the shell's priority after the start-up work) | 0 | 118 | 2048 |
 | init, `nina_pt_rx`, `nina_pt_tx` (in the NINA passthrough mode only; NuttX's init and two kernel threads) | – | 120 | 2048 |

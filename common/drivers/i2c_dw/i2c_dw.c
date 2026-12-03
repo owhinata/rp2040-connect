@@ -65,11 +65,11 @@
  * (slave) mode, the Intel LPSS DMA, CONFIG_I2C_ALLOW_NO_STOP_TRANSACTIONS
  * (need_setup), CONFIG_I2C_DW_EXTENDED_SUPPORT (SDA/SCL timeouts), power
  * management, PCIe, the RTS5912 quirk, the recover/check-bus callbacks
- * (only wrappers of other SoCs register them; without one the recovery
- * before a transfer does nothing and returns 0, and the driver's
- * recover_bus, i2c_dw_recovery_bus(), returns -ENOTSUP: the OS's part
- * answers an explicit request for a recovery the same), and the never-set
- * i2c_stat_not_ready counter.  The calls of i2c_dw_rp2040_controller()
+ * (only wrappers of other SoCs register them; without one the driver's
+ * recover_bus, i2c_dw_recovery_bus(), returns -ENOTSUP; here the recovery
+ * before a transfer and the OS's recover_bus are the RP2040's controller
+ * reset with a bus clear, i2c_dw_rp2040_reset() and _recover()), and the
+ * never-set i2c_stat_not_ready counter.  The calls of i2c_dw_rp2040_controller()
  * (i2c_dw_rp2040.h) are left out too: both instances are RP2040
  * controllers, so the check is always true here.
  *
@@ -155,6 +155,10 @@ struct i2c_dw_dev_config {
 	uint8_t xfr_flags;
 	bool support_hs_mode;
 	bool ready;
+	/* The driver aborted a transfer: the controller is reset before the
+	 * next one (i2c_dw_rp2040_reset()).
+	 */
+	bool rp2040_needs_reset;
 
 #ifdef CONFIG_I2C_DW_RP2040_DMA
 	/* i2c_dw.h:194-197 */
@@ -196,12 +200,18 @@ static struct i2c_dw_dev_config i2c_1_runtime;
 #define i2c_dw_is_i2c0(dw) I2C_DW_INST(dw, true, false)
 
 /* No recover-bus callback is registered (i2c_dw.c:84-98): the recovery
- * before a transfer does nothing and returns 0.
+ * before a transfer is the RP2040's reset of the controller (below) after
+ * the driver's own abort (rp2040_needs_reset) or a stuck SCL or SDA, and
+ * nothing otherwise (a NACK or a lost arbitration, I2C_DW_USER_ABRT).
  */
+
+static int i2c_dw_rp2040_reset(struct i2c_dw_dev_config *dw);
 
 static int i2c_recovery_bus(struct i2c_dw_dev_config *dw)
 {
-	(void)dw;
+	if (dw->rp2040_needs_reset || (dw->state & (I2C_DW_SCL_STUCK | I2C_DW_SDA_STUCK))) {
+		return i2c_dw_rp2040_reset(dw);
+	}
 	return 0;
 }
 
@@ -797,6 +807,9 @@ static inline int i2c_dw_transfer_msgs(struct i2c_dw_dev_config *const dw,
 			(void)read_clr_intr(reg_base);
 			ret = -ETIMEDOUT;
 			i2c_dw_os_sem_reset(&dw->device_sync_sem);
+			/* The controller is reset before the next transfer. */
+			dw->state |= I2C_DW_USER_ABRT;
+			dw->rp2040_needs_reset = true;
 			break;
 		}
 
@@ -867,6 +880,123 @@ static int i2c_dw_init_config(struct i2c_dw_dev_config *dw)
 
 /* The OS's part (i2c_dw_instance.h). */
 
+/* reset_line_toggle_dt() of the instance's RESETS bit (reset_block_num(),
+ * then unreset_block_num_wait_blocking()): the block's registers back to
+ * their reset values.  i2c_dw_os_prepare() starts with it.
+ */
+
+static void i2c_dw_os_reset(struct i2c_dw_dev_config *dw);
+
+/* The instance's SCL and SDA pins for the bus clear: on true, both to the
+ * GPIO function as inputs with the output value 0 (released, pulled up by
+ * the board); on false, back to the I2C function as the start set them.
+ * Whether SCL (scl) or SDA reads high.  Drive SCL or SDA low (output
+ * enabled, value 0) or release it (output disabled; never driven high).
+ * A busy wait of us microseconds.
+ */
+
+static void i2c_dw_os_bus_gpio(struct i2c_dw_dev_config *dw, bool on);
+static bool i2c_dw_os_bus_get(struct i2c_dw_dev_config *dw, bool scl);
+static void i2c_dw_os_bus_low(struct i2c_dw_dev_config *dw, bool scl, bool low);
+static void i2c_dw_os_udelay(uint32_t us);
+
+/* The bus clear after the controller's reset: a target left in the middle
+ * of a byte (its transfer cut by SCL held low, then the abort or the
+ * reset) holds SDA low.  With SCL high and SDA low, SCL is clocked on the
+ * pins as GPIOs, open-drain, half periods of 5 us (standard mode), until
+ * SDA reads high, at most 9 times, then a STOP (SDA rising while SCL is
+ * high).  The number of clocks (0: SDA was high), or -EBUSY when SCL reads
+ * low (still held: no clock) or SDA stays low.
+ */
+
+#define I2C_DW_BUS_CLEAR_HALF_US 5
+#define I2C_DW_BUS_CLEAR_CLOCKS  9
+
+static int i2c_dw_rp2040_bus_clear(struct i2c_dw_dev_config *dw)
+{
+	int clocks = 0;
+	bool clear;
+
+	if (!i2c_dw_os_bus_get(dw, true)) {
+		return -EBUSY;
+	}
+	if (i2c_dw_os_bus_get(dw, false)) {
+		return 0;
+	}
+	i2c_dw_os_bus_gpio(dw, true);
+	while (clocks < I2C_DW_BUS_CLEAR_CLOCKS && !i2c_dw_os_bus_get(dw, false) &&
+	       i2c_dw_os_bus_get(dw, true)) {
+		i2c_dw_os_bus_low(dw, true, true);
+		i2c_dw_os_udelay(I2C_DW_BUS_CLEAR_HALF_US);
+		i2c_dw_os_bus_low(dw, true, false);
+		i2c_dw_os_udelay(I2C_DW_BUS_CLEAR_HALF_US);
+		clocks++;
+	}
+	if (i2c_dw_os_bus_get(dw, false) && i2c_dw_os_bus_get(dw, true)) {
+		/* STOP: SDA low while SCL is low, SCL high, then SDA high. */
+		i2c_dw_os_bus_low(dw, true, true);
+		i2c_dw_os_udelay(I2C_DW_BUS_CLEAR_HALF_US);
+		i2c_dw_os_bus_low(dw, false, true);
+		i2c_dw_os_udelay(I2C_DW_BUS_CLEAR_HALF_US);
+		i2c_dw_os_bus_low(dw, true, false);
+		i2c_dw_os_udelay(I2C_DW_BUS_CLEAR_HALF_US);
+		i2c_dw_os_bus_low(dw, false, false);
+		i2c_dw_os_udelay(I2C_DW_BUS_CLEAR_HALF_US);
+	}
+	clear = i2c_dw_os_bus_get(dw, false) && i2c_dw_os_bus_get(dw, true);
+	i2c_dw_os_bus_gpio(dw, false);
+	return clear ? clocks : -EBUSY;
+}
+
+/* The controller's reset: before a transfer (i2c_recovery_bus()), and on
+ * an explicit request (i2c_dw_rp2040_recover()).  After SCL was held low
+ * under a transfer, the RP2040's controller can stay unable to start one
+ * with the bus free, whether its abort finished or not; disabling it does
+ * not help, its block reset does.  The bus clear (above) comes first, with
+ * the interrupts on: a controller that leaves its reset with SDA low, or
+ * sees its pins change while they are GPIOs, does not start a transfer
+ * until its next reset, so the reset comes after the bus is idle.  Then the
+ * reset, its interrupt mask (all) cleared with the interrupts off (the
+ * handler never sees the controller between the two), and the registers of
+ * the start (i2c_dw_init_config()) at the speed in use; the transfer's
+ * i2c_dw_setup() writes IC_CON, the SCL counts, the thresholds and IC_TAR.
+ * The clocks of the log line are at most 9: one character (%c), which
+ * keeps the line's formatting shallow on the 1 KiB stack of a sensor
+ * read's thread.  0, or -EBUSY when the bus clear failed: the reset is
+ * tried again before the next transfer.
+ */
+
+static int i2c_dw_rp2040_reset(struct i2c_dw_dev_config *dw)
+{
+	uint32_t speed = dw->speed;
+	i2c_dw_os_irqstate_t key;
+	int clocks;
+	int ret;
+
+	clocks = i2c_dw_rp2040_bus_clear(dw);
+	key = i2c_dw_os_irq_lock();
+	i2c_dw_os_reset(dw);
+	write_intr_mask(0, dw->base);
+	i2c_dw_os_irq_unlock(key);
+	ret = i2c_dw_init_config(dw);
+	if (!ret) {
+		ret = i2c_dw_configure(dw, speed);
+	}
+	if (!ret) {
+		LOG_INF("Controller reset on %s", i2c_dw_name(dw));
+	}
+	if (clocks > 0) {
+		LOG_INF("Bus cleared on %s (%c clocks)", i2c_dw_name(dw), '0' + clocks);
+	}
+	if (clocks < 0) {
+		dw->rp2040_needs_reset = true;
+		dw->state |= I2C_DW_USER_ABRT;
+		return clocks;
+	}
+	dw->rp2040_needs_reset = false;
+	return ret;
+}
+
 /* The I2C block's clock, reset_line_toggle_dt() (reset_block_num(), then
  * unreset_block_num_wait_blocking()) and pinctrl_apply_state() of the
  * instance's pins as Zephyr's pinctrl_rpi_pico.c sets them (i2c0: the
@@ -933,6 +1063,30 @@ static int i2c_dw_turn_on(struct i2c_dw_dev_config *dw)
 
 	/* Configure IRQ */
 	return i2c_dw_os_irq_enable(dw);
+}
+
+/* i2c_dw_recovery_bus() (recover_bus, "i2c recover") for the OS's part:
+ * under the bus lock, the controller's reset with the bus clear, at once.
+ * 0, -EBUSY when SCL or SDA stays low, -EIO while quarantined.
+ */
+
+static inline int i2c_dw_rp2040_recover(struct i2c_dw_dev_config *dw)
+{
+	int ret;
+
+	ret = i2c_dw_os_bus_lock(&dw->bus_sem);
+	if (ret != 0) {
+		return ret;
+	}
+#ifdef CONFIG_I2C_DW_RP2040_DMA
+	if (dw->rp2040_dma_quarantined) {
+		i2c_dw_os_bus_unlock(&dw->bus_sem);
+		return -EIO;
+	}
+#endif
+	ret = i2c_dw_rp2040_reset(dw);
+	i2c_dw_os_bus_unlock(&dw->bus_sem);
+	return ret;
 }
 
 /* The OS's part: the functions declared above, the OS's interrupt handler

@@ -17,6 +17,9 @@
 //!   unreset_block_num_wait_blocking()   CLR aliases, then RESET_DONE)
 //!   i2c_dw_pinctrl(): gpio_init(), ...  the same register writes, in the
 //!                                       same order (pads 0x52, FUNCSEL 3)
+//!   the bus clear's gpio_set_dir(),     SIO's GPIO_OE/GPIO_OUT aliases and
+//!   gpio_put(), gpio_get(),             GPIO_IN, FUNCSEL 5 (the same
+//!   busy_wait_us_32()                   registers), TIMER's TIMERAWL
 //!   irq_set_exclusive_handler(),        the handler is the I2C0_IRQ symbol;
 //!   irq_set_enabled(I2C0_IRQ)           unpend, then enable
 //!   PICO_DEFAULT_IRQ_PRIORITY (0x80)    the priority given to
@@ -241,13 +244,54 @@ impl I2cDwOs for Rp2040Port {
         Timer::at(Instant::from_micros(deadline_us))
     }
 
-    fn i2c_dw_os_prepare(&self) -> Result<(), Errno> {
+    fn i2c_dw_os_reset(&self) {
         // reset_block_num(), then unreset_block_num_wait_blocking()
         let mask = 1u32 << self.reset_bit;
         let reset = rp_pac::RESETS.reset().as_ptr() as usize;
         hw_set_bits(reset, mask);
         hw_clear_bits(reset, mask);
         while rp_pac::RESETS.reset_done().read().0 & mask == 0 {}
+    }
+
+    fn i2c_dw_os_bus_gpio(&self, on: bool) {
+        for gpio in [self.sda, self.scl] {
+            if on {
+                // gpio_set_dir(in), gpio_put(0), gpio_set_function(SIO)
+                let mask = 1u32 << gpio;
+                Mmio.write32(rp_pac::SIO.gpio_oe(0).value_clr().as_ptr() as usize, mask);
+                Mmio.write32(rp_pac::SIO.gpio_out(0).value_clr().as_ptr() as usize, mask);
+                gpio_set_function(gpio, GPIO_FUNC_SIO);
+            } else {
+                i2c_dw_pinctrl(gpio, self.pull_up);
+            }
+        }
+    }
+
+    fn i2c_dw_os_bus_get(&self, scl: bool) -> bool {
+        let gpio = if scl { self.scl } else { self.sda };
+        Mmio.read32(rp_pac::SIO.gpio_in(0).as_ptr() as usize) & (1 << gpio) != 0
+    }
+
+    fn i2c_dw_os_bus_low(&self, scl: bool, low: bool) {
+        // gpio_set_dir(): the output enable's SET or CLR alias.
+        let gpio = if scl { self.scl } else { self.sda };
+        let oe = if low {
+            rp_pac::SIO.gpio_oe(0).value_set().as_ptr() as usize
+        } else {
+            rp_pac::SIO.gpio_oe(0).value_clr().as_ptr() as usize
+        };
+        Mmio.write32(oe, 1 << gpio);
+    }
+
+    fn i2c_dw_os_udelay(&self, us: u32) {
+        // busy_wait_us_32(): the TIMER's raw low word.
+        let timerawl = rp_pac::TIMER.timerawl().as_ptr() as usize;
+        let start = Mmio.read32(timerawl);
+        while Mmio.read32(timerawl).wrapping_sub(start) < us {}
+    }
+
+    fn i2c_dw_os_prepare(&self) -> Result<(), Errno> {
+        self.i2c_dw_os_reset();
 
         // pinctrl-0: the group's pins in their order.
         i2c_dw_pinctrl(self.sda, self.pull_up);

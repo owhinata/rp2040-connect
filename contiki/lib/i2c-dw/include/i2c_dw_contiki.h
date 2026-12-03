@@ -62,7 +62,6 @@ struct i2c_dw_xfer {
 	int dma_rx;
 	uint8_t mflags;
 	bool taken;
-	bool dma_started;
 	bool stop_ok;
 };
 
@@ -85,9 +84,10 @@ PT_THREAD(i2c_dw_i2c0_transfer(struct i2c_dw_xfer *xfer, struct i2c_msg *msgs, u
 /* i2c_configure(i2c0, dev_config).  XFER->ret is the result. */
 PT_THREAD(i2c_dw_i2c0_configure(struct i2c_dw_xfer *xfer, uint32_t dev_config));
 
-/* i2c_recover_bus(i2c0): -ENOTSUP, as the other builds' (no recovery
- * without a recover-bus callback); -ENODEV when not ready.
+/* i2c_recover_bus(i2c0): the controller's reset with the bus clear, at
+ * once, as the other builds'.  XFER->ret: 0, -EBUSY when SCL or SDA stays
+ * low, -EIO while quarantined, -ENODEV when not ready.
  */
-int i2c_dw_i2c0_recover(void);
+PT_THREAD(i2c_dw_i2c0_recover(struct i2c_dw_xfer *xfer));
 
 #endif /* CONTIKI_LIB_I2C_DW_I2C_DW_CONTIKI_H */

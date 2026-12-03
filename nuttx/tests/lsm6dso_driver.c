@@ -32,8 +32,11 @@
  *   status bits (words, watermark, full, overrun, latched) and the burst
  *   read's bounds and errors.
  * - the core's FIFO functions (lsm6dso_fifo_*()): start (registers,
- *   stats), read (status, burst, counters), pause, stop (bypass), and
- *   lsm6dso_timestamp_read() with its bound from the caller's clock.
+ *   stats), read (status, burst, counters), pause, stop (bypass; one
+ *   whose bypass write fails still releases the FIFO, with the fault kept
+ *   until the next start, so that single reads and a new start work once
+ *   the bus does), and lsm6dso_timestamp_read() with its bound from the
+ *   caller's clock.
  * - the calibration's selection: a reload whose lookup lets a range change
  *   in leaves the conversion of the final range.
  * - lsm6dso_cal_zero(): the 104 Hz run, also of sensors set to 6667 Hz,
@@ -1026,6 +1029,26 @@ static void test_fifo(void)
 	assert(lsm6dso_fifo_stop(core()) == 0);
 	lsm6dso_fifo_get_stats(imu(), &stats);
 	assert(!stats.active && !stats.fault);
+	/* A stop whose bypass write fails (the bus gone): the error, the FIFO
+	 * released with the fault kept; once the bus is back, the single reads
+	 * work and the next start writes bypass first and runs.
+	 */
+	assert(lsm6dso_fifo_start(core(), 16, true, false) == 0);
+	assert(regs[USER][LSM6DSO_FIFO_CTRL4] == 0x86);
+	nack_at = transfers;
+	assert(lsm6dso_fifo_stop(core()) == -EIO);
+	nack_at = -1;
+	assert(regs[USER][LSM6DSO_FIFO_CTRL4] == 0x86); /* still in stream mode */
+	lsm6dso_fifo_get_stats(imu(), &stats);
+	assert(!stats.active && stats.fault && stats.i2c_errors == 1 && stats.generation == 3);
+	assert(lsm6dso_fifo_status(core(), &status) == -EIO);
+	assert(sensor_sample_fetch(imu()) == 0);
+	assert(lsm6dso_fifo_start(core(), 16, true, false) == 0);
+	lsm6dso_fifo_get_stats(imu(), &stats);
+	assert(stats.active && !stats.fault && stats.generation == 4);
+	assert(regs[USER][LSM6DSO_FIFO_CTRL4] == 0x86);
+	assert(lsm6dso_fifo_stop(core()) == 0);
+	assert(regs[USER][LSM6DSO_FIFO_CTRL4] == 0x80);
 	/* Back to 100 kHz, ODRs off. */
 	assert(i2c_configure(bus, I2C_SPEED_SET(I2C_SPEED_STANDARD)) == 0);
 	expect_frequency = 100000;

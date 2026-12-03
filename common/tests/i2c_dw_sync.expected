@@ -90,6 +90,37 @@
 -dma_irqn_acknowledge_channel(1, tx);
 @@
 -dma_irqn_acknowledge_channel(1, rx);
+--- zephyr i2c_dw_rp2040_bus_clear
++++ core i2c_dw_rp2040_bus_clear
+@@
+-static int i2c_dw_rp2040_bus_clear(const struct device *dw) {
++static int i2c_dw_rp2040_bus_clear(struct i2c_dw_dev_config *dw) {
+--- zephyr i2c_dw_rp2040_reset
++++ core i2c_dw_rp2040_reset
+@@
+-static int i2c_dw_rp2040_reset(const struct device *dw) {
+-const struct i2c_dw_rom_config *const rom = dw->config;
+-struct i2c_dw_dev_config *const dw = dw->data;
+-uint32_t app_config = dw->app_config;
+-unsigned int key;
++static int i2c_dw_rp2040_reset(struct i2c_dw_dev_config *dw) {
++uint32_t speed = dw->speed;
++i2c_dw_os_irqstate_t key;
+@@
+-key = irq_lock();
+-ret = reset_line_toggle_dt(&rom->reset);
++key = i2c_dw_os_irq_lock();
++i2c_dw_os_reset(dw);
+@@
+-irq_unlock(key);
++i2c_dw_os_irq_unlock(key);
++ret = i2c_dw_init_config(dw);
+@@
+-ret = i2c_dw_init_config(dw);
+-}
+-if (!ret) {
+-ret = i2c_dw_configure(dw, app_config);
++ret = i2c_dw_configure(dw, speed);
 --- zephyr i2c_dw_rp2040_dma_read
 +++ core i2c_dw_rp2040_dma_read
 @@

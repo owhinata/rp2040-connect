@@ -25,6 +25,8 @@ int side_init(void);
 /* i2c_transfer(), i2c_configure(), "i2c_dma mode on|off". */
 int side_transfer(struct side_msg *msgs, uint8_t num_msgs, uint16_t addr);
 int side_configure(uint32_t config);
+/* i2c_recover_bus(i2c0). */
+int side_recover(void);
 void side_dma_enabled(bool on);
 /* The DMA counters (transfers, bytes, errors, fallbacks), the quarantine. */
 void side_stats(uint32_t stats[4]);

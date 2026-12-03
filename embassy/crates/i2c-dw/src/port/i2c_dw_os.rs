@@ -20,8 +20,11 @@
 //!   i2c_dw_os_uptime_ms()           I2cDwOs::now_us() / 1000
 //!   i2c_dw_os_irq_lock()            critical_section::with()
 //!   i2c_dw_os_bus_lock()            the core's FairSemaphore
-//!   i2c_dw_os_prepare(),            I2cDwOs::i2c_dw_os_prepare(),
-//!   _irq_enable()                   i2c_dw_os_irq_enable()
+//!   i2c_dw_os_reset(), _prepare(),  I2cDwOs::i2c_dw_os_reset(),
+//!   _irq_enable()                   i2c_dw_os_prepare(),
+//!                                   i2c_dw_os_irq_enable()
+//!   i2c_dw_os_bus_gpio(), _get(),   I2cDwOs::i2c_dw_os_bus_gpio(),
+//!   _low(), i2c_dw_os_udelay()      _bus_get(), _bus_low(), _udelay()
 
 use core::cell::{Cell, RefCell};
 use core::future::{Future, poll_fn};
@@ -47,10 +50,30 @@ pub trait I2cDwOs: I2cDwRegs {
     /// `deadline_us` (at once if it has); it may be dropped before.
     fn timer_at(&self, deadline_us: u64) -> impl Future<Output = ()>;
 
-    /// `i2c_dw_os_prepare()`: reset the block (set its RESETS bit, clear
-    /// it, wait for RESET_DONE), then its SDA and SCL pins: function I2C,
-    /// 4 mA, slow slew, Schmitt trigger and input enabled, the pulls of the
-    /// instance.
+    /// `i2c_dw_os_reset()`: reset the block (set its RESETS bit, clear
+    /// it, wait for RESET_DONE): every register of the controller back to
+    /// its reset value. Called with the interrupts off.
+    fn i2c_dw_os_reset(&self);
+
+    /// `i2c_dw_os_bus_gpio()`: on true, the instance's SCL and SDA pins to
+    /// the GPIO function as inputs with the output value 0 (released,
+    /// pulled up by the board); on false, back to the I2C function as the
+    /// start set them.
+    fn i2c_dw_os_bus_gpio(&self, on: bool);
+
+    /// `i2c_dw_os_bus_get()`: whether SCL (`scl`) or SDA reads high.
+    fn i2c_dw_os_bus_get(&self, scl: bool) -> bool;
+
+    /// `i2c_dw_os_bus_low()`: drive SCL (`scl`) or SDA low (output enabled,
+    /// value 0) or release it (output disabled; never driven high).
+    fn i2c_dw_os_bus_low(&self, scl: bool, low: bool);
+
+    /// `i2c_dw_os_udelay()`: a busy wait of `us` microseconds.
+    fn i2c_dw_os_udelay(&self, us: u32);
+
+    /// `i2c_dw_os_prepare()`: [`I2cDwOs::i2c_dw_os_reset`], then the SDA
+    /// and SCL pins: function I2C, 4 mA, slow slew, Schmitt trigger and
+    /// input enabled, the pulls of the instance.
     fn i2c_dw_os_prepare(&self) -> Result<(), Errno>;
 
     /// `i2c_dw_os_irq_enable()`: the controller's interrupt enabled, its

@@ -625,7 +625,12 @@ PT_THREAD(lsm6dso_pt_fifo_stop(struct lsm6dso_op *op, struct lsm6dso_contiki *de
 		if (op->ret != 0) {
 			core->fifo_stats.i2c_errors++;
 		}
-		core->fifo_owned = op->ret != 0;
+		/* Released even when bypass could not be written: the stream
+		 * that owned the FIFO has stopped using it, and the next start
+		 * writes bypass first.  fifo_fault tells that the chip's FIFO
+		 * may still be running.
+		 */
+		core->fifo_owned = false;
 		core->fifo_fault = op->ret != 0;
 		lsm6dso_os_mutex_unlock(&core->fifo_lock);
 	}

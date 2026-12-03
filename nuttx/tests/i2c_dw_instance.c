@@ -24,7 +24,8 @@
  *   call; a write and a read at 100 kHz (IC_TAR, the SCL counts, IC_CON with
  *   RX_FIFO_FULL_HLD_CTRL); a last message with I2C_M_NOSTOP and a message
  *   of no bytes (alone, or after one of a byte; with or without a buffer):
- *   -ENOTSUP, nothing sent; I2C_RESET(): -ENOTSUP; a NACK (-EIO, the log
+ *   -ENOTSUP, nothing sent; I2C_RESET(): the bus clear's look at the free
+ *   bus, then the controller's reset, 0; a NACK (-EIO, the log
  *   with i2c@40044000); a read of 40 bytes as the last message asks the DMA
  *   part for a channel (one fallback).
  * - With CONFIG_I2C_DW_I2C1: before its start, nothing of I2C1 touched; a
@@ -36,7 +37,7 @@
  *   RX_FIFO_FULL_HLD_CTRL; 400 kHz on I2C1 leaves I2C0 at 100 kHz; an
  *   unanswered address: -EIO at once with i2c@40048000 in the log, and the
  *   next transfer works; reads of 40 bytes as the last message never ask
- *   for a DMA channel; I2C_RESET(): -ENOTSUP; 200 transfers on each bus
+ *   for a DMA channel; I2C_RESET(): its own reset, 0; 200 transfers on each bus
  *   from two threads at once, each bus seeing only its own.
  */
 
@@ -225,6 +226,34 @@ void rp2040_gpio_set_slew_fast(uint32_t gpio, bool fast)
 void rp2040_gpio_set_input_hysteresis_enabled(uint32_t gpio, bool enabled)
 {
 	record("schmitt(%u,%d)", (unsigned int)gpio, enabled);
+}
+
+/* The bus as the pins read it: free (both high) unless driven low; the
+ * bus clear only reads it here (its clocks are the FreeRTOS test's).
+ */
+static bool g_pin_low[32];
+
+void rp2040_gpio_put(uint32_t gpio, int set)
+{
+	assert(!set);
+	(void)gpio;
+}
+
+bool rp2040_gpio_get(uint32_t gpio)
+{
+	record("get(%u)", (unsigned int)gpio);
+	return !g_pin_low[gpio];
+}
+
+void rp2040_gpio_setdir(uint32_t gpio, int out)
+{
+	record("dir(%u,%d)", (unsigned int)gpio, out);
+	g_pin_low[gpio] = out;
+}
+
+void up_udelay(unsigned int microseconds)
+{
+	(void)microseconds;
 }
 
 /* The DMA boundary (i2c_dw_dma_os.h): ready, never a channel.  With
@@ -559,8 +588,13 @@ static void test_i2c0(void)
 		expect_calls("");
 	}
 #ifdef CONFIG_I2C_RESET
-	/* No bus recovery on the board: an explicit request fails. */
-	assert(I2C_RESET(g_i2c0) == -ENOTSUP);
+	/* An explicit recovery, at once: the bus clear's look at SCL and SDA
+	 * (free: no clock), then the controller's reset (RESETS bit 3).
+	 */
+	assert(I2C_RESET(g_i2c0) == 0);
+	expect_calls("get(13) get(12) reset(0x8) unreset(0x8) ");
+	assert(strstr(g_log, "Controller reset on i2c@40044000") != NULL);
+	g_log[0] = '\0';
 #endif
 	expect_bus(0, "0xf 0x700 ");
 	assert((fake_i2c0_regs[IC_TAR / 4] & 0x3ff) == DEV0_ADDR);
@@ -680,7 +714,10 @@ static void test_i2c1_transfers(void)
 	expect_bus(1, "0x407 0x700 ");
 	assert(fake_i2c1_regs[IC_CON / 4] == CON_STD);
 #  ifdef CONFIG_I2C_RESET
-	assert(I2C_RESET(g_i2c1) == -ENOTSUP);
+	assert(I2C_RESET(g_i2c1) == 0);
+	expect_calls("get(19) get(18) reset(0x10) unreset(0x10) ");
+	assert(strstr(g_log, "Controller reset on i2c@40048000") != NULL);
+	g_log[0] = '\0';
 #  endif
 	expect_log("");
 	expect_calls("");

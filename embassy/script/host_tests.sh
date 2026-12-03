@@ -57,8 +57,10 @@
 #   both on one simulated I2C0 and DMA: the same register accesses in the
 #   same order and at the same times, bus traffic, results, bytes, DMA
 #   counters, quarantine and log lines for the transfers, faults (NACKs,
-#   timeouts, aborts that do not finish, stuck or failing DMA channels,
-#   late completions) and random scenarios; a DMA read at each
+#   timeouts, aborts that do not finish, a controller wedged by a held
+#   SCL until its reset, a target holding SDA until the bus clear's
+#   clocks, "i2c recover", stuck or failing DMA channels, late
+#   completions) and random scenarios; a DMA read at each
 #   alignment of the message's buffer (the RX channel's address in the
 #   DMA buffer at the same low two bits); a transfer dropped while it
 #   runs (Rust only); the RP2040 DMA part's register writes and the

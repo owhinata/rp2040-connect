@@ -135,8 +135,9 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
         Err(Errno::ENOSYS)
     }
 
-    /// `i2c_recover_bus()`: -ENOTSUP (no recovery on this board).
-    pub fn i2c_recover_bus(&self) -> Result<(), Errno> {
-        self.i2c_dw_recovery_bus()
+    /// `i2c_recover_bus()`: the controller's reset with the bus clear
+    /// (`i2c_dw_recovery_bus()`).
+    pub async fn i2c_recover_bus(&self) -> Result<(), Errno> {
+        self.i2c_dw_recovery_bus().await
     }
 }

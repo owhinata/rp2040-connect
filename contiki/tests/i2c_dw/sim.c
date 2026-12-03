@@ -110,6 +110,9 @@ static struct {
 	uint32_t commands;
 	uint32_t data_bytes;
 	bool stuck;
+	bool wedged;
+	uint32_t sda_held;
+	bool scl_low, sda_low;
 	uint32_t credit;
 
 	bool dma_ready;
@@ -139,6 +142,31 @@ const char *sim_transcript(void)
 	return sim.out;
 }
 
+static void controller_reset(void)
+{
+	memset(sim.other, 0, sizeof(sim.other));
+	memset(sim.tx, 0, sizeof(sim.tx));
+	memset(sim.rx, 0, sizeof(sim.rx));
+	sim.con = 0x65;
+	sim.tar = 0x055;
+	sim.other[SDA_HOLD / 4] = 1;
+	sim.other[0xa0 / 4] = 7;
+	sim.other[0xa4 / 4] = 1;
+	sim.intr_mask = 0x8ff;
+	sim.rx_tl = 0;
+	sim.tx_tl = 0;
+	sim.enable = 0;
+	sim.raw = 0;
+	sim.abrt_source = 0;
+	sim.dma_cr = 0;
+	sim.tdlr = 0;
+	sim.rdlr = 0;
+	sim.tx_len = 0;
+	sim.rx_len = 0;
+	sim.in_txn = false;
+	sim.wedged = false;
+}
+
 void sim_reset(const struct sim_script *script, char *out, size_t size)
 {
 	memset(&sim, 0, sizeof(sim));
@@ -150,12 +178,91 @@ void sim_reset(const struct sim_script *script, char *out, size_t size)
 		sim.regs[i] = (uint8_t)(i * 7 + 3);
 	}
 	sim.regs[0x0f] = 0x6c;
-	sim.con = 0x65;
-	sim.tar = 0x055;
-	sim.other[SDA_HOLD / 4] = 1;
-	sim.other[0xa0 / 4] = 7;
-	sim.other[0xa4 / 4] = 1;
-	sim.intr_mask = 0x8ff;
+	controller_reset();
+}
+
+/* The block reset of I2C0 (RESETS, the I2C core's i2c_dw_os_reset()): the
+ * controller's registers, FIFOs and interrupts back to their reset values,
+ * the wedge gone; the bus (stuck, released) and the target stay.
+ */
+void harness_i2c_reset(void);
+void harness_bus_gpio(bool on);
+bool harness_bus_get(bool scl);
+void harness_bus_low(bool scl, bool low);
+void harness_udelay(uint32_t us);
+
+/* The pins as GPIOs (the I2C core's bus clear, i2c_dw_os_bus_*()): SCL
+ * reads low while the bus is held (stuck, not released) or while driven
+ * low, SDA while driven low or held by the target.  A clock (SCL released
+ * from driven low, reading high) counts down the target's hold; SDA
+ * released from driven low while SCL reads high is a STOP.  The
+ * controller is wedged by a change of the pins while they are GPIOs, and
+ * when it leaves its reset with SDA low (harness_i2c_reset()).  udelay is the
+ * fakes' busy wait, as the Contiki-NG side's (busy_wait_us_32()).
+ */
+static bool released(void);
+
+static bool scl_reads_high(void)
+{
+	return !sim.scl_low && !(sim.stuck && !released());
+}
+
+static bool sda_reads_high(void)
+{
+	return !sim.sda_low && sim.sda_held == 0;
+}
+
+void harness_bus_gpio(bool on)
+{
+	sim_note("gpio %s @%llu\n", on ? "on" : "off", (unsigned long long)fake_now_us);
+	sim.scl_low = false;
+	sim.sda_low = false;
+}
+
+bool harness_bus_get(bool scl)
+{
+	bool high = scl ? scl_reads_high() : sda_reads_high();
+
+	sim_note("gpio get %s %d\n", scl ? "scl" : "sda", high);
+	return high;
+}
+
+void harness_bus_low(bool scl, bool low)
+{
+	bool was = scl ? sim.scl_low : sim.sda_low;
+
+	sim_note("gpio %s %s\n", scl ? "scl" : "sda", low ? "low" : "release");
+	/* A change of its pins while they are GPIOs wedges the controller
+	 * until its next reset.
+	 */
+	if (was != low) {
+		sim.wedged = true;
+	}
+	if (scl) {
+		sim.scl_low = low;
+		if (was && !low && scl_reads_high() && sim.sda_held != 0 &&
+		    sim.sda_held != SIM_SDA_HOLD_NEVER) {
+			sim.sda_held--;
+		}
+	} else {
+		sim.sda_low = low;
+		if (was && !low && scl_reads_high() && sda_reads_high()) {
+			sim_note("bus stop\n");
+		}
+	}
+}
+
+void harness_udelay(uint32_t us)
+{
+	busy_wait_us_32(us);
+}
+
+void harness_i2c_reset(void)
+{
+	sim_note("reset @%llu\n", (unsigned long long)fake_now_us);
+	controller_reset();
+	/* As the RP2040's: out of reset with SDA low, wedged. */
+	sim.wedged = !sda_reads_high();
 }
 
 void sim_transcript_clear(void)
@@ -640,6 +747,18 @@ static bool any_dma_busy(void)
 	return false;
 }
 
+/* sim.rs's released(): the bus has been let go (release_at_us). */
+static bool released(void)
+{
+	return sim.script.release_at_us != 0 && fake_now_us >= sim.script.release_at_us;
+}
+
+/* Whether the controller's abort finishes. */
+static bool abort_finishes(void)
+{
+	return !sim.script.abort_fails || released();
+}
+
 static bool can_progress(void)
 {
 	bool bus;
@@ -648,9 +767,9 @@ static bool can_progress(void)
 		return false;
 	}
 	if ((sim.enable & 2) != 0) {
-		return !sim.script.abort_fails;
+		return abort_finishes();
 	}
-	if (sim.stuck) {
+	if ((sim.stuck && !released()) || sim.wedged) {
 		return false;
 	}
 	bus = sim.tx_len != 0 && (sim.raw & TX_ABRT) == 0 && !stall_on_rx();
@@ -675,11 +794,13 @@ static void step_bus(void)
 	uint16_t cmd;
 	bool read, restart, stop;
 
-	if (sim.tx_len == 0 || (sim.raw & TX_ABRT) != 0 || stall_on_rx()) {
+	if (sim.wedged || sim.tx_len == 0 || (sim.raw & TX_ABRT) != 0 || stall_on_rx()) {
 		return;
 	}
-	if (sim.script.stuck_after != 0 && sim.commands >= sim.script.stuck_after) {
+	if (sim.script.stuck_after != 0 && sim.commands >= sim.script.stuck_after && !released()) {
 		sim.stuck = true;
+		sim.wedged = sim.script.wedge;
+		sim.sda_held = sim.script.sda_hold;
 		if (sim.script.scl_stuck_irq) {
 			sim.raw |= SCL_STUCK_LOW;
 		}
@@ -745,8 +866,11 @@ void sim_step(void)
 {
 	uint32_t commands = sim.commands;
 
+	if (released()) {
+		sim.stuck = false;
+	}
 	if ((sim.enable & 2) != 0) {
-		if (!sim.script.abort_fails) {
+		if (abort_finishes()) {
 			abort_bus(ABRT_USER_ABRT);
 			sim.enable &= ~2u;
 		}

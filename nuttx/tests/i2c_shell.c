@@ -8,7 +8,8 @@
  * records each transfer (frequency, flags, lengths), answers WHO_AM_I
  * (0x6c at 0x0f) and 0xa0, 0xa1, ... for other reads, refuses a message of
  * no bytes (-ENOTSUP, as the board's driver; or sends it, as a controller
- * that can) and its I2C_RESET() (-ENOTSUP), and for a scan answers only
+ * that can) and its I2C_RESET() (the result the test sets), and for a
+ * scan answers only
  * at 0x60 and 0x6a (-EIO, a NACK, elsewhere; counted, not recorded).  The expected text is the Zephyr build's, from the copied
  * code and zephyr/subsys/shell:
  *
@@ -26,7 +27,8 @@
  *   0x60 and 0x6a in the table, "--" elsewhere, the note of the one-byte
  *   reads, "2 devices found"; then a read works.  A master that sends the
  *   write of no bytes is probed with it only, without the note.
- *   "i2c recover": I2C_RESET()'s -ENOTSUP.
+ *   "i2c recover": nothing printed when I2C_RESET() succeeds, the error
+ *   (-EBUSY) when it fails.
  * - i2c_transfer(): STOP on the last message, NuttX's NOSTOP and NOSTART
  *   from Zephyr's flags, the address and the bus's frequency on each.
  */
@@ -112,10 +114,15 @@ static int fake_transfer(struct i2c_master_s *dev, struct i2c_msg_s *msgs, int c
 	return 0;
 }
 
+/* I2C_RESET(): the board's driver resets the controller with a bus
+ * clear; the result the test sets (-EBUSY: SCL or SDA still low).
+ */
+static int reset_result;
+
 static int fake_reset(struct i2c_master_s *dev)
 {
 	(void)dev;
-	return -ENOTSUP;
+	return reset_result;
 }
 
 static const struct i2c_ops_s fake_ops = {.transfer = fake_transfer, .reset = fake_reset};
@@ -320,9 +327,13 @@ static void test_scan_recover(void)
 	assert(refused == 0 && nacked_reads == 0 && nacked_writes == 0x77 - 0x04 + 1 - 2);
 	zero_ok = scan = false;
 
+	assert(run("recover", "i2c@40044000") == EXIT_SUCCESS);
+	expect("");
+	reset_result = -EBUSY;
 	assert(run("recover", "i2c@40044000") == EXIT_FAILURE);
-	snprintf(want, sizeof(want), "I2C: Bus recovery failed (err %d)\n", -ENOTSUP);
+	snprintf(want, sizeof(want), "I2C: Bus recovery failed (err %d)\n", -EBUSY);
 	expect(want);
+	reset_result = 0;
 }
 
 static void test_transfer(void)

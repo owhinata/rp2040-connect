@@ -442,7 +442,7 @@ OS builds were taken).
 
 | Item | Zephyr build | NuttX build | FreeRTOS build | ThreadX build | Embassy build | Contiki-NG build |
 |---|---|---|---|---|---|---|
-| `cpu_active` while sending (2026-12-03) | 13.4%, 13.4% | 15.1%, 15.2% | 11.7%, 11.8% | 10.9%, 10.9% | 9.2%, 9.2% | 9.6%, 9.6% |
+| `cpu_active` while sending (2026-12-03) | 13.7%, 13.7% | 15.5%, 15.5% | 11.9%, 11.9% | 10.8%, 10.8% | 9.2%, 9.2% | 9.7%, 9.7% |
 | `cpu_active` at rest | not measured | not measured | 0.7% (30 seconds, 3 runs) | 0.5% (17 seconds, 1 run) | 0.4 to 0.5% (32 seconds, 3 runs) | not measured |
 | TCP send (board to PC) | 3.36 and 3.47 Mbit/s (`zperf`) | 3.34 Mbit/s (`iperf`, 1 run) | 3.47 to 3.84 Mbit/s (`zperf`, 3 runs) | 3.62 Mbit/s (`zperf`, 1 run) | 3.44 to 3.59 Mbit/s (`zperf`, 3 runs) | 3.51 Mbit/s (`zperf`, 1 run) |
 | TCP receive (PC to board) | 1.89 and 1.99 Mbit/s (`zperf`) | 1.22 Mbit/s (`iperf`, 1 run) | 2.41 to 2.52 Mbit/s (`zperf`, 3 runs) | 2.52 Mbit/s (`zperf`, 1 run) | 2.26 to 2.32 Mbit/s (`zperf`, 3 runs) | 2.43 Mbit/s (`zperf`, 1 run) |

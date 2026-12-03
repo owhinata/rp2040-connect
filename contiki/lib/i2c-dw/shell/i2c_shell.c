@@ -234,24 +234,28 @@ static int cmd_i2c_scan(const struct shell *sh, size_t argc, char **argv)
 	return shell_pt_start(sh, scan_thread);
 }
 
+static PT_THREAD(recover_thread(struct pt *pt, const struct shell *sh))
+{
+	struct i2c_shell_state *st = SHELL_PT_STATE(sh, struct i2c_shell_state);
+
+	PT_BEGIN(pt);
+	PT_SPAWN(pt, &st->xfer.pt, i2c_dw_i2c0_recover(&st->xfer));
+	if (st->xfer.ret) {
+		shell_error(sh, "I2C: Bus recovery failed (err %d)", st->xfer.ret);
+	}
+	PT_END(pt);
+}
+
 /* i2c recover <device> */
 static int cmd_i2c_recover(const struct shell *sh, size_t argc, char **argv)
 {
 	int err;
 
 	(void)argc;
-	if (i2c_shell_device(argv[ARGV_DEV]) == NULL) {
-		shell_error(sh, "I2C: Device driver %s not found.", argv[1]);
-		return -ENODEV;
-	}
-
-	err = i2c_dw_i2c0_recover();
-	if (err) {
-		shell_error(sh, "I2C: Bus recovery failed (err %d)", err);
+	if (i2c_shell_begin(sh, argv[ARGV_DEV], &err) == NULL) {
 		return err;
 	}
-
-	return 0;
+	return shell_pt_start(sh, recover_thread);
 }
 
 /* The transfer of st->msgs, then its message or its bytes. */

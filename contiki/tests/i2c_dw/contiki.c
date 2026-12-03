@@ -42,9 +42,39 @@ void fault_os_stack_check(void)
 {
 }
 
-/* I2C0's reset and pins (i2c_dw_contiki_board.h): the simulation's. */
+/* I2C0's reset and pins (i2c_dw_contiki_board.h): the simulation's block
+ * reset (sim.c), as the C harness's i2c_dw_os_reset(); no pins.
+ */
+void harness_i2c_reset(void);
+
+void i2c_dw_contiki_board_reset(void)
+{
+	harness_i2c_reset();
+}
+
 void i2c_dw_contiki_board_prepare(void)
 {
+	i2c_dw_contiki_board_reset();
+}
+
+/* The bus clear's pins: the simulation's (sim.c), as the C harness's. */
+void harness_bus_gpio(bool on);
+bool harness_bus_get(bool scl);
+void harness_bus_low(bool scl, bool low);
+
+void i2c_dw_contiki_board_bus_gpio(bool on)
+{
+	harness_bus_gpio(on);
+}
+
+bool i2c_dw_contiki_board_bus_get(bool scl)
+{
+	return harness_bus_get(scl);
+}
+
+void i2c_dw_contiki_board_bus_low(bool scl, bool low)
+{
+	harness_bus_low(scl, low);
 }
 
 /* i2c_dw_rp2040_dma.h */
@@ -58,13 +88,16 @@ static uint8_t op_num;
 static uint16_t op_addr;
 static uint32_t op_config;
 static bool op_configure;
+static bool op_recover;
 static volatile bool op_done;
 static unsigned int op_count;
 
 static PT_THREAD(op_thread(struct pt *pt))
 {
 	PT_BEGIN(pt);
-	if (op_configure) {
+	if (op_recover) {
+		PT_SPAWN(pt, &xfer.pt, i2c_dw_i2c0_recover(&xfer));
+	} else if (op_configure) {
 		PT_SPAWN(pt, &xfer.pt, i2c_dw_i2c0_configure(&xfer, op_config));
 	} else {
 		PT_SPAWN(pt, &xfer.pt,
@@ -146,6 +179,7 @@ int side_init(void)
 
 int side_transfer(struct side_msg *msgs, uint8_t num_msgs, uint16_t addr)
 {
+	op_recover = false;
 	op_configure = false;
 	op_msgs = msgs;
 	op_num = num_msgs;
@@ -155,8 +189,16 @@ int side_transfer(struct side_msg *msgs, uint8_t num_msgs, uint16_t addr)
 
 int side_configure(uint32_t config)
 {
+	op_recover = false;
 	op_configure = true;
 	op_config = config;
+	return run_op();
+}
+
+int side_recover(void)
+{
+	op_recover = true;
+	op_configure = false;
 	return run_op();
 }
 

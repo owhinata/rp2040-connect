@@ -281,6 +281,21 @@ impl FifoModel {
         (ret, Some(status))
     }
 
+    /// lsm6dso_fifo_stop(): bypass (failing with `fail`), the FIFO
+    /// released either way, the fault telling whether bypass failed.
+    fn stop(&mut self, fail: bool) -> i32 {
+        if !self.owned {
+            return 0;
+        }
+        let ret = if fail { Errno::EIO.neg() } else { 0 };
+        if ret != 0 {
+            self.stats.record_i2c_error();
+        }
+        self.owned = false;
+        self.fault = ret != 0;
+        ret
+    }
+
     fn status(&mut self, raw: [u8; 2], error: i32) -> (i32, Option<FifoStatus>) {
         if !self.owned || self.fault {
             return (Errno::EIO.neg(), None);
@@ -323,7 +338,7 @@ fn fifo_start_and_reads_match_c() {
         let mut c = model.to_c();
         // SAFETY: the harness's core, valid pointers and lengths below.
         unsafe {
-            match rng.below(4) {
+            match rng.below(5) {
                 0 => {
                     let accel_freq = freqs[rng.below(8) as usize];
                     let gyro_freq = freqs[rng.below(8) as usize];
@@ -382,6 +397,13 @@ fn fifo_start_and_reads_match_c() {
                         assert_eq!(buffer[..n], data[..n]);
                         reads += 1;
                     }
+                }
+                3 => {
+                    let fail = rng.below(3) == 0;
+                    let rust = model.stop(fail);
+                    let ret = board(ref_fifo_stop(&mut c, fail));
+                    assert_eq!(rust, ret);
+                    model.check(&c, "stop");
                 }
                 _ => {
                     let raw = [rng.next_u32() as u8, rng.next_u32() as u8];

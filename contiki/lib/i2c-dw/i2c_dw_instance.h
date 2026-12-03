@@ -64,6 +64,35 @@ static void i2c_dw_isr_0(void)
 	i2c_dw_isr_handler(&i2c_0_runtime);
 }
 
+static void i2c_dw_os_reset(struct i2c_dw_dev_config *dw)
+{
+	(void)dw;
+	i2c_dw_contiki_board_reset();
+}
+
+static void i2c_dw_os_bus_gpio(struct i2c_dw_dev_config *dw, bool on)
+{
+	(void)dw;
+	i2c_dw_contiki_board_bus_gpio(on);
+}
+
+static bool i2c_dw_os_bus_get(struct i2c_dw_dev_config *dw, bool scl)
+{
+	(void)dw;
+	return i2c_dw_contiki_board_bus_get(scl);
+}
+
+static void i2c_dw_os_bus_low(struct i2c_dw_dev_config *dw, bool scl, bool low)
+{
+	(void)dw;
+	i2c_dw_contiki_board_bus_low(scl, low);
+}
+
+static void i2c_dw_os_udelay(uint32_t us)
+{
+	busy_wait_us_32(us);
+}
+
 static int i2c_dw_os_prepare(struct i2c_dw_dev_config *dw)
 {
 	(void)dw;
@@ -131,7 +160,6 @@ static PT_THREAD(i2c_dw_dma_read_pt(struct i2c_dw_xfer *xfer, struct i2c_dw_dev_
 	int tx, rx, ret;
 
 	PT_BEGIN(pt);
-	xfer->dma_started = false;
 	if (!rp2040_dma_enabled || !i2c_dw_is_i2c0(dw) || !i2c_dw_dma_os_is_ready() || len < 32 ||
 	    len > I2C_DW_RP2040_DMA_MAX_READ || !(xfer->mflags & I2C_MSG_STOP) ||
 	    (xfer->mflags & I2C_MSG_ADDR_10_BITS)) {
@@ -178,7 +206,6 @@ static PT_THREAD(i2c_dw_dma_read_pt(struct i2c_dw_xfer *xfer, struct i2c_dw_dev_
 				DW_INTR_STAT_RX_OVER | DW_INTR_STAT_RX_UNDER |
 				DW_INTR_STAT_SCL_STUCK_LOW,
 			base);
-	xfer->dma_started = true;
 	ret = i2c_dw_dma_os_start(rx);
 	if (!ret) {
 		ret = i2c_dw_dma_os_start(tx);
@@ -211,6 +238,9 @@ static PT_THREAD(i2c_dw_dma_read_pt(struct i2c_dw_xfer *xfer, struct i2c_dw_dev_
 	dw->rp2040_dma_active = 0;
 	if (xfer->dma_ret) {
 		set_bit_enable_abort(base);
+		/* The controller is reset before the next transfer. */
+		dw->state |= I2C_DW_USER_ABRT;
+		dw->rp2040_needs_reset = true;
 		PT_SPAWN(pt, &xfer->stop_pt, i2c_dw_dma_stop_pt(xfer));
 		if (!xfer->stop_ok) {
 			dw->rp2040_dma_quarantined = true;
@@ -226,8 +256,6 @@ static PT_THREAD(i2c_dw_dma_read_pt(struct i2c_dw_xfer *xfer, struct i2c_dw_dev_
 		xfer->deadline_ms = rp2040_dma_uptime_ms() + 100;
 		while (test_bit_enable_abort(dw->base)) {
 			if (rp2040_dma_uptime_ms() >= xfer->deadline_ms) {
-				dw->rp2040_dma_quarantined = true;
-				LOG_ERR("I2C abort did not finish; controller quarantined");
 				break;
 			}
 			I2C_DW_SLEEP(pt, xfer, 1);
@@ -244,10 +272,8 @@ release:
 	if (xfer->dma_ret && xfer->dma_ret != -EAGAIN) {
 		rp2040_dma_errors++;
 	}
-	if (!xfer->dma_started || !dw->rp2040_dma_quarantined) {
-		i2c_dw_dma_os_release_channel(xfer->dma_tx);
-		i2c_dw_dma_os_release_channel(xfer->dma_rx);
-	}
+	i2c_dw_dma_os_release_channel(xfer->dma_tx);
+	i2c_dw_dma_os_release_channel(xfer->dma_rx);
 	PT_END(pt);
 }
 
@@ -390,6 +416,9 @@ static PT_THREAD(i2c_dw_transfer_pt(struct i2c_dw_xfer *xfer, struct i2c_dw_dev_
 			(void)read_clr_intr(dw->base);
 			xfer->ret = -ETIMEDOUT;
 			i2c_dw_os_sem_reset(&dw->device_sync_sem);
+			/* The controller is reset before the next transfer. */
+			dw->state |= I2C_DW_USER_ABRT;
+			dw->rp2040_needs_reset = true;
 			break;
 		}
 
@@ -487,9 +516,23 @@ PT_THREAD(i2c_dw_i2c0_configure(struct i2c_dw_xfer *xfer, uint32_t dev_config))
 	PT_END(pt);
 }
 
-int i2c_dw_i2c0_recover(void)
+/* i2c_dw_rp2040_recover() of the core: under the bus lock, the
+ * controller's reset with the bus clear, at once.
+ */
+PT_THREAD(i2c_dw_i2c0_recover(struct i2c_dw_xfer *xfer))
 {
-	return -ENOTSUP;
+	struct i2c_dw_dev_config *const dw = &i2c_0_runtime;
+	struct pt *pt = &xfer->pt;
+
+	PT_BEGIN(pt);
+	if (!dw->ready) {
+		xfer->ret = -ENODEV;
+		PT_EXIT(pt);
+	}
+	FAIR_MUTEX_LOCK(pt, &i2c_dw_bus, &xfer->waiter);
+	xfer->ret = dw->rp2040_dma_quarantined ? -EIO : i2c_dw_rp2040_reset(dw);
+	fair_mutex_unlock(&i2c_dw_bus);
+	PT_END(pt);
 }
 
 bool i2c_dw_i2c0_ready(void)

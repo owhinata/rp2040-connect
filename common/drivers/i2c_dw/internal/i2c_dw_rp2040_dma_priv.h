@@ -152,7 +152,6 @@ static int i2c_dw_rp2040_dma_read(struct i2c_dw_dev_config *dw, uint8_t *buf, ui
 	uintptr_t base = dw->base;
 	uint8_t *rx_buffer = rp2040_dma_buffer + ((uintptr_t)buf & 3U);
 	int tx, rx, ret;
-	bool started = false;
 
 	/* 10-bit addresses are refused before (no I2C_MSG_ADDR_10_BITS here, and
 	 * app_config never has I2C_ADDR_10_BITS).
@@ -197,7 +196,6 @@ static int i2c_dw_rp2040_dma_read(struct i2c_dw_dev_config *dw, uint8_t *buf, ui
 				DW_INTR_STAT_RX_OVER | DW_INTR_STAT_RX_UNDER |
 				DW_INTR_STAT_SCL_STUCK_LOW,
 			base);
-	started = true;
 	ret = i2c_dw_dma_os_start(rx);
 	if (!ret) {
 		ret = i2c_dw_dma_os_start(tx);
@@ -227,6 +225,9 @@ static int i2c_dw_rp2040_dma_read(struct i2c_dw_dev_config *dw, uint8_t *buf, ui
 	dw->rp2040_dma_active = 0;
 	if (ret) {
 		set_bit_enable_abort(base);
+		/* The controller is reset before the next transfer. */
+		dw->state |= I2C_DW_USER_ABRT;
+		dw->rp2040_needs_reset = true;
 	}
 	if (ret && !i2c_dw_rp2040_dma_stop(tx, rx)) {
 		dw->rp2040_dma_quarantined = true;
@@ -239,8 +240,6 @@ static int i2c_dw_rp2040_dma_read(struct i2c_dw_dev_config *dw, uint8_t *buf, ui
 		int64_t abort_deadline = rp2040_dma_uptime_ms() + 100;
 		while (test_bit_enable_abort(base)) {
 			if (rp2040_dma_uptime_ms() >= abort_deadline) {
-				dw->rp2040_dma_quarantined = true;
-				LOG_ERR("I2C abort did not finish; controller quarantined");
 				break;
 			}
 			i2c_dw_os_msleep(1);
@@ -257,10 +256,8 @@ release:
 	if (ret && ret != -EAGAIN) {
 		rp2040_dma_errors++;
 	}
-	if (!started || !dw->rp2040_dma_quarantined) {
-		i2c_dw_dma_os_release_channel(tx);
-		i2c_dw_dma_os_release_channel(rx);
-	}
+	i2c_dw_dma_os_release_channel(tx);
+	i2c_dw_dma_os_release_channel(rx);
 	return ret;
 }
 

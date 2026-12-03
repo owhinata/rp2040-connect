@@ -56,8 +56,8 @@
  * (the RP2040's I2C has no high speed); a refused class changes nothing
  * (Zephyr's stores the minimum counts, see i2c_dw.c).  The mode bits are
  * ignored (Zephyr forces controller mode).  The API table's recover_bus
- * is Zephyr's i2c_dw_recovery_bus() without a recover-bus callback: it
- * returns -ENOTSUP ("i2c recover").  It has no get_config, as Zephyr's
+ * is the patched driver's i2c_dw_recovery_bus() ("i2c recover"): the
+ * controller's reset with a bus clear.  It has no get_config, as Zephyr's
  * driver: i2c_get_config() returns -ENOSYS.
  *
  * i2c_dw_os_sem_init() of the OS's i2c_dw_os_impl.h is part of this
@@ -88,6 +88,7 @@
 #include "hardware/irq.h"
 #include "hardware/regs/addressmap.h"
 #include "hardware/resets.h"
+#include "hardware/timer.h"
 
 #include <zephyr/device.h>
 
@@ -181,15 +182,17 @@ static int i2c_dw_runtime_configure(const struct device *dev, uint32_t config)
 	return ret;
 }
 
-/* i2c_dw_recovery_bus() of Zephyr's driver: without a wrapper's recover-bus
- * callback there is no recovery (the board has no bit-banged one), so the
- * request fails and the caller does not take the bus for recovered.
+/* i2c_dw_recovery_bus() of the Zephyr build's patched driver: the
+ * controller's reset with the bus clear, at once (i2c_dw_rp2040_recover()).
  */
 static int i2c_dw_recovery_bus(const struct device *dev)
 {
-	(void)dev;
+	struct i2c_dw_dev_config *const dw = dev->data;
 
-	return -ENOTSUP;
+	if (!dw->ready) {
+		return -ENODEV;
+	}
+	return i2c_dw_rp2040_recover(dw);
 }
 
 static DEVICE_API(i2c, i2c_dw_funcs) = {
@@ -240,12 +243,59 @@ static void i2c_dw_pinctrl(unsigned int gpio, bool pull_up)
 	gpio_set_irqover(gpio, GPIO_OVERRIDE_NORMAL);
 }
 
-static int i2c_dw_os_prepare(struct i2c_dw_dev_config *dw)
+static void i2c_dw_os_reset(struct i2c_dw_dev_config *dw)
 {
 	(void)dw;
 
 	reset_block_num(I2C_DW_INST(dw, RESET_I2C0, RESET_I2C1));
 	unreset_block_num_wait_blocking(I2C_DW_INST(dw, RESET_I2C0, RESET_I2C1));
+}
+
+/* The bus clear's pins (i2c_dw.c): SIO (GPIO_FUNC_SIO) with the output
+ * value 0 and the output enable as the switch, then back as
+ * i2c_dw_pinctrl() sets them.
+ */
+static unsigned int i2c_dw_bus_pin(struct i2c_dw_dev_config *dw, bool scl)
+{
+	(void)dw;
+
+	return scl ? I2C_DW_INST(dw, I2C0_SCL_GPIO, I2C1_SCL_GPIO)
+		   : I2C_DW_INST(dw, I2C0_SDA_GPIO, I2C1_SDA_GPIO);
+}
+
+static void i2c_dw_os_bus_gpio(struct i2c_dw_dev_config *dw, bool on)
+{
+	for (int scl = 0; scl < 2; scl++) {
+		unsigned int gpio = i2c_dw_bus_pin(dw, scl);
+
+		if (on) {
+			gpio_set_dir(gpio, false);
+			gpio_put(gpio, false);
+			gpio_set_function(gpio, GPIO_FUNC_SIO);
+		} else {
+			i2c_dw_pinctrl(gpio, I2C_DW_INST(dw, I2C0_PULL_UP, I2C1_PULL_UP));
+		}
+	}
+}
+
+static bool i2c_dw_os_bus_get(struct i2c_dw_dev_config *dw, bool scl)
+{
+	return gpio_get(i2c_dw_bus_pin(dw, scl));
+}
+
+static void i2c_dw_os_bus_low(struct i2c_dw_dev_config *dw, bool scl, bool low)
+{
+	gpio_set_dir(i2c_dw_bus_pin(dw, scl), low);
+}
+
+static void i2c_dw_os_udelay(uint32_t us)
+{
+	busy_wait_us_32(us);
+}
+
+static int i2c_dw_os_prepare(struct i2c_dw_dev_config *dw)
+{
+	i2c_dw_os_reset(dw);
 
 	/* pinctrl-0: the group's pins in their order. */
 	i2c_dw_pinctrl(I2C_DW_INST(dw, I2C0_SDA_GPIO, I2C1_SDA_GPIO),

@@ -25,8 +25,8 @@
  *                                         i2c_dw_os_impl.h)
  *   i2c_configure() (speed class)         the message frequency
  *                                         (i2c_dw_speed())
- *   i2c_recover_bus() (-ENOTSUP: no       I2C_RESET() (-ENOTSUP)
- *   recover-bus callback registered)
+ *   i2c_recover_bus() (the controller's    I2C_RESET(): the same
+ *   reset with a bus clear)
  *   IRQ_CONNECT(), irq_enable()           irq_attach(), up_enable_irq()
  *                                         (RP2040_I2C0_IRQ, RP2040_I2C1_IRQ)
  *   the DMA device (POST_KERNEL 40)       i2c_dw_dma_os_initialize()
@@ -96,15 +96,12 @@ static int i2c_dw_transfer(struct i2c_master_s *dev, struct i2c_msg_s *msgs, int
 }
 
 #ifdef CONFIG_I2C_RESET
-/* i2c_dw_recovery_bus() of Zephyr's driver: without a wrapper's recover-bus
- * callback there is no recovery (the board has no bit-banged one), so the
- * request fails and the caller does not take the bus for recovered.
+/* i2c_dw_recovery_bus() of the Zephyr build's patched driver: the
+ * controller's reset with the bus clear, at once (i2c_dw_rp2040_recover()).
  */
 static int i2c_dw_recovery_bus(struct i2c_master_s *dev)
 {
-	(void)dev;
-
-	return -ENOTSUP;
+	return i2c_dw_rp2040_recover((struct i2c_dw_dev_config *)dev);
 }
 #endif
 
@@ -144,22 +141,71 @@ static void i2c_dw_pinctrl(uint32_t gpio, bool pull_up)
 		      RP2040_PADS_BANK0_GPIO(gpio));
 }
 
-static int i2c_dw_os_prepare(struct i2c_dw_dev_config *dw)
+/* reset_line_toggle_dt(): reset_block_num(), then
+ * unreset_block_num_wait_blocking().
+ */
+
+static void i2c_dw_os_reset(struct i2c_dw_dev_config *dw)
 {
 	const uint32_t reset = I2C_DW_INST(dw, RP2040_RESETS_RESET_I2C0,
 					   RP2040_RESETS_RESET_I2C1);
 
 	(void)dw;
 
-	/* clk_peri runs from boot (rp2040_clockconfig()). */
-
-	/* reset_line_toggle_dt(): reset_block_num(), then
-	 * unreset_block_num_wait_blocking().
-	 */
 	setbits_reg32(reset, RP2040_RESETS_RESET);
 	clrbits_reg32(reset, RP2040_RESETS_RESET);
 	while ((getreg32(RP2040_RESETS_RESET_DONE) & reset) == 0) {
 	}
+}
+
+/* The bus clear's pins (i2c_dw.c): SIO (RP2040_GPIO_FUNC_SIO) with the
+ * output value 0 and the output enable as the switch, then back as
+ * i2c_dw_pinctrl() sets them.
+ */
+
+static uint32_t i2c_dw_bus_pin(struct i2c_dw_dev_config *dw, bool scl)
+{
+	(void)dw;
+
+	return scl ? I2C_DW_INST(dw, BOARD_I2C0_SCL_GPIO, BOARD_I2C1_SCL_GPIO)
+		   : I2C_DW_INST(dw, BOARD_I2C0_SDA_GPIO, BOARD_I2C1_SDA_GPIO);
+}
+
+static void i2c_dw_os_bus_gpio(struct i2c_dw_dev_config *dw, bool on)
+{
+	for (int scl = 0; scl < 2; scl++) {
+		uint32_t gpio = i2c_dw_bus_pin(dw, scl);
+
+		if (on) {
+			rp2040_gpio_setdir(gpio, false);
+			rp2040_gpio_put(gpio, false);
+			rp2040_gpio_set_function(gpio, RP2040_GPIO_FUNC_SIO);
+		} else {
+			i2c_dw_pinctrl(gpio, I2C_DW_INST(dw, false, true));
+		}
+	}
+}
+
+static bool i2c_dw_os_bus_get(struct i2c_dw_dev_config *dw, bool scl)
+{
+	return rp2040_gpio_get(i2c_dw_bus_pin(dw, scl));
+}
+
+static void i2c_dw_os_bus_low(struct i2c_dw_dev_config *dw, bool scl, bool low)
+{
+	rp2040_gpio_setdir(i2c_dw_bus_pin(dw, scl), low);
+}
+
+static void i2c_dw_os_udelay(uint32_t us)
+{
+	up_udelay(us);
+}
+
+static int i2c_dw_os_prepare(struct i2c_dw_dev_config *dw)
+{
+	/* clk_peri runs from boot (rp2040_clockconfig()). */
+
+	i2c_dw_os_reset(dw);
 
 	/* The pins: I2C0's without pulls (the board has its own pull-ups),
 	 * I2C1's with the internal ones.

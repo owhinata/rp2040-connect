@@ -52,8 +52,28 @@ Related files outside the driver:
 - A transfer with a message of no bytes is refused with `-ENOTSUP` before any of its messages is sent (the controller
   cannot transfer no bytes; upstream sends one byte instead). `i2c scan` then probes with a read of one byte ("The `i2c`
   command" below).
-- A bus recovery (`i2c_recover_bus()`, the shell's `i2c recover`) returns `-ENOTSUP`: the board has no bus recovery.
-  Before a transfer, the driver still clears a stuck-bus state and goes on to the transfer, as upstream.
+- **The controller's reset.** After the driver has aborted a transfer itself (the 1 s timeout of the interrupt path, a
+  failed DMA read) or after a stuck SCL or SDA, the next transfer starts by resetting the controller:
+  1. the bus clear, with the interrupts on: when SCL reads high and SDA low (a target left in the middle of a byte holds
+     SDA), the pins go to SIO and SCL is clocked open-drain (driven low by the output enable with the value 0,
+     released, never driven high), half periods of 5 us (standard mode), until SDA reads high, at most 9 times, then a
+     STOP (SDA rising while SCL is high), and the pins go back to I2C;
+  2. its block reset through RESETS (the OS's `i2c_dw_os_reset()`) and its interrupt mask cleared, with the interrupts
+     off (a few microseconds). The reset comes after the bus clear: a controller that leaves its reset with SDA low,
+     or that sees its pins change while they are GPIOs, does not start a transfer until its next reset;
+  3. the registers of the start (SDA hold, spike lengths) and the counts of the speed in use; the transfer itself
+     writes `IC_CON`, the SCL counts, the thresholds and `IC_TAR`.
+
+  Lines: `<inf> i2c_dw: Controller reset on i2c@40044000` (or i2c1's name), and
+  `<inf> i2c_dw: Bus cleared on i2c@40044000 (N clocks)` when clocks were needed (N is printed as one character, which
+  keeps the formatting shallow on the 1 KiB stack of the thread of a `sensor get`). After SCL was held low under a
+  transfer, the RP2040's controller can stay unable to start a transfer with the bus free, whether its abort finished
+  or not; disabling and enabling it does not help, the block reset does. When SCL still reads low (still held) the
+  bus clear gives no clock, and when SDA stays low after 9 clocks it gives up: the transfer then returns `-ETIME` at
+  once (upstream's failed recovery) and the next transfer tries again (one attempt per transfer, never a loop inside
+  one). A NACK or a lost arbitration does not reset the controller.
+- **`i2c recover`** (`i2c_recover_bus()`, NuttX's `I2C_RESET()`) does the same reset with the bus clear at once,
+  under the bus lock: 0, `-EBUSY` when SCL or SDA stays low, `-EIO` while the controller is quarantined.
 
 ### Changes for the RP2040's controllers
 
@@ -109,8 +129,9 @@ I2C0 runs at 1 MHz from the start in all four builds (the Zephyr build's `clock-
   CHAN_ABORT, wait in 1 ms steps for at most 100 ms until each channel's BUSY and its bit of CHAN_ABORT clear, then
   acknowledge late completions (RP2040-E13)). If they do not stop, the controller is quarantined (`<err> i2c_dw: DMA
   channels did not stop; I2C controller quarantined`, `-EIO`, the channels are not released) and every later transfer
-  gives `-EIO` until a reboot. Otherwise the interrupts are cleared and, on failure, the abort is given at most 100 ms
-  to finish (else quarantine and `<err> i2c_dw: I2C abort did not finish; controller quarantined`).
+  gives `-EIO` until a reboot. Otherwise the interrupts are cleared, the abort is given at most 100 ms to finish (so
+  that it can end the transfer with its STOP), the channels are released, and the next transfer starts with the
+  controller's reset (above), which also ends an abort that did not finish.
 - `rp2040_dma_events` is updated with interrupts off (Zephyr's `atomic_or()`); the four counters are written only by
   the transfer, which holds the bus semaphore (32 bits, wrapping).
 - Where the patch calls Zephyr's DMA API (and, in the stop, the Pico SDK's register functions), the core calls the DMA
@@ -141,7 +162,9 @@ binding" below.
 | `i2c_dw_os_msg_t`, `I2C_DW_OS_MSG_BUF()`, `_LEN()`, `_FLAGS()` | One message of a transfer (for Zephyr's `struct i2c_msg`: `buf`, `len`, `flags`, with STOP on the last message) |
 | `I2C_DW_OS_DEV_HEAD` | The OS's device at the start of the controller's data (may be empty) |
 | `I2C_DW_CLOCK_SPEED` | `CONFIG_I2C_DW_CLOCK_SPEED` (MHz, 125) |
-| `i2c_dw_os_prepare(dw)` (`i2c_dw_instance.h`) | `reset_line_toggle_dt()` and `pinctrl_apply_state()`: reset I2C0 or I2C1, its pins as I2C (4 mA, slow slew, Schmitt trigger and input enabled; I2C0's GPIO12 and 13 without pulls, I2C1's with the internal pull-ups) |
+| `i2c_dw_os_reset(dw)` (`i2c_dw_instance.h`) | `reset_line_toggle_dt()`: the block reset of I2C0 or I2C1 (assert, deassert, wait for RESET_DONE); at the start and in the controller's reset |
+| `i2c_dw_os_bus_gpio(dw, on)`, `_get(dw, scl)`, `_low(dw, scl, low)`, `i2c_dw_os_udelay(us)` (`i2c_dw_instance.h`) | The bus clear's pins: SCL and SDA to SIO, released with the output value 0, and back to I2C as at the start; whether one reads high; drive it low or release it (output enable); a busy wait |
+| `i2c_dw_os_prepare(dw)` (`i2c_dw_instance.h`) | `i2c_dw_os_reset()` and `pinctrl_apply_state()`: reset I2C0 or I2C1, its pins as I2C (4 mA, slow slew, Schmitt trigger and input enabled; I2C0's GPIO12 and 13 without pulls, I2C1's with the internal pull-ups) |
 | `i2c_dw_os_irq_enable(dw)` (same) | `IRQ_CONNECT()`, `irq_enable()`: a handler of I2C0_IRQ or I2C1_IRQ that calls `i2c_dw_isr_handler(dw)` |
 | `app_log.h` | `LOG_MODULE_REGISTER()`, `LOG_ERR()`, `LOG_ERR_RATELIMIT()` (at the level 3 that the core sets) |
 | `CONFIG_I2C_DW_I2C0`, `CONFIG_I2C_DW_I2C1` | The instances to build (Zephyr: the devicetree's enabled nodes) |
@@ -185,12 +208,17 @@ the patched driver works. Other controllers behave as in Zephyr, but for the two
 
 - The patch puts the constants in a new file `drivers/i2c/i2c_dw_rp2040.h`, the DMA code with the read commands in
   `i2c_dw_rp2040_dma_priv.h` (included once by `i2c_dw.c`), and the declarations of the `i2c_dma` command's functions in
-  `include/zephyr/drivers/i2c/i2c_dw_rp2040_dma.h`; 16 places go into the upstream files (`i2c_dw.c` 14, `i2c_dw.h` 1,
+  `include/zephyr/drivers/i2c/i2c_dw_rp2040_dma.h`; 20 places go into the upstream files (`i2c_dw.c` 18, `i2c_dw.h` 1,
   `Kconfig.dw` 1).
 - `CONFIG_I2C_DW_RP2040_DMA` is off by default in the patch and on in `prj.conf`. A read uses two channels of Zephyr's
   DMA driver (`dma_rpi_pico.c`). The command words and buffer (10,755 bytes together), semaphore, events and channels
   are static variables of the driver, for I2C0 alone. The per-instance data only holds whether a DMA read is in
-  progress and whether the controller is quarantined.
+  progress, whether the controller is quarantined, and whether it is to be reset before the next transfer.
+- The controller's reset (above) is `i2c_dw_rp2040_reset()` in the recovery before a transfer, and
+  `i2c_dw_recovery_bus()` does it at once, when no wrapper registered a recovery callback and the controller is an
+  RP2040's, with `CONFIG_RESET` and `CONFIG_PINCTRL`. It resets the block with `reset_line_toggle_dt()` of the node's
+  `resets`; the bus clear finds SCL (odd number) and SDA (even) in the node's default pinctrl state, drives them with
+  the Pico SDK's `gpio_*()` and gives them back with `pinctrl_apply_state()`.
 - The DMA stop waits for all of CHAN_ABORT (the core: for each channel's own bit). A speed that is not taken keeps the
   minimum counts (the core changes nothing and gives `-EINVAL`).
 - The `i2c_dma` command is the shared `common/shell/i2c_dma/i2c_dma_shell.c`, built into the application by
@@ -231,7 +259,9 @@ The NuttX implementation of the boundary:
 | `i2c_dw_os_msg_t`, `I2C_DW_OS_MSG_BUF()`, `_LEN()`, `_FLAGS()` | `struct i2c_msg_s`; the flags are made from it and its neighbours by `i2c_dw_msg_flags()` |
 | `I2C_DW_OS_DEV_HEAD` | `struct i2c_master_s dev;` |
 | `I2C_DW_CLOCK_SPEED` | `BOARD_PERI_FREQ / 1000000` |
-| `i2c_dw_os_prepare(dw)` | RESETS and `rp2040_gpio_*()` (`i2c_dw_pinctrl()`, the steps of Zephyr's `pinctrl_rpi_pico.c`) |
+| `i2c_dw_os_reset(dw)` | RESETS (set, clear, wait for RESET_DONE) |
+| `i2c_dw_os_bus_gpio()`, `_get()`, `_low()`, `i2c_dw_os_udelay()` | `rp2040_gpio_set_function()` (SIO), `rp2040_gpio_get()`, `rp2040_gpio_setdir()`, `up_udelay()`; back with `i2c_dw_pinctrl()` |
+| `i2c_dw_os_prepare(dw)` | `i2c_dw_os_reset()` and `rp2040_gpio_*()` (`i2c_dw_pinctrl()`, the steps of Zephyr's `pinctrl_rpi_pico.c`) |
 | `i2c_dw_os_irq_enable(dw)` | `irq_attach()`, `up_enable_irq()` |
 | `app_log.h` | `common/compat/include/app_log.h` with its NuttX part `common/compat/port/nuttx/app_log_os.h` (the RAM log) |
 | `CONFIG_I2C_DW_I2C0`, `CONFIG_I2C_DW_I2C1` | `nuttx/drivers/i2c_dw/Kconfig` (`I2C_DW_I2C0` on, `I2C_DW_I2C1` off by default) |
@@ -271,7 +301,7 @@ The writes of INTE0 (through the set and clear aliases), INTS0 and CHAN_ABORT ca
   after one with `I2C_M_NOSTOP`.
 - The speed comes from the messages' frequency (100 kHz, 400 kHz, 1 MHz); when it changes, the counts are computed as
   Zephyr's `i2c_configure()` does. A speed that is not taken changes nothing and gives `-EINVAL`.
-- No bus recovery is registered: the recovery before a transfer does nothing, and `I2C_RESET()` returns `-ENOTSUP`.
+- `I2C_RESET()` is the controller's reset with the bus clear ("`i2c recover`" above).
 - I2C1's pins are `BOARD_I2C1_SDA_GPIO` and `BOARD_I2C1_SCL_GPIO` in the board's `include/board.h`. It has no device of
   the compatibility layer, so the `i2c` command does not reach it. To build it without changing the defconfig: after a
   build, `printf 'CONFIG_I2C_DW_I2C1=y\n' >> nuttx/build/cmake/.config`,
@@ -404,7 +434,8 @@ with `common/shell/i2c/port/pico_sdk/i2c_shell.cmake`. Its device is I2C0's `i2c
   address with `i2c direct_read i2c@40044000 6a 1`.
 - The byte count of `i2c read` and `i2c direct_read` (hexadecimal, 64 bytes when it is left out, at most 64) is refused
   when it is below 1 or is not a number: `Invalid number of bytes: <count>`, nothing is read (patch 0024).
-- `i2c recover` gives `-ENOTSUP`.
+- `i2c recover` resets the controller and clears the bus at once (nothing printed; `I2C: Bus recovery failed (err -16)`
+  while SCL or SDA stays low).
 - `i2c speed i2c@40044000 <1-3>` changes the bus's speed, so the sensor's transfers change speed too.
 - The commands of `i2c target` are not built (`CONFIG_I2C_TARGET` is off in the Zephyr build too).
 
@@ -464,5 +495,5 @@ Each OS's tests:
 | NuttX: `i2c_dw_dma_os` | The DMA part (`port/nuttx/i2c_dw_dma_os_rp2040.c`) on a fake of NuttX's `rp2040_dmac.c` and of the DMA's registers: the channels, their setup, start, interrupt, stop and release (`nuttx/tests/i2c_dw_dma_os.c`) |
 | NuttX: `i2c_shell` | The `i2c` command on `zshell.c` and the layer's I2C bus device (`common/compat/port/nuttx/zephyr_i2c.c`) with a fake NuttX I2C master |
 | NuttX: `i2c_dma_app` | The `i2c_dma` command on `zshell.c` with a fake driver side |
-| FreeRTOS: `i2c_dw_i2c0`, `i2c_dw_i2c1` | I2C0's boundary and device, Zephyr's I2C API, the `i2c` command on it (the devices of its arguments, `speed` and the speed of the transfers after it, `read_byte`, `write_byte`, `read` in hex, an unknown device, `scan` refused, `recover`) (built twice: i2c0 only, and with `CONFIG_I2C_DW_I2C1`, which adds i2c1's start, pins, transfers, an unanswered address, long reads that never take the DMA, i2c0 unaffected, and transfers on both buses from two tasks); the binding's semaphores, waits' ticks, sleeps and clock; the DMA part (`i2c_dw_dma_os_rp2040.c`) on fakes of the Pico SDK's DMA: claims, setup, start, the shared handler (end, bus error, other users' channels), stop, release; the core's DMA reads on it: the read, the 32-byte limit, fallbacks, bus errors on TX and RX, timeout, the reads off, a stop that does not end (quarantine), the counters; the core's DMA command words (`freertos/tests/i2c_dw/`) |
+| FreeRTOS: `i2c_dw_i2c0`, `i2c_dw_i2c1` | I2C0's boundary and device, Zephyr's I2C API, the `i2c` command on it (the devices of its arguments, `speed` and the speed of the transfers after it, `read_byte`, `write_byte`, `read` in hex, an unknown device, `scan` refused, `recover`) (built twice: i2c0 only, and with `CONFIG_I2C_DW_I2C1`, which adds i2c1's start, pins, transfers, an unanswered address, long reads that never take the DMA, i2c0 unaffected, and transfers on both buses from two tasks); the binding's semaphores, waits' ticks, sleeps and clock; the DMA part (`i2c_dw_dma_os_rp2040.c`) on fakes of the Pico SDK's DMA: claims, setup, start, the shared handler (end, bus error, other users' channels), stop, release; the core's DMA reads on it: the read, the 32-byte limit, fallbacks, bus errors on TX and RX, timeout, the reads off, a controller abort that does not end and a wedged controller (the next transfer resets the block, also while the bus is still held, then works), a stop of the channels that does not end (quarantine), the counters; the core's DMA command words (`freertos/tests/i2c_dw/`) |
 | ThreadX: `i2c_dw_i2c0`, `i2c_dw_i2c1` | The FreeRTOS build's test body (`freertos/tests/i2c_dw/main.c`) with the ThreadX part (`threadx/tests/i2c_dw/i2c_dw_test_os.c`): the I2C0 and I2C1 boundaries and devices, the DMA reads, Zephyr's I2C API, the `i2c` command; and that a wait is not ended by the layer's wake flag or another semaphore, a give right before the wait is not lost, deadlines across the tick count's wrap, a second `i2c_dw_os_sem_init()`, calls before the kernel and in an ISR. An interrupt is one Linux thread inside ThreadX's context save and restore (`threadx/tests/i2c_dw/tx_test_isr.c`) |

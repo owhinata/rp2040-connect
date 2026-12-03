@@ -193,7 +193,7 @@ Rust で書き直したファームウェア（`embassy/`）。`common/` の C �
 
 - USB の列挙とプロンプト、行の編集・Tab・履歴・エラーの文言、`help`・`id`・`uptime`・`version`・`sleep`・`devmem`、`reboot`、`bootsel` と 1200 bps での BOOTSEL、`script/flash_uf2.sh` の往復。
 - KV: RTOS のファームウェアが書いた KV の読み出し、`kv set`・`get`・`delete`、再起動後の保持、GC を通る書き込み（45 回、読み戻し一致）。FreeRTOS 版との相互の読み書き、保存済みの資格情報での接続、`script/kv_transfer.py backup --usb`。
-- I2C0: `i2c scan`、WHO_AM_I、DMA の読み出し（64・32 バイト）と DMA を切った同じ読み出し、`speed`、`recover` の失敗、NACK の `dmesg`。
+- I2C0: `i2c scan`、WHO_AM_I、DMA の読み出し（64・32 バイト）と DMA を切った同じ読み出し、`speed`、NACK の `dmesg`。
 - NINA と Wi-Fi: MAC、`nina version`、起動後の自動接続、PC からの ping、`wifi status`・`scan`（接続を保つ）・`disconnect`・`cred auto_connect`。
 - 6667 Hz での取得と MQTT の送信（`imu-host check`、書き込み直後の最初の計測を含む 70 秒 × 2 回）: 欠番 0、時刻の無効 0、逆行 0、オーバーラン 0、`dmesg` に `<err>` なし。`ntp status` の同期と `date`。送信中の `wifi disconnect` と `wifi cred auto_connect` での再接続（ボードの破棄と受信側の欠番が整合）。
 - 既知の負荷（10 ms ごとに 3 ms の空回し）を足したイメージでの `cpu_active` の検算（見込みと一致）。

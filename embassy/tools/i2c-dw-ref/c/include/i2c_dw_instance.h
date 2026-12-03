@@ -3,9 +3,10 @@
  * the end of common/drivers/i2c_dw/i2c_dw.c (as port/pico_sdk/
  * i2c_dw_instance.h is in the builds on the Pico SDK): I2C0 with its DMA
  * reads, its start, transfer entry and configuration with the checks of
- * port/pico_sdk/i2c_dw_instance.h, and what the test reads back. The pins,
- * the reset and the interrupt's connection are the simulation's (nothing
- * to do).
+ * port/pico_sdk/i2c_dw_instance.h, and what the test reads back. The
+ * block's reset and the bus clear's pins are the simulation's
+ * (harness_i2c_reset(), harness_bus_*()); the pins' setup and the
+ * interrupt's connection are nothing to do.
  */
 
 #ifndef I2C_DW_INSTANCE_H_
@@ -16,9 +17,50 @@
 
 static volatile uint32_t i2c0_speed;
 
-static int i2c_dw_os_prepare(struct i2c_dw_dev_config *dw)
+/* The simulation's block reset of I2C0 (src/lib.rs, or contiki/tests/
+ * i2c_dw/sim.c).
+ */
+void harness_i2c_reset(void);
+
+static void i2c_dw_os_reset(struct i2c_dw_dev_config *dw)
 {
 	(void)dw;
+	harness_i2c_reset();
+}
+
+/* The bus clear's pins and busy wait: the simulation's. */
+void harness_bus_gpio(bool on);
+bool harness_bus_get(bool scl);
+void harness_bus_low(bool scl, bool low);
+void harness_udelay(uint32_t us);
+
+static void i2c_dw_os_bus_gpio(struct i2c_dw_dev_config *dw, bool on)
+{
+	(void)dw;
+	harness_bus_gpio(on);
+}
+
+static bool i2c_dw_os_bus_get(struct i2c_dw_dev_config *dw, bool scl)
+{
+	(void)dw;
+	return harness_bus_get(scl);
+}
+
+static void i2c_dw_os_bus_low(struct i2c_dw_dev_config *dw, bool scl, bool low)
+{
+	(void)dw;
+	harness_bus_low(scl, low);
+}
+
+static void i2c_dw_os_udelay(uint32_t us)
+{
+	harness_udelay(us);
+}
+
+/* The reset, then the pins (nothing to do in the simulation). */
+static int i2c_dw_os_prepare(struct i2c_dw_dev_config *dw)
+{
+	i2c_dw_os_reset(dw);
 	return 0;
 }
 
@@ -122,6 +164,14 @@ int harness_c_configure(uint32_t config)
 void harness_c_isr(void)
 {
 	i2c_dw_isr_handler(&i2c_0_runtime);
+}
+
+/* i2c_recover_bus() (i2c_dw_recovery_bus() of port/pico_sdk/
+ * i2c_dw_instance.h).
+ */
+int harness_c_recover(void)
+{
+	return i2c_0_runtime.ready ? i2c_dw_rp2040_recover(&i2c_0_runtime) : -ENODEV;
 }
 
 bool harness_c_quarantined(void)

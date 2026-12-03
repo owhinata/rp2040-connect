@@ -25,6 +25,7 @@
 int harness_c_init(void);
 int harness_c_transfer(struct side_msg *msgs, uint8_t num_msgs, uint16_t addr);
 int harness_c_configure(uint32_t config);
+int harness_c_recover(void);
 void harness_c_isr(void);
 bool harness_c_quarantined(void);
 void i2c_dw_rp2040_dma_get_stats(uint32_t stats[4]);
@@ -89,6 +90,11 @@ int side_transfer(struct side_msg *msgs, uint8_t num_msgs, uint16_t addr)
 int side_configure(uint32_t config)
 {
 	return harness_c_configure(config);
+}
+
+int side_recover(void)
+{
+	return harness_c_recover();
 }
 
 void side_dma_enabled(bool on)

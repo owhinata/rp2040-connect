@@ -449,6 +449,39 @@ fn fifo() {
     }
 }
 
+/// A stop whose bypass write fails: the error, the FIFO released with the
+/// fault kept (the chip's FIFO may still run); the single reads work again
+/// and the next start (which writes bypass first) runs.
+#[test]
+fn fifo_stop_fails() {
+    let script = |side: &mut dyn Side, out: &mut Vec<String>| {
+        rec(out, "init", side.init(&board_cfg()));
+        rec(out, "accel odr", side.accel_odr_set(6667));
+        rec(out, "gyro odr", side.gyro_odr_set(6667));
+        assert_eq!(side.fifo_start(128, true, true), 0);
+        {
+            let mut chip = side.chip().borrow_mut();
+            let next = chip.transfers;
+            chip.fail_at.insert(next);
+        }
+        let stop = side.fifo_stop();
+        rec(out, "stop, bypass fails", stop);
+        assert_eq!(stop, Errno::EIO.neg());
+        let stats = side.fifo_stats();
+        rec(out, "stats", stats);
+        assert!(!stats.active && stats.fault);
+        let (fetch, _) = side.fetch(false);
+        rec(out, "fetch", fetch);
+        assert_eq!(fetch, 0);
+        rec(out, "start", side.fifo_start(128, true, true));
+        let stats = side.fifo_stats();
+        rec(out, "stats", stats);
+        assert!(stats.active && !stats.fault);
+        rec(out, "stop", side.fifo_stop());
+    };
+    compare("fifo stop fails", &|_| {}, &script);
+}
+
 /// INT1's routing with the other sources of INT1 and INT2 preset, so that
 /// TAP_CFG2's interrupts_enable and CTRL4_C's int2_on_int1 take each path.
 #[test]

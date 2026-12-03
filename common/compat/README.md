@@ -148,7 +148,7 @@ is not taken: Zephyr's `K_POLL_MODE_NOTIFY_ONLY`). `k_sem_take()` gives 0, `-EBU
   operations (callback, await, delay), writes and the other operations, `rtio_sqe_copy_in()`,
   `rtio_cqe_copy_out()`, `rtio_pool`, completion callbacks, user mode.
 - **RTIO work queue**: as Zephyr's `rtio_workq.c`, a pool of 4 requests and one thread (`RTIO WQ 0`, priority 0,
-  stack 1024), run in order. The single reads' fallback (`common/drivers/lsm6dso/port/zephyr/lsm6dso_rtio.c`)
+  stack 1280), run in order. The single reads' fallback (`common/drivers/lsm6dso/port/zephyr/lsm6dso_rtio.c`)
   uses it.
 
 ### GPIO
@@ -691,9 +691,9 @@ path.
   - `i2c_transfer()` adds STOP to the last message, as Zephyr's, and gives each message NuttX's flags (the
     inverse of the board driver's `i2c_dw_msg_flags()`: `I2C_MSG_READ` is `I2C_M_READ`, a message without STOP
     `I2C_M_NOSTOP`, one without RESTART after a message without STOP the continuation `I2C_M_NOSTART`). At most 4
-    messages at once (`-EINVAL` above). `i2c_recover_bus()` is the master's `I2C_RESET()`, for which the board's
-    driver returns `-ENOTSUP` (as the Zephyr build's driver; `i2c recover` reports the failure, with NuttX's
-    errno value).
+    messages at once (`-EINVAL` above). `i2c_recover_bus()` is the master's `I2C_RESET()`: the board's driver resets
+    the controller and clears the bus, as the Zephyr build's (0, or `-EBUSY` while SCL or SDA stays low; `i2c
+    recover` reports a failure with NuttX's errno value).
   - `i2c_configure()` takes only the classes the Zephyr version's RP2040 driver takes (100 kHz, 400 kHz, 1 MHz);
     for anything else it changes nothing and returns `-EINVAL`. It ignores the mode bits (that driver forces
     controller mode too). While I2C0 is quarantined after a DMA failure, Zephyr's `i2c_configure()` returns

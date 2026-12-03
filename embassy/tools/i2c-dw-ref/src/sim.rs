@@ -46,6 +46,17 @@ const DMA_CR: usize = 0x88;
 const DMA_TDLR: usize = 0x8c;
 const DMA_RDLR: usize = 0x90;
 const COMP_TYPE: usize = 0xfc;
+const SS_SCL_HCNT: usize = 0x14;
+const SS_SCL_LCNT: usize = 0x18;
+const FS_SCL_HCNT: usize = 0x1c;
+const FS_SCL_LCNT: usize = 0x20;
+/// RESETS's RESET register (the trace of a block reset).
+pub const RESETS: usize = 0x4000_c000;
+/// The registers in the traces of the bus clear's pins.
+pub const IO_BANK0: usize = 0x4001_4000;
+pub const SIO_GPIO_IN: usize = 0xd000_0004;
+pub const SIO_GPIO_OE_SET: usize = 0xd000_0024;
+pub const SIO_GPIO_OE_CLR: usize = 0xd000_0028;
 
 // Interrupt bits.
 pub const RX_UNDER: u32 = 1 << 0;
@@ -138,6 +149,20 @@ pub struct Script {
     pub step_us: u64,
     /// Arbitration lost at this command (counted from 1).
     pub arb_lost_at: Option<u32>,
+    /// The bus is released (SCL let go) this long after the scenario's
+    /// start (`Sim::start_us`): a stuck bus moves again and a controller's
+    /// abort that did not finish finishes.
+    pub release_at_us: Option<u64>,
+    /// Once the bus has been stuck (`stuck_after`) under a transfer, the
+    /// controller is wedged: it puts nothing more on the bus, also after
+    /// the release, until its block reset ([`Sim::block_reset`]). Its
+    /// abort still finishes as `abort_works` and the release say.
+    pub wedge: bool,
+    /// When the bus gets stuck under a transfer, the target holds SDA low
+    /// (a byte cut in its middle) and releases it after this many SCL
+    /// clocks it sees on the pins driven as GPIOs (0: it does not hold
+    /// SDA; 255: it never releases it).
+    pub sda_hold: u32,
 }
 
 impl Default for Script {
@@ -156,6 +181,9 @@ impl Default for Script {
             dma_burst: 4,
             step_us: 7,
             arb_lost_at: None,
+            release_at_us: None,
+            wedge: false,
+            sda_hold: 0,
         }
     }
 }
@@ -186,6 +214,8 @@ pub enum Tick {
 pub struct Sim {
     pub script: Script,
     pub now_us: u64,
+    /// The scenario's start (what `Script::release_at_us` counts from).
+    pub start_us: u64,
     pub trace: Vec<Access>,
     pub bus: Vec<BusEvent>,
     /// The target's registers and its register pointer.
@@ -212,6 +242,16 @@ pub struct Sim {
     commands: u32,
     data_bytes: u32,
     stuck: bool,
+    /// The controller is wedged (`Script::wedge`).
+    wedged: bool,
+    /// The clocks the target still waits for before it releases SDA (0:
+    /// SDA free; 255: never).
+    sda_left: u32,
+    /// The pins as GPIOs (the bus clear): SCL and SDA driven low.
+    scl_driven_low: bool,
+    sda_driven_low: bool,
+    /// The pins are GPIOs (between `bus_gpio(true)` and `bus_gpio(false)`).
+    pins_gpio: bool,
     credit: u32,
 
     ch: Vec<Channel>,
@@ -239,6 +279,7 @@ impl Sim {
         Self {
             script,
             now_us: 1_000_000,
+            start_us: 1_000_000,
             trace: Vec::new(),
             bus: Vec::new(),
             regs,
@@ -265,6 +306,11 @@ impl Sim {
             commands: 0,
             data_bytes: 0,
             stuck: false,
+            wedged: false,
+            sda_left: 0,
+            scl_driven_low: false,
+            sda_driven_low: false,
+            pins_gpio: false,
             credit: 0,
             ch: vec![Channel::default(); 12],
             dma_intr: 0,
@@ -324,6 +370,133 @@ impl Sim {
 
     pub fn dma_pending(&self) -> bool {
         self.dma_intr & self.inte1 != 0
+    }
+
+    /// The block reset of I2C0 (RESETS): the controller's registers at
+    /// their reset values, its FIFOs empty, no interrupt, wedged only if
+    /// SDA reads low at the reset (as the RP2040's controller is). The
+    /// bus (stuck or released) and the target stay as they are. Traced as
+    /// a write of I2C0's bit (3) to the RESETS register.
+    pub fn block_reset(&mut self) {
+        self.trace.push(Access {
+            write: true,
+            addr: RESETS,
+            value: 1 << 3,
+            time_us: self.now_us,
+        });
+        self.con = 0x65;
+        self.tar = 0x055;
+        self.other = [
+            (SS_SCL_HCNT, 0x28u32),
+            (SS_SCL_LCNT, 0x2f),
+            (FS_SCL_HCNT, 0x06),
+            (FS_SCL_LCNT, 0x0d),
+            (SDA_HOLD, 1),
+            (0xa0, 7),
+            (0xa4, 1),
+        ]
+        .into_iter()
+        .collect();
+        self.intr_mask = 0x8ff;
+        self.rx_tl = 0;
+        self.tx_tl = 0;
+        self.enable = 0;
+        self.raw = 0;
+        self.abrt_source = 0;
+        self.dma_cr = 0;
+        self.tdlr = 0;
+        self.rdlr = 0;
+        self.tx.clear();
+        self.rx.clear();
+        self.in_txn = false;
+        // The block leaves its reset wedged when SDA reads low then.
+        self.wedged = !self.sda_level();
+    }
+
+    /// The pins of I2C0 as GPIOs (`on`) or back to the controller; a change
+    /// of SCL or SDA while they are GPIOs wedges the controller until its
+    /// next block reset (as the RP2040's controller sees it). Traced
+    /// as writes of the function (5 SIO, 3 I2C) to GPIO12's then GPIO13's
+    /// IO_BANK0 control register.
+    pub fn bus_gpio(&mut self, on: bool) {
+        for gpio in [12usize, 13] {
+            self.trace.push(Access {
+                write: true,
+                addr: IO_BANK0 + 8 * gpio + 4,
+                value: if on { 5 } else { 3 },
+                time_us: self.now_us,
+            });
+        }
+        self.pins_gpio = on;
+        if !on {
+            self.scl_driven_low = false;
+            self.sda_driven_low = false;
+        }
+    }
+
+    fn scl_level(&self) -> bool {
+        !(self.stuck && !self.released() || self.scl_driven_low)
+    }
+
+    fn sda_level(&self) -> bool {
+        !(self.sda_driven_low || self.sda_left != 0)
+    }
+
+    /// The level of SCL (`scl`) or SDA. Traced as a read of SIO's GPIO_IN
+    /// with the two pins' bits (SDA 12, SCL 13).
+    pub fn bus_get(&mut self, scl: bool) -> bool {
+        let value = (self.sda_level() as u32) << 12 | (self.scl_level() as u32) << 13;
+        self.trace.push(Access {
+            write: false,
+            addr: SIO_GPIO_IN,
+            value,
+            time_us: self.now_us,
+        });
+        if scl {
+            self.scl_level()
+        } else {
+            self.sda_level()
+        }
+    }
+
+    /// SCL (`scl`) or SDA driven low or released. A release of SCL that
+    /// reads high is a clock for the target holding SDA; a release of SDA
+    /// while SCL is high that leaves SDA high is a STOP (on the bus).
+    /// Traced as a write of the pin's bit to SIO's GPIO_OE_SET or _CLR.
+    pub fn bus_low(&mut self, scl: bool, low: bool) {
+        let bit = if scl { 1u32 << 13 } else { 1 << 12 };
+        self.trace.push(Access {
+            write: true,
+            addr: if low {
+                SIO_GPIO_OE_SET
+            } else {
+                SIO_GPIO_OE_CLR
+            },
+            value: bit,
+            time_us: self.now_us,
+        });
+        let was = if scl {
+            self.scl_driven_low
+        } else {
+            self.sda_driven_low
+        };
+        if self.pins_gpio && was != low {
+            self.wedged = true;
+        }
+        if scl {
+            let was_low = self.scl_driven_low;
+            self.scl_driven_low = low;
+            if was_low && !low && self.scl_level() && self.sda_left != 0 && self.sda_left != 255 {
+                self.sda_left -= 1;
+            }
+        } else {
+            let was_low = self.sda_driven_low;
+            self.sda_driven_low = low;
+            if was_low && !low && self.scl_level() && self.sda_level() {
+                self.bus.push(BusEvent::Stop);
+                self.in_txn = false;
+            }
+        }
     }
 
     // CPU accesses ---------------------------------------------------------
@@ -664,15 +837,27 @@ impl Sim {
         self.rx.len() == FIFO_DEPTH && self.con & (1 << 9) != 0
     }
 
+    /// Whether the bus has been released (`Script::release_at_us`).
+    fn released(&self) -> bool {
+        self.script
+            .release_at_us
+            .is_some_and(|t| self.now_us >= self.start_us + t)
+    }
+
+    /// Whether the controller's abort finishes.
+    fn abort_finishes(&self) -> bool {
+        self.script.abort_works || self.released()
+    }
+
     /// Whether the controller or a DMA channel can do something.
     pub fn can_progress(&self) -> bool {
         if !self.enabled() {
             return false;
         }
         if self.enable & 2 != 0 {
-            return self.script.abort_works;
+            return self.abort_finishes();
         }
-        if self.stuck {
+        if self.stuck && !self.released() || self.wedged {
             return false;
         }
         let dma = self.ch.iter().any(|c| c.busy);
@@ -707,8 +892,11 @@ impl Sim {
     /// One step: the DMA's transfers that are asked for, then one command
     /// on the bus.
     pub fn step(&mut self) {
+        if self.released() {
+            self.stuck = false;
+        }
         if self.enable & 2 != 0 {
-            if self.script.abort_works {
+            if self.abort_finishes() {
                 self.abort_bus(ABRT_USER_ABRT);
                 self.enable &= !2;
             }
@@ -723,13 +911,18 @@ impl Sim {
                 break;
             }
         }
-        if self.tx.is_empty() || self.raw & TX_ABRT != 0 || self.stall_on_rx() {
+        if self.tx.is_empty() || self.raw & TX_ABRT != 0 || self.stall_on_rx() || self.wedged {
             return;
         }
         if let Some(n) = self.script.stuck_after
             && self.commands >= n
+            && !self.released()
         {
+            if !self.stuck {
+                self.sda_left = self.script.sda_hold;
+            }
             self.stuck = true;
+            self.wedged = self.script.wedge;
             if self.script.scl_stuck_irq {
                 self.raw |= SCL_STUCK_LOW;
             }
