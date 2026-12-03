@@ -270,3 +270,55 @@ patches:
       drivers/sensor/sensor_shell_os.h, after 0006 and 0018).
       common/compat/sensor_shell_stream.c and the shell engine's Telnet
       (common/compat/shell_engine/shell_telnet.c) do the same.
+  - path: zephyr/0020-sensor-shell-stream-on-argument-count.patch
+    sha256sum: 1665eca9ee180803b10f2aac88565891163e20d819cd3daa94b9c18d5c7be175
+    module: zephyr
+    author: rp2040-connect
+    email: noreply@example.invalid
+    date: 2026-12-03
+    upstreamable: false
+    comments: |
+      "sensor stream <device> on" (drivers/sensor/sensor_shell_stream.c,
+      after 0006, 0018 and 0019) without its trigger and operation fails
+      with "Wrong number of arguments (3)" instead of comparing the null
+      pointer after the last word with the trigger names.
+      common/compat/sensor_shell_stream.c does the same.
+  - path: zephyr/0021-sensor-shell-value-range.patch
+    sha256sum: 107b77d76d4ed775fa6b2340350e7ee0865edd8527d5ec0afcb2eae0999cddef
+    module: zephyr
+    author: rp2040-connect
+    email: noreply@example.invalid
+    date: 2026-12-03
+    upstreamable: false
+    comments: |
+      The value of "sensor attr_set" (parse_sensor_value() of
+      drivers/sensor/sensor_shell.c, after 0006): an integer part out of
+      the range of the 32-bit long (strtol()'s ERANGE) is invalid instead
+      of being taken as LONG_MAX or LONG_MIN.
+      common/shell/sensor/sensor_shell.c is the patched file.
+  - path: zephyr/0022-shell-completion-insert-fit.patch
+    sha256sum: 01d8700c4535acc6564833ddd149ef6f87ad52626136aee7d4567b29a5430f8f
+    module: zephyr
+    author: rp2040-connect
+    email: noreply@example.invalid
+    date: 2026-12-03
+    upstreamable: false
+    comments: |
+      Tab completion (subsys/shell/shell.c, shell_ops.[ch]): when the rest
+      of the one candidate's name does not fit in the command buffer,
+      neither it nor the space after it is inserted.  The shell engine's
+      line editor (common/compat/shell_engine/cli.c) does the same.
+  - path: zephyr/0023-wifi-shell-passphrase-warning-last-type.patch
+    sha256sum: 1d2870f07ce8dda9e0390e6e75dc6b50f3f1d0a4660824c5de337149b2430687
+    module: zephyr
+    author: rp2040-connect
+    email: noreply@example.invalid
+    date: 2026-12-03
+    upstreamable: false
+    comments: |
+      "wifi connect" (subsys/net/l2/wifi/wifi_shell.c, after 0013 and 0015)
+      and "wifi cred add" (wifi_credentials_shell.c, after 0013, 0014 and
+      0015) warn of a passphrase without security by the type the options
+      leave, so that "-k 1 -k 0" is warned about.
+      common/shell/wifi/wifi_credentials_shell.c is the patched file;
+      common/shell/wifi/wifi_shell.c does the same.

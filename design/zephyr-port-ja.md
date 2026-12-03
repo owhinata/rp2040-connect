@@ -17,7 +17,7 @@
 | ドライバー | 内容 | 元 | 説明 |
 |---|---|---|---|
 | LSM6DSO（`lsm6dso`） | FIFO ストリーム、校正値を使う変換、静止時の角速度のバイアス | `common/drivers/lsm6dso/`（Zephyr の `drivers/sensor/st/lsm6dso` の代わり） | [LSM6DSO のドライバー](../common/drivers/lsm6dso/README_ja.md) |
-| sensor シェル（`drivers/sensor/sensor_shell.c`） | 修正と LSM6DSO の FIFO の属性 | Zephyr v4.5.0 に `zephyr/0006-sensor-shell-fifo-attributes.patch` | [LSM6DSO のドライバー](../common/drivers/lsm6dso/README_ja.md) |
+| sensor シェル（`drivers/sensor/sensor_shell.c`） | 修正と LSM6DSO の FIFO の属性 | Zephyr v4.5.0 に `zephyr/0006-sensor-shell-fifo-attributes.patch`（`attr_set` の値は `0021` も） | [LSM6DSO のドライバー](../common/drivers/lsm6dso/README_ja.md) |
 | DesignWare I²C（`drivers/i2c/i2c_dw.c`） | RP2040 の FIFO の段数、I2C0 の DMA 読み出し | Zephyr v4.5.0 に `zephyr/0003-i2c-dw-rp2040-fifo-and-dma.patch`（`i2c scan` は `0004`） | [DesignWare I2C のコア](../common/drivers/i2c_dw/README_ja.md) |
 | NINA-W102（`nina`） | SPI 経由の Wi-Fi とソケット | `common/drivers/nina/` | [NINA-W102 のドライバー](../common/drivers/nina/README_ja.md) |
 | PL022 SPI（`drivers/spi/spi_pl022.c`） | DMA のモードのしきい値（NINA の SPI1 のため） | Zephyr v4.5.0 に `zephyr/0007-spi-pl022-dma-min-len.patch` | 下の「PL022 の SPI の DMA のモード」 |
@@ -208,6 +208,10 @@ Zephyr 本体とモジュールの一部の変更は、Zephyr の `west patch` �
 | `zephyr/0017-zperf-shell-attached-option-values.patch` | zephyr | `zperf ... upload`・`upload2`（`subsys/net/lib/zperf/zperf_shell.c`）: オプションが実際に使ったワードの数を数えるので、値を付けた形（`-S5`）でも位置引数がずれない |
 | `zephyr/0018-sensor-shell-stream-running-request.patch` | zephyr | `sensor stream`（`drivers/sensor/sensor_shell_stream.c`）: 既存のストリームの確認から提出までを 1 つのコマンドだけが行うので、保存された handle とセッションは動いている要求のもの。ストリームが動いている間（handle が確保されたままの submission を指す間）の `on` は、動いているストリームに触れず `A stream is already running`（`-EBUSY`）で失敗する。`off` のあとと、エラーでストリームが終わったあとの `on` は始まる |
 | `zephyr/0019-shell-telnet-sensor-stream-client.patch` | zephyr | Telnet のシェルから始めたストリームは、そのクライアントが去ると止まる: Telnet のバックエンドがクライアントを数え（`shell_telnet_terminal()`）、ストリームの処理が完了のたびに番号を比べる |
+| `zephyr/0020-sensor-shell-stream-on-argument-count.patch` | zephyr | トリガーと操作の無い `sensor stream <デバイス> on` は、最後のワードのあとのヌルポインターをトリガーの名前と比べずに、`Wrong number of arguments (3)`（`-EINVAL`）で失敗する。`common/compat/sensor_shell_stream.c` も同じ |
+| `zephyr/0021-sensor-shell-value-range.patch` | zephyr | `sensor attr_set` の値（`drivers/sensor/sensor_shell.c` の `parse_sensor_value()`）: 整数部が 32 ビットの `long` の範囲の外（`strtol()` の `ERANGE`）なら、`LONG_MAX`・`LONG_MIN` とせずに無効（`Sensor value '...' invalid`）にする |
+| `zephyr/0022-shell-completion-insert-fit.patch` | zephyr | Tab 補完（`subsys/shell/shell.c`・`shell_ops.[ch]`）: 候補が 1 つでその名前の残りがコマンドのバッファーに入らないときは、残りもそのあとの空白も入れない。シェルのエンジンの行の編集（`common/compat/shell_engine/cli.c`）も同じ |
+| `zephyr/0023-wifi-shell-passphrase-warning-last-type.patch` | zephyr | `wifi connect`（`wifi_shell.c`）と `wifi cred add`（`wifi_credentials_shell.c`）は、オプションを読み終えたときの種類で `Passphrase provided without security configuration` を出すかを決める（`-k 1 -k 0` でも出る）。`common/shell/wifi/wifi_shell.c` も同じ |
 
 - **当て方**: `source script/setup.sh` が `west patch apply` で各モジュールの作業ツリーに当てます（commit は作りません。
   `git -C zephyr/zephyr status` には変更として出ます）。当てたものは飛ばすので、何度読み込んでも同じです。当てた集合のコピーを

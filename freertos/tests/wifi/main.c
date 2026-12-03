@@ -21,6 +21,8 @@
  *   is attempted.  The help has only the options the driver serves; the
  *   others (channel, -i, another -k, any of "wifi scan") are errors that
  *   ask nothing of the module.
+ *   With -k twice, the last one decides whether a passphrase is warned
+ *   about ("wifi connect" and "wifi cred add").
  * - "wifi cred add": the entry is the setting "wifi_cred/0" in the
  *   Zephyr build's layout, "wifi cred list" shows it, "wifi cred delete" of
  *   another SSID fails.
@@ -748,6 +750,14 @@ static void test_start(void)
 	cap_clear();
 	assert(run("wifi connect -k 1 -p " TEST_PSK) == 1);
 	expect_text("SSID not provided");
+	if (strstr(cap.text, "Passphrase provided") != NULL) {
+		fail("wifi connect -k 1: warning");
+	}
+	/* The last -k counts: none, so the passphrase is warned about. */
+	cap_clear();
+	assert(run("wifi connect -k 1 -k 0 -p " TEST_PSK) == 1);
+	expect_text("Passphrase provided without security configuration");
+	expect_text("SSID not provided");
 	cap_clear();
 	assert(run("wifi scan -t active") == 1);
 	expect_text("scan: wrong parameter count");
@@ -811,6 +821,10 @@ static void test_cred(void)
 	cap_clear();
 	assert(run("wifi cred add -s " TEST_SSID " -k 1 -p " TEST_PSK " -t 10s") == 1);
 	expect_text("Invalid timeout: 10s");
+	cap_clear();
+	assert(run("wifi cred add -k 1 -k 0 -p " TEST_PSK) == 1);
+	expect_text("Passphrase provided without security configuration");
+	expect_text("SSID not provided");
 	memset(&entry, 0, sizeof(entry));
 	assert(settings_load_one("wifi_cred/0", &entry, sizeof(entry)) == (ssize_t)sizeof(entry));
 	assert(entry.header.flags == 0 && entry.header.timeout == 0 &&

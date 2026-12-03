@@ -23,7 +23,8 @@
  * - attr_set / attr_get: the FIFO attributes, the value parser (micro-units,
  *   leading zeros, signs, invalid text), unknown channel or attribute, the
  *   driver's errors, "%.6f" values, -EBUSY while a stream runs.
- * - stream: the argument errors, "Enabling stream...", a batch printed by
+ * - stream: the argument errors ("on" without its trigger and operation
+ *   too), "Enabling stream...", a batch printed by
  *   the processing thread's callback with its trigger line, "on" refused
  *   while the stream runs (before the check of the trigger) and the stream
  *   going on, "off" and the cancellation that prints nothing, "on" after
@@ -425,6 +426,9 @@ static void test_streaming(void)
 	expect("Wrong number of arguments (2)\n");
 	assert(run("stream", "lsm6dsox@6a", "on", "fifo_wm") == EXIT_FAILURE);
 	expect("Wrong number of arguments (4)\n");
+	/* Three words are "off" only: "on" needs its trigger and operation. */
+	assert(run("stream", "lsm6dsox@6a", "on") == EXIT_FAILURE);
+	expect("Wrong number of arguments (3)\n");
 	assert(run("stream", "lsm6dsox@6a", "maybe") == EXIT_FAILURE);
 	expect("Unknown streaming operation (maybe)\n");
 	assert(run("stream", "lsm6dsox@6a", "on", "bad", "incl") == EXIT_FAILURE);
@@ -459,6 +463,8 @@ static void test_streaming(void)
 	expect("A stream is already running\n");
 	assert(run("stream", "lsm6dsox@6a", "on", "bad", "incl") == EXIT_FAILURE);
 	expect("A stream is already running\n");
+	assert(run("stream", "lsm6dsox@6a", "on") == EXIT_FAILURE);
+	expect("Wrong number of arguments (3)\n");
 	assert(d->stream.active);
 	term_clear();
 	push_pairs(30);

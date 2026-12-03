@@ -18,20 +18,23 @@ static size_t dmesg(char *out, size_t size, int overwrite_after_first)
 {
 	char piece[97];
 	uint64_t position = 0;
+	uint64_t end = dropped + ring.length; /* log_ram_end() */
 	bool first = true;
 	size_t total = 0;
 
-	for (size_t printed = 0; printed < 2U * LOG_RAM_SIZE;) {
+	for (;;) {
 		size_t n = log_ring_piece(&ring, dropped, &position, &first, piece,
 					  sizeof(piece) - 1);
-		if (!n) {
+		if (!n || position >= end) {
 			break;
+		}
+		if (n > end - position) {
+			n = (size_t)(end - position);
 		}
 		assert(total + n <= size);
 		memcpy(out + total, piece, n);
 		total += n;
 		position += n;
-		printed += n;
 		if (overwrite_after_first) {
 			/* New messages keep coming while printing. */
 			log_ring_store(&ring, &dropped, "abcdefghijklmnopqrstuvwxyz0123456789"
@@ -154,9 +157,14 @@ static void test_store_and_dmesg(void)
 	n = dmesg(out, sizeof(out), 0);
 	assert(n == LOG_RAM_SIZE && memcmp(out, data + 1100, n) == 0);
 
-	/* Logging while printing: skips what was overwritten, stops at twice the size. */
+	/* Logging while printing: skips what was overwritten, stops at the end
+	 * the log had at the start (none of the new messages is printed).
+	 */
 	n = dmesg(out, sizeof(out), 1);
-	assert(n >= 2U * LOG_RAM_SIZE - 96 && n <= 2U * LOG_RAM_SIZE + 96);
+	assert(n >= LOG_RAM_SIZE / 2 && n < LOG_RAM_SIZE);
+	for (size_t i = 0; i < n; i++) {
+		assert(out[i] >= 'A' && out[i] <= 'Z');
+	}
 }
 
 /* The arithmetic of Zephyr's timestamp_print() with freq 1 MHz and 64-bit

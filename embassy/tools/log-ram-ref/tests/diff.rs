@@ -6,8 +6,8 @@
 //! rate limit on random values. The global log: random lines (levels,
 //! module and function names, messages of every length, UTF-8 too, times
 //! up to hours and beyond 2^32 us), raw bytes, "dmesg" (pieces of 96
-//! bytes, the limit of twice the ring) also while lines keep coming, a
-//! restart that keeps the ring and a power-on that spoils it.
+//! bytes, up to the log's end at its start) also while lines keep coming,
+//! a restart that keeps the ring and a power-on that spoils it.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -184,15 +184,19 @@ fn dmesg(between: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let (mut position, mut first) = (0u64, true);
     let mut piece = [0u8; 96];
-    let mut printed = 0;
-    while printed < 2 * LOG_RAM_SIZE {
+    let end = log_ram::end();
+    loop {
         let n = log_ram::piece(&mut position, &mut first, &mut piece);
-        if n == 0 {
+        if n == 0 || position >= end {
             break;
         }
+        let n = if end - position < n as u64 {
+            (end - position) as usize
+        } else {
+            n
+        };
         out.extend_from_slice(&piece[..n]);
         position += n as u64;
-        printed += n;
         if !between.is_empty() {
             log_ram::store(between);
         }
@@ -235,9 +239,13 @@ fn global_log() {
                 } else {
                     rng.bytes_upto(150, 1)
                 };
+                let quiet = c::log_dmesg(b"");
                 let a = dmesg(&between);
                 let b = c::log_dmesg(&between);
                 assert_eq!(a, b, "round {round}");
+                // Nothing logged meanwhile is printed: at most the log at
+                // the start (less when new lines push old ones out).
+                assert!(b.len() <= quiet.len(), "round {round}");
             }
             4..=7 => {
                 let data = rng.bytes_upto(200, 0);

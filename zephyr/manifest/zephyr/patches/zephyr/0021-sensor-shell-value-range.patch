@@ -1,0 +1,32 @@
+Subject: [PATCH] drivers: sensor: shell: refuse a value past the range of
+ long
+
+Local patch of this workspace (zephyr/manifest/zephyr/patches.yml), not
+meant for upstream.
+
+parse_sensor_value() took the integer part with strtol() and refused it
+outside INT32_MIN..INT32_MAX, but where long is 32 bits wide (the
+RP2040) strtol() returns LONG_MAX or LONG_MIN for a number out of its
+range and the check never refuses it: "sensor attr_set ... 99999999999"
+set 2147483647. strtol()'s ERANGE now makes the value invalid too
+("Sensor value '...' invalid", -EINVAL).
+
+diff --git a/drivers/sensor/sensor_shell.c b/drivers/sensor/sensor_shell.c
+index f83e308..3504588 100644
+--- a/drivers/sensor/sensor_shell.c
++++ b/drivers/sensor/sensor_shell.c
+@@ -317,12 +317,13 @@ static int parse_sensor_value(const char *val_str, struct sensor_value *out)
+ 	char *endptr;
+ 
+ 	/* Parse int portion */
++	errno = 0;
+ 	value = strtol(val_str, &endptr, 10);
+ 
+ 	if (*endptr != '\0' && *endptr != '.') {
+ 		return -EINVAL;
+ 	}
+-	if (value > INT32_MAX || value < INT32_MIN) {
++	if (errno == ERANGE || value > INT32_MAX || value < INT32_MIN) {
+ 		return -EINVAL;
+ 	}
+ 	out->val1 = (int32_t)value;

@@ -7,7 +7,8 @@
 /* Port: "sensor stream" of the Contiki-NG build, a copy of the other
  * builds' common/compat/sensor_shell_stream.c (Zephyr v4.5.0's
  * drivers/sensor/sensor_shell_stream.c with the Zephyr build's local
- * patches 0006, 0018 and 0019) with the same words, messages and checks.
+ * patches 0006, 0018, 0019 and 0020) with the same words, messages and
+ * checks.
  * What RTIO and the driver's submit do there is done here by the stream's
  * own two parts:
  *
@@ -317,6 +318,12 @@ static int sensor_shell_stream(const struct shell *sh, size_t argc, char *argv[]
 
 	if (strcmp("on", argv[2]) != 0) {
 		shell_error(sh, "Unknown streaming operation (%s)", argv[2]);
+		return -EINVAL;
+	}
+
+	/* "on" takes a trigger and its operation; three words are "off". */
+	if (argc != 5) {
+		shell_error(sh, "Wrong number of arguments (%zu)", argc);
 		return -EINVAL;
 	}
 

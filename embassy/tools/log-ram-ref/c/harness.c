@@ -93,22 +93,27 @@ void ref_log_store(const char *data, size_t length)
 	log_ram_store(data, length);
 }
 
-/* cmd_dmesg(): the bytes it prints, in pieces of 96 bytes, up to twice the
- * ring's size; after each piece `between` bytes (if any) are stored, as
- * new lines would be while it prints.  Returns the number of bytes.
+/* cmd_dmesg(): the bytes it prints, in pieces of 96 bytes, up to the end
+ * the log had at its start; after each piece `between` bytes (if any) are
+ * stored, as new lines would be while it prints.  Returns the number of
+ * bytes.
  */
 size_t ref_log_dmesg(char *out, size_t size, const char *between, size_t between_len)
 {
 	char piece[97];
 	uint64_t position = 0;
+	uint64_t end = log_ram_end();
 	bool first = true;
 	size_t total = 0;
 
-	for (size_t printed = 0; printed < 2u * LOG_RAM_SIZE;) {
+	for (;;) {
 		size_t n = log_ram_piece(&position, &first, piece, sizeof(piece) - 1);
 
-		if (n == 0) {
+		if (n == 0 || position >= end) {
 			break;
+		}
+		if (n > end - position) {
+			n = (size_t)(end - position);
 		}
 		if (total + n > size) {
 			return (size_t)-1;
@@ -116,7 +121,6 @@ size_t ref_log_dmesg(char *out, size_t size, const char *between, size_t between
 		memcpy(out + total, piece, n);
 		total += n;
 		position += n;
-		printed += n;
 		if (between_len > 0) {
 			log_ram_store(between, between_len);
 		}

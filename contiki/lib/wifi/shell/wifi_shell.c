@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* "wifi" of the Contiki-NG build: common/shell/wifi/wifi_shell.c (the
  * other builds' copy of Zephyr v4.5.0's subsys/net/l2/wifi/wifi_shell.c,
- * with the Zephyr build's local patches 0013 and 0015) with the same
+ * with the Zephyr build's local patches 0013, 0015 and 0023) with the same
  * subcommands, options, help texts, messages and event output, and "wifi
  * cred" from the unchanged common/shell/wifi/wifi_credentials_shell.c.
  * The requests wait for the module, so each handler of "connect",
@@ -526,7 +526,6 @@ static int __wifi_args_to_params(const struct shell *sh, size_t argc, char *argv
 		{"key-mgmt", sys_getopt_required_argument, 0, 'k'},
 		{"help", sys_getopt_no_argument, 0, 'h'},
 		{0, 0, 0, 0}};
-	bool secure_connection = false;
 	int ret = 0;
 	long val;
 
@@ -557,9 +556,6 @@ static int __wifi_args_to_params(const struct shell *sh, size_t argc, char *argv
 				return -EINVAL;
 			}
 			params->security = val;
-			if (params->security) {
-				secure_connection = true;
-			}
 			break;
 		case 'p':
 			params->psk = (const uint8_t *)state->optarg;
@@ -582,7 +578,7 @@ static int __wifi_args_to_params(const struct shell *sh, size_t argc, char *argv
 		}
 	}
 
-	if (params->psk && !secure_connection) {
+	if (params->psk && params->security == WIFI_SECURITY_TYPE_NONE) {
 		PR_WARNING("Passphrase provided without security configuration\n");
 	}
 

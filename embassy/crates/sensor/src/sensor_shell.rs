@@ -547,6 +547,10 @@ pub fn parse_sensor_value(val_str: &[u8]) -> Result<SensorValue, i32> {
     if end != 0 && end != b'.' {
         return Err(-EINVAL);
     }
+    // errno == ERANGE: the integer part does not fit in the 32-bit long.
+    if parsed.overflow {
+        return Err(-EINVAL);
+    }
     let mut out = SensorValue {
         val1: parsed.value,
         val2: 0,
@@ -1298,7 +1302,10 @@ mod tests {
         assert_eq!(pv("1."), Err(-22));
         assert_eq!(pv("1e3"), Err(-22));
         assert_eq!(pv(""), Ok((0, 0)));
-        assert_eq!(pv("99999999999"), Ok((i32::MAX, 0)));
+        assert_eq!(pv("99999999999"), Err(-22));
+        assert_eq!(pv("-99999999999.5"), Err(-22));
+        assert_eq!(pv("2147483647"), Ok((i32::MAX, 0)));
+        assert_eq!(pv("-2147483648"), Ok((i32::MIN, 0)));
         assert_eq!(pv(" -1.5"), Ok((-1, 500000)));
     }
 

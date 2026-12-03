@@ -291,6 +291,9 @@ fn full_line() {
     // that does not fit.
     let keys = format!("echo {}\x7f\t", "e".repeat(506));
     check(&keys);
+    // A name whose rest does not fit: no space is inserted either.
+    let keys = format!("ec{}\x01\x06\x06\t\r", "x".repeat(508));
+    check(&keys);
 }
 
 #[test]

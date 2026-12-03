@@ -6,8 +6,8 @@
 
 /* NuttX port: the "wifi" command with its "cred" subcommands: a copy of
  * Zephyr's subsys/net/lib/wifi_credentials/wifi_credentials_shell.c
- * (Zephyr v4.5.0 with the Zephyr build's local patches 0014 and 0015, as
- * common/shell/wifi/wifi_credentials_shell.c) with the same syntax,
+ * (Zephyr v4.5.0 with the Zephyr build's local patches 0014, 0015 and
+ * 0023, as common/shell/wifi/wifi_credentials_shell.c) with the same syntax,
  * messages and return values, on the
  * Zephyr compatibility layer (common/compat, common/compat/port/nuttx) and
  * its subcommand dispatch (subcmd.h), with these changes:
@@ -249,7 +249,6 @@ static int cmd_add_network(const struct shell *sh, size_t argc, char *argv[])
 		{"key-passwd", sys_getopt_required_argument, 0, 'K'},
 		{"help", sys_getopt_no_argument, 0, 'h'},		 {0, 0, 0, 0}};
 	char *endptr;
-	bool secure_connection = false;
 	uint8_t band;
 	struct wifi_credentials_personal creds = {0};
 
@@ -278,9 +277,6 @@ static int cmd_add_network(const struct shell *sh, size_t argc, char *argv[])
 			break;
 		case 'k':
 			creds.header.type = atoi(state->optarg);
-			if (creds.header.type) {
-				secure_connection = true;
-			}
 			break;
 		case 'p':
 			creds.password_len = strlen(state->optarg);
@@ -420,7 +416,7 @@ static int cmd_add_network(const struct shell *sh, size_t argc, char *argv[])
 			return -EINVAL;
 		}
 	}
-	if (creds.password_len > 0 && !secure_connection) {
+	if (creds.password_len > 0 && creds.header.type == WIFI_SECURITY_TYPE_NONE) {
 		shell_warn(sh, "Passphrase provided without security configuration\n");
 	}
 

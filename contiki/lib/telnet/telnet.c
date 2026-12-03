@@ -64,8 +64,9 @@
  * Different from the C, and why:
  * - The output of one handler of a command (which cannot wait) is queued
  *   whole and sent after the handler: TX_SIZE holds the longest, "dmesg"
- *   of a full RAM log (4 KiB) with its line ends; what does not fit is
- *   dropped.  The C's writer waits in each write.
+ *   of a full RAM log (4 KiB; it stops at the log's end at its start, so
+ *   lines logged meanwhile do not add to it) with its line ends; what does
+ *   not fit is dropped.  The C's writer waits in each write.
  * - A wait that a command's protothread starts in the run that writes its
  *   text (a timer) runs while the text waits for room; the C's command
  *   starts its wait when the text has gone.

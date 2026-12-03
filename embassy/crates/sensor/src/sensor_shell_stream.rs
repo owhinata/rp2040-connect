@@ -8,9 +8,6 @@
 //! C's RTIO context, its one streaming handle and the device's
 //! submission). The batches of a running stream are printed by whoever
 //! serves it, with [`crate::sensor_shell::Processor`].
-//!
-//! As in [`crate::sensor_shell`], a word past the end of the line is the
-//! empty word ("Invalid trigger ()" for "on" without a trigger).
 
 use shell::{Shell, Terminal, shell_error, shell_info, shell_print};
 
@@ -131,6 +128,20 @@ async fn sensor_shell_stream<T: Terminal, H: Copy, C: StreamControl>(
             &[
                 Part::S(b"Unknown streaming operation ("),
                 Part::S(word(2)),
+                Part::S(b")"),
+            ],
+        )
+        .await;
+        return -EINVAL;
+    }
+
+    // "on" takes a trigger and its operation; three words are "off".
+    if argv.len() != 5 {
+        print_line(
+            sh,
+            &[
+                Part::S(b"Wrong number of arguments ("),
+                Part::D(argv.len() as i64),
                 Part::S(b")"),
             ],
         )

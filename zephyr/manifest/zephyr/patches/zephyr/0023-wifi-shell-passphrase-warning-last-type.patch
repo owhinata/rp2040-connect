@@ -1,0 +1,74 @@
+Subject: [PATCH] wifi: shell: warn of a passphrase by the last -k
+
+Local patch of this workspace (zephyr/manifest/zephyr/patches.yml), not
+meant for upstream.
+
+"wifi connect" and "wifi cred add" warn "Passphrase provided without
+security configuration" when a passphrase comes without a security
+type, but noted the type in a flag that a -k with a type set and a
+later "-k 0" did not clear: "-p secret -k 1 -k 0" joined (or stored) an
+open network without the warning. The warning now looks at the type
+that the options leave.
+
+diff --git a/subsys/net/l2/wifi/wifi_shell.c b/subsys/net/l2/wifi/wifi_shell.c
+index 8cddb2d..a6671e1 100644
+--- a/subsys/net/l2/wifi/wifi_shell.c
++++ b/subsys/net/l2/wifi/wifi_shell.c
+@@ -996,7 +996,6 @@ static int __wifi_args_to_params(const struct shell *sh, size_t argc, char *argv
+ 		{0, 0, 0, 0}};
+ 	char *endptr;
+ 	int idx = 1;
+-	bool secure_connection = false;
+ 	uint8_t band;
+ 	const uint8_t all_bands[] = {
+ 		WIFI_FREQ_BAND_2_4_GHZ,
+@@ -1037,9 +1036,6 @@ static int __wifi_args_to_params(const struct shell *sh, size_t argc, char *argv
+ 			break;
+ 		case 'k':
+ 			params->security = atoi(state->optarg);
+-			if (params->security) {
+-				secure_connection = true;
+-			}
+ 			/* WPA3 security types (SAE and OWE) require MFP (802.11w) as required,
+ 			 * if not otherwise set.
+ 			 */
+@@ -1326,7 +1322,7 @@ static int __wifi_args_to_params(const struct shell *sh, size_t argc, char *argv
+ 		params->psk_length = 0;
+ 	}
+ 
+-	if (params->psk && !secure_connection) {
++	if (params->psk && params->security == WIFI_SECURITY_TYPE_NONE) {
+ 		PR_WARNING("Passphrase provided without security configuration\n");
+ 	}
+ 	if (params->psk && params->security == WIFI_SECURITY_TYPE_OWE) {
+diff --git a/subsys/net/lib/wifi_credentials/wifi_credentials_shell.c b/subsys/net/lib/wifi_credentials/wifi_credentials_shell.c
+index 2216fd2..47747c6 100644
+--- a/subsys/net/lib/wifi_credentials/wifi_credentials_shell.c
++++ b/subsys/net/lib/wifi_credentials/wifi_credentials_shell.c
+@@ -165,7 +165,6 @@ static int cmd_add_network(const struct shell *sh, size_t argc, char *argv[])
+ 		{"key-passwd", sys_getopt_required_argument, 0, 'K'},
+ 		{"help", sys_getopt_no_argument, 0, 'h'},		 {0, 0, 0, 0}};
+ 	char *endptr;
+-	bool secure_connection = false;
+ 	uint8_t band;
+ 	struct wifi_credentials_personal creds = {0};
+ 
+@@ -194,9 +193,6 @@ static int cmd_add_network(const struct shell *sh, size_t argc, char *argv[])
+ 			break;
+ 		case 'k':
+ 			creds.header.type = atoi(state->optarg);
+-			if (creds.header.type) {
+-				secure_connection = true;
+-			}
+ 			break;
+ 		case 'p':
+ 			creds.password_len = strlen(state->optarg);
+@@ -346,7 +342,7 @@ static int cmd_add_network(const struct shell *sh, size_t argc, char *argv[])
+ 			return -EINVAL;
+ 		}
+ 	}
+-	if (creds.password_len > 0 && !secure_connection) {
++	if (creds.password_len > 0 && creds.header.type == WIFI_SECURITY_TYPE_NONE) {
+ 		shell_warn(sh, "Passphrase provided without security configuration\n");
+ 	}
+ 

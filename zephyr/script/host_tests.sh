@@ -85,10 +85,11 @@ run nina_net -std=gnu17 -Wall -Wextra -Werror -I"$app/tests/net_fakes" -I../comm
 # (common/shell/dmesg/port/zephyr) build them, on fakes of the
 # Zephyr calls (tests/log_fakes): the backend's init, the lines with the shared time stamp as
 # log_output's custom one, printk strings, a fatal error's message with interrupts disabled,
-# the ring kept at a restart, "dmesg" and "No logs.".  Then each of these sources resolves no
-# header of the layer outside the RAM log's (common/compat/include/app_log.h, log_ram.h,
-# internal/log_ring.h, port/log_ram_os.h, port/zephyr/), and none of the layer's substitutes of
-# Zephyr's headers (common/compat/include/zephyr).
+# the ring kept at a restart, "dmesg" (up to the log's end at its start) and "No logs.".  Then
+# each of these sources resolves no header of the layer outside the RAM log's
+# (common/compat/include/app_log.h, log_ram.h, internal/log_ring.h, port/log_ram_os.h,
+# port/zephyr/), and none of the layer's substitutes of Zephyr's headers
+# (common/compat/include/zephyr).
 compat=../common/compat
 log_ram_quote=(-iquote"$compat/port/zephyr" -iquote"$compat/include" -iquote"$compat/internal"
                -iquote"$compat/port")

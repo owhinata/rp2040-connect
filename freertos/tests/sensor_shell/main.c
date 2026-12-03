@@ -1109,6 +1109,8 @@ static void test_stream(void)
 	expect(b, "sensor stream lsm6dsox@6a on bad incl\r\nA stream is already running\r\nb$ ");
 	run(b, "sensor stream lsm6dsox@6a maybe");
 	expect(b, "sensor stream lsm6dsox@6a maybe\r\nUnknown streaming operation (maybe)\r\nb$ ");
+	run(b, "sensor stream lsm6dsox@6a on");
+	expect(b, "sensor stream lsm6dsox@6a on\r\nWrong number of arguments (3)\r\nb$ ");
 	run(a, "sensor stream lsm6dsox@6a on fifo_wm incl");
 	expect(a, "sensor stream lsm6dsox@6a on fifo_wm incl\r\n"
 		  "A stream is already running\r\na$ ");

@@ -319,6 +319,9 @@ Nothing is the ThreadX build's alone (it runs on "Pico SDK" above and the layer'
 - The patch also adds `drivers/sensor/sensor_shell_os.h`, and needs the LSM6DSO driver of `common/drivers/lsm6dso/`
   (its `<zephyr/drivers/sensor/lsm6dso.h>`).
 
+The local patch `0021-sensor-shell-value-range.patch` then refuses a value of `sensor attr_set` whose integer part is
+out of the range of the 32-bit `long` (`Sensor value '...' invalid`), instead of taking it as `LONG_MAX` or `LONG_MIN`.
+
 `sensor stream` and `imu start` cannot be used at the same time (the chip has one FIFO).
 
 Only `sensor_shell_os.h`, which `sensor_shell.c` includes first, is each OS's own:
@@ -348,10 +351,10 @@ The shared sources' tests (`common/tests/run.sh`, run by the host tests of the f
 | `lsm6dso_stream` | The stream's state machine (`lsm6dso_stream.c`) on the host's part of its boundaries (`common/tests/lsm6dso_os_host/`) and fakes of the core's FIFO calls: the start (no INT1 line, the FIFO and INT1, a level already active, INT1 that cannot be enabled, read or routed), a batch on an edge and its header, nothing below the watermark, the end on an overrun, a cancellation or a request gone, the graceful stop with the last partial batch and its errors, a second request, the watermark's bounds |
 | `lsm6dso_core_independent` | Each file of the core (the `.c` files at the top, `include/lsm6dso_cal.h` and `lsm6dso_fifo.h`, `internal/` and the boundaries of `port/`) compiles with the C library, ST's `lsm6dso_reg.h`, its own headers and the host's parts of the boundaries (the two of `common/tests/lsm6dso_os_host/`) only |
 | `lsm6dso_public_headers` | The headers of `include/` compile with that directory alone (`lsm6dso.h` with the fakes of the sensor API and RTIO) |
-| `zephyr_sensor_shell_patched` | `common/shell/sensor/sensor_shell.c` is byte for byte Zephyr's `drivers/sensor/sensor_shell.c` at HEAD with patch 0006. Only when the Zephyr tree is there |
+| `zephyr_sensor_shell_patched` | `common/shell/sensor/sensor_shell.c` is byte for byte Zephyr's `drivers/sensor/sensor_shell.c` at HEAD with patches 0006 and 0021. Only when the Zephyr tree is there |
 
-When moving to a newer Zephyr, 0006 is made from `common/shell/sensor/sensor_shell.c` (with the new tree's upstream file
-merged into it first), so that `zephyr_sensor_shell_patched` passes.
+When moving to a newer Zephyr, 0006 and 0021 are made from `common/shell/sensor/sensor_shell.c` (with the new tree's
+upstream file merged into it first), so that `zephyr_sensor_shell_patched` passes.
 
 Each OS's tests:
 

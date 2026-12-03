@@ -1,0 +1,29 @@
+Subject: [PATCH] drivers: sensor: shell: "stream ... on" takes five words
+
+Local patch of this workspace (zephyr/manifest/zephyr/patches.yml), not
+meant for upstream.
+
+"sensor stream" accepts three words for "off" and five for "on", but
+checked only that there were three or five, so "sensor stream <device>
+on" compared argv[3], the null pointer after the last word, with the
+trigger names and printed it in "Invalid trigger (%s)". An "on" with
+other than five words now fails with -EINVAL and "Wrong number of
+arguments (3)", as a count of neither three nor five does.
+
+diff --git a/drivers/sensor/sensor_shell_stream.c b/drivers/sensor/sensor_shell_stream.c
+index 8e08d5f..ee18a2e 100644
+--- a/drivers/sensor/sensor_shell_stream.c
++++ b/drivers/sensor/sensor_shell_stream.c
+@@ -119,6 +119,12 @@ static int sensor_shell_stream(const struct shell *sh, size_t argc, char *argv[]
+ 		return -EINVAL;
+ 	}
+ 
++	/* "on" takes a trigger and its operation; three words are "off". */
++	if (argc != 5) {
++		shell_error(sh, "Wrong number of arguments (%zu)", argc);
++		return -EINVAL;
++	}
++
+ 	/* A running stream goes on; its trigger below is not touched. */
+ 	if (sensor_shell_stream_running()) {
+ 		shell_error(sh, "A stream is already running");

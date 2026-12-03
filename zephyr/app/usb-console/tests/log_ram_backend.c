@@ -16,11 +16,14 @@
  *   already disabled (the faulting context) is stored and leaves the
  *   interrupt state as it found it.
  * - A restart: the backend's init again keeps an intact ring.
+ * - "dmesg" prints up to the end the log had when it started, not what is
+ *   logged while it prints.
  */
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
 
+#include "log_ram.h"
 #include "log_test.h"
 
 int test_irq_depth;
@@ -30,6 +33,8 @@ static log_timestamp_get_t clock_get;
 static uint32_t clock_freq;
 static char shell_out[16384];
 static size_t shell_len;
+/* Stored in the log at each piece "dmesg" prints, as lines logged meanwhile. */
+static const char *logged_while_printing;
 
 extern const struct log_backend ram_backend;
 extern const shell_cmd_handler test_shell_cmd_dmesg;
@@ -94,6 +99,9 @@ void shell_fprintf(const struct shell *sh, int color, const char *fmt, ...)
 	va_end(ap);
 	assert(n >= 0 && (size_t)n < sizeof(shell_out) - shell_len);
 	shell_len += (size_t)n;
+	if (logged_while_printing != NULL) {
+		log_ram_store(logged_while_printing, strlen(logged_while_printing));
+	}
 }
 
 static const char *dmesg(void)
@@ -162,6 +170,15 @@ int main(void)
 	/* A restart: the intact ring is kept. */
 	ram_backend.api->init(&ram_backend);
 	assert(strcmp(dmesg(), expect) == 0);
+
+	/* "dmesg" stops at the end the log had when it started: what is logged
+	 * while it prints is shown by the next one.
+	 */
+	logged_while_printing = "later\n";
+	assert(strcmp(dmesg(), expect) == 0);
+	logged_while_printing = NULL;
+	assert(strncmp(dmesg(), expect, strlen(expect)) == 0 &&
+	       strncmp(shell_out + strlen(expect), "later\nlater\n", 12) == 0);
 
 	puts("log_ram_backend ok");
 	return 0;

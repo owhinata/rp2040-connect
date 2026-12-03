@@ -324,18 +324,20 @@ impl Cli {
 
     // Editing (shell_ops.c) ---------------------------------------------------
 
-    /// data_insert()
-    async fn data_insert<T: Terminal>(&mut self, out: &mut Console<T>, text: &[u8]) {
+    /// data_insert(): false, and the line unchanged, when the text does not
+    /// fit.
+    async fn data_insert<T: Terminal>(&mut self, out: &mut Console<T>, text: &[u8]) -> bool {
         let after = self.len - self.pos;
         let n = text.len();
         if self.len + n > LINE_MAX {
-            return;
+            return false;
         }
         self.line
             .copy_within(self.pos..self.pos + after + 1, self.pos + n);
         self.line[self.pos..self.pos + n].copy_from_slice(text);
         self.len += n;
         self.reprint_from_cursor(out, after, false).await;
+        true
     }
 
     /// z_shell_op_char_insert(), char_replace()
@@ -580,10 +582,14 @@ impl Cli {
         }
 
         if count == 1 {
-            // autocomplete(): the rest of the name, then a space.
-            if common > word_len {
-                self.data_insert(out, &first.as_bytes()[word_len..common])
-                    .await;
+            // autocomplete(): the rest of the name, then a space; neither
+            // when the rest does not fit in the line.
+            if common > word_len
+                && !self
+                    .data_insert(out, &first.as_bytes()[word_len..common])
+                    .await
+            {
+                return;
             }
             if !is_space(self.line[self.pos]) {
                 self.data_insert(out, b" ").await;

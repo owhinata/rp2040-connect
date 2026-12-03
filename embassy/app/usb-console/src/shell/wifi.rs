@@ -554,7 +554,6 @@ async fn wifi_args_to_params<'a>(
         LongOption::new("key-mgmt", HasArg::Required, b'k' as i32),
         LongOption::new("help", HasArg::No, b'h' as i32),
     ];
-    let mut secure_connection = false;
     let mut opt_index = 0;
     let mut state = GetoptState::new();
 
@@ -587,9 +586,6 @@ async fn wifi_args_to_params<'a>(
                             || v == WIFI_SECURITY_TYPE_PSK as i32 =>
                     {
                         params.security = v as u8;
-                        if params.security != 0 {
-                            secure_connection = true;
-                        }
                     }
                     _ => {
                         sh.write(b"Invalid key management type: ").await;
@@ -624,7 +620,7 @@ async fn wifi_args_to_params<'a>(
         }
     }
 
-    if params.psk.is_some() && !secure_connection {
+    if params.psk.is_some() && params.security == WIFI_SECURITY_TYPE_NONE {
         shell_fprintf!(sh, "Passphrase provided without security configuration\n");
     }
     if params.ssid.is_none() {
@@ -894,7 +890,6 @@ async fn cmd_add_network(sh: &mut Sh, argv: &[&[u8]]) -> i32 {
     let argv = &mut buf[..n];
     let mut state = GetoptState::new();
     let mut opt_index = 0;
-    let mut secure_connection = false;
     let mut creds = [0u8; off::SIZE];
 
     loop {
@@ -919,9 +914,6 @@ async fn cmd_add_network(sh: &mut Sh, argv: &[&[u8]]) -> i32 {
             }
             b'k' => {
                 creds[off::TYPE] = atoi(optarg) as u8;
-                if creds[off::TYPE] != 0 {
-                    secure_connection = true;
-                }
             }
             b'p' => {
                 put32(&mut creds, off::PASSWORD_LEN, optarg.len() as u32);
@@ -1086,7 +1078,7 @@ async fn cmd_add_network(sh: &mut Sh, argv: &[&[u8]]) -> i32 {
             }
         }
     }
-    if get32(&creds, off::PASSWORD_LEN) > 0 && !secure_connection {
+    if get32(&creds, off::PASSWORD_LEN) > 0 && creds[off::TYPE] == WIFI_SECURITY_TYPE_NONE {
         shell_warn!(sh, "Passphrase provided without security configuration\n");
     }
     if get32(&creds, off::PASSWORD_LEN) > 0 && creds[off::TYPE] == WIFI_SECURITY_TYPE_OWE {

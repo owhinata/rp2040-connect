@@ -7,9 +7,10 @@
 /* Port: a copy of Zephyr v4.5.0's drivers/sensor/sensor_shell_stream.c
  * with the Zephyr build's local patches 0006 (the thread's name,
  * sensor_shell_tid, which fits the name column of "ps"), 0018 (one
- * command at a time has the stream, and "on" refuses while it runs) and
+ * command at a time has the stream, and "on" refuses while it runs),
  * 0019 (the stream ends when the terminal it was started from goes:
- * sensor_shell_os_terminal() of the OS's sensor_shell_os.h), as the Zephyr
+ * sensor_shell_os_terminal() of the OS's sensor_shell_os.h) and 0020 ("on"
+ * takes five words), as the Zephyr
  * build has it (it uses that file), on the Zephyr compatibility layer
  * (common/compat), with this note and, in the processing thread, the OS's
  * callback
@@ -133,6 +134,12 @@ static int sensor_shell_stream(const struct shell *sh, size_t argc, char *argv[]
 
 	if (strcmp("on", argv[2]) != 0) {
 		shell_error(sh, "Unknown streaming operation (%s)", argv[2]);
+		return -EINVAL;
+	}
+
+	/* "on" takes a trigger and its operation; three words are "off". */
+	if (argc != 5) {
+		shell_error(sh, "Wrong number of arguments (%zu)", argc);
 		return -EINVAL;
 	}
 

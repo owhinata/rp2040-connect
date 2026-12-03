@@ -645,12 +645,13 @@ if [[ -f $ztree/VERSION ]]; then
         "$(grep -q '^skip' "$out/i2c_dw_sync.log" && printf 'no Zephyr build' || printf 'with the Zephyr build')"
 
     # The sensor shell is the file of the Zephyr build's patched tree: Zephyr's
-    # drivers/sensor/sensor_shell.c with the local patch 0006, applied here to the tree's HEAD in a
-    # scratch directory, as script/setup.sh applies it to the tree, is byte for byte
-    # shell/sensor/sensor_shell.c (its sensor_shell_os.h is per build).  The patch also
-    # names the processing thread of sensor_shell_stream.c, which the patches 0018 and 0019
-    # change further: that file with the three applied is compat/sensor_shell_stream.c without
-    # its port note and with the OS's processing callback.
+    # drivers/sensor/sensor_shell.c with the local patches 0006 and 0021 (a value past the range
+    # of long refused), applied here to the tree's HEAD in a scratch directory, as
+    # script/setup.sh applies them to the tree, is byte for byte shell/sensor/sensor_shell.c (its
+    # sensor_shell_os.h is per build).  The patch 0006 also names the processing thread of
+    # sensor_shell_stream.c, which the patches 0018, 0019 and 0020 change further: that file with
+    # the four applied is compat/sensor_shell_stream.c without its port note and with the OS's
+    # processing callback.
     zpatches=../zephyr/manifest/zephyr/patches/zephyr
     ztmp=$out/zephyr_sensor_shell
     mkdir -p "$ztmp"
@@ -659,12 +660,14 @@ if [[ -f $ztree/VERSION ]]; then
     (cd "$ztmp" && git apply --include='drivers/sensor/*' \
         "$OLDPWD/$zpatches"/0006-sensor-shell-*.patch \
         "$OLDPWD/$zpatches"/0018-sensor-shell-stream-*.patch \
-        "$OLDPWD/$zpatches"/0019-shell-telnet-sensor-stream-*.patch)
+        "$OLDPWD/$zpatches"/0019-shell-telnet-sensor-stream-*.patch \
+        "$OLDPWD/$zpatches"/0020-sensor-shell-stream-*.patch \
+        "$OLDPWD/$zpatches"/0021-sensor-shell-*.patch)
     cmp shell/sensor/sensor_shell.c "$ztmp/drivers/sensor/sensor_shell.c"
     sed -e '/^\/\* Port: a copy/,/^ \*\/$/d' \
         -e 's/sensor_shell_os_processing_callback(result/sensor_shell_processing_callback(result/' \
         compat/sensor_shell_stream.c | cmp - "$ztmp/drivers/sensor/sensor_shell_stream.c"
-    printf 'ok  zephyr_sensor_shell_patched (patches 0006, 0018, 0019)\n'
+    printf 'ok  zephyr_sensor_shell_patched (patches 0006, 0018-0021)\n'
 
     # The I2C shell of the FreeRTOS build is the file of the Zephyr build's patched tree too:
     # Zephyr's drivers/i2c/i2c_shell.c with the local patch 0004 ("i2c scan" probes with
@@ -691,8 +694,9 @@ if [[ -f $ztree/VERSION ]]; then
     # getopt and "wifi cred": Zephyr's lib/utils/getopt/getopt_long.c and
     # subsys/net/lib/wifi_credentials/wifi_credentials_shell.c with the local patches 0013 (an
     # unknown long option named without its value), 0014 ("wifi cred add" checks the enterprise
-    # fields against their arrays, -t sets the timeout) and 0015 (SSIDs printed as text), applied
-    # in that order to the tree's HEAD in a scratch directory, are byte for byte the copies
+    # fields against their arrays, -t sets the timeout), 0015 (SSIDs printed as text) and 0023 (a
+    # passphrase warned about by the last -k), applied in that order to the tree's HEAD in a
+    # scratch directory, are byte for byte the copies
     # compat/lib/utils/getopt/getopt_long.c and shell/wifi/wifi_credentials_shell.c; the
     # reduced "wifi" command shell/wifi/wifi_shell.c has the SSID function of the patched
     # subsys/net/l2/wifi/wifi_shell.c.
@@ -700,7 +704,8 @@ if [[ -f $ztree/VERSION ]]; then
     mkdir -p "$ztmp"
     git -C "$ztree" archive HEAD lib/utils/getopt/getopt_long.c subsys/net/l2/wifi/wifi_shell.c \
         subsys/net/lib/wifi_credentials/wifi_credentials_shell.c | tar -x -C "$ztmp"
-    (cd "$ztmp" && for p in 0013-getopt-wifi-* 0014-wifi-credentials-shell-* 0015-wifi-shell-*; do
+    (cd "$ztmp" && for p in 0013-getopt-wifi-* 0014-wifi-credentials-shell-* 0015-wifi-shell-* \
+        0023-wifi-shell-*; do
         git apply "$OLDPWD/$zpatches"/$p.patch
     done)
     cmp compat/lib/utils/getopt/getopt_long.c "$ztmp/lib/utils/getopt/getopt_long.c"
@@ -710,7 +715,7 @@ if [[ -f $ztree/VERSION ]]; then
     cmp <(sed -n "$ssid_txt" shell/wifi/wifi_shell.c) \
         <(sed -n "$ssid_txt" "$ztmp/subsys/net/l2/wifi/wifi_shell.c")
     [[ -n $(sed -n "$ssid_txt" shell/wifi/wifi_shell.c) ]]
-    printf 'ok  zephyr_wifi_shell_patched (patches 0013, 0014, 0015)\n'
+    printf 'ok  zephyr_wifi_shell_patched (patches 0013, 0014, 0015, 0023)\n'
 else
     printf 'skip zephyr_copies (no zephyr/zephyr: run west update)\n'
     printf 'skip i2c_dw_sync (no zephyr/zephyr: run west update)\n'

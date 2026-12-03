@@ -1400,6 +1400,9 @@ static void test_sensor_stream(void)
 	term_line("sensor stream lsm6dsox@6a maybe\r");
 	term_expect("sensor stream lsm6dsox@6a maybe\r\n"
 		    "Unknown streaming operation (maybe)\r\n" TERM_PROMPT);
+	term_line("sensor stream lsm6dsox@6a on\r");
+	term_expect("sensor stream lsm6dsox@6a on\r\n"
+		    "Wrong number of arguments (3)\r\n" TERM_PROMPT);
 	fake_usb_output_clear();
 	CHECK(usb_wait_for("(accel_xyz) index=0 shift=", 2000));
 

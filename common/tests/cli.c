@@ -10,7 +10,7 @@
  *   writes comes in as few writes as CLI_OUT_SIZE allows;
  * - lines longer than a row: the moves across the rows and the reprints;
  * - a full line (CLI_LINE_MAX characters): insertions and completions
- *   dropped;
+ *   dropped; a completion whose rest does not fit: no space either;
  * - random keys: after each one the terminal shows the prompt and the
  *   line over its rows, nothing after them, and the cursor at the line's
  *   position (never waiting at the last column), and each line that ends
@@ -574,6 +574,15 @@ static void test_tab(void)
 	for (int c = 0; c < COLS; c++) {
 		assert(screen[1][c] == (c < 73 ? 'x' : ' '));
 	}
+	/* A name whose rest does not fit: neither the rest nor the space. */
+	start("> ");
+	keys("sl", NULL);
+	for (int i = 0; i < CLI_LINE_MAX - 4; i++) {
+		keys("x", NULL);
+	}
+	keys("\x01\x06\x06\t", NULL);
+	assert(cli.len == CLI_LINE_MAX - 2 && cli.pos == 2 && memcmp(cli.line, "slxx", 4) == 0);
+	check_screen();
 	assert(begun == 0);
 }
 

@@ -317,12 +317,13 @@ static int parse_sensor_value(const char *val_str, struct sensor_value *out)
 	char *endptr;
 
 	/* Parse int portion */
+	errno = 0;
 	value = strtol(val_str, &endptr, 10);
 
 	if (*endptr != '\0' && *endptr != '.') {
 		return -EINVAL;
 	}
-	if (value > INT32_MAX || value < INT32_MIN) {
+	if (errno == ERANGE || value > INT32_MAX || value < INT32_MIN) {
 		return -EINVAL;
 	}
 	out->val1 = (int32_t)value;

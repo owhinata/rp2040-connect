@@ -81,6 +81,15 @@ size_t log_ram_piece(uint64_t *position, bool *first, char *piece, size_t max)
 	return n;
 }
 
+uint64_t log_ram_end(void)
+{
+	log_ram_os_irqstate_t flags = log_ram_os_irq_save();
+	uint64_t end = dropped + retained.length;
+
+	log_ram_os_irq_restore(flags);
+	return end;
+}
+
 void app_log_vprintf(int level, const char *module, const char *func, const char *fmt, va_list ap)
 {
 	char line[APP_LOG_LINE_MAX];

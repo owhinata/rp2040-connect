@@ -3,9 +3,9 @@
  * common/shell/dmesg/dmesg_shell.c: the log is printed in pieces of up
  * to 96 bytes so that no second copy of it is needed, the position counts
  * bytes from boot (log_ram_piece()), which keeps it valid when new messages
- * push old ones out while printing, and printing stops after twice the
- * ring's size (2 * 8192 bytes here, 2 * 4096 there) in case logging keeps
- * up with it.  Arguments are ignored.
+ * push old ones out while printing, and printing stops at the end the log
+ * had when the command started (log_ram_end()), so what is logged
+ * meanwhile waits for the next "dmesg".  Arguments are ignored.
  */
 
 #include <nuttx/config.h>
@@ -20,28 +20,30 @@ int main(int argc, FAR char *argv[])
 {
   char piece[97];
   uint64_t position = 0;
+  uint64_t end = log_ram_end();
   bool first = true;
   bool any = false;
-  size_t printed;
 
   (void)argc;
   (void)argv;
 
-  /* Bounded in case logging keeps up with printing. */
-
-  for (printed = 0; printed < 2U * LOG_RAM_SIZE; )
+  for (; ; )
     {
       size_t n = log_ram_piece(&position, &first, piece, sizeof(piece) - 1);
 
-      if (n == 0)
+      if (n == 0 || position >= end)
         {
           break;
+        }
+
+      if (n > end - position)
+        {
+          n = (size_t)(end - position);
         }
 
       piece[n] = '\0';
       fputs(piece, stdout);
       position += n;
-      printed += n;
       any = true;
     }
 

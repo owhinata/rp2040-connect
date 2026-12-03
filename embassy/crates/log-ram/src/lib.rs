@@ -179,6 +179,13 @@ pub fn piece(position: &mut u64, first: &mut bool, piece: &mut [u8]) -> usize {
     with_ring(|ring, dropped| ring.piece(*dropped, position, first, piece))
 }
 
+/// log_ram_end(): the position (as [`piece`] counts it) after the last
+/// byte stored so far: "dmesg" prints up to the end at its start, not
+/// what is logged while it prints.
+pub fn end() -> u64 {
+    with_ring(|ring, dropped| *dropped + u64::from(ring.length))
+}
+
 /// app_log_printf(): formats one line with the time of the call and
 /// stores it. The macros call this.
 pub fn log(level: Level, module: &str, func: Option<&str>, args: fmt::Arguments<'_>) {

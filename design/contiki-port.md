@@ -638,7 +638,8 @@ failure does not stop the start.
   `shell_session_command_step()` until it ends, then writes the prompt. The next line waits for the command,
   and the USB session's process runs meanwhile.
 - The output: what is written to the session's console goes to an output queue (large enough for `dmesg`'s
-  4 KiB with its line ends), which the process sends in order through the 80-byte line buffer, at a line end
+  4 KiB with its line ends: `dmesg` stops at the log's end at its start, so lines logged meanwhile do not add
+  to it), which the process sends in order through the 80-byte line buffer, at a line end
   or when it is full. The session's own text waits up to 10 s per line for room (every 10 ms; then
   `Failed to send 11, shutting down` and the connection ends), other processes' text is tried once. The queue
   is sent after a line end the session writes, after the handler, after each run of the protothread and

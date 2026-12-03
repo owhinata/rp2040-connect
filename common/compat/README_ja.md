@@ -101,7 +101,7 @@ FreeRTOS 版と ThreadX 版は、汎用の実装（`kernel_generic/`）が使う
 | `zephyr_device.c` | デバイスの初期化と一覧（`gpio0`、`i2c0`、`lsm6dsox` を Zephyr 版の初期化の順に、ノードのラベルと sensor の API かどうかと共に。`gpio0` は OS の構成の `CONFIG_LSM6DSO_STREAM` のとき） |
 | `zephyr_net_mgmt.c`、`zephyr_wifi_mgmt.c` | `net_mgmt` のイベントの待ち行列とスレッド（スレッドは `z_thread_static_start()` で起動。優先度とスタックの大きさは `priorities.h` の `APP_PRIO_NET_MGMT`・`APP_STACK_NET_MGMT`）、Wi-Fi の要求の処理（Zephyr の `subsys/net/l2/wifi/wifi_mgmt.c` の検査のコピー）とイベント、`NET_REQUEST_WIFI_CONNECT_STORED`（同じファイルの `connect_stored_command()` のコピー。`CONFIG_WIFI_CREDENTIALS` のとき）。NuttX 版は `CONFIG_NINA_NET` のときだけ |
 | `zephyr_wifi_utils.c` | `wifi_security_txt()`・`wifi_band_txt()`（Zephyr の `wifi_mgmt.c`）、チャネルの検査（`wifi_utils.c`）、`net_bytes_from_str()`（`subsys/net/ip/utils.c`）のコピー。`wifi cred` が使う。OS に依存しない。NuttX 版は `CONFIG_NINA_NET` のときだけ |
-| `sensor_shell_stream.c` | Zephyr の `drivers/sensor/sensor_shell_stream.c` のコピー（sensor シェルの処理スレッド）に、Zephyr 版のローカルのパッチ 0006・0018・0019 を当てたもの: ストリームを持つのは 1 つのコマンドだけで、ストリームが動いている間の `on` は `A stream is already running`（`-EBUSY`）で失敗して動いているストリームに触れず、端末が去ったストリームは止まる。OS の `sensor_shell_os.h` を最初に読み、処理スレッドのコールバックを `sensor_shell_os_processing_callback()` にした（NuttX 版は `common/shell/sensor/port/nuttx/sensor_shell_nuttx.c`、Pico SDK の上の OS は `common/shell/sensor/port/generic/sensor_shell_os.c`） |
+| `sensor_shell_stream.c` | Zephyr の `drivers/sensor/sensor_shell_stream.c` のコピー（sensor シェルの処理スレッド）に、Zephyr 版のローカルのパッチ 0006・0018・0019・0020 を当てたもの: ストリームを持つのは 1 つのコマンドだけで、ストリームが動いている間の `on` は `A stream is already running`（`-EBUSY`）で失敗して動いているストリームに触れず、端末が去ったストリームは止まり、トリガーと操作の無い `on` は `Wrong number of arguments (3)` で失敗する。OS の `sensor_shell_os.h` を最初に読み、処理スレッドのコールバックを `sensor_shell_os_processing_callback()` にした（NuttX 版は `common/shell/sensor/port/nuttx/sensor_shell_nuttx.c`、Pico SDK の上の OS は `common/shell/sensor/port/generic/sensor_shell_os.c`） |
 | `wifi_credentials.c`、`wifi_credentials_backend_settings.c` | Zephyr の `subsys/net/lib/wifi_credentials/` に Zephyr 版のローカルのパッチ 0009（`zephyr/manifest/zephyr/patches.yml`）を当てたもののコピー（保存した Wi-Fi の資格情報）。パッチの内容: 番号が負の項目と SSID が 32 バイトより長い項目を読み込みのときに飛ばす（SSID のキャッシュの外に書くため）、項目の読み出しの失敗を全部読めたものとしない（読み出しの戻り値を符号つきのまま見る）、読み出した長さが配列より大きい項目を壊れたものとして断る、呼び出し側のバッファーより長いパスワードを `-ENOBUFS` で断る。バックエンドの変更は 2 つ: 読み込みのバッファーを 8 バイトに揃えた（構造体として読むため。Cortex-M0+ は揃っていない読み出しで止まる）、番号の書式を `%zu` にした |
 | `subsys/kvss/nvs/`、`subsys/settings/`、`subsys/crc/crc8_sw.c`、`lib/utils/hex.c` | Zephyr v4.5.0 の NVS、settings、CRC-8、16 進の変換のコピー（無改変。下の「KV」） |
 | `zephyr_flash_kv.c` | KV の領域の flash デバイスと flash map（下の「KV」） |
@@ -730,7 +730,7 @@ ThreadX の内部（`_tx_thread_preempt_disable` など）を使うところの�
   flash map の `flash_area_flatten()` の上で。区画全体の消去、消したあとと再起動のあとの空のストア、消去の失敗、区画を開けないとき）。
 - **Zephyr のファイルのコピー**（`zephyr_copies`）: Zephyr のツリー（`zephyr/zephyr`、v4.5.0）があるとき、NVS・settings・CRC-8・16 進の変換・
   `fnmatch()`・getopt とそのヘッダーの 20 ファイルが元と同じことを `cmp` で確かめます。`getopt_long.c` と `wifi_credentials_shell.c`
-  （`wifi cred` のコマンド。`common/shell/wifi/`）は、ツリーの HEAD にローカルのパッチ 0013・0014・0015 を一時ディレクトリーで当てたものと
+  （`wifi cred` のコマンド。`common/shell/wifi/`）は、ツリーの HEAD にローカルのパッチ 0013・0014・0015・0023 を一時ディレクトリーで当てたものと
   比べます（`zephyr_wifi_shell_patched`。`common/shell/wifi/wifi_shell.c` が SSID をパッチを当てた `wifi_shell.c` と同じ関数で表示することも）。`wifi_credentials.c` と
   `wifi_credentials_backend_settings.c` は変更のあるコピーです（それぞれの先頭に書いてある）。`net_offload/` の縮めたコピーは、ツリーの HEAD に
   ローカルのパッチ 0011 を一時ディレクトリーで当てた Zephyr のファイルと関数ごとに比べます（`tests/net_offload_sync.py`。違う関数と

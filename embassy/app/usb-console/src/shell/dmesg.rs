@@ -2,10 +2,10 @@
 //! "dmesg" (common/shell/dmesg/dmesg_shell.c): the RAM log (crates/log-ram)
 //! in pieces of up to 96 bytes, so that no second copy of it is needed;
 //! the position counts bytes from the start, which keeps it valid when new
-//! lines push old ones out while printing; printing stops after twice the
-//! ring's size in case logging keeps up with it. Arguments are ignored.
+//! lines push old ones out while printing; printing stops at the end the
+//! log had when the command started ([`log_ram::end`]), so what is logged
+//! meanwhile waits for the next "dmesg". Arguments are ignored.
 
-use log_ram::LOG_RAM_SIZE;
 use shell::{Entry, Subcmds, shell_print};
 
 use super::{Cmd, Sh};
@@ -24,24 +24,28 @@ pub const DMESG: Entry<Cmd> = Entry::cmd(
 pub async fn run(_: Id, sh: &mut Sh, _argv: &[&[u8]]) -> i32 {
     let mut piece = [0u8; 96];
     let mut position = 0u64;
+    let end = log_ram::end();
     let mut first = true;
     let mut any = false;
-    let mut printed = 0;
-    while printed < 2 * LOG_RAM_SIZE {
+    loop {
         let n = log_ram::piece(&mut position, &mut first, &mut piece);
-        if n == 0 {
+        if n == 0 || position >= end {
             break;
         }
+        let n = if end - position < n as u64 {
+            (end - position) as usize
+        } else {
+            n
+        };
         // shell_fprintf("%s"): up to a NUL byte.
         let text = &piece[..n];
         let text = text
             .iter()
             .position(|&b| b == 0)
-            .map_or(text, |end| &text[..end]);
+            .map_or(text, |nul| &text[..nul]);
         sh.write(text).await;
         sh.flush().await;
         position += n as u64;
-        printed += n;
         any = true;
     }
     if !any {

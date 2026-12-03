@@ -271,6 +271,10 @@ int main(void)
 	assert(!strncmp(out, add_help_start, strlen(add_help_start)));
 	FAIL("add", "-s", "", "-k", "1");
 	assert(!strcmp(err, "SSID not provided\n\n"));
+	/* The last -k counts: none, so the passphrase is warned about. */
+	FAIL("add", "-k", "1", "-k", "0", "-p", "dummypass6");
+	assert(!strcmp(err, "Passphrase provided without security configuration\n\n"
+			    "SSID not provided\n\n"));
 	OK("add", "-s", s32, "-k", "1", "-p", p64);
 	assert(out[0] == '\0' && err[0] == '\0');
 	assert(entry(1)->header.ssid_len == 32 && entry(1)->password_len == 64);

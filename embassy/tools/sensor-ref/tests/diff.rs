@@ -335,6 +335,41 @@ fn parsers() {
     check(&p);
 }
 
+/// An integer part that does not fit in the 32-bit `long` (strtol()'s
+/// ERANGE) is refused as one past INT32_MAX is, not taken as LONG_MAX or
+/// LONG_MIN; and "stream ... on" without its trigger and operation is a
+/// wrong count of words, also while a stream runs.
+#[test]
+fn values_out_of_range_and_stream_words() {
+    let mut p = String::new();
+    let words: [&[u8]; 6] = [
+        b"99999999999",
+        b"-99999999999",
+        b"99999999999.5",
+        b"2147483648",
+        b"2147483647",
+        b"-2147483648",
+    ];
+    for w in words {
+        p += &format!("value {}\n", hex(w));
+    }
+    let want = "-22\n~\n-22\n~\n-22\n~\n-22\n~\n0 2147483647 0\n~\n0 -2147483648 0\n~\n";
+    assert_eq!(run_c(&p), want);
+    check(&p);
+
+    let s = |w: &[&[u8]]| cmd("stream", w);
+    let mut p = String::new();
+    p += &s(&[DEV, b"on"]);
+    p += &s(&[DEV, b"on", b"fifo_wm", b"incl"]);
+    p += &s(&[DEV, b"on"]);
+    p += &s(&[DEV, b"off"]);
+    p += "step\n";
+    let c = run_c(&p);
+    assert_eq!(c.matches("Wrong number of arguments (3)").count(), 2, "{c}");
+    assert!(!c.contains("Invalid trigger"), "{c}");
+    check(&p);
+}
+
 /// A FIFO stream buffer: the header of the stream with random times,
 /// periods, conversions and watermark flag, and `words` random words
 /// (accelerometer, gyro, timestamp and unknown tags).

@@ -286,6 +286,9 @@ ThreadX だけの部分はありません（上の「Pico SDK」と互換層の 
 - `fifo_watermark` と `fifo_timestamp_decimation` を `sensor attr_set` / `attr_get` で扱えます。
 - パッチは `drivers/sensor/sensor_shell_os.h` も足し、`common/drivers/lsm6dso/` のドライバー（その `<zephyr/drivers/sensor/lsm6dso.h>`）が要ります。
 
+そのあとのローカルのパッチ `0021-sensor-shell-value-range.patch` が、`sensor attr_set` の値の整数部が 32 ビットの `long` の範囲の外なら、
+`LONG_MAX`・`LONG_MIN` とせずに無効（`Sensor value '...' invalid`）にします。
+
 `sensor stream` と `imu start` は同時に使えません（FIFO はチップに 1 つ）。
 
 `sensor_shell.c` が最初に読む `sensor_shell_os.h` だけは OS ごとのものです:
@@ -314,9 +317,9 @@ NuttX 版・FreeRTOS 版・ThreadX 版では、`sensor get` が結果の表示�
 | `lsm6dso_stream` | ストリームの状態機械（`lsm6dso_stream.c`）を、境界のホストでの実装（`common/tests/lsm6dso_os_host/`）とコアの FIFO の呼び出しの偽物の上で: 開始（INT1 の線が無い、FIFO と INT1、開始時にすでに有効なレベル、INT1 の有効化・レベルの読み取り・割り当ての失敗）、エッジでのバッチとそのヘッダー、watermark 未満では渡さないこと、オーバーラン・キャンセル・要求が消えたときの終了、最後の端数のバッチを渡す穏やかな停止とそのエラー、2 つ目の要求、watermark の範囲 |
 | `lsm6dso_core_independent` | コアの各ファイル（直下の `.c`、`include/lsm6dso_cal.h`・`lsm6dso_fifo.h`、`internal/`、`port/` の境界）が、C ライブラリー・ST の `lsm6dso_reg.h`・自分のヘッダー・ホストでの境界の実装（`common/tests/lsm6dso_os_host/` の 2 つ）だけでコンパイルできること |
 | `lsm6dso_public_headers` | `include/` のヘッダーがそのディレクトリーだけでコンパイルできること（`lsm6dso.h` は sensor API と RTIO の偽物と一緒に） |
-| `zephyr_sensor_shell_patched` | `common/shell/sensor/sensor_shell.c` が、Zephyr の HEAD の `drivers/sensor/sensor_shell.c` にパッチ 0006 を当てたものとバイト単位で同じこと。Zephyr のツリーがあるときだけ |
+| `zephyr_sensor_shell_patched` | `common/shell/sensor/sensor_shell.c` が、Zephyr の HEAD の `drivers/sensor/sensor_shell.c` にパッチ 0006 と 0021 を当てたものとバイト単位で同じこと。Zephyr のツリーがあるときだけ |
 
-Zephyr を上げるときは、0006 を `common/shell/sensor/sensor_shell.c` から作ります（先に新しいツリーの上流のファイルの変更をそこへ入れる）。そうすると
+Zephyr を上げるときは、0006 と 0021 を `common/shell/sensor/sensor_shell.c` から作ります（先に新しいツリーの上流のファイルの変更をそこへ入れる）。そうすると
 `zephyr_sensor_shell_patched` が通ります。
 
 各 OS のテスト:

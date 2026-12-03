@@ -3,7 +3,7 @@
  * (tests/log_ram_os_host): the lines of the LOG_* macros (prefix, levels,
  * function name, the cut at APP_LOG_LINE_MAX), the OS's raw bytes, the
  * check at the start (a restart keeps the ring, a spoiled header empties
- * it), the rate limit on the uptime in milliseconds, and that every access
+ * it), the end position for "dmesg", the rate limit on the uptime in milliseconds, and that every access
  * to the ring is under the lock.  The ring itself is tested in
  * tests/log_ring.c.
  */
@@ -110,6 +110,25 @@ static void test_cut(void)
 	assert(line[APP_LOG_LINE_MAX - 1] == '\n' && line[APP_LOG_LINE_MAX - 2] == 'm');
 }
 
+/* log_ram_end(): the position after the last byte, under the lock; it goes
+ * on counting when old bytes are pushed out.
+ */
+static void test_end(void)
+{
+	char fill[LOG_RAM_SIZE];
+	int saves = log_ram_test_saves;
+	uint64_t end = log_ram_end();
+
+	assert(log_ram_test_saves == saves + 1 && log_ram_test_masked == 0);
+	assert(end == log_ram_test_ring->length);
+	log_ram_store("abc", 3);
+	assert(log_ram_end() == end + 3);
+	memset(fill, 'f', sizeof(fill));
+	log_ram_store(fill, sizeof(fill));
+	assert(log_ram_end() == end + 3 + LOG_RAM_SIZE);
+	assert(log_ram_test_ring->length == LOG_RAM_SIZE);
+}
+
 static void test_restart(void)
 {
 	size_t before = dmesg(text, sizeof(text));
@@ -153,6 +172,7 @@ int main(void)
 	test_initialize();
 	test_lines();
 	test_cut();
+	test_end();
 	test_restart();
 	test_ratelimit();
 	puts("log_ram ok");

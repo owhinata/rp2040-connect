@@ -1,0 +1,97 @@
+Subject: [PATCH] shell: no space after a completion that does not fit
+
+Local patch of this workspace (zephyr/manifest/zephyr/patches.yml), not
+meant for upstream.
+
+Tab with a single candidate inserts the rest of its name and then a
+space. When the rest did not fit in the command buffer, data_insert()
+dropped it without telling its caller, and the space that still fitted
+was inserted: "sl" became "sl " instead of "sleep ". data_insert() and
+z_shell_op_completion_insert() now return whether they inserted, and
+autocomplete() stops when the name was not inserted.
+
+diff --git a/subsys/shell/shell.c b/subsys/shell/shell.c
+index f55429f..dee99e7 100644
+--- a/subsys/shell/shell.c
++++ b/subsys/shell/shell.c
+@@ -675,11 +675,12 @@ static void autocomplete(const struct shell *sh,
+ 		return;
+ 	}
+ 
+-	/* no exact match found */
+-	if (cmd_len != arg_len) {
+-		z_shell_op_completion_insert(sh,
+-					     match->syntax + arg_len,
+-					     cmd_len - arg_len);
++	/* no exact match found; nothing, not even the space, when the rest
++	 * does not fit in the command buffer
++	 */
++	if (cmd_len != arg_len &&
++	    !z_shell_op_completion_insert(sh, match->syntax + arg_len, cmd_len - arg_len)) {
++		return;
+ 	}
+ 
+ 	/* Next character in the buffer is not 'space'. */
+diff --git a/subsys/shell/shell_ops.c b/subsys/shell/shell_ops.c
+index 6e7b524..7724598 100644
+--- a/subsys/shell/shell_ops.c
++++ b/subsys/shell/shell_ops.c
+@@ -287,13 +287,13 @@ static void reprint_from_cursor(const struct shell *sh, uint16_t diff,
+ 	z_shell_op_cursor_move(sh, -diff);
+ }
+ 
+-static void data_insert(const struct shell *sh, const char *data, uint16_t len)
++static bool data_insert(const struct shell *sh, const char *data, uint16_t len)
+ {
+ 	uint16_t after = sh->ctx->cmd_buff_len - sh->ctx->cmd_buff_pos;
+ 	char *curr_pos = &sh->ctx->cmd_buff[sh->ctx->cmd_buff_pos];
+ 
+ 	if ((sh->ctx->cmd_buff_len + len) >= CONFIG_SHELL_CMD_BUFF_SIZE) {
+-		return;
++		return false;
+ 	}
+ 
+ 	memmove(curr_pos + len, curr_pos, after);
+@@ -303,10 +303,11 @@ static void data_insert(const struct shell *sh, const char *data, uint16_t len)
+ 
+ 	if (!z_flag_echo_get(sh)) {
+ 		sh->ctx->cmd_buff_pos += len;
+-		return;
++		return true;
+ 	}
+ 
+ 	reprint_from_cursor(sh, after, false);
++	return true;
+ }
+ 
+ static void char_replace(const struct shell *sh, char data)
+@@ -369,11 +370,11 @@ void z_shell_op_delete_from_cursor(const struct shell *sh)
+ 	z_clear_eos(sh);
+ }
+ 
+-void z_shell_op_completion_insert(const struct shell *sh,
++bool z_shell_op_completion_insert(const struct shell *sh,
+ 				  const char *compl,
+ 				  uint16_t compl_len)
+ {
+-	data_insert(sh, compl, compl_len);
++	return data_insert(sh, compl, compl_len);
+ }
+ 
+ void z_shell_cmd_line_erase(const struct shell *sh)
+diff --git a/subsys/shell/shell_ops.h b/subsys/shell/shell_ops.h
+index 1c4e9c0..6528678 100644
+--- a/subsys/shell/shell_ops.h
++++ b/subsys/shell/shell_ops.h
+@@ -308,7 +308,10 @@ void z_shell_op_char_delete(const struct shell *sh);
+ 
+ void z_shell_op_delete_from_cursor(const struct shell *sh);
+ 
+-void z_shell_op_completion_insert(const struct shell *sh,
++/* Returns false, and leaves the command buffer as it was, when the text does
++ * not fit in it.
++ */
++bool z_shell_op_completion_insert(const struct shell *sh,
+ 				  const char *compl,
+ 				  uint16_t compl_len);
+ 
