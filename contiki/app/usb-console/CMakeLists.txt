@@ -108,10 +108,8 @@ target_include_directories(usb-console PRIVATE
 set_property(SOURCE ${app_sources} ${common_app_sources}
   APPEND PROPERTY COMPILE_OPTIONS -Wall -Wextra -Werror
 )
-# app_log.h's LOG_INF() uses NULL without <stddef.h>, which app_main.c
-# gets only through the headers of the modules it starts.
 set_property(SOURCE ${common_app_sources}
-  APPEND PROPERTY COMPILE_OPTIONS -include ${CONTIKI_COMMON_PRELUDE} -include stddef.h
+  APPEND PROPERTY COMPILE_OPTIONS -include ${CONTIKI_COMMON_PRELUDE}
 )
 
 # The boot stage 2 is the board's (the Pico SDK's board header

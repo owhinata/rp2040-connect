@@ -7,9 +7,7 @@
 #ifndef FAKE_HARDWARE_GPIO_H
 #define FAKE_HARDWARE_GPIO_H
 
-/* The Pico SDK's headers bring <stddef.h> (pico/types.h): idle.c's NULL. */
 #include <stdbool.h>
-#include <stddef.h>
 #include <stdint.h>
 
 /* The board's LED (boards/arduino_nano_rp2040_connect.h). */

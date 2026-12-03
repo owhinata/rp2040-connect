@@ -48,6 +48,7 @@
  */
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include "hardware/gpio.h"
 #include "hardware/sync.h"

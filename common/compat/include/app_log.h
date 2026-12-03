@@ -49,6 +49,7 @@
 
 #include <stdarg.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /* Zephyr's levels (zephyr/logging/log_core.h). */

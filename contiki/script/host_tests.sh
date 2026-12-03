@@ -133,8 +133,7 @@ build() {
             # With the prelude of the shared sources, as
             # lib/compat/compat.cmake and lib/shell/shell.cmake build them.
             */log/log_ram.c|*/log/log_ring.c|*/zshell.c|*/subcmd.c|*/fnmatch.c|*/getopt*.c|\
-            */dmesg_shell.c|*/i2c_dma_shell.c) extra=(-include "$prelude") ;;
-            */app/app_main.c) extra=(-include "$prelude" -include stddef.h) ;;
+            */dmesg_shell.c|*/i2c_dma_shell.c|*/app/app_main.c) extra=(-include "$prelude") ;;
             # As lib/i2c-dw/i2c_dw.cmake builds the core, with the register
             # accessors to the simulation (tests/i2c_dw).  The core's MIN() of
             # an int and a uint32_t is the Pico SDK's on the board, from a
