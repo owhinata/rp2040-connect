@@ -137,7 +137,7 @@ for variant in i2c0 i2c1; do
         obj="$out/i2c_${variant}_$(basename "$src" .c).o"
         extra=()
         case $src in
-            */i2c_dw_core.c) extra=(-include ../common/compat/port/generic/common_prelude.h -Wno-sign-compare) ;;
+            */i2c_dw_core.c) extra=(-include ../common/compat/port/generic/common_prelude.h) ;;
             */i2c_shell.c) extra=(-include ../common/compat/port/generic/common_prelude.h -Wno-sign-compare
                                   -Wno-unused-parameter -DCONFIG_I2C_SHELL_BUFFER_SIZE=64
                                   -DCONFIG_LOG_DEFAULT_LEVEL=3) ;;

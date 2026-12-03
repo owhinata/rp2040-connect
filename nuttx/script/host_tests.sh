@@ -259,12 +259,11 @@ fi
 # their devices: three times, I2C0 only (the default configuration), with I2C1
 # (CONFIG_I2C_DW_I2C1), whose run adds the tests of I2C1, and with a DMA boundary that fails to
 # start (TEST_DMA_INIT_FAILS: I2C0 starts all the same, on the interrupts; tests/i2c_dw_instance.c).
-# The host's cc reports -Wsign-compare for two MIN()s of i2c_dw.c, as in the FreeRTOS build's test.
 for variant in i2c0 i2c1 nodma; do
     i2cdefs=(-DCONFIG_I2C_DW_I2C0=1 -DCONFIG_I2C_DW_RP2040_DMA=1 -DCONFIG_I2C_RESET=1)
     [[ $variant == i2c1 ]] && i2cdefs+=(-DCONFIG_I2C_DW_I2C1=1)
     [[ $variant == nodma ]] && i2cdefs+=(-DTEST_DMA_INIT_FAILS=1)
-    cc "${flags[@]}" -Wno-sign-compare -D_DEFAULT_SOURCE -pthread "${i2cdefs[@]}" \
+    cc "${flags[@]}" -D_DEFAULT_SOURCE -pthread "${i2cdefs[@]}" \
         -Itests/i2c_dw_instance_fakes -Itests/fakes -I"$i2cdir" -I"$i2cdir/include" \
         -I"$i2cdir/internal" -I"$i2cdir/port" -I"$i2cdir/port/nuttx" -I"$cnuttx" -I"$ccompat/include" \
         tests/i2c_dw_instance.c "$link" -o "$out/i2c_dw_instance_$variant"

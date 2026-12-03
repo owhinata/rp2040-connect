@@ -24,6 +24,9 @@
 -return;
 -}
 @@
+-cnt = MIN(rx_buffer_depth, dw->request_bytes);
++cnt = MIN((uint32_t)rx_buffer_depth, dw->request_bytes);
+@@
 -data = IC_DATA_CMD_CMD;
 -if (dw->xfr_flags & I2C_MSG_RESTART) {
 -data |= IC_DATA_CMD_RESTART;

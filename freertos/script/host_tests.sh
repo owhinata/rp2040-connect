@@ -288,9 +288,7 @@ done
 # devices zephyr_device.c and the test's shell backend tests/i2c_dw/zshell_os_impl.h), on the
 # same kernel and layer objects.  Twice: as the
 # default build (i2c0 only, CONFIG_I2C_DW_I2C0), and with CONFIG_I2C_DW_I2C1 too
-# (-DI2C_DW_I2C1=ON), whose run adds the tests of i2c1.  The host's cc reports -Wsign-compare
-# for two MIN()s of i2c_dw.c (an int count and a uint32_t one, as in Zephyr's i2c_dw.c; the
-# board's arm-none-eabi-gcc 15.2 with the same -Wextra does not).
+# (-DI2C_DW_I2C1=ON), whose run adds the tests of i2c1.
 i2cdir=../common/drivers/i2c_dw
 i2cinc=(-Itests/i2c_dw/pico_fake -I"$i2cdir" -I"$i2cdir/include" -I"$i2cdir/internal"
         -I"$i2cdir/port" -I"$i2cdir/port/freertos"
@@ -306,7 +304,7 @@ for variant in i2c0 i2c1; do
         obj="$out/i2c_${variant}_$(basename "$src" .c).o"
         extra=()
         case $src in
-            */i2c_dw_core.c) extra=(-include ../common/compat/port/generic/common_prelude.h -Wno-sign-compare) ;;
+            */i2c_dw_core.c) extra=(-include ../common/compat/port/generic/common_prelude.h) ;;
             */i2c_shell.c) extra=(-include ../common/compat/port/generic/common_prelude.h -Wno-sign-compare
                                   -Wno-unused-parameter -DCONFIG_I2C_SHELL_BUFFER_SIZE=64
                                   -DCONFIG_LOG_DEFAULT_LEVEL=3) ;;

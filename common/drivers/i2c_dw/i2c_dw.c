@@ -98,6 +98,10 @@
  * A transfer is the Zephyr one with the speed class as an argument (the
  * OS's part keeps what i2c_configure() set, or takes it from the
  * messages) and 7-bit addresses only (the OS's part refuses others).
+ * In i2c_dw_data_ask(), rx_buffer_depth is cast to the type of
+ * dw->request_bytes in the first MIN(), so that the comparison does not mix
+ * signedness whichever MIN() the OS's build provides (the same result:
+ * the depth is positive).
  */
 
 #include "i2c_dw_os.h"
@@ -283,7 +287,7 @@ static inline void i2c_dw_data_ask(struct i2c_dw_dev_config *dw)
 	tx_empty = tx_buffer_depth - read_txflr(reg_base);
 
 	/* Figure out how many bytes we can request */
-	cnt = MIN(rx_buffer_depth, dw->request_bytes);
+	cnt = MIN((uint32_t)rx_buffer_depth, dw->request_bytes);
 	cnt = MIN(MIN(tx_empty, rx_empty), cnt);
 
 	/* TX_EMPTY is level-triggered. When the RX FIFO has no safe space,

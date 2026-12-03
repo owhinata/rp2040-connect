@@ -135,13 +135,9 @@ build() {
             */log/log_ram.c|*/log/log_ring.c|*/zshell.c|*/subcmd.c|*/fnmatch.c|*/getopt*.c|\
             */dmesg_shell.c|*/i2c_dma_shell.c|*/app/app_main.c) extra=(-include "$prelude") ;;
             # As lib/i2c-dw/i2c_dw.cmake builds the core, with the register
-            # accessors to the simulation (tests/i2c_dw).  The core's MIN() of
-            # an int and a uint32_t is the Pico SDK's on the board, from a
-            # system header (no -Wsign-compare there); here common/compat's.
+            # accessors to the simulation (tests/i2c_dw).
             */i2c_dw/contiki_core.c) extra=(-include "$prelude" -include i2c_dw_registers_hooked.h
-                                            -Wno-unused-function -Wno-sign-compare) ;;
-            # The reference (tests/i2c_dw/ref.c): the same MIN().
-            */drivers/i2c_dw/i2c_dw.c) extra=(-Wno-sign-compare) ;;
+                                            -Wno-unused-function) ;;
             # ST's register driver, as the firmware builds it.
             */lsm6dso_STdC/lsm6dso_reg.c) extra=(-w) ;;
             # As lib/mqtt/mqtt.cmake builds the MQTT client.
