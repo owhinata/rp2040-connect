@@ -179,7 +179,7 @@ function(pico_sdk_usb_console target)
     COMPILE_OPTIONS "-include;${PICO_SDK_PRELUDE}"
   )
 
-  # The name under /dev/serial/by-id (the build's flash.sh looks for it).
+  # The name under /dev/serial/by-id (script/flash_uf2.sh looks for it).
   # The Pico SDK cuts USB strings to USBD_DESC_STR_MAX - 1 characters (19 by
   # default).
   target_compile_definitions(${target} PRIVATE

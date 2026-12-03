@@ -1,7 +1,7 @@
 # The coding style of the sources under threadx/app/, threadx/port/,
 # threadx/tests/ and common/drivers/*/port/threadx/: the Zephyr project's
 # .clang-format (Zephyr v4.5.0), unchanged below this comment, as
-# freertos/.clang-format.  Applied by threadx/script/format.sh.
+# freertos/.clang-format.  Applied to the files of threadx/format.cmake.
 #
 # SPDX-License-Identifier: Apache-2.0
 #

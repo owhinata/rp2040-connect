@@ -2,7 +2,7 @@
 # Fetching what the builds on the Pico SDK (freertos/, threadx/, contiki/)
 # build with, at configure time: the Raspberry Pi Pico SDK, the Arm GNU
 # Toolchain and their kernels' trees, and the clang-format of their
-# format.sh.  Nothing of it is in Git.  This file holds the logic only and
+# format.cmake.  Nothing of it is in Git.  This file holds the logic only and
 # does nothing when included; the versions and hashes are each OS's own,
 # in the files that call it:
 #
@@ -271,7 +271,7 @@ endfunction()
 #   cmake [-DFETCH=<what>] -P <OS>/pico-sdk.cmake
 #                                  from a script: <what> is a list of
 #                                  pico-sdk, toolchain and clang-format
-#                                  (<OS>/.venv; format.sh), by default
+#                                  (<OS>/.venv; format.cmake), by default
 #                                  "pico-sdk;toolchain"; the exit status is
 #                                  not 0 when one cannot be had
 macro(pico_sdk_fetch)

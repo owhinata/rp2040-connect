@@ -30,7 +30,7 @@ everything in place no network is needed. No environment variable is needed eith
 | `freertos/pico-sdk` | The Raspberry Pi Pico SDK and, of its submodules, TinyUSB (for the USB console) | tag `2.3.1` (shallow clone) |
 | `freertos/FreeRTOS-Kernel` | The FreeRTOS kernel | tag `V11.3.3` (shallow clone) |
 | `freertos/toolchain/` | Arm GNU Toolchain (arm-none-eabi, for x86_64 Linux) | 15.2.Rel1 (SHA-256 checked) |
-| `freertos/.venv` | A Python venv (`clang-format`, used for formatting; made by `format.sh`) | clang-format 18.1.3 (PyPI) |
+| `freertos/.venv` | A Python venv (`clang-format`, used for formatting; made by the targets `format` and `format-check`) | clang-format 18.1.3 (PyPI) |
 
 The versions and hashes are pinned in `freertos/pico-sdk.cmake` (the Pico SDK, the toolchain, `clang-format`) and
 `freertos/FreeRTOS-Kernel.cmake` (the kernel). What is fetched is not tracked by Git.
@@ -74,8 +74,11 @@ No board is needed. It uses the kernel (fetched when missing by `freertos/FreeRT
 ## Flashing
 
 ```bash
-freertos/script/flash.sh [--build] [--wait SEC] [--dry-run] [UF2]
+cd freertos
+cmake --build --preset usb-console --target flash
 ```
+
+The target builds the UF2 first and runs `script/flash_uf2.sh --target freertos` with it.
 
 1. If there is an `RPI-RP2` drive (an RP2040 in BOOTSEL), the UF2 is copied to it.
 2. Otherwise, if the USB console of one of the builds (Zephyr, NuttX, FreeRTOS, ThreadX, Embassy) is there, the script
@@ -83,14 +86,15 @@ freertos/script/flash.sh [--build] [--wait SEC] [--dry-run] [UF2]
    while another program has the console open).
 3. If neither is there, or the shell does not answer, it explains how to enter BOOTSEL and waits for the drive.
 
-`--dry-run` only prints what would be done. The work is done by `script/flash_uf2.sh`, shared by the four OS builds and the Embassy build.
+`script/flash_uf2.sh --target freertos [--build] [--wait SEC] [--dry-run] [UF2]` run by hand takes the options
+(`--dry-run` only prints what would be done). The script is shared with the other builds.
 
 After the copy it prints the path of the USB console (`/dev/serial/by-id/usb-*FreeRTOS_USB_Console*`).
 
 Entering BOOTSEL:
 
 - With this firmware running: the `bootsel` command.
-- With the Zephyr or NuttX build running: the `bootsel` command of its shell (`flash.sh` sends it). With an image from before
+- With the Zephyr or NuttX build running: the `bootsel` command of its shell (the target `flash` sends it). With an image from before
   2026-11-18, press the RESET button twice quickly; if that does not work, connect REC to GND and press RESET.
 - With the OpenMV build running: run `import machine; machine.bootloader()` in the REPL.
 
@@ -181,7 +185,8 @@ The console is the USB CDC ACM port (UART0 is not used). Opening a terminal show
 | `port/pico_sdk/` of the parts of `../common/` | What the builds on the Pico SDK share: the USB serial console and the standard output, the KV flash, GPIO, the drivers' SPI, DMA and pins, and the cmake files that bring them into the build. The steps of the start that `main()` calls and the command table are in `../common/app/port/pico_sdk/`; the idle pass, the fatal errors and the interrupt stack in `../common/compat/port/pico_sdk/` |
 | `../common/drivers/<driver>/port/freertos/` | The drivers' waits and locks |
 | `tests/` | Host tests |
-| `script/` | `flash.sh`, `format.sh`, `host_tests.sh` |
+| `script/` | `host_tests.sh` |
+| `format.cmake` | The sources the targets `format` and `format-check` cover |
 | `CMakeLists.txt`, `CMakePresets.json` | The top of the build (the Pico SDK, then `app/APP`) and its presets |
 | `pico-sdk.cmake`, `FreeRTOS-Kernel.cmake` | The versions and hashes of what the build fetches (the Pico SDK, the toolchain, `clang-format`; the kernel) |
 
@@ -189,4 +194,5 @@ The internals (the tasks, the differences from the Zephyr and NuttX builds) are 
 [`design/freertos-port.md`](../design/freertos-port.md), the compatibility layer in [`common/compat/README.md`](../common/compat/README.md). The key-value store is saved and restored with `script/kv_transfer.py`
 at the root (`backup --usb`, `restore --usb`).
 
-Sources are formatted with `freertos/script/format.sh` (`--check` only checks).
+Sources are formatted with `cmake --build --preset usb-console --target format` (`--target format-check` only checks;
+without a build directory `cmake -DFORMAT=check -P freertos/format.cmake`).

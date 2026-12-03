@@ -11,7 +11,8 @@
 #                          the SDK and the toolchain when missing and sets
 #                          PICO_SDK_PATH and PICO_TOOLCHAIN_PATH
 #   cmake -DFETCH=clang-format -P <this file>
-#                          from contiki/script/format.sh
+#                          from contiki/format.cmake (the targets format and
+#                          format-check)
 #
 # Contiki-NG itself is fetched by contiki/contiki-ng.cmake.  The versions
 # are those of the FreeRTOS and ThreadX builds (freertos/pico-sdk.cmake,
@@ -29,7 +30,7 @@ pico_sdk_fetch(
   # next to the archive (.sha256asc).
   ARM_GNU_VERSION 15.2.rel1
   ARM_GNU_SHA256 597893282ac8c6ab1a4073977f2362990184599643b4c5ee34870a8215783a16
-  # clang-format, the formatter of contiki/script/format.sh (PyPI's build
+  # clang-format, the formatter of contiki/format.cmake (PyPI's build
   # of LLVM's clang-format, in a Python venv).
   CLANG_FORMAT_VERSION 18.1.3
 )

@@ -23,7 +23,7 @@ Zephyr 版・NuttX 版・FreeRTOS 版と同じく、LSM6DSOX の RAW データ�
 
 環境構築の手順はありません。ビルドの構成のときに、足りないものを CMake が `threadx/` の下に取得します: Pico SDK と
 Arm GNU Toolchain（`threadx/pico-sdk.cmake`）、ThreadX（`threadx/threadx.cmake`）、ST の LSM6DSO のレジスター定義。`picotool` は
-最初のビルドで、`clang-format` は `format.sh` が取得します。バージョンとハッシュはそれぞれのファイルで固定しています。取得したものは
+最初のビルドで、`clang-format` はターゲット `format`・`format-check` が取得します。バージョンとハッシュはそれぞれのファイルで固定しています。取得したものは
 Git の管理外で、環境変数は要りません。
 
 ## ビルド
@@ -62,10 +62,12 @@ threadx/script/host_tests.sh [-v]
 ## 書き込み
 
 ```bash
-threadx/script/flash.sh [--build] [--wait 秒] [--dry-run] [UF2]
+cd threadx
+cmake --build --preset usb-console --target flash
 ```
 
-4 つの OS のファームウェアと Embassy 版で共通の `script/flash_uf2.sh` です。`RPI-RP2` ドライブがあれば UF2 をコピーし、無ければ、
+このターゲットは UF2 を先にビルドし、それを渡して `script/flash_uf2.sh --target threadx` を実行します（ほかの OS の
+ファームウェアと共通。直接実行すると `--build`・`--wait 秒`・`--dry-run`・別の UF2 も指定できます）。`RPI-RP2` ドライブがあれば UF2 をコピーし、無ければ、
 動いているファームウェアの USB のシェルに `bootsel` を送ってドライブを待ちます（コンソールを別のプログラムで開いているときは
 送りません）。コピーのあと、USB コンソール（`/dev/serial/by-id/usb-*ThreadX_USB_Console*`）のパスを表示します。
 
@@ -91,6 +93,7 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 | `../common/` の各部品の `port/pico_sdk/` | Pico SDK の上の OS で共有する部分（FreeRTOS 版と同じ） |
 | `../common/drivers/<ドライバー>/port/threadx/` | ドライバーの待ちとロック |
 | `tests/` | ホストテストと、実機の試験用のファームウェア `board_kernel`（[`design/threadx-port-ja.md`](../design/threadx-port-ja.md)） |
-| `script/` | `flash.sh`、`format.sh`、`host_tests.sh` |
+| `script/` | `host_tests.sh` |
+| `format.cmake` | ターゲット `format`・`format-check` が対象にするソース |
 | `CMakeLists.txt`、`CMakePresets.json` | ビルドの最上位（Pico SDK、続いて `app/APP`）とそのプリセット |
 | `pico-sdk.cmake`、`threadx.cmake` | 取得するもののバージョンとハッシュ（Pico SDK、ツールチェーン、`clang-format`。カーネル） |

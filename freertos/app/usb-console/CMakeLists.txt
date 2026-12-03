@@ -24,7 +24,7 @@ get_filename_component(COMMON_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../common ABSO
 set(PICO_SDK_OS freertos)
 # FreeRTOSConfig.h.
 set(PICO_SDK_OS_APP_DIRS ${CMAKE_CURRENT_LIST_DIR})
-# The name under /dev/serial/by-id (freertos/script/flash.sh looks for it).
+# The name under /dev/serial/by-id (script/flash_uf2.sh looks for it).
 set(PICO_SDK_USB_PRODUCT "FreeRTOS USB Console")
 # The NINA core's FreeRTOS binding (its locks, waits and READY's interrupt)
 # runs from RAM with the shared code (ram_code.cmake).

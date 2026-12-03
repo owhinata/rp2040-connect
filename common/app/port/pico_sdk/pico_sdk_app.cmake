@@ -16,6 +16,13 @@
 #
 #   cmake --preset usb-console          (in <OS>/)
 #   cmake --build --preset usb-console
+#   cmake --build --preset usb-console --target flash
+#
+# The target "flash" (not part of "all") builds the firmware and writes
+# APP.uf2 to the board with script/flash_uf2.sh --target <OS> (the
+# project's name), which sends "bootsel" to whichever of the builds is
+# running.  Its other options (--wait, --dry-run) are those of
+# script/flash_uf2.sh, run by hand.
 
 if(CMAKE_SCRIPT_MODE_FILE)
   # After each build (cmake -P this file): the image's sizes and the UF2.
@@ -66,4 +73,11 @@ macro(pico_sdk_app)
     VERBATIM
   )
   add_dependencies(${APP}_size ${APP})
+
+  add_custom_target(flash
+    COMMAND ${CMAKE_SOURCE_DIR}/../script/flash_uf2.sh --target ${PROJECT_NAME}
+            ${CMAKE_BINARY_DIR}/${APP}.uf2
+    USES_TERMINAL VERBATIM
+  )
+  add_dependencies(flash ${APP}_size)
 endmacro()

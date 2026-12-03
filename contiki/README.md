@@ -24,7 +24,7 @@ As for the [FreeRTOS build](../freertos/README.md) (a Linux PC, `git`, `python3`
 
 None. CMake fetches what is missing under `contiki/` when a build is configured: the Pico SDK and the Arm
 GNU Toolchain (`contiki/pico-sdk.cmake`) and Contiki-NG (`contiki/contiki-ng.cmake`); `picotool` is fetched at
-the first build and `clang-format` by `format.sh`. Each version is fixed in its file. What is fetched is not
+the first build and `clang-format` by the target `format` or `format-check`. Each version is fixed in its file. What is fetched is not
 in Git. No environment variable is needed.
 
 ## Build
@@ -44,6 +44,9 @@ path. `cmake --workflow --preset usb-console` runs both steps. The presets are i
 - `cmake --build --preset usb-console -j N` sets the jobs (16 by default), `-v` shows the commands.
 - The image holds the day of the build (the Pico SDK's binary info). For an image that does not depend on it:
   `SOURCE_DATE_EPOCH=<seconds> cmake --build --preset usb-console`.
+- Formatting (the list is `contiki/format.cmake`): `cmake --build --preset usb-console --target format-check`
+  names the files that differ, `--target format` rewrites them. Without a build directory:
+  `cmake -DFORMAT=check -P contiki/format.cmake` (and without `-DFORMAT=check` to rewrite).
 
 ## Host tests
 
@@ -64,10 +67,12 @@ fakes of the Pico SDK and the flash, and run them (about a minute). No board is 
 ## Flashing
 
 ```bash
-contiki/script/flash.sh [--build] [--wait SEC] [--dry-run] [UF2]
+cd contiki
+cmake --build --preset usb-console --target flash
 ```
 
-This is `script/flash_uf2.sh`, shared with the other builds. If an `RPI-RP2` drive is present, it copies the
+The target builds the UF2 first and runs `script/flash_uf2.sh --target contiki` with it (shared with the other
+builds; run by hand it also takes `--wait SEC`, `--dry-run` and another UF2). If an `RPI-RP2` drive is present, it copies the
 UF2 to it; otherwise it sends `bootsel` to the USB shell of the running firmware and waits for the drive (not
 when another program has the console open). After the copy it prints the USB console's path
 (`/dev/serial/by-id/usb-*Contiki-NG_USB_Console*`).
@@ -163,4 +168,5 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
 | `patches/contiki-ng/` | The local patches of Contiki-NG (the hooks around a process's call, for `ps`) |
 | `tests/` | The host tests and the Pico SDK's fakes |
 | `CMakeLists.txt`, `CMakePresets.json` | The top of the build (the Pico SDK, then `app/APP`) and its presets |
-| `script/` | `flash.sh`, `format.sh`, `host_tests.sh` |
+| `format.cmake` | The sources the targets `format` and `format-check` cover |
+| `script/` | `host_tests.sh` |

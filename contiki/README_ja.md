@@ -21,8 +21,8 @@ KV、異常停止の記録、I2C0（`i2c`、`i2c_dma`）、LSM6DSOX と IMU の�
 ## 環境構築
 
 要りません。ビルドの構成のときに、足りないものを CMake が `contiki/` の下に取得します: Pico SDK と Arm GNU Toolchain
-（`contiki/pico-sdk.cmake`）、Contiki-NG（`contiki/contiki-ng.cmake`）。`picotool` は最初のビルドで、`clang-format` は `format.sh` が
-取得します。バージョンはそれぞれのファイルの中で固定しています。取得したものは Git の管理外です。環境変数は要りません。
+（`contiki/pico-sdk.cmake`）、Contiki-NG（`contiki/contiki-ng.cmake`）。`picotool` は最初のビルドで、`clang-format` はターゲット
+`format`・`format-check` が取得します。バージョンはそれぞれのファイルの中で固定しています。取得したものは Git の管理外です。環境変数は要りません。
 
 ## ビルド
 
@@ -41,6 +41,9 @@ cmake --build --preset usb-console
 - `cmake --build --preset usb-console -j N` でジョブの数（既定は 16）、`-v` でコマンドを表示します。
 - イメージにはビルドした日付が入ります（Pico SDK の binary info）。日付によらないイメージにするには
   `SOURCE_DATE_EPOCH=<秒> cmake --build --preset usb-console`。
+- 整形（対象の一覧は `contiki/format.cmake`）: `cmake --build --preset usb-console --target format-check` が違うファイルを
+  表示し、`--target format` が書き直します。ビルドのディレクトリーが無くても `cmake -DFORMAT=check -P contiki/format.cmake`
+  で検査できます（`-DFORMAT=check` を付けなければ書き直し）。
 
 ## ホストテスト
 
@@ -55,10 +58,12 @@ Contiki-NG のカーネルとプラットフォーム（時計、イベントタ
 ## 書き込み
 
 ```bash
-contiki/script/flash.sh [--build] [--wait 秒] [--dry-run] [UF2]
+cd contiki
+cmake --build --preset usb-console --target flash
 ```
 
-ほかの OS のファームウェアと共通の `script/flash_uf2.sh` です。`RPI-RP2` ドライブがあれば UF2 をコピーし、無ければ、
+このターゲットは UF2 を先にビルドし、それを渡して `script/flash_uf2.sh --target contiki` を実行します（ほかの OS のファームウェアと共通。
+手で実行すると `--wait 秒`・`--dry-run`・別の UF2 も指定できます）。`RPI-RP2` ドライブがあれば UF2 をコピーし、無ければ、
 動いているファームウェアの USB のシェルに `bootsel` を送ってドライブを待ちます（コンソールを別のプログラムで開いているときは
 送りません）。コピーのあと、USB コンソール（`/dev/serial/by-id/usb-*Contiki-NG_USB_Console*`）のパスを表示します。
 
@@ -145,4 +150,5 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 | `patches/contiki-ng/` | Contiki-NG へのローカルのパッチ（`ps` のためのプロセスの呼び出しのフック） |
 | `tests/` | ホストテストと、Pico SDK の偽物 |
 | `CMakeLists.txt`、`CMakePresets.json` | ビルドの最上位（Pico SDK、続いて `app/APP`）とそのプリセット |
-| `script/` | `flash.sh`、`format.sh`、`host_tests.sh` |
+| `format.cmake` | ターゲット `format`・`format-check` が対象にするソース |
+| `script/` | `host_tests.sh` |

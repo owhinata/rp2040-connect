@@ -30,7 +30,7 @@ Zephyr 版・NuttX 版と同じく、LSM6DSOX の RAW データを 6667 Hz で�
 | `freertos/pico-sdk` | Raspberry Pi Pico SDK と、そのサブモジュールのうち TinyUSB（USB コンソール用） | タグ `2.3.1`（shallow clone） |
 | `freertos/FreeRTOS-Kernel` | FreeRTOS カーネル | タグ `V11.3.3`（shallow clone） |
 | `freertos/toolchain/` | Arm GNU Toolchain（arm-none-eabi、x86_64 Linux 用） | 15.2.Rel1（SHA-256 を検証） |
-| `freertos/.venv` | Python の venv（整形に使う `clang-format`。`format.sh` が作る） | clang-format 18.1.3（PyPI） |
+| `freertos/.venv` | Python の venv（整形に使う `clang-format`。ターゲット `format`・`format-check` が作る） | clang-format 18.1.3（PyPI） |
 
 バージョンとハッシュは `freertos/pico-sdk.cmake`（Pico SDK、ツールチェーン、`clang-format`）と `freertos/FreeRTOS-Kernel.cmake`
 （カーネル）で固定しています。取得したものは Git の管理外です。
@@ -73,22 +73,26 @@ freertos/script/host_tests.sh [-v]
 ## 書き込み
 
 ```bash
-freertos/script/flash.sh [--build] [--wait 秒] [--dry-run] [UF2]
+cd freertos
+cmake --build --preset usb-console --target flash
 ```
+
+このターゲットは UF2 を先にビルドし、それを渡して `script/flash_uf2.sh --target freertos` を実行します。
 
 1. `RPI-RP2` ドライブ（BOOTSEL モードの RP2040）があれば、そこへ UF2 をコピーします。
 2. 無くて、4 つの OS のファームウェアと Embassy 版（Zephyr 版、NuttX 版、FreeRTOS 版、ThreadX 版、Embassy 版）のどれかの USB コンソールがあれば、`bootsel` コマンドを送ってドライブを
    待ちます。操作は要りません（コンソールを別のプログラムで開いているときは送りません）。
 3. どちらも無いか、シェルが応答しなければ、BOOTSEL への入り方を表示してドライブを待ちます。
 
-`--dry-run` は、何をするかを表示するだけです。本体は 4 つの OS のファームウェアと Embassy 版で共通の `script/flash_uf2.sh` です。
+`script/flash_uf2.sh --target freertos [--build] [--wait 秒] [--dry-run] [UF2]` を直接実行すると、オプションを指定できます
+（`--dry-run` は、何をするかを表示するだけ）。このスクリプトは、ほかの OS のファームウェアと共通です。
 
 コピーのあと、USB コンソール（`/dev/serial/by-id/usb-*FreeRTOS_USB_Console*`）のパスを表示します。
 
 BOOTSEL への入り方:
 
 - このファームウェアが動いているとき: `bootsel` コマンド。
-- Zephyr 版・NuttX 版が動いているとき: そのシェルの `bootsel` コマンド（`flash.sh` が自動で送ります）。2026-11-18 より前のイメージでは、RESET ボタンを
+- Zephyr 版・NuttX 版が動いているとき: そのシェルの `bootsel` コマンド（ターゲット `flash` が自動で送ります）。2026-11-18 より前のイメージでは、RESET ボタンを
   素早く 2 回押します。効かなければ、REC を GND につないで RESET を押します。
 - OpenMV 版が動いているとき: REPL で `import machine; machine.bootloader()` を実行します。
 
@@ -169,11 +173,13 @@ USB の CDC ACM ポートがコンソールです（UART0 は使いません）�
 | `../common/` の各部品の `port/pico_sdk/` | Pico SDK の上の OS で共有する部分: コンソールの USB シリアルと標準出力、KV のフラッシュ、GPIO、ドライバーの SPI・DMA・ピン、ビルドに入れる cmake。`main()` が呼ぶ起動の各段階とコマンドの表は `../common/app/port/pico_sdk/`、アイドル・異常停止・割り込みスタックは `../common/compat/port/pico_sdk/` |
 | `../common/drivers/<ドライバー>/port/freertos/` | ドライバーの待ちとロック |
 | `tests/` | ホストテスト |
-| `script/` | `flash.sh`、`format.sh`、`host_tests.sh` |
+| `script/` | `host_tests.sh` |
+| `format.cmake` | ターゲット `format`・`format-check` が対象にするソース |
 | `CMakeLists.txt`、`CMakePresets.json` | ビルドの最上位（Pico SDK、続いて `app/APP`）とそのプリセット |
 | `pico-sdk.cmake`、`FreeRTOS-Kernel.cmake` | 取得するもののバージョンとハッシュ（Pico SDK、ツールチェーン、`clang-format`。カーネル） |
 
 内部の説明（タスクの一覧、Zephyr 版・NuttX 版との違い）は [`design/freertos-port-ja.md`](../design/freertos-port-ja.md)、互換層は [`common/compat/README_ja.md`](../common/compat/README_ja.md) にあります。
 KV の退避と書き戻しは、ルートの `script/kv_transfer.py`（`backup --usb`、`restore --usb`）でできます。
 
-ソースの整形は `freertos/script/format.sh`（`--check` で検査だけ）です。
+ソースの整形は `cmake --build --preset usb-console --target format`（`--target format-check` で検査だけ。ビルドの
+ディレクトリーが無ければ `cmake -DFORMAT=check -P freertos/format.cmake`）です。

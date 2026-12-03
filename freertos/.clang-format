@@ -1,7 +1,7 @@
 # The coding style of the sources under freertos/app/, freertos/port/ and
 # freertos/tests/: the Zephyr project's
-# .clang-format (Zephyr v4.5.0), unchanged below this comment.  Applied by
-# freertos/script/format.sh.
+# .clang-format (Zephyr v4.5.0), unchanged below this comment.  Applied to
+# the files of freertos/format.cmake.
 #
 # SPDX-License-Identifier: Apache-2.0
 #

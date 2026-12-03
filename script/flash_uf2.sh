@@ -3,14 +3,15 @@
 # Write a UF2 image to the Arduino Nano RP2040 Connect through the RP2040
 # USB bootloader (BOOTSEL, the RPI-RP2 drive).  No sudo.
 #
-# The shared part of zephyr/script/flash.sh, nuttx/script/flash.sh,
-# freertos/script/flash.sh, threadx/script/flash.sh,
-# embassy/script/flash.sh and contiki/script/flash.sh, which run it with
-# --target.  Whichever of these
+# Run with --target by zephyr/script/flash.sh, nuttx/script/flash.sh and
+# embassy/script/flash.sh, and by the target "flash" of the builds on the
+# Pico SDK (freertos/, threadx/, contiki/:
+# common/app/port/pico_sdk/pico_sdk_app.cmake).  Whichever of these
 # builds is running, its shell's "bootsel" command restarts the board into
 # BOOTSEL, so any of them can be written over any other.
 #
 #   script/flash_uf2.sh --target nuttx [--build] [UF2]
+#   script/flash_uf2.sh --target freertos [--build] [--dry-run] [UF2]
 #   script/flash_uf2.sh other.uf2         any RP2040 UF2 (OpenMV, ...)
 #
 # See the "Flashing" sections of the READMEs.
@@ -56,7 +57,10 @@ bootsel_s=15                 # for the drive after "bootsel"
 usage() {
   local prog=script/flash_uf2.sh def="(required)" cons="a USB console of these builds"
   if [[ -n "$target" ]]; then
-    prog="${target}/script/flash.sh"
+    case "$target" in
+      zephyr | nuttx | embassy) prog="${target}/script/flash.sh" ;;
+      *) prog="script/flash_uf2.sh --target ${target}" ;;
+    esac
     def="(default: ${build_uf2[$target]#"${repo}/"})"
     cons="the ${build_name[$target]} USB console"
   fi
@@ -114,6 +118,11 @@ if [[ -n "$target" && -z "${build_name[$target]:-}" ]]; then
   printf 'Unknown target: %s (zephyr, nuttx, freertos, threadx, embassy or contiki)\n' "$target" >&2
   exit 2
 fi
+# The name in messages: the build's flash.sh, or this script.
+case "$target" in
+  zephyr | nuttx | embassy) me="${target}/script/flash.sh" ;;
+  *) me=script/flash_uf2.sh ;;
+esac
 if (( help )); then
   usage
   exit 0
@@ -125,9 +134,9 @@ if [[ -z "$target" ]]; then
 fi
 [[ -n "$uf2" ]] || uf2="${build_uf2[$target]}"
 
-die() { printf 'flash.sh: %s\n' "$*" >&2; exit 1; }
-note() { printf 'flash.sh: %s\n' "$*"; }
-plan() { printf 'flash.sh: [dry-run] would %s\n' "$*"; }
+die() { printf '%s: %s\n' "$me" "$*" >&2; exit 1; }
+note() { printf '%s: %s\n' "$me" "$*"; }
+plan() { printf '%s: [dry-run] would %s\n' "$me" "$*"; }
 
 run_build() {
   case "$target" in
@@ -243,7 +252,7 @@ pick_drive() {
   done < <(find_drives)
   (( ${#lines[@]} )) || return 1
   if (( ${#lines[@]} > 1 )); then
-    printf 'flash.sh: more than one %s drive:\n' "$drive_label" >&2
+    printf '%s: more than one %s drive:\n' "$me" "$drive_label" >&2
     printf '  %s\n' "${lines[@]//$'\t'/ on }" >&2
     die "connect only the board to be written"
   fi
@@ -280,9 +289,9 @@ mount_drive() {
   note "${drive_dev} is not mounted; mounting it with udisksctl"
   if ! "$udisksctl_cmd" mount -b "$drive_dev" --no-user-interaction; then
     pick_drive && [[ -n "$drive_mnt" ]] && return 0   # mounted by someone else meanwhile
-    printf 'flash.sh: could not mount %s without sudo.\n' "$drive_dev" >&2
+    printf '%s: could not mount %s without sudo.\n' "$me" "$drive_dev" >&2
     printf '  Mount it from the file manager, or run: udisksctl mount -b %s\n' "$drive_dev" >&2
-    die "then run flash.sh again"
+    die "then run ${me} again"
   fi
   # The mount point shows up in lsblk a moment later.
   for (( tries = 0; tries < 10; tries++ )); do
@@ -290,7 +299,7 @@ mount_drive() {
     [[ -n "$drive_mnt" ]] && return 0
     sleep 0.5
   done
-  die "${drive_dev} was mounted but lsblk shows no mount point; mount it by hand and run flash.sh again"
+  die "${drive_dev} was mounted but lsblk shows no mount point; mount it by hand and run ${me} again"
 }
 
 # Consoles -----------------------------------------------------------------------------
@@ -366,7 +375,7 @@ send_bootsel() {  # device
 
 manual_bootsel_help() {
   cat <<EOF
-flash.sh: put the board into BOOTSEL by hand:
+${me}: put the board into BOOTSEL by hand:
   - with a firmware of this repository running: type "bootsel" in its shell;
   - with the OpenMV (MicroPython) firmware: import machine; machine.bootloader()
     in the REPL;
@@ -509,8 +518,8 @@ if consoles="$(wait_for_console "$wait_s")"; then
   exit 0
 fi
 if pick_drive; then
-  printf 'flash.sh: the %s drive is still there after %s s; the image was not taken.\n' "$drive_label" "$wait_s" >&2
-  printf '  Check that no other program or person is writing to the same drive, then run flash.sh again.\n' >&2
+  printf '%s: the %s drive is still there after %s s; the image was not taken.\n' "$me" "$drive_label" "$wait_s" >&2
+  printf '  Check that no other program or person is writing to the same drive, then run %s again.\n' "$me" >&2
   exit 1
 fi
 others="$(list_byid 'usb-*')"

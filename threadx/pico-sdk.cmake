@@ -11,7 +11,8 @@
 #                          the SDK and the toolchain when missing and sets
 #                          PICO_SDK_PATH and PICO_TOOLCHAIN_PATH
 #   cmake -DFETCH=clang-format -P <this file>
-#                          from threadx/script/format.sh
+#                          from threadx/format.cmake (the targets format and
+#                          format-check)
 #
 # The ThreadX kernel is fetched by threadx/threadx.cmake.  The versions
 # are those of the FreeRTOS and Contiki-NG builds (freertos/pico-sdk.cmake,
@@ -29,7 +30,7 @@ pico_sdk_fetch(
   # next to the archive (.sha256asc).
   ARM_GNU_VERSION 15.2.rel1
   ARM_GNU_SHA256 597893282ac8c6ab1a4073977f2362990184599643b4c5ee34870a8215783a16
-  # clang-format, the formatter of threadx/script/format.sh (PyPI's build
+  # clang-format, the formatter of threadx/format.cmake (PyPI's build
   # of LLVM's clang-format, in a Python venv).
   CLANG_FORMAT_VERSION 18.1.3
 )

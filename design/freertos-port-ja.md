@@ -242,7 +242,8 @@ FreeRTOS 版が自分で持つファイルは `freertos/` にあり、FreeRTOS �
 | `common/drivers/nina/port/freertos/` | NINA のコアの FreeRTOS 向けのグルーコード（`nina_os.c`）と SPI の DMA の待ち（`nina_bus_dma_os_impl.h`） |
 | `freertos/tests/` | ホストテスト（下の「ホストテスト」） |
 | `freertos/pico-sdk.cmake`、`freertos/FreeRTOS-Kernel.cmake` | 構成のときに取得するもののバージョンとハッシュと、取得の呼び出し（下の「取得するもの」） |
-| `freertos/script/` | `flash.sh`、`format.sh`、`host_tests.sh` |
+| `freertos/format.cmake` | ターゲット `format`・`format-check` が対象にするソース（下の「ビルド」） |
+| `freertos/script/` | `host_tests.sh` |
 
 ### ビルド
 
@@ -264,6 +265,23 @@ cmake --build --preset usb-console               # 2 つまとめて: cmake --wo
 ELF は消えます。イメージにはビルドした日付が入ります（SDK の binary info の `__DATE__`）。コンパイラーは `SOURCE_DATE_EPOCH` があれば
 そこから日付を取るので、`SOURCE_DATE_EPOCH=<秒> cmake --build --preset usb-console` で日付によらないイメージになります。
 
+`all` に入らないターゲットが 3 つあります。
+
+```bash
+cmake --build --preset usb-console --target flash          # ビルドしてから UF2 をボードに書き込む
+cmake --build --preset usb-console --target format-check   # スタイルと違うファイルを表示する
+cmake --build --preset usb-console --target format         # それを書き直す
+```
+
+`flash`（`pico_sdk_app()` が加える）はファームウェアに依存し、`build/APP/APP.uf2` を渡して `script/flash_uf2.sh --target freertos` を
+実行します。このスクリプトのほかのオプション（`--wait`、`--dry-run`）は、手で実行するときのものです。`format` と `format-check` は
+`cmake -DFORMAT=fix|check -P freertos/format.cmake` を実行します。これはビルドのディレクトリーが無くても実行できます（`-DFORMAT=list` で
+ファイルを表示）。一覧は `freertos/format.cmake` が持ちます: このビルド自身のディレクトリーと、FreeRTOS 版がコンパイルしてほかの
+ビルドが整形しない共有のソース（各モジュールの `port/freertos`・`port/pico_sdk`・`port/generic`、互換層の汎用のカーネルの部分・シェルの
+エンジン・ネットワークの部分・Zephyr 以外のすべての OS がコンパイルする部分、`common/chip`）と、除くものとその理由です。一覧からファイルを
+集める処理と、`freertos/.clang-format` での clang-format の呼び出しは共有です（`common/app/port/pico_sdk/pico_sdk_format.cmake`）。
+ファイルはターゲットを実行するときに集めるので、ファイルを足しても構成し直す必要はありません。
+
 ### 取得するもの
 
 Pico SDK（`freertos/pico-sdk`。submodule は `lib/tinyusb` だけ）、Arm GNU Toolchain（`freertos/toolchain/arm-gnu-toolchain-<バージョン>`）、
@@ -276,7 +294,8 @@ FreeRTOS のカーネル（`freertos/FreeRTOS-Kernel`）、`clang-format`（`fre
   環境変数は読まないので、`cmake --preset` と `cmake --build` だけでファームウェアができます。
 - `freertos/port/freertos_kernel.cmake` が `freertos/FreeRTOS-Kernel.cmake` を読み込み、これがカーネルを取得して `FREERTOS_KERNEL_PATH` を
   決めます。`host_tests.sh` は同じファイルを `cmake -P` で実行します。
-- `format.sh` は `cmake -DFETCH=clang-format -P freertos/pico-sdk.cmake` を実行し、決めたバージョンの `clang-format` の venv を作ります。
+- `freertos/format.cmake`（ターゲット `format`・`format-check`）が、整形と検査のときに `FETCH=clang-format` で `freertos/pico-sdk.cmake` を
+  実行し、決めたバージョンの `clang-format` の venv を作ります（構成のときではありません）。
 
 処理は Pico SDK の上のビルドで共有し、`common/` の RP2040 の部分にあります（`common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake`:
 一時的な場所にクローンかダウンロードをし、確かめてからロックの中で名前を変えて置くので、途中で止まった取得を完了したものと取り違えない）。

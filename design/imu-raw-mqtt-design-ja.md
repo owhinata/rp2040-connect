@@ -132,7 +132,7 @@ NINA の SPI は、64 バイト以上の転送を DMA で行って呼んだス�
 
 確認した範囲（2026-11-17、実機。各 1 回）:
 
-- USB と Telnet のシェル、`flash.sh`（`bootsel` の自動送信）、`reboot`、異常停止の後の自動再起動と記録。
+- USB と Telnet のシェル、`script/flash_uf2.sh`（`bootsel` の自動送信）、`reboot`、異常停止の後の自動再起動と記録。
 - KV の読み書き・再起動後の保持・整理（消去）、NuttX 版が書いた KV と Wi-Fi の資格情報の読み込み。
 - NINA の転送、I2C0 と DMA の読み出し、LSM6DSOX の初期化と FIFO のストリーム。
 - Wi-Fi: 保存した資格情報での自動接続、スキャン後の復帰、手動切断の後に再接続しないこと、計測中の切断と再接続。
@@ -191,7 +191,7 @@ NINA の SPI は、64 バイト以上の転送を DMA で行って呼んだス�
 
 Rust で書き直したファームウェア（`embassy/`）。`common/` の C との一致はホストの差分テストで確かめている（[`embassy-port-ja.md`](embassy-port-ja.md)）。確認した範囲（2026-12-01、実機。各 1 回。送信と `cpu_active` は各 2 回）:
 
-- USB の列挙とプロンプト、行の編集・Tab・履歴・エラーの文言、`help`・`id`・`uptime`・`version`・`sleep`・`devmem`、`reboot`、`bootsel` と 1200 bps での BOOTSEL、`flash.sh` の往復。
+- USB の列挙とプロンプト、行の編集・Tab・履歴・エラーの文言、`help`・`id`・`uptime`・`version`・`sleep`・`devmem`、`reboot`、`bootsel` と 1200 bps での BOOTSEL、`script/flash_uf2.sh` の往復。
 - KV: RTOS のファームウェアが書いた KV の読み出し、`kv set`・`get`・`delete`、再起動後の保持、GC を通る書き込み（45 回、読み戻し一致）。FreeRTOS 版との相互の読み書き、保存済みの資格情報での接続、`script/kv_transfer.py backup --usb`。
 - I2C0: `i2c scan`、WHO_AM_I、DMA の読み出し（64・32 バイト）と DMA を切った同じ読み出し、`speed`、`recover` の失敗、NACK の `dmesg`。
 - NINA と Wi-Fi: MAC、`nina version`、起動後の自動接続、PC からの ping、`wifi status`・`scan`（接続を保つ）・`disconnect`・`cred auto_connect`。

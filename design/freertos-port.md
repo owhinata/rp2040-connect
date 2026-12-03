@@ -293,7 +293,8 @@ is `freertos/app/usb-console/src/`.
 | `common/drivers/nina/port/freertos/` | The NINA core's binding to FreeRTOS (`nina_os.c`) and the SPI DMA's wait (`nina_bus_dma_os_impl.h`) |
 | `freertos/tests/` | Host tests ("Host tests" below) |
 | `freertos/pico-sdk.cmake`, `freertos/FreeRTOS-Kernel.cmake` | The versions and hashes of what the build fetches at the configuration, and the calls that fetch it ("Fetched trees" below) |
-| `freertos/script/` | `flash.sh`, `format.sh`, `host_tests.sh` |
+| `freertos/format.cmake` | The sources the targets `format` and `format-check` cover ("The build" below) |
+| `freertos/script/` | `host_tests.sh` |
 
 ### The build
 
@@ -317,6 +318,25 @@ executable; when one fails, the build fails and the ELF is removed. The image ho
 SDK's binary info, `__DATE__`); the compiler takes it from `SOURCE_DATE_EPOCH` when that is set, so
 `SOURCE_DATE_EPOCH=<seconds> cmake --build --preset usb-console` gives an image that does not depend on the day.
 
+Three targets are not part of `all`:
+
+```bash
+cmake --build --preset usb-console --target flash          # build, then write the UF2 to the board
+cmake --build --preset usb-console --target format-check   # name the files that differ from the style
+cmake --build --preset usb-console --target format         # rewrite them
+```
+
+`flash` (from `pico_sdk_app()`) depends on the firmware and runs `script/flash_uf2.sh --target freertos` with
+`build/APP/APP.uf2`; the script's other options (`--wait`, `--dry-run`) are for running it by hand.
+`format` and `format-check` run `cmake -DFORMAT=fix|check -P freertos/format.cmake`, which can also be run
+without a build directory (`-DFORMAT=list` prints the files). `freertos/format.cmake` holds the list: the
+build's own directories, and the shared sources that the FreeRTOS build compiles and no other build formats
+(each module's `port/freertos`, `port/pico_sdk` and `port/generic`, the layer's generic kernel part, shell
+engine, network part and the parts every OS but Zephyr compiles, `common/chip`), with what it leaves out and
+why; the listing and the call of clang-format with `freertos/.clang-format` are shared
+(`common/app/port/pico_sdk/pico_sdk_format.cmake`). The files are listed when the target runs, so a new file
+needs no new configuration.
+
 ### Fetched trees
 
 The Pico SDK (`freertos/pico-sdk`, with only its submodule `lib/tinyusb`), the Arm GNU Toolchain
@@ -332,8 +352,9 @@ them when they are missing; with them in place no network is needed:
   alone build the firmware.
 - `freertos/port/freertos_kernel.cmake` includes `freertos/FreeRTOS-Kernel.cmake`, which fetches the kernel
   and sets `FREERTOS_KERNEL_PATH`; `host_tests.sh` runs the same file with `cmake -P`.
-- `format.sh` runs `cmake -DFETCH=clang-format -P freertos/pico-sdk.cmake`, which makes the venv with the
-  pinned `clang-format`.
+- `freertos/format.cmake` (the targets `format` and `format-check`) runs `freertos/pico-sdk.cmake` with
+  `FETCH=clang-format` when it formats or checks, which makes the venv with the pinned `clang-format` (not at
+  the configuration).
 
 The logic is shared by the builds on the Pico SDK, in the RP2040's part of `common/`
 (`common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake`: the clone or the download into a temporary place,

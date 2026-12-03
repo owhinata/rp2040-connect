@@ -28,7 +28,7 @@ set(PICO_SDK_OS threadx)
 # No directory of the application's for the include path: tx_user.h comes
 # with the kernel (threadx_kernel()).
 set(PICO_SDK_OS_APP_DIRS)
-# The name under /dev/serial/by-id (threadx/script/flash.sh looks for it).
+# The name under /dev/serial/by-id (script/flash_uf2.sh looks for it).
 set(PICO_SDK_USB_PRODUCT "ThreadX USB Console")
 # The NINA core's binding (its locks, waits and READY's interrupt) runs from
 # RAM with the shared code (ram_code.cmake), as in the FreeRTOS build.  The

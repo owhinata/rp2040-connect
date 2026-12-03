@@ -7,6 +7,9 @@
 #   cd threadx
 #   cmake --preset usb-console
 #   cmake --build --preset usb-console    (threadx/build/usb-console/usb-console.uf2)
+#   cmake --build --preset usb-console --target flash         write it to the board
+#   cmake --build --preset usb-console --target format-check  check the formatting
+#   cmake --build --preset usb-console --target format        rewrite it
 #   cmake --preset board_kernel           the kernel test firmware
 #   cmake --build --preset board_kernel   (tests/board_kernel)
 #
@@ -33,3 +36,7 @@ pico_sdk_init()
 # (common/app/port/pico_sdk/pico_sdk_app.cmake).
 include(${CMAKE_CURRENT_LIST_DIR}/../common/app/port/pico_sdk/pico_sdk_app.cmake)
 pico_sdk_app()
+
+# The targets format and format-check: the build's list of sources to
+# format (format.cmake, common/app/port/pico_sdk/pico_sdk_format.cmake).
+include(${CMAKE_CURRENT_LIST_DIR}/format.cmake)

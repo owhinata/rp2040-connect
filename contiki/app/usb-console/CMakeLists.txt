@@ -119,7 +119,7 @@ pico_set_linker_script_var(usb-console SCRATCH_X_LENGTH 0)
 pico_set_linker_script_var(usb-console SCRATCH_Y_ORIGIN 0x20040000)
 pico_set_linker_script_var(usb-console SCRATCH_Y_LENGTH 0x2000)
 
-# The name under /dev/serial/by-id (contiki/script/flash.sh looks for it).
+# The name under /dev/serial/by-id (script/flash_uf2.sh looks for it).
 # The Pico SDK cuts USB strings to USBD_DESC_STR_MAX - 1 characters (19 by
 # default).
 target_compile_definitions(usb-console PRIVATE

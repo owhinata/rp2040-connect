@@ -160,7 +160,7 @@ Not verified:
 
 Verified on the board (2026-11-17, once each):
 
-- The shell on USB and over Telnet, `flash.sh` (sending `bootsel` by itself), `reboot`, the automatic
+- The shell on USB and over Telnet, `script/flash_uf2.sh` (sending `bootsel` by itself), `reboot`, the automatic
   restart and the record after a fatal error.
 - KV reads and writes, keeping the values over a restart, garbage collection (erases), reading the KV and
   the Wi-Fi credentials the NuttX build wrote.
@@ -246,7 +246,7 @@ Not verified:
 
 The firmware rewritten in Rust (`embassy/`); its agreement with the C of `common/` is checked by host differential tests ([`embassy-port.md`](embassy-port.md)). Verified (2026-12-01, on the board, once each; sending and `cpu_active` twice):
 
-- USB enumeration and the prompt, line editing, Tab, history, error texts, `help`, `id`, `uptime`, `version`, `sleep`, `devmem`, `reboot`, `bootsel` and BOOTSEL at 1200 bps, `flash.sh` both ways.
+- USB enumeration and the prompt, line editing, Tab, history, error texts, `help`, `id`, `uptime`, `version`, `sleep`, `devmem`, `reboot`, `bootsel` and BOOTSEL at 1200 bps, `script/flash_uf2.sh` both ways.
 - KV: reading a store written by the RTOS builds, `kv set`, `get`, `delete`, keeping across a restart, writes through garbage collection (45, all read back); reading and writing each other's keys with the FreeRTOS build, connecting with the stored credentials, `script/kv_transfer.py backup --usb`.
 - I2C0: `i2c scan`, WHO_AM_I, DMA reads (64 and 32 bytes) and the same reads without DMA, `speed`, `recover` failing, the NACK line in `dmesg`.
 - NINA and Wi-Fi: MAC, `nina version`, the automatic connection after the start, ping from the PC, `wifi status`, `scan` (keeps the connection), `disconnect`, `cred auto_connect`.

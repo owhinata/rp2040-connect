@@ -1,7 +1,7 @@
 # The coding style of the sources under contiki/app/, contiki/platform/
 # and contiki/tests/: the Zephyr project's .clang-format (Zephyr v4.5.0),
-# unchanged below this comment, as threadx/.clang-format.  Applied by
-# contiki/script/format.sh.
+# unchanged below this comment, as threadx/.clang-format.  Applied to the
+# files of contiki/format.cmake.
 #
 # SPDX-License-Identifier: Apache-2.0
 #

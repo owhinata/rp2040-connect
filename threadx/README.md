@@ -24,7 +24,7 @@ and so on; about 1.5 GB of disk).
 
 There is no setup step. When a build is configured, CMake fetches what is missing under `threadx/`: the Pico SDK
 and the Arm GNU Toolchain (`threadx/pico-sdk.cmake`), ThreadX (`threadx/threadx.cmake`) and ST's register
-definitions of the LSM6DSO. `picotool` is fetched at the first build and `clang-format` by `format.sh`. The versions
+definitions of the LSM6DSO. `picotool` is fetched at the first build and `clang-format` by the targets `format` and `format-check`. The versions
 and hashes are pinned in those files. What is fetched is not tracked by Git, and no environment variable is needed.
 
 ## Build
@@ -64,10 +64,12 @@ in [`design/threadx-port.md`](../design/threadx-port.md#host-tests).
 ## Flashing
 
 ```bash
-threadx/script/flash.sh [--build] [--wait seconds] [--dry-run] [UF2]
+cd threadx
+cmake --build --preset usb-console --target flash
 ```
 
-This is `script/flash_uf2.sh`, shared by the four OS builds and the Embassy build. With an `RPI-RP2` drive it copies the UF2; without
+The target builds the UF2 first and runs `script/flash_uf2.sh --target threadx` with it (shared with the other builds;
+run by hand it also takes `--build`, `--wait seconds`, `--dry-run` and another UF2). With an `RPI-RP2` drive it copies the UF2; without
 one it sends `bootsel` to the USB shell of the firmware that is running and waits for the drive (it does not
 send when another program has the console open). After the copy it prints the path of the USB console
 (`/dev/serial/by-id/usb-*ThreadX_USB_Console*`).
@@ -94,6 +96,7 @@ The USB CDC ACM port is the console. A terminal shows the prompt `threadx:~$ `. 
 | `port/pico_sdk/` of the parts of `../common/` | What the builds on the Pico SDK share (the same as the FreeRTOS build) |
 | `../common/drivers/<driver>/port/threadx/` | The drivers' waits and locks |
 | `tests/` | The host tests and the board test firmware `board_kernel` ([`design/threadx-port.md`](../design/threadx-port.md)) |
-| `script/` | `flash.sh`, `format.sh`, `host_tests.sh` |
+| `script/` | `host_tests.sh` |
+| `format.cmake` | The sources the targets `format` and `format-check` cover |
 | `CMakeLists.txt`, `CMakePresets.json` | The top of the build (the Pico SDK, then `app/APP`) and its presets |
 | `pico-sdk.cmake`, `threadx.cmake` | The versions and hashes of what the build fetches (the Pico SDK, the toolchain, `clang-format`; the kernel) |
