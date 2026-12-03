@@ -62,6 +62,15 @@ pub struct I2cDwRp2040DmaStats {
     pub fallbacks: u32,
 }
 
+/// The receive buffer (rp2040_dma_buffer): the DMA writes a read up to 3
+/// bytes into it, at the low two address bits of the message's buffer.
+/// The copy to the message is the RP2040 bootrom's memcpy()
+/// (`__aeabi_memcpy`, embassy-rp's `intrinsics`), which copies words only
+/// between addresses with the same two low bits, and the FIFO's bytes go
+/// to an odd offset of the sensor's packet.
+#[repr(C, align(4))]
+struct RxBuffer([u8; I2C_DW_RP2040_DMA_MAX_READ + 3]);
+
 /// The static state of the DMA reads of I2C0: the read in progress (its
 /// semaphore, events and channels), the command words and the receive
 /// buffer, the counters and the switch. All zero at the start (in .bss).
@@ -77,7 +86,7 @@ pub struct I2cDwRp2040Dma {
     /// `!rp2040_dma_enabled` (on at the start).
     disabled: AtomicBool,
     commands: UnsafeCell<[u16; I2C_DW_RP2040_DMA_MAX_READ]>,
-    buffer: UnsafeCell<[u8; I2C_DW_RP2040_DMA_MAX_READ]>,
+    buffer: UnsafeCell<RxBuffer>,
 }
 
 // SAFETY: the buffers are used by the one read in progress (under the bus
@@ -99,7 +108,7 @@ impl I2cDwRp2040Dma {
             fallbacks: AtomicU32::new(0),
             disabled: AtomicBool::new(false),
             commands: UnsafeCell::new([0; I2C_DW_RP2040_DMA_MAX_READ]),
-            buffer: UnsafeCell::new([0; I2C_DW_RP2040_DMA_MAX_READ]),
+            buffer: UnsafeCell::new(RxBuffer([0; I2C_DW_RP2040_DMA_MAX_READ + 3])),
         }
     }
 
@@ -132,7 +141,7 @@ impl I2cDwRp2040Dma {
     }
 
     /// The bus address of the receive buffer (the RX channel's
-    /// destination).
+    /// destination for a message at a 4-byte boundary).
     pub fn buffer_addr(&self) -> usize {
         self.buffer.get() as usize
     }
@@ -347,6 +356,7 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
         let Some(d) = self.dma else {
             return Err(Errno::EAGAIN);
         };
+        let rx_buffer = d.buffer.get().cast::<u8>().wrapping_add(buf as usize & 3);
 
         // 10-bit addresses are refused before.
         if !d.enabled()
@@ -388,7 +398,7 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
         let mut ret =
             r.i2c_dw_dma_os_config_tx(tx, d.commands_addr(), base + DW_IC_REG_DATA_CMD, len);
         if ret == 0 {
-            ret = r.i2c_dw_dma_os_config_rx(rx, base + DW_IC_REG_DATA_CMD, d.buffer_addr(), len);
+            ret = r.i2c_dw_dma_os_config_rx(rx, base + DW_IC_REG_DATA_CMD, rx_buffer as usize, len);
         }
         if ret != 0 {
             I2cDwRp2040Dma::count(&d.fallbacks, 1);
@@ -457,10 +467,12 @@ impl<P: I2cDwOs + I2cDwDmaOs> I2cDw<P> {
         I2cDwRp2040Dma::count(&d.transfers, 1);
         I2cDwRp2040Dma::count(&d.bytes, len);
         // SAFETY: the RX channel has finished (RX_DONE) and wrote len bytes
-        // into the buffer; buf is the read message's buffer of len bytes,
-        // valid while the transfer future runs (the transfer's contract).
+        // at rx_buffer, at most 3 bytes into the buffer of
+        // I2C_DW_RP2040_DMA_MAX_READ + 3 bytes; buf is the read message's
+        // buffer of len bytes, valid while the transfer future runs (the
+        // transfer's contract).
         unsafe {
-            core::ptr::copy_nonoverlapping(d.buffer.get().cast::<u8>(), buf, len as usize);
+            core::ptr::copy_nonoverlapping(rx_buffer, buf, len as usize);
         }
         // SAFETY: the DMA reads and the interrupts are off.
         unsafe { self.dw() }.xfr_len = 0;

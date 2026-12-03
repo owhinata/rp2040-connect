@@ -115,6 +115,8 @@ static struct {
 	bool dma_ready;
 	bool dma_nvic;
 	struct channel ch[CHANNELS];
+	/* The bytes' address of the last harness_dma_config_rx(). */
+	uintptr_t rx_bytes;
 } sim;
 
 void sim_note(const char *fmt, ...)
@@ -165,6 +167,14 @@ void sim_transcript_clear(void)
 void sim_set_reg(uint8_t reg, uint8_t value)
 {
 	sim.regs[reg] = value;
+}
+
+uintptr_t sim_take_rx_bytes(void)
+{
+	uintptr_t bytes = sim.rx_bytes;
+
+	sim.rx_bytes = 0;
+	return bytes;
 }
 
 void sim_set_dma_irq(bool nvic)
@@ -474,6 +484,7 @@ int harness_dma_config_rx(uint32_t channel, uintptr_t source, uintptr_t bytes, u
 		 count, (unsigned long long)fake_now_us);
 	c->tx = false;
 	c->bytes = (uint8_t *)bytes;
+	sim.rx_bytes = bytes;
 	c->count = count;
 	return 0;
 }

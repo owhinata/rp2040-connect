@@ -139,6 +139,39 @@ fn dma_bounds() {
     }
 }
 
+/// The DMA writes a read at the low two address bits of the message's
+/// buffer (the bootrom's memcpy() then copies it by words): for each of
+/// them, the RX channel's address in the DMA buffer (its token) and the
+/// bytes.
+#[test]
+fn dma_read_alignment() {
+    let mut bytes = Vec::new();
+    for offset in 0..4 {
+        let out = same(
+            &Script::default(),
+            &[Op::Transfer(
+                vec![
+                    Msg::Write(vec![0x78], 0),
+                    Msg::ReadAt(64, I2C_MSG_RESTART | I2C_MSG_STOP, offset),
+                ],
+                0x6a,
+            )],
+        );
+        assert_eq!(out.results, [0]);
+        assert_eq!(out.stats, [1, 64, 0, 0]);
+        let token = 0xbbbb_0000 + offset as u32;
+        assert!(
+            out.trace
+                .iter()
+                .any(|a| a.write && a.addr == 0x5000_0044 && a.value == token),
+            "{offset}: no RX address {token:#x}"
+        );
+        bytes.push(out.reads[0].clone());
+    }
+    assert_ne!(bytes[0], [0xee; 64]);
+    assert!(bytes.iter().all(|b| *b == bytes[0]));
+}
+
 #[test]
 fn dma_off_and_on() {
     let out = same(

@@ -39,7 +39,7 @@ patches:
       CONFIG_RP2040_ROM_MEM_OPS: memcpy() and memset() through the bootrom's
       routines (--wrap), enabled in the app's prj.conf.
   - path: zephyr/0003-i2c-dw-rp2040-fifo-and-dma.patch
-    sha256sum: 2a68b476a7269c341c81059cde8a82ed861a379fb9651959d8faed08ec49f9d5
+    sha256sum: 0484921dc0fa90120e1d8614b51da26742121c16fc52ad3a46734fa708a6684f
     module: zephyr
     author: rp2040-connect
     email: noreply@example.invalid

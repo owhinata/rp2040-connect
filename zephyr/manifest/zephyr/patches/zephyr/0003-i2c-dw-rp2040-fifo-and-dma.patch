@@ -21,6 +21,10 @@ controller whose channels or abort did not stop is refused from then on
 the bytes read, its semaphore, events and channels are static, for i2c0
 alone; struct i2c_dw_dev_config only gains rp2040_dma_active and
 rp2040_dma_quarantined, which every instance's interrupt and transfer read.
+The DMA writes the bytes up to 3 bytes into their buffer, at the low two
+address bits of the message's buffer, so that the bootrom's memcpy()
+(CONFIG_RP2040_ROM_MEM_OPS), which copies words only between addresses
+with the same two low bits, copies them to the message by words.
 
 On every controller, i2c_dw_transfer() refuses a transfer with a
 message of no bytes (-ENOTSUP) before it sends any of its messages: the
@@ -371,10 +375,10 @@ index 0000000..f90f193
 +#endif /* ZEPHYR_DRIVERS_I2C_I2C_DW_RP2040_H_ */
 diff --git a/drivers/i2c/i2c_dw_rp2040_dma_priv.h b/drivers/i2c/i2c_dw_rp2040_dma_priv.h
 new file mode 100644
-index 0000000..eae1784
+index 0000000..3f74399
 --- /dev/null
 +++ b/drivers/i2c/i2c_dw_rp2040_dma_priv.h
-@@ -0,0 +1,293 @@
+@@ -0,0 +1,299 @@
 +/*
 + * Copyright (c) 2026 rp2040-connect contributors
 + *
@@ -437,7 +441,12 @@ index 0000000..eae1784
 +static int rp2040_dma_tx_channel;
 +static int rp2040_dma_rx_channel;
 +static uint16_t rp2040_dma_commands[I2C_DW_RP2040_DMA_MAX_READ];
-+static uint8_t rp2040_dma_buffer[I2C_DW_RP2040_DMA_MAX_READ];
++/* The DMA writes a read up to 3 bytes into the buffer, at the low two
++ * address bits of the message's buffer: memcpy() (the RP2040 bootrom's,
++ * CONFIG_RP2040_ROM_MEM_OPS) copies words only between addresses with the
++ * same two low bits.
++ */
++static uint8_t rp2040_dma_buffer[I2C_DW_RP2040_DMA_MAX_READ + 3] __aligned(4);
 +
 +/* The IC_DATA_CMD words of a read (one read command per byte, RESTART on the
 + * first when asked, STOP on the last). The I2C0 core of the workspace's other
@@ -512,6 +521,7 @@ index 0000000..eae1784
 +	const struct i2c_dw_rom_config *rom = dev->config;
 +	struct i2c_dw_dev_config *dw = dev->data;
 +	mm_reg_t base = DEVICE_MMIO_GET(dev);
++	uint8_t *rx_buffer = rp2040_dma_buffer + ((uintptr_t)msg->buf & 3U);
 +	struct dma_block_config tx_block = {0}, rx_block = {0};
 +	struct dma_config tx_cfg = {0}, rx_cfg = {0};
 +	int tx, rx, ret;
@@ -552,7 +562,7 @@ index 0000000..eae1784
 +	tx_cfg.dma_callback = i2c_dw_rp2040_dma_callback;
 +	tx_cfg.user_data = dw;
 +	rx_block.source_address = base + DW_IC_REG_DATA_CMD;
-+	rx_block.dest_address = (uintptr_t)rp2040_dma_buffer;
++	rx_block.dest_address = (uintptr_t)rx_buffer;
 +	rx_block.block_size = msg->len;
 +	rx_block.source_addr_adj = DMA_ADDR_ADJ_NO_CHANGE;
 +	rx_block.dest_addr_adj = DMA_ADDR_ADJ_INCREMENT;
@@ -632,7 +642,7 @@ index 0000000..eae1784
 +	if (!ret) {
 +		atomic_inc(&rp2040_dma_transfers);
 +		atomic_add(&rp2040_dma_bytes, msg->len);
-+		memcpy(msg->buf, rp2040_dma_buffer, msg->len);
++		memcpy(msg->buf, rx_buffer, msg->len);
 +		dw->xfr_len = 0;
 +	}
 +release:

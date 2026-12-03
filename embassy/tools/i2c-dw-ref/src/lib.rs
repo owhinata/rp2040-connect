@@ -363,10 +363,57 @@ extern "C" fn harness_dma_config_rx(channel: u32, source: usize, bytes: usize, c
 
 /// One message: a write of `data`, or a read of `len` bytes; its flags
 /// besides the direction (`I2C_MSG_STOP`, `I2C_MSG_RESTART`, ...).
+/// `ReadAt` reads into a buffer that starts its last field (0 to 3) bytes
+/// after a 4-byte boundary; `Read`'s starts at one.
 #[derive(Clone, Debug)]
 pub enum Msg {
     Write(Vec<u8>, u8),
     Read(usize, u8),
+    ReadAt(usize, u8, usize),
+}
+
+impl Msg {
+    fn is_read(&self) -> bool {
+        !matches!(self, Msg::Write(..))
+    }
+
+    /// The flags of the message, its direction included.
+    fn flags(&self) -> u8 {
+        match self {
+            Msg::Write(_, f) => *f & !I2C_MSG_READ,
+            Msg::Read(_, f) | Msg::ReadAt(_, f, _) => *f | I2C_MSG_READ,
+        }
+    }
+}
+
+/// A message's buffer: a write's data, or a read's 0xee bytes at the
+/// message's offset from a 4-byte boundary (`range` of `bytes`).
+struct MsgBuffer {
+    bytes: Vec<u8>,
+    range: core::ops::Range<usize>,
+}
+
+fn msg_buffers(msgs: &[Msg]) -> Vec<MsgBuffer> {
+    msgs.iter()
+        .map(|m| {
+            let (len, offset) = match m {
+                Msg::Write(d, _) => {
+                    return MsgBuffer {
+                        bytes: d.clone(),
+                        range: 0..d.len(),
+                    };
+                }
+                Msg::Read(n, _) => (*n, 0),
+                Msg::ReadAt(n, _, offset) => (*n, *offset),
+            };
+            let bytes = vec![0xee; len + 3];
+            let start = offset.wrapping_sub(bytes.as_ptr() as usize) & 3;
+            MsgBuffer {
+                bytes,
+                range: start..start + len,
+            }
+        })
+        .collect()
 }
 
 /// What a scenario does, in order.
@@ -435,30 +482,21 @@ pub fn run_c(script: &Script, ops: &[Op]) -> Outcome {
     for op in ops {
         match op {
             Op::Transfer(msgs, addr) => {
-                let mut bufs: Vec<Vec<u8>> = msgs
-                    .iter()
-                    .map(|m| match m {
-                        Msg::Write(d, _) => d.clone(),
-                        Msg::Read(n, _) => vec![0xee; *n],
-                    })
-                    .collect();
+                let mut bufs = msg_buffers(msgs);
                 let mut cmsgs: Vec<CMsg> = msgs
                     .iter()
                     .zip(bufs.iter_mut())
                     .map(|(m, b)| CMsg {
-                        buf: b.as_mut_ptr(),
-                        len: b.len() as u32,
-                        flags: match m {
-                            Msg::Write(_, f) => *f & !I2C_MSG_READ,
-                            Msg::Read(_, f) => *f | I2C_MSG_READ,
-                        },
+                        buf: b.bytes[b.range.clone()].as_mut_ptr(),
+                        len: b.range.len() as u32,
+                        flags: m.flags(),
                     })
                     .collect();
                 let r = unsafe { harness_c_transfer(cmsgs.as_mut_ptr(), cmsgs.len() as u8, *addr) };
                 results.push(newlib_errno(r));
                 for (m, b) in msgs.iter().zip(bufs) {
-                    if matches!(m, Msg::Read(..)) {
-                        reads.push(b);
+                    if m.is_read() {
+                        reads.push(b.bytes[b.range].to_vec());
                     }
                 }
             }
@@ -569,7 +607,7 @@ pub fn rust_setup(
             ),
             (
                 dma.buffer_addr(),
-                i2c_dw::internal::i2c_dw_rp2040_dma::I2C_DW_RP2040_DMA_MAX_READ,
+                i2c_dw::internal::i2c_dw_rp2040_dma::I2C_DW_RP2040_DMA_MAX_READ + 3,
             ),
         ]
     });
@@ -598,20 +636,19 @@ pub fn run_rust(script: &Script, ops: &[Op]) -> Outcome {
     for op in ops {
         match op {
             Op::Transfer(msgs, addr) => {
-                let mut bufs: Vec<Vec<u8>> = msgs
-                    .iter()
-                    .map(|m| match m {
-                        Msg::Write(d, _) => d.clone(),
-                        Msg::Read(n, _) => vec![0xee; *n],
-                    })
-                    .collect();
+                let mut bufs = msg_buffers(msgs);
                 let r = {
                     let mut rmsgs: Vec<I2cMsg<'_>> = msgs
                         .iter()
                         .zip(bufs.iter_mut())
-                        .map(|(m, b)| match m {
-                            Msg::Write(_, f) => I2cMsg::write(b).with_flags(*f),
-                            Msg::Read(_, f) => I2cMsg::read(b).with_flags(*f),
+                        .map(|(m, b)| {
+                            let b = &mut b.bytes[b.range.clone()];
+                            match m {
+                                Msg::Write(_, f) => I2cMsg::write(b).with_flags(*f),
+                                Msg::Read(_, f) | Msg::ReadAt(_, f, _) => {
+                                    I2cMsg::read(b).with_flags(*f)
+                                }
+                            }
                         })
                         .collect();
                     // SAFETY: the buffers outlive the future, which
@@ -620,8 +657,8 @@ pub fn run_rust(script: &Script, ops: &[Op]) -> Outcome {
                 };
                 results.push(i2c_dw::errno::ret(r));
                 for (m, b) in msgs.iter().zip(bufs) {
-                    if matches!(m, Msg::Read(..)) {
-                        reads.push(b);
+                    if m.is_read() {
+                        reads.push(b.bytes[b.range].to_vec());
                     }
                 }
             }

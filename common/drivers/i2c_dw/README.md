@@ -97,6 +97,11 @@ I2C0 runs at 1 MHz from the start in all four builds (the Zephyr build's `clock-
   first only when one is needed, STOP on the last) to `IC_DATA_CMD`; the RX channel takes the data from `IC_DATA_CMD`
   8 bits at a time. `IC_DMA_TDLR` is 8, `IC_DMA_RDLR` 0, the only interrupts are STOP_DET, TX_ABRT, TX_OVER, RX_OVER,
   RX_UNDER and SCL_STUCK_LOW. The RX channel starts first, then TX, then `IC_DMA_CR` gets 3.
+- Where the bytes go: the RX channel writes them into a buffer of 3587 bytes aligned to 4, starting as many bytes in
+  (0 to 3) as the low two address bits of the message's buffer, and a read that succeeded is copied to the message's
+  buffer with `memcpy()`. Every build's `memcpy()` is the RP2040 bootrom's, which copies words only when source and
+  destination have the same two low address bits, and bytes otherwise (the FIFO's bytes go to an odd offset of the
+  sensor's packet).
 - The end: when TX done, RX done and STOP have all come, or on an error (an I2C error interrupt, a DMA bus error). The
   wait uses the transfer time limit (1 s) as one deadline and waits for what is left of it. An error gives `-EIO`, the
   deadline `-ETIMEDOUT`.
@@ -183,7 +188,7 @@ the patched driver works. Other controllers behave as in Zephyr, but for the two
   `include/zephyr/drivers/i2c/i2c_dw_rp2040_dma.h`; 16 places go into the upstream files (`i2c_dw.c` 14, `i2c_dw.h` 1,
   `Kconfig.dw` 1).
 - `CONFIG_I2C_DW_RP2040_DMA` is off by default in the patch and on in `prj.conf`. A read uses two channels of Zephyr's
-  DMA driver (`dma_rpi_pico.c`). The command words and buffer (10,752 bytes together), semaphore, events and channels
+  DMA driver (`dma_rpi_pico.c`). The command words and buffer (10,755 bytes together), semaphore, events and channels
   are static variables of the driver, for I2C0 alone. The per-instance data only holds whether a DMA read is in
   progress and whether the controller is quarantined.
 - The DMA stop waits for all of CHAN_ABORT (the core: for each channel's own bit). A speed that is not taken keeps the

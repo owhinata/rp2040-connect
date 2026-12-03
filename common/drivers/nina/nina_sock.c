@@ -72,8 +72,14 @@ struct nina_sock g_nina_sockets[NINA_SOCK_MAX];
 
 /* The former file's sendmsg_lock and udp_lock are not needed: every pass
  * uses these buffers under the caller's table lock (nina_sock.h).
+ *
+ * The vectors of sendmsg(), joined at every pass.  The copy starts up to 3
+ * bytes into the buffer, where the largest vector lands at its own
+ * alignment: memcpy() (the RP2040 bootrom's) copies words only between
+ * addresses with the same two low bits, and MQTT's payload follows a
+ * header of any length.
  */
-static uint8_t sendmsg_buffer[NINA_TCP_MAX_IO];
+static uint8_t sendmsg_buffer[NINA_TCP_MAX_IO + 3] __attribute__((aligned(4)));
 /* Address, port and data of one received datagram. */
 static uint8_t udp_buffer[6 + NINA_MAX_IO];
 
@@ -634,7 +640,8 @@ ssize_t nina_sock_sendmsg(int usockid, const struct iovec *iov, size_t iovcnt,
 {
 	struct nina_sock *s = nina_sock_get(usockid);
 	const void *key = NULL;
-	size_t total = 0, key_len = 0;
+	size_t total = 0, key_len = 0, largest = 0;
+	uint8_t *joined = sendmsg_buffer;
 
 	*retry = false;
 	if (!s) {
@@ -654,27 +661,30 @@ ssize_t nina_sock_sendmsg(int usockid, const struct iovec *iov, size_t iovcnt,
 	 * Return the actual partial write; the caller advances its iovecs.
 	 */
 	for (size_t i = 0; i < iovcnt; i++) {
+		if (iov[i].iov_len > largest) {
+			largest = iov[i].iov_len;
+			joined = sendmsg_buffer + (((uintptr_t)iov[i].iov_base - key_len) & 3U);
+		}
 		key_len += iov[i].iov_len;
 	}
 	for (size_t i = 0; i < iovcnt; i++) {
-		size_t n = MIN(iov[i].iov_len, sizeof(sendmsg_buffer) - total);
+		size_t n = MIN(iov[i].iov_len, NINA_TCP_MAX_IO - total);
 
 		if (n && !iov[i].iov_base) {
 			return -EFAULT;
 		}
 		if (n) {
-			memcpy(sendmsg_buffer + total, iov[i].iov_base, n);
+			memcpy(joined + total, iov[i].iov_base, n);
 			total += n;
 			if (!key) {
 				key = iov[i].iov_base;
 			}
 		}
-		if (total == sizeof(sendmsg_buffer)) {
+		if (total == NINA_TCP_MAX_IO) {
 			break;
 		}
 	}
-	return total ? do_send(s, sendmsg_buffer, total, flags, NULL, 0, key, key_len,
-			       retry) : 0;
+	return total ? do_send(s, joined, total, flags, NULL, 0, key, key_len, retry) : 0;
 }
 
 /* The first poll of a receive pass: the last poll's finding if it saw

@@ -49,6 +49,10 @@ struct op_msg {
 	bool read;
 	uint32_t len;
 	uint8_t flags;
+	/* A read's buffer starts this many bytes (0 to 3) after a 4-byte
+	 * boundary.
+	 */
+	uint8_t offset;
 	uint8_t data[300];
 };
 
@@ -99,6 +103,12 @@ static void msg_read(struct op *o, uint32_t len, uint8_t flags)
 	m->read = true;
 	m->len = len;
 	m->flags = flags;
+}
+
+static void msg_read_at(struct op *o, uint32_t len, uint8_t flags, uint8_t offset)
+{
+	msg_read(o, len, flags);
+	o->m[o->n - 1].offset = offset;
 }
 
 /* i2c_burst_read(): the register, then N bytes with RESTART. */
@@ -169,34 +179,45 @@ static void begin(void)
 /* One operation on the side, into the transcript; its result. */
 static int run_op(const struct op *o)
 {
-	static uint8_t bufs[3][4096];
+	static uint8_t bufs[3][4096 + 4] __attribute__((aligned(4)));
 	struct side_msg msgs[3];
+	uintptr_t rx;
 	int r = 0;
 
 	switch (o->kind) {
 	case OP_TRANSFER:
 		for (int i = 0; i < o->n; i++) {
+			uint8_t *buf = bufs[i] + o->m[i].offset;
+
 			if (o->m[i].read) {
-				memset(bufs[i], 0xee, o->m[i].len);
+				memset(buf, 0xee, o->m[i].len);
 			} else {
-				memcpy(bufs[i], o->m[i].data, o->m[i].len);
+				memcpy(buf, o->m[i].data, o->m[i].len);
 			}
 			msgs[i] = (struct side_msg){
-				.buf = bufs[i],
+				.buf = buf,
 				.len = o->m[i].len,
 				.flags = (uint8_t)(o->m[i].read ? (o->m[i].flags | MSG_READ)
 								: (o->m[i].flags & ~MSG_READ)),
 			};
 		}
+		(void)sim_take_rx_bytes();
 		r = side_transfer(msgs, o->n, o->addr);
 		sim_note("result %d @%llu\n", r, (unsigned long long)fake_now_us);
+		/* A DMA read lands in the DMA buffer at the low two address bits
+		 * of the message's buffer, for the copy by words.
+		 */
+		rx = sim_take_rx_bytes();
+		if (rx) {
+			CHECK((rx & 3U) == ((uintptr_t)msgs[o->n - 1].buf & 3U));
+		}
 		for (int i = 0; i < o->n; i++) {
 			if (!o->m[i].read) {
 				continue;
 			}
 			sim_note("read");
 			for (uint32_t k = 0; k < o->m[i].len; k++) {
-				sim_note(" %02x", bufs[i][k]);
+				sim_note(" %02x", msgs[i].buf[k]);
 			}
 			sim_note("\n");
 		}
@@ -357,6 +378,24 @@ void scenarios_run(const char *transcript_path)
 		run(name, &s);
 	}
 	test_ok("i2c: dma_bounds");
+
+	/* The DMA writes a read at the low two address bits of the message's
+	 * buffer (run_op() checks it), for each of them.
+	 */
+	for (uint8_t offset = 0; offset < 4; offset++) {
+		static const uint8_t reg_78 = 0x78;
+
+		begin();
+		o = op_new(OP_TRANSFER);
+		o->addr = 0x6a;
+		msg_write(o, &reg_78, 1, 0);
+		msg_read_at(o, 64, MSG_RESTART | MSG_STOP, offset);
+		EXPECT(0);
+		snprintf(name, sizeof(name), "dma_read_alignment %u", offset);
+		s = SIM_SCRIPT_DEFAULT;
+		run(name, &s);
+	}
+	test_ok("i2c: dma_read_alignment");
 
 	begin();
 	dma(false);

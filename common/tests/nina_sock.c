@@ -23,7 +23,8 @@
  * the answer checks, MSG_DONTWAIT, the passes of a waiting send with its
  * 100 ms state checks and 10000 ms deadline, a new call against a
  * continued one, a continued pass that polls first and sends only when
- * writable), sendmsg (vectors joined into one command, its refusals),
+ * writable), sendmsg (vectors joined into one command where the largest
+ * keeps its address's two low bits, its refusals),
  * UDP send (address checks, the connected peer, the 512-byte limit, a
  * datagram not taken), TCP and UDP receive (poll first, the size
  * parameter, the sender's port byte order, the connected peer's filter,
@@ -89,6 +90,8 @@ static struct step script[MAX_STEPS];
 static size_t nsteps, next_step;
 static uint8_t params[MAX_STEPS][6][MAX_PARAM];
 static size_t param_len[MAX_STEPS][6], nparams_seen[MAX_STEPS], caps[MAX_STEPS];
+/* Where each parameter's data was. */
+static const void *param_at[MAX_STEPS][6];
 
 static void expect(uint8_t cmd, int ret, const uint8_t *reply, size_t len)
 {
@@ -112,6 +115,7 @@ static void reset_script(void)
 	nsteps = next_step = 0;
 	memset(params, 0, sizeof(params));
 	memset(param_len, 0, sizeof(param_len));
+	memset(param_at, 0, sizeof(param_at));
 	memset(nparams_seen, 0, sizeof(nparams_seen));
 }
 
@@ -143,6 +147,7 @@ int nina_proto_request(uint8_t cmd, const struct nina_proto_param *p, size_t npa
 		assert(p[i].len <= sizeof(params[0][0]));
 		memcpy(params[next_step][i], p[i].data, p[i].len);
 		param_len[next_step][i] = p[i].len;
+		param_at[next_step][i] = p[i].data;
 	}
 	next_step++;
 	if (s->ret) {
@@ -1103,6 +1108,61 @@ static void test_sendmsg(void)
 	close_all();
 }
 
+/* The joined vectors start where the largest one keeps its own two low
+ * address bits (the bootrom's memcpy() copies words only between addresses
+ * with the same two low bits): a header of 0 to 7 bytes before a payload
+ * at each alignment, a header longer than what follows it, and a vector
+ * cut at NINA_TCP_MAX_IO.
+ */
+static void test_sendmsg_alignment(void)
+{
+	static uint8_t head[200] __attribute__((aligned(4)));
+	struct iovec iov[2];
+	bool retry;
+	int s;
+
+	for (size_t i = 0; i < sizeof(head); i++) {
+		head[i] = (uint8_t)(i * 3 + 5);
+	}
+	s = tcp_connected(4);
+	for (size_t len = 0; len < 8; len++) {
+		for (size_t offset = 0; offset < 4; offset++) {
+			iov[0] = (struct iovec){head, len};
+			iov[1] = (struct iovec){data + offset, 2448};
+			reset_script();
+			expect_sent(len + 2448);
+			assert(nina_sock_sendmsg(s, iov, 2, false, 0, &retry) ==
+			       (ssize_t)(len + 2448));
+			done();
+			assert(param_len[0][1] == len + 2448);
+			assert(!memcmp(params[0][1], head, len));
+			assert(!memcmp(params[0][1] + len, data + offset, 2448));
+			assert((((uintptr_t)param_at[0][1] + len) & 3U) ==
+			       ((uintptr_t)(data + offset) & 3U));
+		}
+	}
+	for (size_t offset = 0; offset < 4; offset++) {
+		iov[0] = (struct iovec){head + offset, 150};
+		iov[1] = (struct iovec){data + 1, 10};
+		reset_script();
+		expect_sent(160);
+		assert(nina_sock_sendmsg(s, iov, 2, false, 0, &retry) == 160);
+		done();
+		assert(!memcmp(params[0][1], head + offset, 150));
+		assert(!memcmp(params[0][1] + 150, data + 1, 10));
+		assert(((uintptr_t)param_at[0][1] & 3U) == ((uintptr_t)(head + offset) & 3U));
+	}
+	iov[0] = (struct iovec){head, 5};
+	iov[1] = (struct iovec){data + 2, 4000};
+	reset_script();
+	expect_sent(NINA_TCP_MAX_IO);
+	assert(nina_sock_sendmsg(s, iov, 2, false, 0, &retry) == NINA_TCP_MAX_IO);
+	done();
+	assert(!memcmp(params[0][1] + 5, data + 2, NINA_TCP_MAX_IO - 5));
+	assert((((uintptr_t)param_at[0][1] + 5) & 3U) == ((uintptr_t)(data + 2) & 3U));
+	close_all();
+}
+
 static void test_send_udp(void)
 {
 	struct sockaddr_in to = in4("10.42.0.1", 123), peer = in4("10.42.0.1", 1883);
@@ -1422,6 +1482,7 @@ int main(void)
 		test_watch_events();
 		test_send_tcp();
 		test_sendmsg();
+		test_sendmsg_alignment();
 		test_send_udp();
 		test_recv_tcp();
 		test_recv_udp();

@@ -53,7 +53,12 @@ static volatile uint32_t rp2040_dma_events;
 static int rp2040_dma_tx_channel;
 static int rp2040_dma_rx_channel;
 static uint16_t rp2040_dma_commands[I2C_DW_RP2040_DMA_MAX_READ];
-static uint8_t rp2040_dma_buffer[I2C_DW_RP2040_DMA_MAX_READ];
+/* The DMA writes a read up to 3 bytes into the buffer, at the low two
+ * address bits of the message's buffer: memcpy() (the RP2040 bootrom's)
+ * copies words only between addresses with the same two low bits, and the
+ * FIFO's bytes go to an odd offset of the sensor's packet.
+ */
+static uint8_t rp2040_dma_buffer[I2C_DW_RP2040_DMA_MAX_READ + 3] __attribute__((aligned(4)));
 
 /* The IC_DATA_CMD words of a read (one read command per byte, RESTART on the
  * first when asked, STOP on the last). The Zephyr build's patched driver has
@@ -145,6 +150,7 @@ static int i2c_dw_rp2040_dma_read(struct i2c_dw_dev_config *dw, uint8_t *buf, ui
 				  uint8_t msg_flags)
 {
 	uintptr_t base = dw->base;
+	uint8_t *rx_buffer = rp2040_dma_buffer + ((uintptr_t)buf & 3U);
 	int tx, rx, ret;
 	bool started = false;
 
@@ -174,7 +180,7 @@ static int i2c_dw_rp2040_dma_read(struct i2c_dw_dev_config *dw, uint8_t *buf, ui
 	ret = i2c_dw_dma_os_config_tx(tx, rp2040_dma_commands, base + DW_IC_REG_DATA_CMD, len,
 				      i2c_dw_rp2040_dma_callback, dw);
 	if (!ret) {
-		ret = i2c_dw_dma_os_config_rx(rx, base + DW_IC_REG_DATA_CMD, rp2040_dma_buffer, len,
+		ret = i2c_dw_dma_os_config_rx(rx, base + DW_IC_REG_DATA_CMD, rx_buffer, len,
 					      i2c_dw_rp2040_dma_callback, dw);
 	}
 	if (ret) {
@@ -244,7 +250,7 @@ static int i2c_dw_rp2040_dma_read(struct i2c_dw_dev_config *dw, uint8_t *buf, ui
 	if (!ret) {
 		rp2040_dma_transfers++;
 		rp2040_dma_bytes += len;
-		memcpy(buf, rp2040_dma_buffer, len);
+		memcpy(buf, rx_buffer, len);
 		dw->xfr_len = 0;
 	}
 release:

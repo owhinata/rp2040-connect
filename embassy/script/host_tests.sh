@@ -58,7 +58,9 @@
 #   same order and at the same times, bus traffic, results, bytes, DMA
 #   counters, quarantine and log lines for the transfers, faults (NACKs,
 #   timeouts, aborts that do not finish, stuck or failing DMA channels,
-#   late completions) and random scenarios; a transfer dropped while it
+#   late completions) and random scenarios; a DMA read at each
+#   alignment of the message's buffer (the RX channel's address in the
+#   DMA buffer at the same low two bits); a transfer dropped while it
 #   runs (Rust only); the RP2040 DMA part's register writes and the
 #   register constants against rp-pac; the "i2c" command's pure parts.
 # - tools/nina-ref: the NINA driver's core (crates/nina: the protocol,
@@ -140,7 +142,7 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
 case "${1:-}" in
   "") ;;
-  -h|--help) sed -n '3,131p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '3,133p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 

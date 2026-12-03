@@ -127,7 +127,7 @@
 -tx_cfg.dma_callback = i2c_dw_rp2040_dma_callback;
 -tx_cfg.user_data = dw;
 -rx_block.source_address = base + DW_IC_REG_DATA_CMD;
--rx_block.dest_address = (uintptr_t)rp2040_dma_buffer;
+-rx_block.dest_address = (uintptr_t)rx_buffer;
 -rx_block.block_size = len;
 -rx_block.source_addr_adj = DMA_ADDR_ADJ_NO_CHANGE;
 -rx_block.dest_addr_adj = DMA_ADDR_ADJ_INCREMENT;
@@ -143,7 +143,7 @@
 +ret = i2c_dw_dma_os_config_tx(tx, rp2040_dma_commands, base + DW_IC_REG_DATA_CMD, len, i2c_dw_rp2040_dma_callback, dw);
 @@
 -ret = dma_config(dma, rx, &rx_cfg);
-+ret = i2c_dw_dma_os_config_rx(rx, base + DW_IC_REG_DATA_CMD, rp2040_dma_buffer, len, i2c_dw_rp2040_dma_callback, dw);
++ret = i2c_dw_dma_os_config_rx(rx, base + DW_IC_REG_DATA_CMD, rx_buffer, len, i2c_dw_rp2040_dma_callback, dw);
 @@
 -if (ret && !i2c_dw_rp2040_dma_stop(dma, tx, rx)) {
 +if (ret && !i2c_dw_rp2040_dma_stop(tx, rx)) {

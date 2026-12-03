@@ -74,6 +74,10 @@ connection and sockets; it never sees packets. To Zephyr this is a Wi-Fi managem
   registers READY's callback, and if that fails READY is read every 100 µs instead (same deadlines and results).
 - One TCP send carries at most 3584 bytes (`CONFIG_NINA_TCP_MAX_IO`), the most that fits the module's command buffer. A
   RAW batch of up to 2448 bytes goes out in one command.
+- `sendmsg` joins its vectors with `memcpy()` into a buffer of 3587 bytes aligned to 4, starting 0 to 3 bytes in, so that
+  the longest vector (MQTT's payload) keeps the low two bits of its address. Every build's `memcpy()` is the RP2040
+  bootrom's, which copies words only when source and destination have the same two low address bits, and bytes
+  otherwise (the header before the payload has a length that depends on the topic).
 
 ### Sockets
 

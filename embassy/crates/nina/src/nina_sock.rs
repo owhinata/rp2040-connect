@@ -361,10 +361,19 @@ impl NinaSock {
     };
 }
 
+/// The buffer into which sendmsg()'s vectors are joined at every pass. The
+/// copy starts up to 3 bytes into it, where the largest vector lands at its
+/// own alignment: the copy is the RP2040 bootrom's memcpy()
+/// (`__aeabi_memcpy`, embassy-rp's `intrinsics`), which copies words only
+/// between addresses with the same two low bits, and MQTT's payload
+/// follows a header of any length.
+#[repr(C, align(4))]
+struct SendmsgBuffer([u8; NINA_TCP_MAX_IO + 3]);
+
 /// What the table lock guards (g_nina_sockets and the buffers).
 struct Table {
     socks: [NinaSock; NINA_SOCK_MAX],
-    sendmsg_buffer: [u8; NINA_TCP_MAX_IO],
+    sendmsg_buffer: SendmsgBuffer,
     /// Address, port and data of one received datagram.
     udp_buffer: [u8; 6 + NINA_MAX_IO],
 }
@@ -900,7 +909,7 @@ impl Table {
     const fn new() -> Self {
         Self {
             socks: [NinaSock::ZERO; NINA_SOCK_MAX],
-            sendmsg_buffer: [0; NINA_TCP_MAX_IO],
+            sendmsg_buffer: SendmsgBuffer([0; NINA_TCP_MAX_IO + 3]),
             udp_buffer: [0; 6 + NINA_MAX_IO],
         }
     }
@@ -1151,35 +1160,33 @@ impl Table {
                 let mut key = 0usize;
                 let mut key_len = 0usize;
                 let mut total = 0usize;
+                let mut largest = 0usize;
+                let mut start = 0usize;
                 for v in iov {
+                    if v.len() > largest {
+                        largest = v.len();
+                        start = (v.as_ptr() as usize).wrapping_sub(key_len) & 3;
+                    }
                     key_len = key_len.wrapping_add(v.len());
                 }
+                let joined = &mut sendmsg_buffer.0[start..start + NINA_TCP_MAX_IO];
                 for v in iov {
-                    let n = v.len().min(sendmsg_buffer.len() - total);
+                    let n = v.len().min(NINA_TCP_MAX_IO - total);
                     if n != 0 {
-                        sendmsg_buffer[total..total + n].copy_from_slice(&v[..n]);
+                        joined[total..total + n].copy_from_slice(&v[..n]);
                         total += n;
                         if key == 0 {
                             key = v.as_ptr() as usize;
                         }
                     }
-                    if total == sendmsg_buffer.len() {
+                    if total == NINA_TCP_MAX_IO {
                         break;
                     }
                 }
                 if total == 0 {
                     return Ok(0);
                 }
-                do_send(
-                    p,
-                    s,
-                    &sendmsg_buffer[..total],
-                    flags,
-                    None,
-                    (key, key_len),
-                    retry,
-                )
-                .await
+                do_send(p, s, &joined[..total], flags, None, (key, key_len), retry).await
             }
         }
     }

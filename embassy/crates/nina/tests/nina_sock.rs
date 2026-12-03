@@ -19,7 +19,8 @@
 //! the passes of a waiting send with its 100 ms state checks and 10000 ms
 //! deadline, a new call against a continued one, a continued pass that
 //! polls first and sends only when writable), sendmsg (vectors joined into
-//! one command, its refusals), UDP send (the connected peer, the 512-byte
+//! one command where the largest keeps its address's two low bits, its
+//! refusals), UDP send (the connected peer, the 512-byte
 //! limit, a datagram not taken), TCP and UDP receive (poll first, the size
 //! parameter, the sender's port byte order, the connected peer's filter, an
 //! empty datagram), the poll finding that stands for the next receive's
@@ -147,6 +148,8 @@ struct Step {
 #[derive(Clone, Default)]
 struct Seen {
     params: Vec<Vec<u8>>,
+    /// Where each parameter's data was.
+    at: Vec<usize>,
     cap: usize,
 }
 
@@ -263,6 +266,10 @@ impl Fake {
 
     fn param1(&self, step: usize, i: usize, value: u8) {
         self.param_is(step, i, &[value]);
+    }
+
+    fn param_at(&self, step: usize, i: usize) -> usize {
+        self.seen.borrow()[step].at[i]
     }
 
     fn param_len(&self, step: usize, i: usize) -> usize {
@@ -391,6 +398,7 @@ impl NinaRequest for Fake {
         );
         self.seen.borrow_mut().push(Seen {
             params: params.iter().map(|p| p.to_vec()).collect(),
+            at: params.iter().map(|p| p.as_ptr() as usize).collect(),
             cap: out.len(),
         });
         self.next.set(at + 1);
@@ -1465,6 +1473,60 @@ fn test_sendmsg() {
             Err(Errno::EOPNOTSUPP)
         );
         f.done();
+        close_all(f, &mut core);
+    });
+}
+
+/// The joined vectors start where the largest one keeps its own two low
+/// address bits (the bootrom's memcpy() copies words only between
+/// addresses with the same two low bits): a header of 0 to 7 bytes before
+/// a payload at each alignment, a header longer than what follows it, and
+/// a vector cut at NINA_TCP_MAX_IO.
+#[test]
+fn test_sendmsg_alignment() {
+    both(|socks| {
+        let f = socks.proto();
+        let mut core = b(socks.nina_sock_core());
+        let data = data();
+        let head: Vec<u8> = (0..200).map(|i| (i * 3 + 5) as u8).collect();
+        let mut retry = false;
+        let s = tcp_connected(&mut core, 4);
+        let low = |p: &[u8]| p.as_ptr() as usize & 3;
+
+        for len in 0..8 {
+            for offset in 0..4 {
+                let payload = &data[offset..offset + 2448];
+                let iov: [&[u8]; 2] = [&head[..len], payload];
+                f.reset_script();
+                f.expect_sent(len + 2448);
+                assert_eq!(
+                    b(core.nina_sock_sendmsg(s, &iov, 0, &mut retry)),
+                    Ok(len + 2448)
+                );
+                f.done();
+                f.param_is(0, 1, &[&head[..len], payload].concat());
+                assert_eq!((f.param_at(0, 1) + len) & 3, low(payload), "{len} {offset}");
+            }
+        }
+        for offset in 0..4 {
+            let iov: [&[u8]; 2] = [&head[offset..offset + 150], &data[1..11]];
+            f.reset_script();
+            f.expect_sent(160);
+            assert_eq!(b(core.nina_sock_sendmsg(s, &iov, 0, &mut retry)), Ok(160));
+            f.done();
+            f.param_is(0, 1, &iov.concat());
+            assert_eq!(f.param_at(0, 1) & 3, low(iov[0]), "{offset}");
+        }
+        let iov: [&[u8]; 2] = [&head[..5], &data[2..4002]];
+        f.reset_script();
+        f.expect_sent(NINA_TCP_MAX_IO);
+        assert_eq!(
+            b(core.nina_sock_sendmsg(s, &iov, 0, &mut retry)),
+            Ok(NINA_TCP_MAX_IO)
+        );
+        f.done();
+        f.param_is(0, 1, &iov.concat()[..NINA_TCP_MAX_IO]);
+        assert_eq!((f.param_at(0, 1) + 5) & 3, low(iov[1]));
         close_all(f, &mut core);
     });
 }

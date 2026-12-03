@@ -248,8 +248,10 @@ So the core is a translation of `common/drivers/i2c_dw/i2c_dw.c` on rp-pac's reg
 the same order, HCNT and LCNT 31 and SPKLEN 1, the bytes moved by the `I2C0_IRQ` handler, the last read of 32 to
 3584 bytes on two DMA channels (CH0 the TX command words, CH1 RX) with its own `DMA_IRQ_1` handler, the same clean-up
 after a failure (abort, CHAN_ABORT, RP2040-E13, quarantine), the 1 s deadline, `-ENOTSUP` for a message of length 0,
-and the C's error values. The DMA command words (7168 bytes) and the receive buffer (3584 bytes) are statics as in
-the C, copied to the caller at the end. The two DMA channels are held from the start. When a transfer's future is
+and the C's error values. The DMA command words (7168 bytes) and the receive buffer (3587 bytes, aligned to 4) are
+statics as in the C; the RX channel writes 0 to 3 bytes into the buffer, at the low two address bits of the caller's
+buffer, which gets the bytes at the end with the bootrom's `memcpy()` (embassy-rp's `intrinsics`: words only between
+addresses with the same two low bits). The two DMA channels are held from the start. When a transfer's future is
 dropped while it runs, its Drop stops the controller (abort, interrupt mask 0, the DMA's CHAN_ABORT), and the rest of
 the clean-up that needs waits is done at the start of the next transfer or configuration. The bus lock is a
 `FairSemaphore`. The functions that take the caller's buffers (`i2c_dw_transfer()`, `i2c_transfer()`, `i2c_write()`,
@@ -477,8 +479,9 @@ task's state is in its static future).
    releases it (a put may write another slot meanwhile). The status goes every second, the info with QoS 1 and
    retained, the broker's input and the keep-alive every 100 ms, and the task sleeps 5 ms when the queue is empty.
 5. For a PUBLISH, `mqtt_min` encodes the fixed header and the topic into its 512-byte TX buffer and sends them with the
-   payload as two vectors of one `sendmsg()`. The NINA's socket layer joins them into its 3,584-byte send buffer (the
-   second copy, as in the C) and sends them as one NINA send command.
+   payload as two vectors of one `sendmsg()`. The NINA's socket layer joins them into its send buffer (the second
+   copy, as in the C: 3,587 bytes aligned to 4, the payload at the low two bits of its own address, so that the
+   bootrom's `memcpy()` copies it by words) and sends them as one NINA send command.
 6. The NINA's protocol sends over SPI1 with CS and READY (the level wait on GPIO10) around it; 64 bytes or more go by
    embassy-rp's DMA (CH2, `DMA_IRQ_0`, P0). The NINA lock is held meanwhile.
 7. The upper executor's `nina_irq` counts the IRQ line and wakes the sockets' waits. The middle executor's
