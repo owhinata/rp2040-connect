@@ -19,7 +19,8 @@ NINA-W102 のドライバーと Wi-Fi（`nina`、`wifi`、`ifconfig`、保存し
 
 | 場所 | 内容 |
 |---|---|
-| `contiki/app/usb-console/` | ビルド（`CMakeLists.txt`）、RAM に置くコードの一覧（`ram_code.cmake`）、Contiki-NG のアプリの設定（`project-conf.h`）、`src/`: プロセス "console"（`console.c`: USB のセッション）、コマンドの表（`commands.c`）、プロンプト（`console.h`） |
+| `contiki/CMakeLists.txt`、`contiki/CMakePresets.json` | ビルドの最上位とそのプリセット `usb-console`。FreeRTOS 版と同じ（[`freertos-port-ja.md`](freertos-port-ja.md) の「ビルド」） |
+| `contiki/app/usb-console/` | ファームウェアのビルド（`CMakeLists.txt`）、RAM に置くコードの一覧（`ram_code.cmake`）、Contiki-NG のアプリの設定（`project-conf.h`）、`src/`: プロセス "console"（`console.c`: USB のセッション）、コマンドの表（`commands.c`）、プロンプト（`console.h`） |
 | `contiki/platform/` | Pico SDK の上の RP2040 で Contiki-NG を動かす部分: カーネルのビルド（`contiki_ng.cmake`）、設定（`contiki-conf.h`）、起動の段階とアイドル（`platform.c`、`idle-arch.h`、`idle_os.h`）、割り込みの優先度の表（`irq-priorities.h`）、割り込みの executor と waker（`executor.c`、`executor.h`、`waker.h`）、マイクロ秒のタイマー（`wtimer.c`）、時計（`clock.c`）、rtimer（`rtimer-arch.c`）、割り込みの停止（`int-master.c`）、watchdog（`watchdog.c`） |
 | `contiki/lib/compat/` | このビルドが使う互換層の部分（`compat.cmake`。`common/` の部品を共有の cmake の関数で足す `contiki_common()` を含む）、互換層の汎用のカーネル部分のための、スレッドを持たない OS のプリミティブ（`zephyr_kernel_os_impl.h`、`zephyr_kernel_os.c`、`priorities_os.h`）、異常停止の Contiki-NG の部分（`fault_os.c`、`fault_os_stack.h`） |
 | `contiki/lib/shell/` | シェル（`shell.cmake`）: セッションと待つコマンド（`shell_session.c`、`include/shell_session.h`、`include/shell_pt.h`）、このビルドの `sleep`・`free`・`reboot`・`bootsel`（`contiki_kernel_shell.c`。再起動の呼び出しは Contiki-NG の `dev/watchdog.h` と Pico SDK の宣言がぶつかるので `kernel_shell_restart.c`）、汎用のコマンドの OS の部分（`kernel_shell_os_impl.h`、`kernel_shell_pico_sdk_os.c`） |
@@ -37,10 +38,10 @@ NINA-W102 のドライバーと Wi-Fi（`nina`、`wifi`、`ifconfig`、保存し
 | `contiki/lib/zperf/` | `zperf`（`zperf.cmake`）: iperf3 のクライアントとサーバーの protothread（`zperf_iperf3_pt.c`）、API（`include/zperf_contiki.h`）、`zperf`（`shell/zperf_shell.c`） |
 | `contiki/patches/contiki-ng/` | Contiki-NG へのローカルのパッチ（「Contiki-NG へのパッチ」の節） |
 | `contiki/tests/` | ホストテスト（`platform/`、`executor/`、`kv/`、`console/`、`wifi/`、`i2c_dw/`、`lsm6dso/`、`nina/`、`sock/`、`time_sync/`、`mqtt/`、`telnet/`、`zperf/`）と Pico SDK とフラッシュの偽物（`pico_fake/`） |
-| `contiki/script/` | `build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
+| `contiki/script/` | `flash.sh`、`format.sh`、`host_tests.sh` |
 
 `contiki/contiki-ng`（構成のときに `contiki/contiki-ng.cmake` が取得し、`contiki/patches/contiki-ng/` のパッチを当てる）、`contiki/pico-sdk` と
-`contiki/toolchain`（構成のときに `project()` より前に `contiki/pico-sdk.cmake` が取得し、`PICO_SDK_PATH` と `PICO_TOOLCHAIN_PATH` も決める）、
+`contiki/toolchain`（`contiki/CMakeLists.txt` が `project()` より前に読み込む `contiki/pico-sdk.cmake` が構成のときに取得し、`PICO_SDK_PATH` と `PICO_TOOLCHAIN_PATH` も決める）、
 `contiki/.venv`（`clang-format`。同じファイルが `format.sh` のために作る）、`contiki/picotool` は Git の管理外です。取得の処理は FreeRTOS 版・
 ThreadX 版と共有し（`common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake`）、バージョンはこのビルドのものです。
 

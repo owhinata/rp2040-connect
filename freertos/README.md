@@ -38,18 +38,23 @@ The versions and hashes are pinned in `freertos/pico-sdk.cmake` (the Pico SDK, t
 ## Build
 
 ```bash
-freertos/script/build.sh [--clean] [-j N] [-v] [-DNAME=VALUE ...] [APP]
+cd freertos
+cmake --preset usb-console
+cmake --build --preset usb-console
 ```
 
-Builds `freertos/app/APP` (default: `usb-console`) in `freertos/build/APP/`. The result is
-`freertos/build/usb-console/usb-console.uf2`. CMake alone gives the same:
-`cmake -S freertos/app/usb-console -B freertos/build/usb-console -DCMAKE_BUILD_TYPE=MinSizeRel` and
-`cmake --build freertos/build/usb-console`.
+The result is `freertos/build/usb-console/usb-console.uf2`; the build ends with the image's sizes and the UF2's path.
+`cmake --workflow --preset usb-console` runs both steps. The presets are in `freertos/CMakePresets.json`.
 
-On the first build the Pico SDK fetches the source of `picotool` from GitHub and builds it for the host
-(this needs the network).
+- An option: `cmake --preset usb-console -DNAME=VALUE`. It stays in the build directory until `--fresh`.
+- From nothing: remove `freertos/build/usb-console` first (or `cmake --preset usb-console --fresh`, then
+  `cmake --build --preset usb-console --clean-first`).
+- `cmake --build --preset usb-console -j N` sets the number of jobs (16 by default), `-v` shows the commands.
+- The image holds the day of the build (the Pico SDK's binary info). For an image that does not depend on it:
+  `SOURCE_DATE_EPOCH=<seconds> cmake --build --preset usb-console`.
 
-`-DNAME=VALUE` is an option passed to CMake; it stays until `--clean`.
+At the first build the Pico SDK fetches the source of `picotool` from GitHub and builds it for the host
+(the network is needed).
 
 | Option | Default | Content |
 |---|---|---|
@@ -176,7 +181,8 @@ The console is the USB CDC ACM port (UART0 is not used). Opening a terminal show
 | `port/pico_sdk/` of the parts of `../common/` | What the builds on the Pico SDK share: the USB serial console and the standard output, the KV flash, GPIO, the drivers' SPI, DMA and pins, and the cmake files that bring them into the build. The steps of the start that `main()` calls and the command table are in `../common/app/port/pico_sdk/`; the idle pass, the fatal errors and the interrupt stack in `../common/compat/port/pico_sdk/` |
 | `../common/drivers/<driver>/port/freertos/` | The drivers' waits and locks |
 | `tests/` | Host tests |
-| `script/` | `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
+| `script/` | `flash.sh`, `format.sh`, `host_tests.sh` |
+| `CMakeLists.txt`, `CMakePresets.json` | The top of the build (the Pico SDK, then `app/APP`) and its presets |
 | `pico-sdk.cmake`, `FreeRTOS-Kernel.cmake` | The versions and hashes of what the build fetches (the Pico SDK, the toolchain, `clang-format`; the kernel) |
 
 The internals (the tasks, the differences from the Zephyr and NuttX builds) are in

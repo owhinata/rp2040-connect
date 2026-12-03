@@ -27,16 +27,20 @@ KV、異常停止の記録、I2C0（`i2c`、`i2c_dma`）、LSM6DSOX と IMU の�
 ## ビルド
 
 ```bash
-contiki/script/build.sh [--clean] [-j N] [-v] [-DNAME=VALUE ...] [APP]
+cd contiki
+cmake --preset usb-console
+cmake --build --preset usb-console
 ```
 
-`contiki/app/APP`（既定は `usb-console`）を `contiki/build/APP/` にビルドします。結果は
-`contiki/build/usb-console/usb-console.uf2` です。CMake だけでも同じものができます。
+結果は `contiki/build/usb-console/usb-console.uf2` です。ビルドの最後にイメージの大きさと UF2 のパスを表示します。
+`cmake --workflow --preset usb-console` は 2 つの手順をまとめて行います。プリセットは `contiki/CMakePresets.json` にあります。
 
-```bash
-cmake -S contiki/app/usb-console -B contiki/build/usb-console -DCMAKE_BUILD_TYPE=MinSizeRel
-cmake --build contiki/build/usb-console
-```
+- オプション: `cmake --preset usb-console -DNAME=VALUE`。`--fresh` するまでビルドのディレクトリーに残ります。
+- 最初から: 先に `contiki/build/usb-console` を消します（または `cmake --preset usb-console --fresh` のあと
+  `cmake --build --preset usb-console --clean-first`）。
+- `cmake --build --preset usb-console -j N` でジョブの数（既定は 16）、`-v` でコマンドを表示します。
+- イメージにはビルドした日付が入ります（Pico SDK の binary info）。日付によらないイメージにするには
+  `SOURCE_DATE_EPOCH=<秒> cmake --build --preset usb-console`。
 
 ## ホストテスト
 
@@ -140,4 +144,5 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 | `pico-sdk.cmake` | Pico SDK、Arm GNU Toolchain、`clang-format` の取得（バージョンとハッシュ） |
 | `patches/contiki-ng/` | Contiki-NG へのローカルのパッチ（`ps` のためのプロセスの呼び出しのフック） |
 | `tests/` | ホストテストと、Pico SDK の偽物 |
-| `script/` | `build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
+| `CMakeLists.txt`、`CMakePresets.json` | ビルドの最上位（Pico SDK、続いて `app/APP`）とそのプリセット |
+| `script/` | `flash.sh`、`format.sh`、`host_tests.sh` |

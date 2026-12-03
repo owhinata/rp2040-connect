@@ -30,16 +30,20 @@ in Git. No environment variable is needed.
 ## Build
 
 ```bash
-contiki/script/build.sh [--clean] [-j N] [-v] [-DNAME=VALUE ...] [APP]
+cd contiki
+cmake --preset usb-console
+cmake --build --preset usb-console
 ```
 
-It builds `contiki/app/APP` (default `usb-console`) into `contiki/build/APP/`. The result is
-`contiki/build/usb-console/usb-console.uf2`. CMake alone gives the same:
+The result is `contiki/build/usb-console/usb-console.uf2`; the build ends with the image's sizes and the UF2's
+path. `cmake --workflow --preset usb-console` runs both steps. The presets are in `contiki/CMakePresets.json`.
 
-```bash
-cmake -S contiki/app/usb-console -B contiki/build/usb-console -DCMAKE_BUILD_TYPE=MinSizeRel
-cmake --build contiki/build/usb-console
-```
+- An option: `cmake --preset usb-console -DNAME=VALUE`. It stays in the build directory until `--fresh`.
+- From nothing: remove `contiki/build/usb-console` first (or `cmake --preset usb-console --fresh`, then
+  `cmake --build --preset usb-console --clean-first`).
+- `cmake --build --preset usb-console -j N` sets the jobs (16 by default), `-v` shows the commands.
+- The image holds the day of the build (the Pico SDK's binary info). For an image that does not depend on it:
+  `SOURCE_DATE_EPOCH=<seconds> cmake --build --preset usb-console`.
 
 ## Host tests
 
@@ -158,4 +162,5 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
 | `pico-sdk.cmake` | Fetches the Pico SDK, the Arm GNU Toolchain and `clang-format` (versions and hashes) |
 | `patches/contiki-ng/` | The local patches of Contiki-NG (the hooks around a process's call, for `ps`) |
 | `tests/` | The host tests and the Pico SDK's fakes |
-| `script/` | `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
+| `CMakeLists.txt`, `CMakePresets.json` | The top of the build (the Pico SDK, then `app/APP`) and its presets |
+| `script/` | `flash.sh`, `format.sh`, `host_tests.sh` |

@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: MIT
+# The firmware on the Raspberry Pi Pico SDK and the FreeRTOS kernel, for the
+# Arduino Nano RP2040 Connect: the top of the build.  CMakePresets.json
+# has a preset per firmware (APP: a directory of app/), built into
+# freertos/build/APP:
+#
+#   cd freertos
+#   cmake --preset usb-console
+#   cmake --build --preset usb-console    (freertos/build/usb-console/usb-console.uf2)
+#
+# The Pico SDK, the toolchain and the kernel are fetched at the first
+# configuration (pico-sdk.cmake, FreeRTOS-Kernel.cmake).  The firmware's
+# own part is app/APP/CMakeLists.txt.
+
+cmake_minimum_required(VERSION 3.13)
+
+set(PICO_BOARD arduino_nano_rp2040_connect)
+
+# Before project(): the Pico SDK and the toolchain (pico-sdk.cmake fetches
+# them when missing and sets PICO_SDK_PATH and PICO_TOOLCHAIN_PATH), then
+# the SDK's import, which sets up the toolchain.
+include(${CMAKE_CURRENT_LIST_DIR}/pico-sdk.cmake)
+include(${PICO_SDK_PATH}/external/pico_sdk_import.cmake)
+
+project(freertos C CXX ASM)
+set(CMAKE_C_STANDARD 11)
+
+pico_sdk_init()
+
+# app/APP, with its outputs at the top of the build directory
+# (common/app/port/pico_sdk/pico_sdk_app.cmake).
+include(${CMAKE_CURRENT_LIST_DIR}/../common/app/port/pico_sdk/pico_sdk_app.cmake)
+pico_sdk_app()

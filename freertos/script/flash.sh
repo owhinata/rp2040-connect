@@ -4,7 +4,7 @@
 # builds is running, its "bootsel" command is sent to enter BOOTSEL.
 #
 #   freertos/script/flash.sh              write freertos/build/usb-console/usb-console.uf2
-#   freertos/script/flash.sh --build      run build.sh first
+#   freertos/script/flash.sh --build      build first (the preset usb-console)
 #   freertos/script/flash.sh other.uf2    write another UF2
 #   freertos/script/flash.sh --dry-run    only show what would be done
 #

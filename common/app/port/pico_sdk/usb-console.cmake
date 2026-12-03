@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # The USB console on the Pico SDK for the Arduino Nano RP2040 Connect: what
 # the builds on the Pico SDK share of the application's build.  The OS's
-# CMakeLists.txt (freertos/ or threadx/app/usb-console) sets, after
-# pico_sdk_init():
+# CMakeLists.txt (freertos/ or threadx/app/usb-console, added by the top
+# <OS>/CMakeLists.txt after pico_sdk_init()) sets:
 #
 #   COMMON_DIR                 common/ at the root of the repository
 #   PICO_SDK_OS                the OS's part of the layer and the drivers'
@@ -101,8 +101,9 @@ include(${COMMON_DIR}/shell/zperf/port/pico_sdk/zperf_shell.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/ram_code.cmake)
 
 # I2C1 (the device i2c1 on GPIO18/D6 and GPIO19/D7,
-# common/drivers/i2c_dw/port/pico_sdk/i2c_dw.cmake): off by default (the build's build.sh
-# -DI2C_DW_I2C1=ON).  I2C0 has no option: the LSM6DSOX is on it.
+# common/drivers/i2c_dw/port/pico_sdk/i2c_dw.cmake): off by default
+# ("cmake --preset usb-console -DI2C_DW_I2C1=ON").  I2C0 has no option: the
+# LSM6DSOX is on it.
 option(I2C_DW_I2C1 "Build the I2C1 controller (device i2c1)" OFF)
 
 function(pico_sdk_usb_console target)

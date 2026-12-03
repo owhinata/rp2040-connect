@@ -136,12 +136,15 @@ function(pico_sdk_ram_code target)
     if(NOT EXISTS ${source})
       message(FATAL_ERROR "pico_sdk_ram_code: ${entry} does not exist (${RAM_CODE_FILE})")
     endif()
-    # CMake names an object after its source: relative to the source
-    # directory when the source is under it, else the absolute path.
-    file(RELATIVE_PATH relative ${CMAKE_CURRENT_SOURCE_DIR} ${source})
+    # CMake names an object after its source: when the source is under the
+    # top source directory (<OS>/), its path relative to the target's
+    # directory with each "../" written "__/", else the absolute path.
+    file(RELATIVE_PATH relative ${CMAKE_SOURCE_DIR} ${source})
     if(relative MATCHES "^\\.\\./")
       list(APPEND objects "${target}.dir${source}${CMAKE_C_OUTPUT_EXTENSION}")
     else()
+      file(RELATIVE_PATH relative ${CMAKE_CURRENT_SOURCE_DIR} ${source})
+      string(REPLACE "../" "__/" relative ${relative})
       list(APPEND objects "${target}.dir/${relative}${CMAKE_C_OUTPUT_EXTENSION}")
     endif()
   endforeach()

@@ -72,7 +72,8 @@ of `common/tests/run.sh` compares them), built by the NuttX build too (the Zephy
 A build on the Pico SDK is the shared parts above plus the following (the list, with the header that
 declares each, is in [`os-boundary.md`](os-boundary.md)):
 
-- `<os>/app/usb-console/`: the build (`CMakeLists.txt`, which gives the OS's settings to
+- `<os>/CMakeLists.txt` and `<os>/CMakePresets.json`: the top of the build ("The build" below);
+- `<os>/app/usb-console/`: the firmware's build (`CMakeLists.txt`, which gives the OS's settings to
   `common/app/port/pico_sdk/usb-console.cmake`, lists the OS's code for RAM in `RAM_CODE_OS_SOURCES` and
   its own source `src/main.c` in `add_executable()`, and calls the kernel's function and
   `pico_sdk_usb_console()`, which adds the shared sources), the kernel configuration, and in `src/` the
@@ -283,7 +284,8 @@ is `freertos/app/usb-console/src/`.
 
 | Place | Contents |
 |---|---|
-| `freertos/app/usb-console/` | The build (`CMakeLists.txt`: the FreeRTOS settings of `common/app/port/pico_sdk/usb-console.cmake`, the source `src/main.c`, `RAM_CODE_OS_SOURCES`), the kernel configuration (`FreeRTOSConfig.h`, which also checks the one core), and `src/`: the entry of the start (`main.c`: `main()`, the task "main", the scheduler) |
+| `freertos/CMakeLists.txt`, `freertos/CMakePresets.json` | The top of the build and its presets ("The build" below) |
+| `freertos/app/usb-console/` | The firmware's build (`CMakeLists.txt`: the FreeRTOS settings of `common/app/port/pico_sdk/usb-console.cmake`, the source `src/main.c`, `RAM_CODE_OS_SOURCES`), the kernel configuration (`FreeRTOSConfig.h`, which also checks the one core), and `src/`: the entry of the start (`main.c`: `main()`, the task "main", the scheduler) |
 | `freertos/port/` | FreeRTOS's port to the RP2040 on the Pico SDK beyond the kernel's own RP2040 port: the kernel's build (`freertos_kernel.cmake`: the kernel's library `FreeRTOS-Kernel` of `FreeRTOS_Kernel_import.cmake`, and this directory's sources), the tick hook (`tick.c`: time slices, the catch-up of lost ticks, whose decision is `common/compat/include/tick_catchup.h`, and the layer's timeouts), and the FreeRTOS parts of the boundaries of the layer's Pico SDK part: the idle pass (`idle_os.h`: the idle hook) and the fatal errors (`fault_os.c`: the running task's name, the stack overflow hook); the clock of the tasks' run time counters for `ps` (`run_time.[ch]`: `app_run_time_us()`, which `FreeRTOSConfig.h` names) |
 | `common/compat/port/freertos/` | The FreeRTOS part of the layer: the primitives of the generic kernel part (`zephyr_kernel_os_impl.h`), the priority mapping (`priorities_os.h`) and the port header (`rp2040/zephyr_os_port.h`) |
 | `common/shell/kernel/port/freertos/` | The OS part of the kernel commands: the generic ones (`kernel_shell_os_impl.h`, with the tick count of `uptime`), `ps` and the kernel's version (`kernel_shell_pico_sdk_os.c`) |
@@ -291,7 +293,29 @@ is `freertos/app/usb-console/src/`.
 | `common/drivers/nina/port/freertos/` | The NINA core's binding to FreeRTOS (`nina_os.c`) and the SPI DMA's wait (`nina_bus_dma_os_impl.h`) |
 | `freertos/tests/` | Host tests ("Host tests" below) |
 | `freertos/pico-sdk.cmake`, `freertos/FreeRTOS-Kernel.cmake` | The versions and hashes of what the build fetches at the configuration, and the calls that fetch it ("Fetched trees" below) |
-| `freertos/script/` | `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
+| `freertos/script/` | `flash.sh`, `format.sh`, `host_tests.sh` |
+
+### The build
+
+`freertos/CMakeLists.txt` is the top of the build: it sets the board, includes `freertos/pico-sdk.cmake`
+("Fetched trees" below) and the SDK's `pico_sdk_import.cmake`, calls `project()` and `pico_sdk_init()`, then
+`pico_sdk_app()` of `common/app/port/pico_sdk/pico_sdk_app.cmake` (shared by the builds on the Pico SDK). That
+adds the firmware chosen by the cache variable `APP`, the directory `freertos/app/APP` (or `tests/APP` in the
+ThreadX build), puts its outputs at the top of the build directory (`APP.elf`, `.uf2`, `.bin`, `.hex`, `.dis`,
+`.elf.map`) and ends each build with the image's sizes (`arm-none-eabi-size`) and the UF2's path.
+`freertos/CMakePresets.json` has a preset per firmware (`usb-console`), which sets `APP`, the build directory
+`freertos/build/APP`, `Unix Makefiles`, `MinSizeRel`, `compile_commands.json` and 16 jobs:
+
+```bash
+cd freertos
+cmake --preset usb-console [-DNAME=VALUE ...]   # options stay until --fresh
+cmake --build --preset usb-console               # or both: cmake --workflow --preset usb-console
+```
+
+The checks after the link (the code in RAM, "Code in RAM" above) are commands after the link of the
+executable; when one fails, the build fails and the ELF is removed. The image holds the day of the build (the
+SDK's binary info, `__DATE__`); the compiler takes it from `SOURCE_DATE_EPOCH` when that is set, so
+`SOURCE_DATE_EPOCH=<seconds> cmake --build --preset usb-console` gives an image that does not depend on the day.
 
 ### Fetched trees
 
@@ -300,11 +324,11 @@ The Pico SDK (`freertos/pico-sdk`, with only its submodule `lib/tinyusb`), the A
 `clang-format` (`freertos/.venv`) and picotool's source (`freertos/picotool`) are not in Git. CMake fetches
 them when they are missing; with them in place no network is needed:
 
-- `freertos/app/usb-console/CMakeLists.txt` includes `freertos/pico-sdk.cmake` before
+- `freertos/CMakeLists.txt` includes `freertos/pico-sdk.cmake` before
   `pico_sdk_import.cmake` and `project()`. It fetches the SDK (the tag's shallow clone, its commit checked)
   and the toolchain (Arm's archive for x86_64 Linux, its SHA-256 checked) and sets `PICO_SDK_PATH`,
   `PICO_TOOLCHAIN_PATH` (from which the SDK chooses the compiler at `project()`) and
-  `PICOTOOL_FETCH_FROM_GIT_PATH`. No environment variable is read, so `cmake -S`/`-B` and `cmake --build`
+  `PICOTOOL_FETCH_FROM_GIT_PATH`. No environment variable is read, so `cmake --preset` and `cmake --build`
   alone build the firmware.
 - `freertos/port/freertos_kernel.cmake` includes `freertos/FreeRTOS-Kernel.cmake`, which fetches the kernel
   and sets `FREERTOS_KERNEL_PATH`; `host_tests.sh` runs the same file with `cmake -P`.
@@ -390,7 +414,7 @@ shared `app_assert_failed()`. The exit and the record are "RAM log and fatal err
 
 ### Build options
 
-Given as `freertos/script/build.sh -DNAME=VALUE` (kept until `--clean`).
+Given as `cmake --preset usb-console -DNAME=VALUE` in `freertos/` (kept until `--fresh`).
 
 | Option | Default | Meaning |
 |---|---|---|

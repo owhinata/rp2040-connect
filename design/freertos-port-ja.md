@@ -64,7 +64,8 @@ Pico SDK の上の FreeRTOS 版と ThreadX 版だけがビルドする共有フ�
 Pico SDK の上の OS のファームウェアは、上の共有の部分に、次のものを足して作ります（一覧と、それぞれの宣言のヘッダーは
 [`os-boundary-ja.md`](os-boundary-ja.md)）。
 
-- `<OS>/app/usb-console/`: ビルド（`CMakeLists.txt`。`common/app/port/pico_sdk/usb-console.cmake` に OS の設定を渡し、
+- `<OS>/CMakeLists.txt`・`<OS>/CMakePresets.json`: ビルドの最上位（下の「ビルド」）
+- `<OS>/app/usb-console/`: ファームウェアのビルド（`CMakeLists.txt`。`common/app/port/pico_sdk/usb-console.cmake` に OS の設定を渡し、
   RAM に置く OS の部分を `RAM_CODE_OS_SOURCES` に、自分のソース `src/main.c` を `add_executable()` に並べ、カーネルの関数と、共有のソースを
   加える `pico_sdk_usb_console()` を呼ぶ）、カーネルの設定、`src/` の起動の入口（`main.c`）
 - `<OS>/port/`: Pico SDK の上の RP2040 でカーネルを動かすもの。カーネルのビルドのファイル（`freertos_kernel.cmake`・`threadx_kernel.cmake`:
@@ -232,7 +233,8 @@ FreeRTOS 版が自分で持つファイルは `freertos/` にあり、FreeRTOS �
 
 | 場所 | 内容 |
 |---|---|
-| `freertos/app/usb-console/` | ビルド（`CMakeLists.txt`: `common/app/port/pico_sdk/usb-console.cmake` に渡す FreeRTOS の設定、ソース `src/main.c`、`RAM_CODE_OS_SOURCES`）、カーネルの設定（`FreeRTOSConfig.h`。コアが 1 つであることも確かめる）、`src/`: 起動の入口（`main.c`: `main()`、タスク "main"、スケジューラー） |
+| `freertos/CMakeLists.txt`、`freertos/CMakePresets.json` | ビルドの最上位とそのプリセット（下の「ビルド」） |
+| `freertos/app/usb-console/` | ファームウェアのビルド（`CMakeLists.txt`: `common/app/port/pico_sdk/usb-console.cmake` に渡す FreeRTOS の設定、ソース `src/main.c`、`RAM_CODE_OS_SOURCES`）、カーネルの設定（`FreeRTOSConfig.h`。コアが 1 つであることも確かめる）、`src/`: 起動の入口（`main.c`: `main()`、タスク "main"、スケジューラー） |
 | `freertos/port/` | カーネル自身の RP2040 のポートのほかに、Pico SDK の上の RP2040 で FreeRTOS を動かすもの: カーネルのビルド（`freertos_kernel.cmake`: `FreeRTOS_Kernel_import.cmake` のカーネルのライブラリー `FreeRTOS-Kernel` とこのディレクトリーのソース）、tick フック（`tick.c`: 時分割、失われた tick の追いつき（判定は `common/compat/include/tick_catchup.h`）、互換層のタイムアウト）、互換層の Pico SDK の上の部分の境界の FreeRTOS の部分: アイドルの 1 回分（`idle_os.h`: アイドルフック）、異常停止（`fault_os.c`: 動いているタスクの名前、スタックのあふれのフック）。`ps` のためのタスクの実行時間のカウンターの時計（`run_time.[ch]`: `FreeRTOSConfig.h` が指す `app_run_time_us()`） |
 | `common/compat/port/freertos/` | 互換層の FreeRTOS の部分: 汎用のカーネルの部分の基本の操作（`zephyr_kernel_os_impl.h`）、優先度の対応（`priorities_os.h`）、ポートのヘッダー（`rp2040/zephyr_os_port.h`） |
 | `common/shell/kernel/port/freertos/` | カーネルのコマンドの OS の部分: 汎用のコマンド（`kernel_shell_os_impl.h`。`uptime` の tick の数も）、`ps` とカーネルのバージョン（`kernel_shell_pico_sdk_os.c`） |
@@ -240,7 +242,27 @@ FreeRTOS 版が自分で持つファイルは `freertos/` にあり、FreeRTOS �
 | `common/drivers/nina/port/freertos/` | NINA のコアの FreeRTOS 向けのグルーコード（`nina_os.c`）と SPI の DMA の待ち（`nina_bus_dma_os_impl.h`） |
 | `freertos/tests/` | ホストテスト（下の「ホストテスト」） |
 | `freertos/pico-sdk.cmake`、`freertos/FreeRTOS-Kernel.cmake` | 構成のときに取得するもののバージョンとハッシュと、取得の呼び出し（下の「取得するもの」） |
-| `freertos/script/` | `build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
+| `freertos/script/` | `flash.sh`、`format.sh`、`host_tests.sh` |
+
+### ビルド
+
+`freertos/CMakeLists.txt` がビルドの最上位です。ボードを決め、`freertos/pico-sdk.cmake`（下の「取得するもの」）と SDK の
+`pico_sdk_import.cmake` を読み込み、`project()` と `pico_sdk_init()` を呼び、`common/app/port/pico_sdk/pico_sdk_app.cmake`（Pico SDK の上の
+ビルドで共有）の `pico_sdk_app()` を呼びます。これが、キャッシュ変数 `APP` で選ぶファームウェアのディレクトリー `freertos/app/APP`
+（ThreadX 版では `tests/APP` も）を加え、その出力（`APP.elf`、`.uf2`、`.bin`、`.hex`、`.dis`、`.elf.map`）をビルドのディレクトリーの最上位に置き、
+ビルドの最後にイメージの大きさ（`arm-none-eabi-size`）と UF2 のパスを表示します。`freertos/CMakePresets.json` にはファームウェアごとの
+プリセット（`usb-console`）があり、`APP`、ビルドのディレクトリー `freertos/build/APP`、`Unix Makefiles`、`MinSizeRel`、
+`compile_commands.json`、ジョブの数 16 を決めます。
+
+```bash
+cd freertos
+cmake --preset usb-console [-DNAME=VALUE ...]   # オプションは --fresh するまで残る
+cmake --build --preset usb-console               # 2 つまとめて: cmake --workflow --preset usb-console
+```
+
+リンクのあとの検査（RAM に置くコード。上の「RAM に置くコード」）は、実行ファイルのリンクのあとのコマンドです。失敗するとビルドが失敗し、
+ELF は消えます。イメージにはビルドした日付が入ります（SDK の binary info の `__DATE__`）。コンパイラーは `SOURCE_DATE_EPOCH` があれば
+そこから日付を取るので、`SOURCE_DATE_EPOCH=<秒> cmake --build --preset usb-console` で日付によらないイメージになります。
 
 ### 取得するもの
 
@@ -248,10 +270,10 @@ Pico SDK（`freertos/pico-sdk`。submodule は `lib/tinyusb` だけ）、Arm GNU
 FreeRTOS のカーネル（`freertos/FreeRTOS-Kernel`）、`clang-format`（`freertos/.venv`）、picotool のソース（`freertos/picotool`）は Git の管理外です。
 無いときに CMake が取得します。そろっていればネットワークは要りません。
 
-- `freertos/app/usb-console/CMakeLists.txt` が、`pico_sdk_import.cmake` と `project()` より前に `freertos/pico-sdk.cmake` を読み込みます。
+- `freertos/CMakeLists.txt` が、`pico_sdk_import.cmake` と `project()` より前に `freertos/pico-sdk.cmake` を読み込みます。
   これが SDK（タグの浅いクローン。コミットを確かめる）とツールチェーン（Arm の x86_64 Linux 向けのアーカイブ。SHA-256 を確かめる）を取得し、
   `PICO_SDK_PATH`、`PICO_TOOLCHAIN_PATH`（SDK はここから `project()` でコンパイラーを選ぶ）、`PICOTOOL_FETCH_FROM_GIT_PATH` を決めます。
-  環境変数は読まないので、`cmake -S`・`-B` と `cmake --build` だけでファームウェアができます。
+  環境変数は読まないので、`cmake --preset` と `cmake --build` だけでファームウェアができます。
 - `freertos/port/freertos_kernel.cmake` が `freertos/FreeRTOS-Kernel.cmake` を読み込み、これがカーネルを取得して `FREERTOS_KERNEL_PATH` を
   決めます。`host_tests.sh` は同じファイルを `cmake -P` で実行します。
 - `format.sh` は `cmake -DFETCH=clang-format -P freertos/pico-sdk.cmake` を実行し、決めたバージョンの `clang-format` の venv を作ります。
@@ -322,7 +344,7 @@ tick の割り込みは負荷に入ります（Zephyr 版・NuttX 版にはこ�
 
 ### ビルドのオプション
 
-`freertos/script/build.sh -DNAME=VALUE` で渡します（`--clean` するまで残ります）。
+`freertos/` で `cmake --preset usb-console -DNAME=VALUE` として渡します（`--fresh` するまで残ります）。
 
 | オプション | 既定 | 内容 |
 |---|---|---|

@@ -4,7 +4,7 @@
 # builds is running, its "bootsel" command is sent to enter BOOTSEL.
 #
 #   contiki/script/flash.sh              write contiki/build/usb-console/usb-console.uf2
-#   contiki/script/flash.sh --build      run build.sh first
+#   contiki/script/flash.sh --build      build first (the preset usb-console)
 #   contiki/script/flash.sh other.uf2    write another UF2
 #   contiki/script/flash.sh --dry-run    only show what would be done
 #

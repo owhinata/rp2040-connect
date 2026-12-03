@@ -1,0 +1,80 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "pico-sdk",
+      "hidden": true,
+      "description": "A firmware of app/ or tests/ (APP, the preset's name), built into build/APP",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "APP": "${presetName}",
+        "CMAKE_BUILD_TYPE": "MinSizeRel",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
+      "name": "usb-console",
+      "inherits": "pico-sdk",
+      "displayName": "The USB console (app/usb-console)"
+    },
+    {
+      "name": "board_kernel",
+      "inherits": "pico-sdk",
+      "displayName": "The kernel test firmware (tests/board_kernel)"
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "pico-sdk",
+      "hidden": true,
+      "description": "16 jobs unless -j N is given",
+      "jobs": 16
+    },
+    {
+      "name": "usb-console",
+      "inherits": "pico-sdk",
+      "configurePreset": "usb-console"
+    },
+    {
+      "name": "board_kernel",
+      "inherits": "pico-sdk",
+      "configurePreset": "board_kernel"
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "usb-console",
+      "displayName": "The USB console (app/usb-console)",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "usb-console"
+        },
+        {
+          "type": "build",
+          "name": "usb-console"
+        }
+      ]
+    },
+    {
+      "name": "board_kernel",
+      "displayName": "The kernel test firmware (tests/board_kernel)",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "board_kernel"
+        },
+        {
+          "type": "build",
+          "name": "board_kernel"
+        }
+      ]
+    }
+  ]
+}

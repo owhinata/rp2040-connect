@@ -6,11 +6,10 @@
 # common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake, which describes
 # the two ways to use it:
 #
-#   include(<this file>)   at the top of freertos/app/usb-console/
-#                          CMakeLists.txt, before pico_sdk_import.cmake and
-#                          project(): fetches the SDK and the toolchain when
-#                          missing and sets PICO_SDK_PATH and
-#                          PICO_TOOLCHAIN_PATH
+#   include(<this file>)   at the top of freertos/CMakeLists.txt, before
+#                          pico_sdk_import.cmake and project(): fetches
+#                          the SDK and the toolchain when missing and sets
+#                          PICO_SDK_PATH and PICO_TOOLCHAIN_PATH
 #   cmake -DFETCH=clang-format -P <this file>
 #                          from freertos/script/format.sh
 #

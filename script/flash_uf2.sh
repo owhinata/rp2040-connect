@@ -143,8 +143,16 @@ run_build() {
         .venv/bin/west build -b arduino_nano_connect app/usb-console -d build/usb-console
       )
       ;;
-    nuttx | freertos | threadx | embassy | contiki)
+    nuttx | embassy)
       "${repo}/${target}/script/build.sh"
+      ;;
+    freertos | threadx | contiki)
+      # The preset usb-console of <target>/CMakePresets.json.
+      (
+        cd "${repo}/${target}"
+        cmake --preset usb-console
+        cmake --build --preset usb-console
+      )
       ;;
   esac
 }
@@ -152,6 +160,8 @@ run_build() {
 build_cmd_text() {
   case "$target" in
     zephyr) printf 'source zephyr/script/setup.sh; west build -b arduino_nano_connect app/usb-console -d build/usb-console' ;;
+    freertos | threadx | contiki)
+      printf 'cd %s; cmake --preset usb-console; cmake --build --preset usb-console' "$target" ;;
     *) printf '%s' "${target}/script/build.sh" ;;
   esac
 }

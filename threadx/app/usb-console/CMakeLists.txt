@@ -1,26 +1,10 @@
 # SPDX-License-Identifier: MIT
 # The USB console on the Raspberry Pi Pico SDK and the Eclipse ThreadX
-# kernel, for the Arduino Nano RP2040 Connect.  Built by
-# threadx/script/build.sh or by cmake directly; the Pico SDK, the
-# toolchain and ThreadX are fetched at the configuration
-# (threadx/pico-sdk.cmake, threadx/threadx.cmake).  What the builds on the
-# Pico SDK share is common/app/port/pico_sdk/usb-console.cmake; this
+# kernel, for the Arduino Nano RP2040 Connect: the firmware usb-console of
+# threadx/CMakeLists.txt (the Pico SDK, the toolchain and pico_sdk_init();
+# the preset usb-console of threadx/CMakePresets.json).  What the builds
+# on the Pico SDK share is common/app/port/pico_sdk/usb-console.cmake; this
 # file gives it the ThreadX parts.
-
-cmake_minimum_required(VERSION 3.13)
-
-set(PICO_BOARD arduino_nano_rp2040_connect)
-
-# Before project(): the Pico SDK and the toolchain (threadx/pico-sdk.cmake
-# fetches them when missing and sets PICO_SDK_PATH and PICO_TOOLCHAIN_PATH),
-# then the SDK's import, which sets up the toolchain.
-include(${CMAKE_CURRENT_LIST_DIR}/../../pico-sdk.cmake)
-include(${PICO_SDK_PATH}/external/pico_sdk_import.cmake)
-
-project(usb_console C CXX ASM)
-set(CMAKE_C_STANDARD 11)
-
-pico_sdk_init()
 
 # ThreadX's kernel and the board's part of it: the low-level
 # initialization, the tick, the vectors, the Pico SDK's locks and sleeps on

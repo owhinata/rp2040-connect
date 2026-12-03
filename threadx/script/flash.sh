@@ -4,7 +4,7 @@
 # builds is running, its "bootsel" command is sent to enter BOOTSEL.
 #
 #   threadx/script/flash.sh              write threadx/build/usb-console/usb-console.uf2
-#   threadx/script/flash.sh --build      run build.sh first
+#   threadx/script/flash.sh --build      build first (the preset usb-console)
 #   threadx/script/flash.sh other.uf2    write another UF2
 #   threadx/script/flash.sh --dry-run    only show what would be done
 #

@@ -23,7 +23,8 @@ thread of their own, and writes the shell's sessions itself.
 
 | Where | Holds |
 |---|---|
-| `contiki/app/usb-console/` | the build (`CMakeLists.txt`), the list of the code in RAM (`ram_code.cmake`), Contiki-NG's application settings (`project-conf.h`), `src/`: the process "console" (`console.c`: the USB session), the table of commands (`commands.c`), the prompt (`console.h`) |
+| `contiki/CMakeLists.txt`, `contiki/CMakePresets.json` | the top of the build and its preset `usb-console`, as in the FreeRTOS build ([`freertos-port.md`](freertos-port.md), "The build") |
+| `contiki/app/usb-console/` | the firmware's build (`CMakeLists.txt`), the list of the code in RAM (`ram_code.cmake`), Contiki-NG's application settings (`project-conf.h`), `src/`: the process "console" (`console.c`: the USB session), the table of commands (`commands.c`), the prompt (`console.h`) |
 | `contiki/platform/` | Contiki-NG on the RP2040 with the Pico SDK: the kernel's build (`contiki_ng.cmake`), the configuration (`contiki-conf.h`), the start's stages and the idle wait (`platform.c`, `idle-arch.h`, `idle_os.h`), the interrupts' priorities (`irq-priorities.h`), the interrupt executors and the wakers (`executor.c`, `executor.h`, `waker.h`), the microsecond timers (`wtimer.c`), the clock (`clock.c`), the real-time timer (`rtimer-arch.c`), the interrupt switch (`int-master.c`), the watchdog (`watchdog.c`) |
 | `contiki/lib/compat/` | the part of the compatibility layer the build uses (`compat.cmake`, with `contiki_common()`, which adds a part of `common/` with its shared cmake function), the primitives of the layer's generic kernel part for an OS without threads (`zephyr_kernel_os_impl.h`, `zephyr_kernel_os.c`, `priorities_os.h`), and the Contiki-NG part of the fatal error exit (`fault_os.c`, `fault_os_stack.h`) |
 | `contiki/lib/shell/` | the shell (`shell.cmake`): the sessions and the commands that wait (`shell_session.c`, `include/shell_session.h`, `include/shell_pt.h`), this build's `sleep`, `free`, `reboot` and `bootsel` (`contiki_kernel_shell.c`; the restart's call is in `kernel_shell_restart.c`, as Contiki-NG's `dev/watchdog.h` and the Pico SDK's declarations clash), the OS parts of the generic commands (`kernel_shell_os_impl.h`, `kernel_shell_pico_sdk_os.c`) |
@@ -41,11 +42,11 @@ thread of their own, and writes the shell's sessions itself.
 | `contiki/lib/zperf/` | `zperf` (`zperf.cmake`): the iperf3's client and server as protothreads (`zperf_iperf3_pt.c`), the API (`include/zperf_contiki.h`), `zperf` (`shell/zperf_shell.c`) |
 | `contiki/patches/contiki-ng/` | the local patches of Contiki-NG (section "The patches of Contiki-NG") |
 | `contiki/tests/` | host tests (`platform/`, `executor/`, `kv/`, `console/`, `wifi/`, `i2c_dw/`, `lsm6dso/`, `nina/`, `sock/`, `time_sync/`, `mqtt/`, `telnet/`, `zperf/`) and the fakes of the Pico SDK and the flash (`pico_fake/`) |
-| `contiki/script/` | `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
+| `contiki/script/` | `flash.sh`, `format.sh`, `host_tests.sh` |
 
 `contiki/contiki-ng` (fetched at the configuration by `contiki/contiki-ng.cmake`, which applies the patches
 of `contiki/patches/contiki-ng/`), `contiki/pico-sdk` and `contiki/toolchain` (fetched at the configuration by
-`contiki/pico-sdk.cmake`, before `project()`, which also sets `PICO_SDK_PATH` and `PICO_TOOLCHAIN_PATH`),
+`contiki/pico-sdk.cmake`, which `contiki/CMakeLists.txt` includes before `project()` and which also sets `PICO_SDK_PATH` and `PICO_TOOLCHAIN_PATH`),
 `contiki/.venv` (`clang-format`, made by the same file for `format.sh`) and `contiki/picotool` are not in
 Git. The fetching is shared with the FreeRTOS and ThreadX builds
 (`common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake`); the versions are this build's.

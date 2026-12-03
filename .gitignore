@@ -51,7 +51,7 @@
 /freertos/.venv/
 # picotool's source, fetched by the Pico SDK at the first build.
 /freertos/picotool/
-# Output of freertos/script/build.sh.
+# The build directories of freertos/CMakePresets.json (build/APP).
 /freertos/build/
 
 # The Pico SDK + ThreadX workspace, with the locks and temporary clones of
@@ -67,7 +67,7 @@
 /threadx/.venv/
 # picotool's source, fetched by the Pico SDK at the first build.
 /threadx/picotool/
-# Output of threadx/script/build.sh.
+# The build directories of threadx/CMakePresets.json (build/APP).
 /threadx/build/
 
 # The Embassy (Rust) build: cargo's target directory and the outputs of
@@ -91,5 +91,5 @@
 /contiki/.venv/
 # picotool's source, fetched by the Pico SDK at the first build.
 /contiki/picotool/
-# Output of contiki/script/build.sh.
+# The build directories of contiki/CMakePresets.json (build/APP).
 /contiki/build/

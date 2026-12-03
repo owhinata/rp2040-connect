@@ -23,7 +23,8 @@ Pico SDK の上の部分（`common/` の各モジュールの `port/pico_sdk/` �
 
 | 場所 | 内容 |
 |---|---|
-| `threadx/app/usb-console/` | ビルド（`CMakeLists.txt`: 共有の `common/app/port/pico_sdk/usb-console.cmake` に渡す設定、`RAM_CODE_OS_SOURCES`、ソース `src/main.c`。残りは `threadx_kernel()` と `pico_sdk_usb_console()` が加える）、カーネルの設定（`tx_user.h`）、`src/`: 起動の入口（`main.c`: `main()`、カーネルの準備、スレッド "main"、スケジューラー） |
+| `threadx/CMakeLists.txt`、`threadx/CMakePresets.json` | ビルドの最上位とそのプリセット `usb-console`・`board_kernel`。FreeRTOS 版と同じ（[`freertos-port-ja.md`](freertos-port-ja.md) の「ビルド」） |
+| `threadx/app/usb-console/` | ファームウェアのビルド（`CMakeLists.txt`: 共有の `common/app/port/pico_sdk/usb-console.cmake` に渡す設定、`RAM_CODE_OS_SOURCES`、ソース `src/main.c`。残りは `threadx_kernel()` と `pico_sdk_usb_console()` が加える）、カーネルの設定（`tx_user.h`）、`src/`: 起動の入口（`main.c`: `main()`、カーネルの準備、スレッド "main"、スケジューラー） |
 | `threadx/port/` | Pico SDK の上の RP2040 への ThreadX のポート: カーネルのビルド（`threadx_kernel.cmake`: ThreadX のカーネル・ポート・実行時間のキットをファームウェアのソースとして加え、下のファイルとベクターを足す。`tx_user.h` のディレクトリーはファームウェアが渡す）、SysTick と例外の優先度（`tx_initialize_low_level.c`）、tick（`tick.c`）、Pico SDK のミューテックス・セマフォ・スリープの待ちを ThreadX のスレッドにつなぐもの（`pico_sdk_interop.[ch]`、`pico_sdk_interop.cmake`。下の「Pico SDK のロックの連携」）、互換層の Pico SDK の上の部分の境界の ThreadX の部分（アイドル `idle_os.h`、異常停止 `fault_os.c`）、`ps` のスレッドごとの実行時間（`run_time.[ch]`）。`threadx_kernel(<ターゲット> KERNEL_ONLY)` は `fault_os.c` と `run_time.c` を加えない（実機の試験用のファームウェア） |
 | `common/compat/port/threadx/` | 互換層の ThreadX の部分: 汎用のカーネルの部分の基本の操作（`zephyr_kernel_os_impl.h`）、そのロックの変数（`zephyr_kernel_os.c`。`compat.cmake` がこのディレクトリーの `.c` をすべてビルドする）、優先度と時分割（`priorities_os.h`）、ボードのポートのヘッダー（`rp2040/zephyr_os_port.h`） |
 | `common/shell/kernel/port/threadx/` | カーネルのコマンドの OS の部分: 汎用のコマンド（`kernel_shell_os_impl.h`）、`ps` とバージョン（`kernel_shell_pico_sdk_os.c`） |
@@ -31,11 +32,11 @@ Pico SDK の上の部分（`common/` の各モジュールの `port/pico_sdk/` �
 | `common/drivers/nina/port/threadx/` | NINA のコアの ThreadX 向けのグルーコード（コアを ThreadX につなぐ部分。`nina_os.c`）と SPI の DMA の待ち（`nina_bus_dma_os_impl.h`） |
 | `threadx/tests/` | ホストテスト（`compat/`、`i2c_dw/`、`nina/`）と実機の試験用ファームウェア（`board_kernel/`） |
 | `threadx/pico-sdk.cmake`、`threadx/threadx.cmake` | 構成のときに取得するもののバージョンとハッシュ: Pico SDK、ツールチェーン、clang-format。ThreadX |
-| `threadx/script/` | `build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
+| `threadx/script/` | `flash.sh`、`format.sh`、`host_tests.sh` |
 
 `threadx/threadx`、`threadx/pico-sdk`、`threadx/toolchain`、`threadx/.venv`（clang-format）、`threadx/picotool` は Git 管理外です。
-FreeRTOS 版と同じく、無いときに CMake が取得します（[`freertos-port-ja.md`](freertos-port-ja.md) の「取得するもの」）: 2 つの
-`CMakeLists.txt`（`app/usb-console`、`tests/board_kernel`）が `pico_sdk_import.cmake` と `project()` より前に `threadx/pico-sdk.cmake` を読み込み、
+FreeRTOS 版と同じく、無いときに CMake が取得します（[`freertos-port-ja.md`](freertos-port-ja.md) の「取得するもの」）:
+`threadx/CMakeLists.txt` が `pico_sdk_import.cmake` と `project()` より前に `threadx/pico-sdk.cmake` を読み込み、
 `threadx/port/threadx_kernel.cmake` が `threadx/threadx.cmake` を読み込み（`host_tests.sh` は `cmake -P` で実行する）、`format.sh` が
 `cmake -DFETCH=clang-format -P threadx/pico-sdk.cmake` を実行します。ThreadX のソースは変更せずにビルドします。
 
@@ -214,7 +215,10 @@ ThreadX の部分を実機で確かめるための道具（`threadx/tests/board_
 使い方:
 
 ```bash
-threadx/script/build.sh board_kernel          # threadx/build/board_kernel/board_kernel.uf2
+cd threadx
+cmake --preset board_kernel
+cmake --build --preset board_kernel           # threadx/build/board_kernel/board_kernel.uf2
+cd ..
 threadx/script/flash.sh threadx/build/board_kernel/board_kernel.uf2
 ```
 

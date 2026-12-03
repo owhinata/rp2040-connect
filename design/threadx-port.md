@@ -27,7 +27,8 @@ Below, `src/` is `threadx/app/usb-console/src/`.
 
 | Where | Holds |
 |---|---|
-| `threadx/app/usb-console/` | the build (`CMakeLists.txt`: the settings given to the shared `common/app/port/pico_sdk/usb-console.cmake`, `RAM_CODE_OS_SOURCES`, the source `src/main.c`; `threadx_kernel()` and `pico_sdk_usb_console()` add the rest), the kernel configuration (`tx_user.h`), `src/`: the entry of the start (`main.c`: `main()`, the kernel's set-up, the thread "main", the scheduler) |
+| `threadx/CMakeLists.txt`, `threadx/CMakePresets.json` | the top of the build and its presets `usb-console` and `board_kernel`, as in the FreeRTOS build ([`freertos-port.md`](freertos-port.md), "The build") |
+| `threadx/app/usb-console/` | the firmware's build (`CMakeLists.txt`: the settings given to the shared `common/app/port/pico_sdk/usb-console.cmake`, `RAM_CODE_OS_SOURCES`, the source `src/main.c`; `threadx_kernel()` and `pico_sdk_usb_console()` add the rest), the kernel configuration (`tx_user.h`), `src/`: the entry of the start (`main.c`: `main()`, the kernel's set-up, the thread "main", the scheduler) |
 | `threadx/port/` | ThreadX's port to the RP2040 on the Pico SDK: the kernel's build (`threadx_kernel.cmake`: ThreadX's kernel, port and execution profile kit as sources of the firmware, plus the files below and the vectors; the firmware gives it the directory of its `tx_user.h`), SysTick and the exception priorities (`tx_initialize_low_level.c`), the tick (`tick.c`), the waits of the Pico SDK's mutexes, semaphores and sleeps on ThreadX's threads (`pico_sdk_interop.[ch]`, `pico_sdk_interop.cmake`; "The Pico SDK's locks" below), the ThreadX parts of the boundaries of the layer's Pico SDK part (idle `idle_os.h`, fatal errors `fault_os.c`), each thread's run time for `ps` (`run_time.[ch]`); `threadx_kernel(<target> KERNEL_ONLY)` leaves out `fault_os.c` and `run_time.c` (the board test firmware) |
 | `common/compat/port/threadx/` | the layer's ThreadX part: the primitives of the generic kernel part (`zephyr_kernel_os_impl.h`), the lock's variables (`zephyr_kernel_os.c`, which `compat.cmake` builds with every `.c` file of this directory), priorities and time slices (`priorities_os.h`), the board's port header (`rp2040/zephyr_os_port.h`) |
 | `common/shell/kernel/port/threadx/` | the OS part of the kernel commands: the generic ones (`kernel_shell_os_impl.h`), `ps` and the version (`kernel_shell_pico_sdk_os.c`) |
@@ -35,12 +36,12 @@ Below, `src/` is `threadx/app/usb-console/src/`.
 | `common/drivers/nina/port/threadx/` | the NINA core's binding to ThreadX (`nina_os.c`) and the SPI DMA's wait (`nina_bus_dma_os_impl.h`) |
 | `threadx/tests/` | host tests (`compat/`, `i2c_dw/`, `nina/`) and the board test firmware (`board_kernel/`) |
 | `threadx/pico-sdk.cmake`, `threadx/threadx.cmake` | the versions and hashes of what the build fetches at the configuration: the Pico SDK, the toolchain and clang-format; ThreadX |
-| `threadx/script/` | `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
+| `threadx/script/` | `flash.sh`, `format.sh`, `host_tests.sh` |
 
 `threadx/threadx`, `threadx/pico-sdk`, `threadx/toolchain`, `threadx/.venv` (clang-format) and
 `threadx/picotool` are not in Git. CMake fetches them when they are missing, as in the FreeRTOS build
-([`freertos-port.md`](freertos-port.md), "Fetched trees"): both CMakeLists.txt (`app/usb-console`,
-`tests/board_kernel`) include `threadx/pico-sdk.cmake` before `pico_sdk_import.cmake` and `project()`,
+([`freertos-port.md`](freertos-port.md), "Fetched trees"): `threadx/CMakeLists.txt` includes
+`threadx/pico-sdk.cmake` before `pico_sdk_import.cmake` and `project()`,
 `threadx/port/threadx_kernel.cmake` includes `threadx/threadx.cmake` (`host_tests.sh` runs it with `cmake -P`),
 and `format.sh` runs `cmake -DFETCH=clang-format -P threadx/pico-sdk.cmake`. ThreadX's sources are built
 unchanged.
@@ -251,7 +252,10 @@ board's part (`tx_user.h`, the low-level initialization, the tick) it runs:
 Use:
 
 ```bash
-threadx/script/build.sh board_kernel          # threadx/build/board_kernel/board_kernel.uf2
+cd threadx
+cmake --preset board_kernel
+cmake --build --preset board_kernel           # threadx/build/board_kernel/board_kernel.uf2
+cd ..
 threadx/script/flash.sh threadx/build/board_kernel/board_kernel.uf2
 ```
 

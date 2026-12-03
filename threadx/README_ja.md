@@ -29,13 +29,22 @@ Git の管理外で、環境変数は要りません。
 ## ビルド
 
 ```bash
-threadx/script/build.sh [--clean] [-j N] [-v] [-DNAME=VALUE ...] [APP]
+cd threadx
+cmake --preset usb-console
+cmake --build --preset usb-console
 ```
 
-`threadx/app/APP`（既定は `usb-console`）を `threadx/build/APP/` にビルドします。結果は
-`threadx/build/usb-console/usb-console.uf2` です。CMake だけでも同じものができます:
-`cmake -S threadx/app/usb-console -B threadx/build/usb-console -DCMAKE_BUILD_TYPE=MinSizeRel` と
-`cmake --build threadx/build/usb-console`。
+結果は `threadx/build/usb-console/usb-console.uf2` です。ビルドの最後に、イメージの大きさと UF2 のパスを表示します。
+`cmake --workflow --preset usb-console` は 2 つの手順をまとめて行います。プリセットは `threadx/CMakePresets.json` にあります。
+
+- オプション: `cmake --preset usb-console -DNAME=VALUE`。`--fresh` するまでビルドのディレクトリーに残ります。
+- 最初からビルドし直す: 先に `threadx/build/usb-console` を消します（または `cmake --preset usb-console --fresh` のあと
+  `cmake --build --preset usb-console --clean-first`）。
+- `cmake --build --preset usb-console -j N` でジョブの数（既定は 16）、`-v` でコマンドを表示します。
+- イメージにはビルドした日付が入ります（Pico SDK の binary info）。日付によらないイメージにするには
+  `SOURCE_DATE_EPOCH=<秒> cmake --build --preset usb-console`。
+- `cmake --preset board_kernel`・`cmake --build --preset board_kernel` で、実機の試験用のファームウェア
+  （`threadx/build/board_kernel/board_kernel.uf2`）をビルドします。
 
 | オプション | 既定 | 内容 |
 |---|---|---|
@@ -82,5 +91,6 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 | `../common/` の各部品の `port/pico_sdk/` | Pico SDK の上の OS で共有する部分（FreeRTOS 版と同じ） |
 | `../common/drivers/<ドライバー>/port/threadx/` | ドライバーの待ちとロック |
 | `tests/` | ホストテストと、実機の試験用のファームウェア `board_kernel`（[`design/threadx-port-ja.md`](../design/threadx-port-ja.md)） |
-| `script/` | `build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
+| `script/` | `flash.sh`、`format.sh`、`host_tests.sh` |
+| `CMakeLists.txt`、`CMakePresets.json` | ビルドの最上位（Pico SDK、続いて `app/APP`）とそのプリセット |
 | `pico-sdk.cmake`、`threadx.cmake` | 取得するもののバージョンとハッシュ（Pico SDK、ツールチェーン、`clang-format`。カーネル） |

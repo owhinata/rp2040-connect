@@ -38,18 +38,23 @@ Zephyr 版・NuttX 版と同じく、LSM6DSOX の RAW データを 6667 Hz で�
 ## ビルド
 
 ```bash
-freertos/script/build.sh [--clean] [-j N] [-v] [-DNAME=VALUE ...] [APP]
+cd freertos
+cmake --preset usb-console
+cmake --build --preset usb-console
 ```
 
-`freertos/app/APP`（既定は `usb-console`）を `freertos/build/APP/` にビルドします。結果は
-`freertos/build/usb-console/usb-console.uf2` です。CMake だけでも同じものができます:
-`cmake -S freertos/app/usb-console -B freertos/build/usb-console -DCMAKE_BUILD_TYPE=MinSizeRel` と
-`cmake --build freertos/build/usb-console`。
+結果は `freertos/build/usb-console/usb-console.uf2` です。ビルドの最後に、イメージの大きさと UF2 のパスを表示します。
+`cmake --workflow --preset usb-console` は 2 つの手順をまとめて行います。プリセットは `freertos/CMakePresets.json` にあります。
+
+- オプション: `cmake --preset usb-console -DNAME=VALUE`。`--fresh` するまでビルドのディレクトリーに残ります。
+- 最初からビルドし直す: 先に `freertos/build/usb-console` を消します（または `cmake --preset usb-console --fresh` のあと
+  `cmake --build --preset usb-console --clean-first`）。
+- `cmake --build --preset usb-console -j N` でジョブの数（既定は 16）、`-v` でコマンドを表示します。
+- イメージにはビルドした日付が入ります（Pico SDK の binary info）。日付によらないイメージにするには
+  `SOURCE_DATE_EPOCH=<秒> cmake --build --preset usb-console`。
 
 最初のビルドでは、Pico SDK が `picotool` のソースを GitHub から取得してホスト用にビルドします
 （ネットワークが必要です）。
-
-`-DNAME=VALUE` は CMake に渡すオプションで、`--clean` するまで残ります。
 
 | オプション | 既定 | 内容 |
 |---|---|---|
@@ -164,7 +169,8 @@ USB の CDC ACM ポートがコンソールです（UART0 は使いません）�
 | `../common/` の各部品の `port/pico_sdk/` | Pico SDK の上の OS で共有する部分: コンソールの USB シリアルと標準出力、KV のフラッシュ、GPIO、ドライバーの SPI・DMA・ピン、ビルドに入れる cmake。`main()` が呼ぶ起動の各段階とコマンドの表は `../common/app/port/pico_sdk/`、アイドル・異常停止・割り込みスタックは `../common/compat/port/pico_sdk/` |
 | `../common/drivers/<ドライバー>/port/freertos/` | ドライバーの待ちとロック |
 | `tests/` | ホストテスト |
-| `script/` | `build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
+| `script/` | `flash.sh`、`format.sh`、`host_tests.sh` |
+| `CMakeLists.txt`、`CMakePresets.json` | ビルドの最上位（Pico SDK、続いて `app/APP`）とそのプリセット |
 | `pico-sdk.cmake`、`FreeRTOS-Kernel.cmake` | 取得するもののバージョンとハッシュ（Pico SDK、ツールチェーン、`clang-format`。カーネル） |
 
 内部の説明（タスクの一覧、Zephyr 版・NuttX 版との違い）は [`design/freertos-port-ja.md`](../design/freertos-port-ja.md)、互換層は [`common/compat/README_ja.md`](../common/compat/README_ja.md) にあります。
