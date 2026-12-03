@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Raspberry Pi Pico SDK, the Arm GNU Toolchain and clang-format of the
+# Contiki-NG build, with their versions.  They are not in Git: this file
+# fetches them next to it (contiki/pico-sdk, contiki/toolchain,
+# contiki/.venv) with pico_sdk_fetch() of
+# common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake, which describes
+# the two ways to use it:
+#
+#   include(<this file>)   at the top of contiki/app/usb-console/
+#                          CMakeLists.txt, before pico_sdk_import.cmake and
+#                          project(): fetches the SDK and the toolchain when
+#                          missing and sets PICO_SDK_PATH and
+#                          PICO_TOOLCHAIN_PATH
+#   cmake -DFETCH=clang-format -P <this file>
+#                          from contiki/script/format.sh
+#
+# Contiki-NG itself is fetched by contiki/contiki-ng.cmake.  The versions
+# are those of the FreeRTOS and ThreadX builds (freertos/pico-sdk.cmake,
+# threadx/pico-sdk.cmake).
+
+include(${CMAKE_CURRENT_LIST_DIR}/../common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake)
+
+pico_sdk_fetch(
+  # Pico SDK 2.3.1.  Of its submodules only TinyUSB (the USB console) is
+  # fetched.
+  SDK_TAG 2.3.1
+  SDK_COMMIT 079c6f39023649b154152db30f1d781e884879bc
+  SDK_SUBMODULES lib/tinyusb
+  # Arm GNU Toolchain (GCC 15.2).  The SHA-256 is the one Arm publishes
+  # next to the archive (.sha256asc).
+  ARM_GNU_VERSION 15.2.rel1
+  ARM_GNU_SHA256 597893282ac8c6ab1a4073977f2362990184599643b4c5ee34870a8215783a16
+  # clang-format, the formatter of contiki/script/format.sh (PyPI's build
+  # of LLVM's clang-format, in a Python venv).
+  CLANG_FORMAT_VERSION 18.1.3
+)

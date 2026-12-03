@@ -20,15 +20,9 @@ KV、異常停止の記録、I2C0（`i2c`、`i2c_dma`）、LSM6DSOX と IMU の�
 
 ## 環境構築
 
-リポジトリのルートで読み込みます。足りないものだけを取得するので、何度読み込んでもかまいません。
-
-```bash
-source contiki/script/setup.sh
-```
-
-`contiki/` の下に、Pico SDK、Arm GNU Toolchain、`clang-format` を取得します。Contiki-NG（`contiki/contiki-ng`）は最初のビルドの
-構成のときに CMake が取得します（`contiki/contiki-ng.cmake`）。`picotool` も最初のビルドで取得します。バージョンはそれぞれの
-ファイルの中で固定しています。取得したものは Git の管理外です。
+要りません。ビルドの構成のときに、足りないものを CMake が `contiki/` の下に取得します: Pico SDK と Arm GNU Toolchain
+（`contiki/pico-sdk.cmake`）、Contiki-NG（`contiki/contiki-ng.cmake`）。`picotool` は最初のビルドで、`clang-format` は `format.sh` が
+取得します。バージョンはそれぞれのファイルの中で固定しています。取得したものは Git の管理外です。環境変数は要りません。
 
 ## ビルド
 
@@ -37,7 +31,12 @@ contiki/script/build.sh [--clean] [-j N] [-v] [-DNAME=VALUE ...] [APP]
 ```
 
 `contiki/app/APP`（既定は `usb-console`）を `contiki/build/APP/` にビルドします。結果は
-`contiki/build/usb-console/usb-console.uf2` です。
+`contiki/build/usb-console/usb-console.uf2` です。CMake だけでも同じものができます。
+
+```bash
+cmake -S contiki/app/usb-console -B contiki/build/usb-console -DCMAKE_BUILD_TYPE=MinSizeRel
+cmake --build contiki/build/usb-console
+```
 
 ## ホストテスト
 
@@ -138,6 +137,7 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 | `lib/zperf/` | iperf3 のクライアントとサーバー（protothread）と `zperf` コマンド |
 | `platform/` | Pico SDK の上の RP2040 で Contiki-NG を動かす部分: カーネルのビルド（`contiki_ng.cmake`）、設定（`contiki-conf.h`）、起動の段階とアイドル、割り込みの優先度、段（割り込みの executor）とそのタイマー、時計、rtimer、割り込みの停止、watchdog |
 | `contiki-ng.cmake` | Contiki-NG の取得（バージョンとハッシュ）と、`patches/contiki-ng/` のパッチの適用 |
+| `pico-sdk.cmake` | Pico SDK、Arm GNU Toolchain、`clang-format` の取得（バージョンとハッシュ） |
 | `patches/contiki-ng/` | Contiki-NG へのローカルのパッチ（`ps` のためのプロセスの呼び出しのフック） |
 | `tests/` | ホストテストと、Pico SDK の偽物 |
-| `script/` | `setup.sh`、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
+| `script/` | `build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |

@@ -37,10 +37,12 @@ NINA-W102 のドライバーと Wi-Fi（`nina`、`wifi`、`ifconfig`、保存し
 | `contiki/lib/zperf/` | `zperf`（`zperf.cmake`）: iperf3 のクライアントとサーバーの protothread（`zperf_iperf3_pt.c`）、API（`include/zperf_contiki.h`）、`zperf`（`shell/zperf_shell.c`） |
 | `contiki/patches/contiki-ng/` | Contiki-NG へのローカルのパッチ（「Contiki-NG へのパッチ」の節） |
 | `contiki/tests/` | ホストテスト（`platform/`、`executor/`、`kv/`、`console/`、`wifi/`、`i2c_dw/`、`lsm6dso/`、`nina/`、`sock/`、`time_sync/`、`mqtt/`、`telnet/`、`zperf/`）と Pico SDK とフラッシュの偽物（`pico_fake/`） |
-| `contiki/script/` | `setup.sh`、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
+| `contiki/script/` | `build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
 
-`contiki/contiki-ng`（構成のときに `contiki/contiki-ng.cmake` が取得し、`contiki/patches/contiki-ng/` のパッチを当てる）、`contiki/pico-sdk`、
-`contiki/toolchain`、`contiki/picotool` は Git の管理外です。
+`contiki/contiki-ng`（構成のときに `contiki/contiki-ng.cmake` が取得し、`contiki/patches/contiki-ng/` のパッチを当てる）、`contiki/pico-sdk` と
+`contiki/toolchain`（構成のときに `project()` より前に `contiki/pico-sdk.cmake` が取得し、`PICO_SDK_PATH` と `PICO_TOOLCHAIN_PATH` も決める）、
+`contiki/.venv`（`clang-format`。同じファイルが `format.sh` のために作る）、`contiki/picotool` は Git の管理外です。取得の処理は FreeRTOS 版・
+ThreadX 版と共有し（`common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake`）、バージョンはこのビルドのものです。
 
 ## Contiki-NG へのパッチ
 

@@ -38,11 +38,15 @@
 # Output of openmv/script/build.sh.
 /openmv/build/
 
-# The Pico SDK + FreeRTOS workspace: fetched by freertos/script/setup.sh.
+# The Pico SDK + FreeRTOS workspace, with the locks and temporary clones of
+# its fetches: the Pico SDK, the toolchain and clang-format fetched by
+# freertos/pico-sdk.cmake, the kernel by freertos/FreeRTOS-Kernel.cmake.
 /freertos/pico-sdk/
 /freertos/pico-sdk.tmp/
+/freertos/pico-sdk.lock
 /freertos/FreeRTOS-Kernel/
 /freertos/FreeRTOS-Kernel.tmp/
+/freertos/FreeRTOS-Kernel.lock
 /freertos/toolchain/
 /freertos/.venv/
 # picotool's source, fetched by the Pico SDK at the first build.
@@ -50,11 +54,15 @@
 # Output of freertos/script/build.sh.
 /freertos/build/
 
-# The Pico SDK + ThreadX workspace: fetched by threadx/script/setup.sh.
+# The Pico SDK + ThreadX workspace, with the locks and temporary clones of
+# its fetches: the Pico SDK, the toolchain and clang-format fetched by
+# threadx/pico-sdk.cmake, ThreadX by threadx/threadx.cmake.
 /threadx/threadx/
 /threadx/threadx.tmp/
+/threadx/threadx.lock
 /threadx/pico-sdk/
 /threadx/pico-sdk.tmp/
+/threadx/pico-sdk.lock
 /threadx/toolchain/
 /threadx/.venv/
 # picotool's source, fetched by the Pico SDK at the first build.
@@ -70,14 +78,15 @@
 /embassy/target/
 /embassy/crates/*/target/
 
-# The Pico SDK + Contiki-NG workspace: fetched by contiki/script/setup.sh
-# (the Pico SDK, the toolchain, clang-format) and by
-# contiki/contiki-ng.cmake (Contiki-NG, its lock and temporary clone).
+# The Pico SDK + Contiki-NG workspace, with the locks and temporary clones
+# of its fetches: the Pico SDK, the toolchain and clang-format fetched by
+# contiki/pico-sdk.cmake, Contiki-NG by contiki/contiki-ng.cmake.
 /contiki/contiki-ng/
 /contiki/contiki-ng.tmp/
 /contiki/contiki-ng.lock
 /contiki/pico-sdk/
 /contiki/pico-sdk.tmp/
+/contiki/pico-sdk.lock
 /contiki/toolchain/
 /contiki/.venv/
 # picotool's source, fetched by the Pico SDK at the first build.

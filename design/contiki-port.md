@@ -41,11 +41,14 @@ thread of their own, and writes the shell's sessions itself.
 | `contiki/lib/zperf/` | `zperf` (`zperf.cmake`): the iperf3's client and server as protothreads (`zperf_iperf3_pt.c`), the API (`include/zperf_contiki.h`), `zperf` (`shell/zperf_shell.c`) |
 | `contiki/patches/contiki-ng/` | the local patches of Contiki-NG (section "The patches of Contiki-NG") |
 | `contiki/tests/` | host tests (`platform/`, `executor/`, `kv/`, `console/`, `wifi/`, `i2c_dw/`, `lsm6dso/`, `nina/`, `sock/`, `time_sync/`, `mqtt/`, `telnet/`, `zperf/`) and the fakes of the Pico SDK and the flash (`pico_fake/`) |
-| `contiki/script/` | `setup.sh`, `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
+| `contiki/script/` | `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
 
 `contiki/contiki-ng` (fetched at the configuration by `contiki/contiki-ng.cmake`, which applies the patches
-of `contiki/patches/contiki-ng/`), `contiki/pico-sdk`, `contiki/toolchain` and `contiki/picotool` are not in
-Git.
+of `contiki/patches/contiki-ng/`), `contiki/pico-sdk` and `contiki/toolchain` (fetched at the configuration by
+`contiki/pico-sdk.cmake`, before `project()`, which also sets `PICO_SDK_PATH` and `PICO_TOOLCHAIN_PATH`),
+`contiki/.venv` (`clang-format`, made by the same file for `format.sh`) and `contiki/picotool` are not in
+Git. The fetching is shared with the FreeRTOS and ThreadX builds
+(`common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake`); the versions are this build's.
 
 ## The patches of Contiki-NG
 

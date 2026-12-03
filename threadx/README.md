@@ -20,18 +20,12 @@ SDK (the start, the console, the KV, the board part of the drivers) is the FreeR
 The same as the [FreeRTOS build](../freertos/README.md) (a Linux PC, `git`, `python3`, `cmake`, `make`, `gcc`
 and so on; about 1.5 GB of disk).
 
-## Setup
+## What is fetched
 
-Source it at the root of the repository. It fetches only what is missing, so it can be sourced any number of
-times.
-
-```bash
-source threadx/script/setup.sh
-```
-
-It fetches ThreadX (`threadx/threadx`), the Pico SDK, the Arm GNU Toolchain, `picotool`, `clang-format` and
-ST's register definitions of the LSM6DSO under `threadx/`. The versions are fixed at the top of the script.
-What it fetches is not tracked by Git.
+There is no setup step. When a build is configured, CMake fetches what is missing under `threadx/`: the Pico SDK
+and the Arm GNU Toolchain (`threadx/pico-sdk.cmake`), ThreadX (`threadx/threadx.cmake`) and ST's register
+definitions of the LSM6DSO. `picotool` is fetched at the first build and `clang-format` by `format.sh`. The versions
+and hashes are pinned in those files. What is fetched is not tracked by Git, and no environment variable is needed.
 
 ## Build
 
@@ -40,7 +34,9 @@ threadx/script/build.sh [--clean] [-j N] [-v] [-DNAME=VALUE ...] [APP]
 ```
 
 Builds `threadx/app/APP` (`usb-console` by default) in `threadx/build/APP/`. The result is
-`threadx/build/usb-console/usb-console.uf2`.
+`threadx/build/usb-console/usb-console.uf2`. CMake alone gives the same:
+`cmake -S threadx/app/usb-console -B threadx/build/usb-console -DCMAKE_BUILD_TYPE=MinSizeRel` and
+`cmake --build threadx/build/usb-console`.
 
 | Option | Default | Content |
 |---|---|---|
@@ -89,4 +85,5 @@ The USB CDC ACM port is the console. A terminal shows the prompt `threadx:~$ `. 
 | `port/pico_sdk/` of the parts of `../common/` | What the builds on the Pico SDK share (the same as the FreeRTOS build) |
 | `../common/drivers/<driver>/port/threadx/` | The drivers' waits and locks |
 | `tests/` | The host tests and the board test firmware `board_kernel` ([`design/threadx-port.md`](../design/threadx-port.md)) |
-| `script/` | `setup.sh`, `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
+| `script/` | `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
+| `pico-sdk.cmake`, `threadx.cmake` | The versions and hashes of what the build fetches (the Pico SDK, the toolchain, `clang-format`; the kernel) |

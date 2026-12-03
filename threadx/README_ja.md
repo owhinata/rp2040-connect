@@ -19,16 +19,12 @@ Zephyr 版・NuttX 版・FreeRTOS 版と同じく、LSM6DSOX の RAW データ�
 
 [FreeRTOS 版](../freertos/README_ja.md)と同じです（Linux の PC、`git`、`python3`、`cmake`、`make`、`gcc` など。ディスクの空き 約 1.5 GB）。
 
-## 環境構築
+## 取得するもの
 
-リポジトリのルートで読み込みます。足りないものだけを取得するので、何度読み込んでもかまいません。
-
-```bash
-source threadx/script/setup.sh
-```
-
-`threadx/` の下に、ThreadX（`threadx/threadx`）、Pico SDK、Arm GNU Toolchain、`picotool`、`clang-format`、ST の LSM6DSO の
-レジスター定義を取得します。バージョンはスクリプトの冒頭で固定しています。取得したものは Git の管理外です。
+環境構築の手順はありません。ビルドの構成のときに、足りないものを CMake が `threadx/` の下に取得します: Pico SDK と
+Arm GNU Toolchain（`threadx/pico-sdk.cmake`）、ThreadX（`threadx/threadx.cmake`）、ST の LSM6DSO のレジスター定義。`picotool` は
+最初のビルドで、`clang-format` は `format.sh` が取得します。バージョンとハッシュはそれぞれのファイルで固定しています。取得したものは
+Git の管理外で、環境変数は要りません。
 
 ## ビルド
 
@@ -37,7 +33,9 @@ threadx/script/build.sh [--clean] [-j N] [-v] [-DNAME=VALUE ...] [APP]
 ```
 
 `threadx/app/APP`（既定は `usb-console`）を `threadx/build/APP/` にビルドします。結果は
-`threadx/build/usb-console/usb-console.uf2` です。
+`threadx/build/usb-console/usb-console.uf2` です。CMake だけでも同じものができます:
+`cmake -S threadx/app/usb-console -B threadx/build/usb-console -DCMAKE_BUILD_TYPE=MinSizeRel` と
+`cmake --build threadx/build/usb-console`。
 
 | オプション | 既定 | 内容 |
 |---|---|---|
@@ -84,4 +82,5 @@ USB の CDC ACM ポートがコンソールです。端末を開くとプロン�
 | `../common/` の各部品の `port/pico_sdk/` | Pico SDK の上の OS で共有する部分（FreeRTOS 版と同じ） |
 | `../common/drivers/<ドライバー>/port/threadx/` | ドライバーの待ちとロック |
 | `tests/` | ホストテストと、実機の試験用のファームウェア `board_kernel`（[`design/threadx-port-ja.md`](../design/threadx-port-ja.md)） |
-| `script/` | `setup.sh`、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
+| `script/` | `build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
+| `pico-sdk.cmake`、`threadx.cmake` | 取得するもののバージョンとハッシュ（Pico SDK、ツールチェーン、`clang-format`。カーネル） |

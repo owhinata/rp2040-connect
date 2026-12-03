@@ -5,9 +5,10 @@
 #
 #   freertos_kernel(<target>)
 #
-# after add_executable().  FREERTOS_KERNEL_PATH is the kernel's tree
-# (freertos/script/setup.sh); the firmware's FreeRTOSConfig.h is on the
-# target's include path.  It adds to the target:
+# after add_executable().  The kernel's tree, FREERTOS_KERNEL_PATH, is
+# fetched by freertos/FreeRTOS-Kernel.cmake; the firmware's
+# FreeRTOSConfig.h is on the target's include path.  It adds to the
+# target:
 #
 # - the kernel with its RP2040 port, the library FreeRTOS-Kernel of the
 #   kernel's tree (FreeRTOS_Kernel_import.cmake), which also ties the Pico
@@ -24,12 +25,10 @@
 #   directory, the clock of the tasks' run time counters for "ps"
 #   (run_time.h, which FreeRTOSConfig.h includes).
 
-if(NOT DEFINED ENV{FREERTOS_KERNEL_PATH})
-  message(FATAL_ERROR "FREERTOS_KERNEL_PATH is not set (source freertos/script/setup.sh)")
-endif()
 get_filename_component(FREERTOS_RP2040_DIR ${CMAKE_CURRENT_LIST_DIR} ABSOLUTE)
 
-include($ENV{FREERTOS_KERNEL_PATH}/portable/ThirdParty/GCC/RP2040/FreeRTOS_Kernel_import.cmake)
+include(${FREERTOS_RP2040_DIR}/../FreeRTOS-Kernel.cmake)
+include(${FREERTOS_KERNEL_PATH}/portable/ThirdParty/GCC/RP2040/FreeRTOS_Kernel_import.cmake)
 
 function(freertos_kernel target)
   target_sources(${target} PRIVATE

@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 # The USB console on the Raspberry Pi Pico SDK and the FreeRTOS kernel, for
-# the Arduino Nano RP2040 Connect.  Built by freertos/script/build.sh, which
-# sets PICO_SDK_PATH, FREERTOS_KERNEL_PATH and PICO_TOOLCHAIN_PATH
-# (freertos/script/setup.sh).  What the builds on the Pico SDK share is
+# the Arduino Nano RP2040 Connect.  Built by freertos/script/build.sh or
+# by cmake directly; the Pico SDK, the toolchain and the kernel are fetched
+# at the configuration (freertos/pico-sdk.cmake,
+# freertos/FreeRTOS-Kernel.cmake).  What the builds on the Pico SDK share is
 # common/app/port/pico_sdk/usb-console.cmake; this file gives it the
 # FreeRTOS parts.
 
@@ -10,8 +11,11 @@ cmake_minimum_required(VERSION 3.13)
 
 set(PICO_BOARD arduino_nano_rp2040_connect)
 
-# Before project(): it sets up the toolchain.
-include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
+# Before project(): the Pico SDK and the toolchain (freertos/pico-sdk.cmake
+# fetches them when missing and sets PICO_SDK_PATH and PICO_TOOLCHAIN_PATH),
+# then the SDK's import, which sets up the toolchain.
+include(${CMAKE_CURRENT_LIST_DIR}/../../pico-sdk.cmake)
+include(${PICO_SDK_PATH}/external/pico_sdk_import.cmake)
 
 project(usb_console C CXX ASM)
 set(CMAKE_C_STANDARD 11)

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Build a Pico SDK + Contiki-NG firmware for the Arduino Nano RP2040 Connect.
-# Run it from anywhere; it sources contiki/script/setup.sh itself.
-# Contiki-NG is fetched into contiki/contiki-ng at the first configuration
-# (contiki/contiki-ng.cmake).
+# Run it from anywhere.  The Pico SDK, the toolchain and Contiki-NG are
+# fetched by CMake at the first configuration (contiki/pico-sdk.cmake,
+# contiki/contiki-ng.cmake).
 #
 #   contiki/script/build.sh                       build contiki/app/usb-console
 #   contiki/script/build.sh --clean               remove its build directory first
@@ -63,16 +63,6 @@ else
 fi
 build_dir="${root}/build/${app}"
 
-# Environment ------------------------------------------------------------------
-# setup.sh is written for interactive shells; relax the strict mode around it.
-set +eu
-# shellcheck source=/dev/null
-source "${root}/script/setup.sh"
-setup_status=$?
-set -eu
-(( setup_status == 0 )) || die "contiki/script/setup.sh failed"
-command -v arm-none-eabi-gcc >/dev/null || die "arm-none-eabi-gcc not found"
-
 # Build --------------------------------------------------------------------------
 if (( clean )); then
   step "clean"
@@ -81,13 +71,13 @@ fi
 
 # The Pico SDK makes the UF2 with picotool.  Without one on the host it
 # fetches picotool's source (the version of the SDK) and builds it for the
-# host inside the build directory; the source is kept in contiki/picotool/,
-# so only the first configuration needs the network.
+# host inside the build directory; the source is kept in contiki/picotool/
+# (contiki/pico-sdk.cmake sets PICOTOOL_FETCH_FROM_GIT_PATH), so only the
+# first configuration needs the network.
 step "cmake ${app}"
 cmake -S "$src_dir" -B "$build_dir" -G "Unix Makefiles" \
   -DCMAKE_BUILD_TYPE=MinSizeRel \
   -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-  -DPICOTOOL_FETCH_FROM_GIT_PATH="${root}/picotool" \
   "${cmake_defs[@]}"
 
 make_args=(-C "$build_dir" -j"$jobs")
@@ -99,5 +89,8 @@ make "${make_args[@]}"
 step "Output"
 uf2="${build_dir}/${app}.uf2"
 [[ -f "$uf2" ]] || die "${uf2} is missing after the build"
-arm-none-eabi-size "${build_dir}/${app}.elf"
+# arm-none-eabi-size of the toolchain the configuration chose (next to its
+# objcopy).
+objcopy="$(sed -n 's/^CMAKE_OBJCOPY:FILEPATH=//p' "${build_dir}/CMakeCache.txt")"
+"${objcopy%objcopy}size" "${build_dir}/${app}.elf"
 printf '\nUF2: %s (%d bytes)\n' "$uf2" "$(stat -c %s "$uf2")"

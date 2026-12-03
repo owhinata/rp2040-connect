@@ -239,7 +239,27 @@ FreeRTOS 版が自分で持つファイルは `freertos/` にあり、FreeRTOS �
 | `common/drivers/i2c_dw/port/freertos/` | I2C のコアの待ち・時計・スリープ・割り込み禁止（`i2c_dw_os_impl.h`） |
 | `common/drivers/nina/port/freertos/` | NINA のコアの FreeRTOS 向けのグルーコード（`nina_os.c`）と SPI の DMA の待ち（`nina_bus_dma_os_impl.h`） |
 | `freertos/tests/` | ホストテスト（下の「ホストテスト」） |
-| `freertos/script/` | `setup.sh`、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
+| `freertos/pico-sdk.cmake`、`freertos/FreeRTOS-Kernel.cmake` | 構成のときに取得するもののバージョンとハッシュと、取得の呼び出し（下の「取得するもの」） |
+| `freertos/script/` | `build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
+
+### 取得するもの
+
+Pico SDK（`freertos/pico-sdk`。submodule は `lib/tinyusb` だけ）、Arm GNU Toolchain（`freertos/toolchain/arm-gnu-toolchain-<バージョン>`）、
+FreeRTOS のカーネル（`freertos/FreeRTOS-Kernel`）、`clang-format`（`freertos/.venv`）、picotool のソース（`freertos/picotool`）は Git の管理外です。
+無いときに CMake が取得します。そろっていればネットワークは要りません。
+
+- `freertos/app/usb-console/CMakeLists.txt` が、`pico_sdk_import.cmake` と `project()` より前に `freertos/pico-sdk.cmake` を読み込みます。
+  これが SDK（タグの浅いクローン。コミットを確かめる）とツールチェーン（Arm の x86_64 Linux 向けのアーカイブ。SHA-256 を確かめる）を取得し、
+  `PICO_SDK_PATH`、`PICO_TOOLCHAIN_PATH`（SDK はここから `project()` でコンパイラーを選ぶ）、`PICOTOOL_FETCH_FROM_GIT_PATH` を決めます。
+  環境変数は読まないので、`cmake -S`・`-B` と `cmake --build` だけでファームウェアができます。
+- `freertos/port/freertos_kernel.cmake` が `freertos/FreeRTOS-Kernel.cmake` を読み込み、これがカーネルを取得して `FREERTOS_KERNEL_PATH` を
+  決めます。`host_tests.sh` は同じファイルを `cmake -P` で実行します。
+- `format.sh` は `cmake -DFETCH=clang-format -P freertos/pico-sdk.cmake` を実行し、決めたバージョンの `clang-format` の venv を作ります。
+
+処理は Pico SDK の上のビルドで共有し、`common/` の RP2040 の部分にあります（`common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake`:
+一時的な場所にクローンかダウンロードをし、確かめてからロックの中で名前を変えて置くので、途中で止まった取得を完了したものと取り違えない）。
+上の 2 つのファイルが持つのは、このビルドのバージョンとハッシュだけです。確かめるホストのツールは `git` と、ホスト向けの C と C++ の
+コンパイラー（picotool をホスト向けにビルドする）です。ほか（`make`、Python 3）は CMake と Pico SDK が確かめます。
 
 ### 互換層とドライバーのグルーコード
 

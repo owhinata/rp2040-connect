@@ -9,7 +9,7 @@
 #   kernel_generic/zephyr_kernel_test_os.h and
 #   freertos/tests/compat/zephyr_kernel_test_os_impl.h) on the FreeRTOS
 #   POSIX port, which is in the kernel's tree (freertos/tests/compat).  Needs freertos/FreeRTOS-Kernel
-#   (freertos/script/setup.sh) and the host's cc with POSIX threads.
+#   (fetched when missing by freertos/FreeRTOS-Kernel.cmake) and the host's cc with POSIX threads.
 # - On the same port: the shell (freertos/tests/shell) and the key-value
 #   store with the board's flash boundary on fakes of the Pico SDK's flash
 #   functions (freertos/tests/kv), and the NINA link's boundaries
@@ -65,9 +65,10 @@ esac
 
 ../common/tests/run.sh
 
+cmake -P FreeRTOS-Kernel.cmake >/dev/null
 kernel=FreeRTOS-Kernel
 posix=$kernel/portable/ThirdParty/GCC/Posix
-[[ -f $posix/port.c ]] || { printf 'host_tests.sh: %s is missing; run freertos/script/setup.sh\n' "$posix" >&2; exit 1; }
+[[ -f $posix/port.c ]] || { printf 'host_tests.sh: %s is missing\n' "$posix" >&2; exit 1; }
 
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT

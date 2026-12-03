@@ -30,10 +30,14 @@ Pico SDK の上の部分（`common/` の各モジュールの `port/pico_sdk/` �
 | `common/drivers/i2c_dw/port/threadx/` | I2C のコアの待ち・時計・スリープ（`i2c_dw_os_impl.h`） |
 | `common/drivers/nina/port/threadx/` | NINA のコアの ThreadX 向けのグルーコード（コアを ThreadX につなぐ部分。`nina_os.c`）と SPI の DMA の待ち（`nina_bus_dma_os_impl.h`） |
 | `threadx/tests/` | ホストテスト（`compat/`、`i2c_dw/`、`nina/`）と実機の試験用ファームウェア（`board_kernel/`） |
-| `threadx/script/` | `setup.sh`（ThreadX、Pico SDK、ツールチェーン、picotool、clang-format の取得）、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
+| `threadx/pico-sdk.cmake`、`threadx/threadx.cmake` | 構成のときに取得するもののバージョンとハッシュ: Pico SDK、ツールチェーン、clang-format。ThreadX |
+| `threadx/script/` | `build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
 
-`threadx/threadx`、`threadx/pico-sdk`、`threadx/toolchain`、`threadx/picotool` は `setup.sh` が取得するもので、Git 管理外です。
-ThreadX のソースは変更せずにビルドします。
+`threadx/threadx`、`threadx/pico-sdk`、`threadx/toolchain`、`threadx/.venv`（clang-format）、`threadx/picotool` は Git 管理外です。
+FreeRTOS 版と同じく、無いときに CMake が取得します（[`freertos-port-ja.md`](freertos-port-ja.md) の「取得するもの」）: 2 つの
+`CMakeLists.txt`（`app/usb-console`、`tests/board_kernel`）が `pico_sdk_import.cmake` と `project()` より前に `threadx/pico-sdk.cmake` を読み込み、
+`threadx/port/threadx_kernel.cmake` が `threadx/threadx.cmake` を読み込み（`host_tests.sh` は `cmake -P` で実行する）、`format.sh` が
+`cmake -DFETCH=clang-format -P threadx/pico-sdk.cmake` を実行します。ThreadX のソースは変更せずにビルドします。
 
 ## 互換層のカーネルの部分とドライバーの待ち
 

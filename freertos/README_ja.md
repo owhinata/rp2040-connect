@@ -17,29 +17,23 @@ Zephyr 版・NuttX 版と同じく、LSM6DSOX の RAW データを 6667 Hz で�
 ## 必要なもの
 
 - Linux の PC（x86_64）。sudo は要りません。
-- `git`、`curl` または `wget`、`tar`、`xz`、`sha256sum`
-- `python3`（`venv` モジュールを含む。Ubuntu では `python3-venv`）、`cmake`（3.13 以降）、`make`、`gcc`、`g++`（Pico SDK がホスト用の `picotool` をビルドするため）
+- `git`、`python3`（`venv` モジュールを含む。Ubuntu では `python3-venv`）、`cmake`（3.13 以降）、`make`、`gcc`、`g++`（Pico SDK がホスト用の `picotool` をビルドするため）
 - ディスクの空き 約 1.5 GB（ツールチェーンが 1.1 GB）
 
-## 環境構築
+## 取得するもの
 
-リポジトリのルートで読み込みます。足りないものだけを取得するので、何度読み込んでもかまいません。
-新しいターミナルでは読み込み直します。
-
-```bash
-source freertos/script/setup.sh
-```
+環境構築の手順はありません。ビルドの構成のときに、足りないものを CMake が `freertos/` の下に取得します。そろっていれば
+ネットワークは要りません。環境変数も要りません。
 
 | 置き場所 | 内容 | バージョン |
 |---|---|---|
 | `freertos/pico-sdk` | Raspberry Pi Pico SDK と、そのサブモジュールのうち TinyUSB（USB コンソール用） | タグ `2.3.1`（shallow clone） |
 | `freertos/FreeRTOS-Kernel` | FreeRTOS カーネル | タグ `V11.3.3`（shallow clone） |
 | `freertos/toolchain/` | Arm GNU Toolchain（arm-none-eabi、x86_64 Linux 用） | 15.2.Rel1（SHA-256 を検証） |
-| `freertos/.venv` | Python の venv（整形に使う `clang-format`） | clang-format 18.1.3（PyPI） |
+| `freertos/.venv` | Python の venv（整形に使う `clang-format`。`format.sh` が作る） | clang-format 18.1.3（PyPI） |
 
-あわせて、現在のシェルに `PICO_SDK_PATH`、`FREERTOS_KERNEL_PATH`、`PICO_TOOLCHAIN_PATH` と `PATH`
-（ツールチェーン、`freertos/.venv/bin`、`freertos/script`）を設定します。バージョンはスクリプトの冒頭で固定しています。取得したものは
-Git の管理外です。
+バージョンとハッシュは `freertos/pico-sdk.cmake`（Pico SDK、ツールチェーン、`clang-format`）と `freertos/FreeRTOS-Kernel.cmake`
+（カーネル）で固定しています。取得したものは Git の管理外です。
 
 ## ビルド
 
@@ -48,7 +42,9 @@ freertos/script/build.sh [--clean] [-j N] [-v] [-DNAME=VALUE ...] [APP]
 ```
 
 `freertos/app/APP`（既定は `usb-console`）を `freertos/build/APP/` にビルドします。結果は
-`freertos/build/usb-console/usb-console.uf2` です。`setup.sh` は自分で読み込みます。
+`freertos/build/usb-console/usb-console.uf2` です。CMake だけでも同じものができます:
+`cmake -S freertos/app/usb-console -B freertos/build/usb-console -DCMAKE_BUILD_TYPE=MinSizeRel` と
+`cmake --build freertos/build/usb-console`。
 
 最初のビルドでは、Pico SDK が `picotool` のソースを GitHub から取得してホスト用にビルドします
 （ネットワークが必要です）。
@@ -66,7 +62,7 @@ freertos/script/host_tests.sh [-v]
 ```
 
 共有ソースのテストと、FreeRTOS 版の各部分のテストをホストで走らせます（約 2 分）。ボードは要りません。
-`setup.sh` で取得したカーネルとホストの `cc` を使い、一部は `python3`、`iperf3`、`host/.venv` も使います（無ければ
+カーネル（無ければ `freertos/FreeRTOS-Kernel.cmake` が取得する）とホストの `cc` を使い、一部は `python3`、`iperf3`、`host/.venv` も使います（無ければ
 その項目を飛ばします）。項目の一覧は [`design/freertos-port-ja.md`](../design/freertos-port-ja.md#ホストテスト) にあります。
 
 ## 書き込み
@@ -168,7 +164,8 @@ USB の CDC ACM ポートがコンソールです（UART0 は使いません）�
 | `../common/` の各部品の `port/pico_sdk/` | Pico SDK の上の OS で共有する部分: コンソールの USB シリアルと標準出力、KV のフラッシュ、GPIO、ドライバーの SPI・DMA・ピン、ビルドに入れる cmake。`main()` が呼ぶ起動の各段階とコマンドの表は `../common/app/port/pico_sdk/`、アイドル・異常停止・割り込みスタックは `../common/compat/port/pico_sdk/` |
 | `../common/drivers/<ドライバー>/port/freertos/` | ドライバーの待ちとロック |
 | `tests/` | ホストテスト |
-| `script/` | `setup.sh`、`build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
+| `script/` | `build.sh`、`flash.sh`、`format.sh`、`host_tests.sh` |
+| `pico-sdk.cmake`、`FreeRTOS-Kernel.cmake` | 取得するもののバージョンとハッシュ（Pico SDK、ツールチェーン、`clang-format`。カーネル） |
 
 内部の説明（タスクの一覧、Zephyr 版・NuttX 版との違い）は [`design/freertos-port-ja.md`](../design/freertos-port-ja.md)、互換層は [`common/compat/README_ja.md`](../common/compat/README_ja.md) にあります。
 KV の退避と書き戻しは、ルートの `script/kv_transfer.py`（`backup --usb`、`restore --usb`）でできます。

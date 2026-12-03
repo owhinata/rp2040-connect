@@ -22,15 +22,10 @@ As for the [FreeRTOS build](../freertos/README.md) (a Linux PC, `git`, `python3`
 
 ## Setup
 
-Source it at the root of the repository. It fetches only what is missing, so it may be sourced again.
-
-```bash
-source contiki/script/setup.sh
-```
-
-It fetches the Pico SDK, the Arm GNU Toolchain and `clang-format` under `contiki/`. Contiki-NG
-(`contiki/contiki-ng`) is fetched by CMake when the first build is configured (`contiki/contiki-ng.cmake`),
-and `picotool` at the first build. Each version is fixed in its file. What is fetched is not in Git.
+None. CMake fetches what is missing under `contiki/` when a build is configured: the Pico SDK and the Arm
+GNU Toolchain (`contiki/pico-sdk.cmake`) and Contiki-NG (`contiki/contiki-ng.cmake`); `picotool` is fetched at
+the first build and `clang-format` by `format.sh`. Each version is fixed in its file. What is fetched is not
+in Git. No environment variable is needed.
 
 ## Build
 
@@ -39,7 +34,12 @@ contiki/script/build.sh [--clean] [-j N] [-v] [-DNAME=VALUE ...] [APP]
 ```
 
 It builds `contiki/app/APP` (default `usb-console`) into `contiki/build/APP/`. The result is
-`contiki/build/usb-console/usb-console.uf2`.
+`contiki/build/usb-console/usb-console.uf2`. CMake alone gives the same:
+
+```bash
+cmake -S contiki/app/usb-console -B contiki/build/usb-console -DCMAKE_BUILD_TYPE=MinSizeRel
+cmake --build contiki/build/usb-console
+```
 
 ## Host tests
 
@@ -155,6 +155,7 @@ The USB CDC ACM port is the console. When a terminal opens it, the prompt `conti
 | `lib/zperf/` | The iperf3's client and server (protothreads) and the `zperf` command |
 | `platform/` | What runs Contiki-NG on the RP2040 with the Pico SDK: the kernel's build (`contiki_ng.cmake`), the configuration (`contiki-conf.h`), the start's stages and the idle wait, the interrupts' priorities, the levels (interrupt executors) and their timers, the clock, the real-time timer, the interrupt switch, the watchdog |
 | `contiki-ng.cmake` | Fetches Contiki-NG (version and hash) and applies the patches of `patches/contiki-ng/` |
+| `pico-sdk.cmake` | Fetches the Pico SDK, the Arm GNU Toolchain and `clang-format` (versions and hashes) |
 | `patches/contiki-ng/` | The local patches of Contiki-NG (the hooks around a process's call, for `ps`) |
 | `tests/` | The host tests and the Pico SDK's fakes |
-| `script/` | `setup.sh`, `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
+| `script/` | `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |

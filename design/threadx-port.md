@@ -34,10 +34,16 @@ Below, `src/` is `threadx/app/usb-console/src/`.
 | `common/drivers/i2c_dw/port/threadx/` | the I2C core's waits, clock and sleeps (`i2c_dw_os_impl.h`) |
 | `common/drivers/nina/port/threadx/` | the NINA core's binding to ThreadX (`nina_os.c`) and the SPI DMA's wait (`nina_bus_dma_os_impl.h`) |
 | `threadx/tests/` | host tests (`compat/`, `i2c_dw/`, `nina/`) and the board test firmware (`board_kernel/`) |
-| `threadx/script/` | `setup.sh` (fetches ThreadX, the Pico SDK, the toolchain, picotool and clang-format), `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
+| `threadx/pico-sdk.cmake`, `threadx/threadx.cmake` | the versions and hashes of what the build fetches at the configuration: the Pico SDK, the toolchain and clang-format; ThreadX |
+| `threadx/script/` | `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
 
-`threadx/threadx`, `threadx/pico-sdk`, `threadx/toolchain` and `threadx/picotool` are
-fetched by `setup.sh` and not in Git. ThreadX's sources are built unchanged.
+`threadx/threadx`, `threadx/pico-sdk`, `threadx/toolchain`, `threadx/.venv` (clang-format) and
+`threadx/picotool` are not in Git. CMake fetches them when they are missing, as in the FreeRTOS build
+([`freertos-port.md`](freertos-port.md), "Fetched trees"): both CMakeLists.txt (`app/usb-console`,
+`tests/board_kernel`) include `threadx/pico-sdk.cmake` before `pico_sdk_import.cmake` and `project()`,
+`threadx/port/threadx_kernel.cmake` includes `threadx/threadx.cmake` (`host_tests.sh` runs it with `cmake -P`),
+and `format.sh` runs `cmake -DFETCH=clang-format -P threadx/pico-sdk.cmake`. ThreadX's sources are built
+unchanged.
 
 ## The layer's kernel part and the drivers' waits
 

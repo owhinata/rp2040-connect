@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # The USB console on the Raspberry Pi Pico SDK and Contiki-NG, for the
-# Arduino Nano RP2040 Connect.  Built by contiki/script/build.sh, which
-# sets PICO_SDK_PATH and PICO_TOOLCHAIN_PATH (contiki/script/setup.sh);
-# Contiki-NG is fetched at the configuration (contiki/contiki-ng.cmake).
+# Arduino Nano RP2040 Connect.  Built by contiki/script/build.sh or by
+# cmake directly; the Pico SDK, the toolchain and Contiki-NG are fetched
+# at the configuration (contiki/pico-sdk.cmake, contiki/contiki-ng.cmake).
 #
 # Contiki-NG's main() (os/contiki-main.c) starts the platform
 # (contiki/platform) and runs this directory's process "console"
@@ -24,8 +24,11 @@ cmake_minimum_required(VERSION 3.13)
 
 set(PICO_BOARD arduino_nano_rp2040_connect)
 
-# Before project(): it sets up the toolchain.
-include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
+# Before project(): the Pico SDK and the toolchain (contiki/pico-sdk.cmake
+# fetches them when missing and sets PICO_SDK_PATH and PICO_TOOLCHAIN_PATH),
+# then the SDK's import, which sets up the toolchain.
+include(${CMAKE_CURRENT_LIST_DIR}/../../pico-sdk.cmake)
+include(${PICO_SDK_PATH}/external/pico_sdk_import.cmake)
 
 project(usb_console C CXX ASM)
 set(CMAKE_C_STANDARD 11)

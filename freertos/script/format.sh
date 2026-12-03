@@ -31,8 +31,8 @@
 # common/chip/ (the RP2040's code that no OS owns, which all three builds
 # compile; not its NuttX part, port/nuttx/, in NuttX's style), with clang-format and
 # freertos/.clang-format (the Zephyr project's style).  Run
-# it from anywhere; it sources freertos/script/setup.sh itself, which
-# installs clang-format.
+# it from anywhere; clang-format (freertos/.venv) is installed when
+# missing by freertos/pico-sdk.cmake.
 #
 #   freertos/script/format.sh            rewrite the files that differ
 #   freertos/script/format.sh --check    only report them (exit status 1)
@@ -55,13 +55,10 @@ case "${1:-}" in
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
-# setup.sh is written for interactive shells; relax the strict mode around it.
-set +eu
-# shellcheck source=/dev/null
-source "${root}/script/setup.sh" >/dev/null
-setup_status=$?
-set -eu
-(( setup_status == 0 )) || { printf 'format.sh: freertos/script/setup.sh failed\n' >&2; exit 1; }
+# clang-format of the pinned version in freertos/.venv, made when missing.
+cmake -DFETCH=clang-format -P "${root}/pico-sdk.cmake" ||
+  { printf 'format.sh: no clang-format (freertos/pico-sdk.cmake)\n' >&2; exit 1; }
+clang_format="${root}/.venv/bin/clang-format"
 
 compat="${root}/../common/compat"
 net_offload="${compat}/net_offload"
@@ -91,7 +88,7 @@ mapfile -t files < <(find "${root}/app" "${root}/port" "${root}/tests" \
 (( ${#files[@]} )) || { printf 'format.sh: no sources under %s\n' "${root}" >&2; exit 1; }
 
 if (( check )); then
-  clang-format --style="file:${root}/.clang-format" --dry-run --Werror "${files[@]}"
+  "$clang_format" --style="file:${root}/.clang-format" --dry-run --Werror "${files[@]}"
 else
-  clang-format --style="file:${root}/.clang-format" -i "${files[@]}"
+  "$clang_format" --style="file:${root}/.clang-format" -i "${files[@]}"
 fi

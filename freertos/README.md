@@ -17,29 +17,23 @@ over MQTT on Wi-Fi. Most of the sources are in `common/`, shared by the four OS 
 ## Requirements
 
 - A Linux PC (x86_64). No sudo is needed.
-- `git`, `curl` or `wget`, `tar`, `xz`, `sha256sum`
-- `python3` (with the `venv` module; `python3-venv` on Ubuntu), `cmake` (3.13 or later), `make`, `gcc`, `g++` (the Pico SDK builds `picotool` for the host)
+- `git`, `python3` (with the `venv` module; `python3-venv` on Ubuntu), `cmake` (3.13 or later), `make`, `gcc`, `g++` (the Pico SDK builds `picotool` for the host)
 - About 1.5 GB of free disk space (the toolchain takes 1.1 GB)
 
-## Setup
+## What is fetched
 
-Source it from the root of the repository. It fetches only what is missing, so it can be sourced again
-at any time. Source it again in a new terminal.
-
-```bash
-source freertos/script/setup.sh
-```
+There is no setup step. When a build is configured, CMake fetches what is missing under `freertos/`; with
+everything in place no network is needed. No environment variable is needed either.
 
 | Place | Content | Version |
 |---|---|---|
 | `freertos/pico-sdk` | The Raspberry Pi Pico SDK and, of its submodules, TinyUSB (for the USB console) | tag `2.3.1` (shallow clone) |
 | `freertos/FreeRTOS-Kernel` | The FreeRTOS kernel | tag `V11.3.3` (shallow clone) |
 | `freertos/toolchain/` | Arm GNU Toolchain (arm-none-eabi, for x86_64 Linux) | 15.2.Rel1 (SHA-256 checked) |
-| `freertos/.venv` | A Python venv (`clang-format`, used for formatting) | clang-format 18.1.3 (PyPI) |
+| `freertos/.venv` | A Python venv (`clang-format`, used for formatting; made by `format.sh`) | clang-format 18.1.3 (PyPI) |
 
-It also sets `PICO_SDK_PATH`, `FREERTOS_KERNEL_PATH`, `PICO_TOOLCHAIN_PATH` and `PATH` (the toolchain,
-`freertos/.venv/bin` and `freertos/script`) in the current shell. The versions are pinned at the top of the script. What it
-fetches is not under Git.
+The versions and hashes are pinned in `freertos/pico-sdk.cmake` (the Pico SDK, the toolchain, `clang-format`) and
+`freertos/FreeRTOS-Kernel.cmake` (the kernel). What is fetched is not tracked by Git.
 
 ## Build
 
@@ -48,7 +42,9 @@ freertos/script/build.sh [--clean] [-j N] [-v] [-DNAME=VALUE ...] [APP]
 ```
 
 Builds `freertos/app/APP` (default: `usb-console`) in `freertos/build/APP/`. The result is
-`freertos/build/usb-console/usb-console.uf2`. The script sources `setup.sh` itself.
+`freertos/build/usb-console/usb-console.uf2`. CMake alone gives the same:
+`cmake -S freertos/app/usb-console -B freertos/build/usb-console -DCMAKE_BUILD_TYPE=MinSizeRel` and
+`cmake --build freertos/build/usb-console`.
 
 On the first build the Pico SDK fetches the source of `picotool` from GitHub and builds it for the host
 (this needs the network).
@@ -66,7 +62,7 @@ freertos/script/host_tests.sh [-v]
 ```
 
 Runs the tests of the shared sources and of the parts of the FreeRTOS build on the host (about 2 minutes).
-No board is needed. It uses the kernel fetched by `setup.sh` and the host's `cc`; some tests also use
+No board is needed. It uses the kernel (fetched when missing by `freertos/FreeRTOS-Kernel.cmake`) and the host's `cc`; some tests also use
 `python3`, `iperf3` and `host/.venv` and are skipped without them. The list is in
 [`design/freertos-port.md`](../design/freertos-port.md#host-tests).
 
@@ -180,7 +176,8 @@ The console is the USB CDC ACM port (UART0 is not used). Opening a terminal show
 | `port/pico_sdk/` of the parts of `../common/` | What the builds on the Pico SDK share: the USB serial console and the standard output, the KV flash, GPIO, the drivers' SPI, DMA and pins, and the cmake files that bring them into the build. The steps of the start that `main()` calls and the command table are in `../common/app/port/pico_sdk/`; the idle pass, the fatal errors and the interrupt stack in `../common/compat/port/pico_sdk/` |
 | `../common/drivers/<driver>/port/freertos/` | The drivers' waits and locks |
 | `tests/` | Host tests |
-| `script/` | `setup.sh`, `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
+| `script/` | `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
+| `pico-sdk.cmake`, `FreeRTOS-Kernel.cmake` | The versions and hashes of what the build fetches (the Pico SDK, the toolchain, `clang-format`; the kernel) |
 
 The internals (the tasks, the differences from the Zephyr and NuttX builds) are in
 [`design/freertos-port.md`](../design/freertos-port.md), the compatibility layer in [`common/compat/README.md`](../common/compat/README.md). The key-value store is saved and restored with `script/kv_transfer.py`

@@ -7,8 +7,8 @@
 # Zephyr project's style).  The shared sources the ThreadX build compiles
 # with the FreeRTOS build (common/*/port/pico_sdk, common/drivers/*/port/pico_sdk,
 # common/compat/kernel_generic, ...) are freertos/script/format.sh's.  Run
-# it from anywhere; it sources threadx/script/setup.sh itself, which
-# installs clang-format.
+# it from anywhere; clang-format (threadx/.venv) is installed when
+# missing by threadx/pico-sdk.cmake.
 #
 #   threadx/script/format.sh            rewrite the files that differ
 #   threadx/script/format.sh --check    only report them (exit status 1)
@@ -25,13 +25,10 @@ case "${1:-}" in
   *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
 esac
 
-# setup.sh is written for interactive shells; relax the strict mode around it.
-set +eu
-# shellcheck source=/dev/null
-source "${root}/script/setup.sh" >/dev/null
-setup_status=$?
-set -eu
-(( setup_status == 0 )) || { printf 'format.sh: threadx/script/setup.sh failed\n' >&2; exit 1; }
+# clang-format of the pinned version in threadx/.venv, made when missing.
+cmake -DFETCH=clang-format -P "${root}/pico-sdk.cmake" ||
+  { printf 'format.sh: no clang-format (threadx/pico-sdk.cmake)\n' >&2; exit 1; }
+clang_format="${root}/.venv/bin/clang-format"
 
 # The port directories that exist (a part without one is left out).
 shopt -s nullglob
@@ -41,7 +38,7 @@ mapfile -t files < <(find "${root}/app" "${root}/port" "${root}/tests" \
 (( ${#files[@]} )) || { printf 'format.sh: no sources under %s\n' "${root}" >&2; exit 1; }
 
 if (( check )); then
-  clang-format --style="file:${root}/.clang-format" --dry-run --Werror "${files[@]}"
+  "$clang_format" --style="file:${root}/.clang-format" --dry-run --Werror "${files[@]}"
 else
-  clang-format --style="file:${root}/.clang-format" -i "${files[@]}"
+  "$clang_format" --style="file:${root}/.clang-format" -i "${files[@]}"
 fi

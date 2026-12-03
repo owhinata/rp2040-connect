@@ -290,7 +290,33 @@ is `freertos/app/usb-console/src/`.
 | `common/drivers/i2c_dw/port/freertos/` | The I2C core's waits, clock, sleeps and interrupt masking (`i2c_dw_os_impl.h`) |
 | `common/drivers/nina/port/freertos/` | The NINA core's binding to FreeRTOS (`nina_os.c`) and the SPI DMA's wait (`nina_bus_dma_os_impl.h`) |
 | `freertos/tests/` | Host tests ("Host tests" below) |
-| `freertos/script/` | `setup.sh`, `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
+| `freertos/pico-sdk.cmake`, `freertos/FreeRTOS-Kernel.cmake` | The versions and hashes of what the build fetches at the configuration, and the calls that fetch it ("Fetched trees" below) |
+| `freertos/script/` | `build.sh`, `flash.sh`, `format.sh`, `host_tests.sh` |
+
+### Fetched trees
+
+The Pico SDK (`freertos/pico-sdk`, with only its submodule `lib/tinyusb`), the Arm GNU Toolchain
+(`freertos/toolchain/arm-gnu-toolchain-<version>`), the FreeRTOS kernel (`freertos/FreeRTOS-Kernel`),
+`clang-format` (`freertos/.venv`) and picotool's source (`freertos/picotool`) are not in Git. CMake fetches
+them when they are missing; with them in place no network is needed:
+
+- `freertos/app/usb-console/CMakeLists.txt` includes `freertos/pico-sdk.cmake` before
+  `pico_sdk_import.cmake` and `project()`. It fetches the SDK (the tag's shallow clone, its commit checked)
+  and the toolchain (Arm's archive for x86_64 Linux, its SHA-256 checked) and sets `PICO_SDK_PATH`,
+  `PICO_TOOLCHAIN_PATH` (from which the SDK chooses the compiler at `project()`) and
+  `PICOTOOL_FETCH_FROM_GIT_PATH`. No environment variable is read, so `cmake -S`/`-B` and `cmake --build`
+  alone build the firmware.
+- `freertos/port/freertos_kernel.cmake` includes `freertos/FreeRTOS-Kernel.cmake`, which fetches the kernel
+  and sets `FREERTOS_KERNEL_PATH`; `host_tests.sh` runs the same file with `cmake -P`.
+- `format.sh` runs `cmake -DFETCH=clang-format -P freertos/pico-sdk.cmake`, which makes the venv with the
+  pinned `clang-format`.
+
+The logic is shared by the builds on the Pico SDK, in the RP2040's part of `common/`
+(`common/chip/rp2040/port/pico_sdk/pico_sdk_fetch.cmake`: the clone or the download into a temporary place,
+renamed into place under a lock once checked, so that an interrupted fetch is not taken for a complete one);
+the two files above hold only this build's versions and hashes. The host's tools it checks are `git` and a
+host C and C++ compiler (picotool is built for the host); CMake and the Pico SDK check the rest (`make`,
+Python 3).
 
 ### The compatibility layer and the drivers' bindings
 

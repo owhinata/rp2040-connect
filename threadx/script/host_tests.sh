@@ -21,9 +21,9 @@
 #   threadx/tests/nina), their interrupt handlers on a Linux thread of the
 #   tests (threadx/tests/i2c_dw/tx_test_isr.c).
 #
-# Needs threadx/threadx (threadx/script/setup.sh) and the host's cc with
-# POSIX threads.  About 25 s with common/tests/run.sh (7 s) and the build of
-# ThreadX.
+# Needs threadx/threadx (fetched when missing by threadx/threadx.cmake) and
+# the host's cc with POSIX threads.  About 25 s with common/tests/run.sh
+# (7 s) and the build of ThreadX.
 #
 #   threadx/script/host_tests.sh        run them
 #   threadx/script/host_tests.sh -v     also show the tests' output
@@ -40,10 +40,11 @@ esac
 
 ../common/tests/run.sh
 
+cmake -P threadx.cmake >/dev/null
 tx=threadx
 linux=$tx/ports/linux/gnu
 [[ -f $linux/src/tx_thread_schedule.c ]] || {
-    printf 'host_tests.sh: %s is missing; run threadx/script/setup.sh\n' "$linux" >&2; exit 1; }
+    printf 'host_tests.sh: %s is missing\n' "$linux" >&2; exit 1; }
 
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT

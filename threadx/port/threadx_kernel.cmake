@@ -8,8 +8,8 @@
 #
 #   threadx_kernel(<target> [KERNEL_ONLY])
 #
-# after add_executable().  THREADX_PATH is ThreadX's tree
-# (threadx/script/setup.sh).  It adds to the target:
+# after add_executable().  ThreadX's tree, THREADX_PATH, is fetched by
+# threadx/threadx.cmake.  It adds to the target:
 #
 # - the ThreadX parts of the boundaries of the compatibility layer's Pico
 #   SDK part (common/compat/port/pico_sdk) and of "ps", of this directory:
@@ -50,10 +50,8 @@ endif()
 get_filename_component(THREADX_RP2040_DIR ${CMAKE_CURRENT_LIST_DIR} ABSOLUTE)
 get_filename_component(THREADX_REPO_DIR ${CMAKE_CURRENT_LIST_DIR}/../.. ABSOLUTE)
 
-if(NOT DEFINED ENV{THREADX_PATH})
-  message(FATAL_ERROR "THREADX_PATH is not set (source threadx/script/setup.sh)")
-endif()
-set(THREADX_KERNEL_DIR $ENV{THREADX_PATH})
+include(${THREADX_RP2040_DIR}/../threadx.cmake)
+set(THREADX_KERNEL_DIR ${THREADX_PATH})
 set(THREADX_PORT_DIR ${THREADX_KERNEL_DIR}/ports/cortex_m0/gnu)
 set(THREADX_PROFILE_DIR ${THREADX_KERNEL_DIR}/utility/execution_profile_kit)
 
